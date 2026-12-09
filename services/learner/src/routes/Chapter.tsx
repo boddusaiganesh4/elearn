@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ask } from "../components/Ask";
 import { Dialog } from "../components/Dialog";
@@ -149,7 +150,8 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
               aria-current={tab === id ? "page" : undefined}
               onClick={() => setTab(id)}
             >
-              {t(`tab.${id}`)}
+              <Icon name={id} size={22} />
+              <span>{t(`tab.${id}`)}</span>
               {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
             </button>
           ))}

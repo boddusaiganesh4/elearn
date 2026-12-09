@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
@@ -149,11 +150,11 @@ function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: Rea
       {eq && <EquationBlock eq={eq} lang={lang} />}
       {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} />}
       <div className="para-tools">
-        <button type="button" className="link-btn" onClick={() => { listen(); setTab("chapter"); }}>
-          {t("para.listen")}
+        <button type="button" className="mini-btn" onClick={() => { listen(); setTab("chapter"); }}>
+          <Icon name="listen" size={16} />{t("para.listen")}
         </button>
-        <button type="button" className="link-btn" aria-expanded={flagging} onClick={() => setFlagging((v) => !v)}>
-          {t("para.flag")}
+        <button type="button" className="mini-btn" aria-expanded={flagging} onClick={() => setFlagging((v) => !v)}>
+          <Icon name="help" size={16} />{t("para.flag")}
         </button>
         <span className={`badge ${verified ? "ok" : "warn"}`}>{verified ? `✓ ${t("para.verified")}` : `• ${t("para.unverified")}`}</span>
       </div>

@@ -139,7 +139,7 @@ describe("export and import", () => {
 
   it("imports the shared tampered zip fixture as a failure", async () => {
     const { readFileSync } = await import("node:fs");
-    const bytes = new Uint8Array(readFileSync("fixtures/invalid-hash-mismatch.zip"));
+    const bytes = new Uint8Array(readFileSync("../../contracts/fixtures/invalid-hash-mismatch.zip"));
     await expect(importPack(bytes)).rejects.toBeDefined();
   });
 

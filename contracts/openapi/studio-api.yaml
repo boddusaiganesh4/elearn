@@ -19,6 +19,17 @@ tags:
   - name: insights
   - name: public
 paths:
+  /v1/quota:
+    get:
+      operationId: getQuota
+      summary: Pipeline quota state (proxied), shown on the settings screen.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/health:
     get:
       operationId: getHealth
@@ -164,6 +175,16 @@ paths:
       tags: [review]
       operationId: generateDraft
       summary: Start a pipeline draft job. Idempotency key is derived from classCode, chapterId and the source list.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmRegenerate:
+                  type: boolean
+                  description: Required once a draft exists; regeneration replaces edits and ids.
       responses:
         '202':
           description: Accepted
@@ -444,13 +465,16 @@ components:
         language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
         teacherName: { type: string }
     Class:
-      allOf:
-        - { $ref: '#/components/schemas/CreateClass' }
-        - type: object
-          required: [classCode, createdAt]
-          properties:
-            classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
-            createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+      type: object
+      required: [classCode, name, subject, grade, language, createdAt]
+      properties:
+        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+        name: { type: string }
+        subject: { type: string }
+        grade: { type: integer, minimum: 1, maximum: 12 }
+        language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
+        teacherName: { type: string }
+        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
     Lock:
       type: object
       required: [holder, expiresAt]
@@ -479,6 +503,21 @@ components:
             stage: { type: string }
             percent: { type: integer }
             resumesAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        license:
+          type: object
+          required: [name, redistributable]
+          properties:
+            name: { type: string }
+            attribution: { type: string }
+            redistributable: { type: boolean }
+        error:
+          type: object
+          description: Why the last job failed, for the UI.
+          required: [title]
+          properties:
+            title: { type: string }
+            detail: { type: string }
+            code: { type: string }
     Insights:
       type: object
       required: [activeLearners, quizzes, flaggedSentences, escalatedQuestions]

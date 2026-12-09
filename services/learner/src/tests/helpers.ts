@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { db } from "../db/db";
 import type { ClassIndex, Manifest } from "../lib/types";
 
-const FX = join(process.cwd(), "fixtures");
+const FX = join(process.cwd(), "..", "..", "contracts", "fixtures");
 
 export function packDir(v: 1 | 2): string {
   return join(FX, `golden-pack-v${v}`);

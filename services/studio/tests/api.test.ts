@@ -676,3 +676,20 @@ describe("chapters table sanity", () => {
     expect(rows.length).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("auth throttle", () => {
+  it("answers 429 with Retry-After after repeated wrong tokens, and recovers with the right one after a reset", async () => {
+    const { resetAuthThrottle } = await import("@/lib/http");
+    resetAuthThrottle();
+    const { GET } = await import("@/app/v1/classes/route");
+    const bad = () => GET(new Request("http://x/v1/classes", { headers: { authorization: "Bearer nope", "x-forwarded-for": "9.9.9.9" } }));
+    for (let i = 0; i < 10; i++) expect((await bad()).status).toBe(401);
+    const blocked = await bad();
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBeTruthy();
+    expect(((await blocked.json()) as { code: string }).code).toBe("quota_exhausted");
+    resetAuthThrottle();
+    const ok = await GET(new Request("http://x/v1/classes", { headers: { authorization: "Bearer dev-studio-token", "x-forwarded-for": "9.9.9.9" } }));
+    expect(ok.status).toBe(200);
+  });
+});

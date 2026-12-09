@@ -65,7 +65,10 @@ class RequestContextMiddleware:
         async def send_with_id(message: Message) -> None:
             if message["type"] == "http.response.start":
                 state["started"], state["status"] = True, message["status"]
-                MutableHeaders(scope=message)["X-Request-Id"] = rid
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-Id"] = rid
+                if "x-content-type-options" not in headers:
+                    headers["X-Content-Type-Options"] = "nosniff"
             await send(message)
 
         began = time.perf_counter()

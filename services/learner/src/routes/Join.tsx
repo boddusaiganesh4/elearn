@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ApiError, NetworkError } from "../api/http";
-import brand from "../brand.json";
+import brand from "@brand";
 import { t } from "../i18n";
 import { useApp } from "../state/app";
 import { go } from "../state/hooks";

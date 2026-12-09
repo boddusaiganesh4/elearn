@@ -1,1 +1,0 @@
-{"ts": "2026-12-09T16:10:22.928Z", "level": "info", "service": "registry", "requestId": "d8891217d6d54496b38b041c42c95457", "msg": "request", "method": "GET", "path": "/v1/health", "status": 200, "ms": 90.1}

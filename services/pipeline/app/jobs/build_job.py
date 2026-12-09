@@ -7,9 +7,9 @@ from app.stages.embed import run_embeddings
 from app.stages.package import run_validator, validation_failure, write_pack, zip_pack
 
 
-def _remember_models(ctx: JobContext) -> list[str]:
+def _remember_models(ctx: JobContext, extra: list[str] | None = None) -> list[str]:
     path = ctx.dir / "models.json"
-    models = sorted(set(read_json(path) or []) | set(ctx.provider.models_used()))
+    models = sorted(set(read_json(path) or []) | set(ctx.provider.models_used()) | set(extra or []))
     write_json(path, models)
     return models
 
@@ -25,7 +25,10 @@ def run_build(ctx: JobContext) -> None:
     ctx.progress("audio", 1)
     if options.get("audio", True) and not (pack_dir / "audio.json").is_file():
         try:
-            run_audio(provider, draft, levels, pack_dir, ctx.dir, ctx.ticker("audio", 1, 69))
+            cached = run_audio(provider, draft, levels, pack_dir, ctx.dir, ctx.ticker("audio", 1, 69),
+                               cache_dir=ctx.settings.data_dir / "audio-cache",
+                               key_prefix=f"{ctx.settings.provider}|{ctx.settings.model_tts}")
+            _remember_models(ctx, cached)
         except LocalModelMissing as exc:
             warnings.append(f"audio skipped: {exc}")
     models = _remember_models(ctx)

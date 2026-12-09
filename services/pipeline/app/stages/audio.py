@@ -1,4 +1,5 @@
 """Stage audio: one Opus file per sentence per level (ffmpeg, 24 kbps mono), durations measured, checkpointed."""
+import hashlib
 import os
 import re
 import shutil
@@ -73,9 +74,23 @@ def sentence_tracks(draft: dict, levels: list[str], durations: dict[str, int]) -
     return tracks
 
 
+def _cache_entry(cache_dir: Path | None, key_prefix: str, language: str, text: str) -> tuple[Path, Path] | None:
+    if cache_dir is None:
+        return None
+    digest = hashlib.sha256(f"{key_prefix}|{language}|{text}".encode()).hexdigest()
+    return cache_dir / f"{digest}.opus", cache_dir / f"{digest}.json"
+
+
 def run_audio(provider: LlmProvider, draft: dict, levels: list[str], pack_dir: Path, work_dir: Path,
-              tick: Callable[[float], None]) -> None:
-    """Generate missing files, checkpointing after every sentence so a quota pause resumes where it stopped."""
+              tick: Callable[[float], None], cache_dir: Path | None = None, key_prefix: str = "") -> list[str]:
+    """Generate missing files, checkpointing after every sentence so a quota pause resumes where it stopped.
+
+    With `cache_dir`, finished clips are kept by a hash of (voice model, language, text). A later build of the same
+    sentence copies the clip instead of calling TTS: no quota is spent and the bytes are identical, so a learner's
+    update downloads only the files that really changed. Returns the model ids recorded for cached clips."""
+    cached_models: set[str] = set()
+    if cache_dir is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
     language = draft["content"]["targetLanguage"]
     checkpoint = work_dir / "stage-audio.json"
     durations: dict[str, int] = (read_json(checkpoint) or {}).get("durations", {})
@@ -87,9 +102,22 @@ def run_audio(provider: LlmProvider, draft: dict, levels: list[str], pack_dir: P
         if rel in durations and (pack_dir / rel).is_file():
             tick(n / len(jobs))
             continue
-        durations[rel] = wav_to_opus(provider.tts(text, language=language), pack_dir / rel)
+        entry = _cache_entry(cache_dir, key_prefix, language, text)
+        meta = read_json(entry[1]) if entry and entry[0].is_file() else None
+        if entry and meta:
+            (pack_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(entry[0], pack_dir / rel)
+            durations[rel] = int(meta["durationMs"])
+            cached_models.update(meta.get("models", []))
+        else:
+            before = set(provider.models_used())
+            durations[rel] = wav_to_opus(provider.tts(text, language=language), pack_dir / rel)
+            if entry:
+                shutil.copyfile(pack_dir / rel, entry[0])
+                write_json(entry[1], {"durationMs": durations[rel], "models": sorted(set(provider.models_used()) | before)})
         write_json(checkpoint, {"durations": durations})
         tick(n / len(jobs))
     doc = {"schemaVersion": "1.0", "chapterId": draft["chapterId"], "language": language, "codec": "opus",
            "tracks": sentence_tracks(draft, levels, durations)}
     write_json(pack_dir / "audio.json", doc)
+    return sorted(cached_models)

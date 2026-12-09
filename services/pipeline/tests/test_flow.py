@@ -223,3 +223,21 @@ def test_source_without_text_fails_the_job_clearly(client):
     job = client.post("/v1/jobs", json=draft_request(src["sourceId"])).json()
     done = wait_job(client, job["jobId"])
     assert done["status"] == "failed" and done["error"]["code"] == "validation_failed"
+
+
+def test_second_build_reuses_cached_audio_with_identical_bytes(tmp_path):
+    """A rebuild of the same sentences spends no TTS requests and gives byte-identical clips (small learner updates)."""
+    with running(tmp_path / "d") as c:
+        approved = approve(make_draft(c))
+        first = wait_job(c, c.post("/v1/jobs", json=build_request(approved, key="build-key-0001", version=1)).json()["jobId"])
+        assert first["status"] == "succeeded", first
+        used = c.app.state.provider.usage()["requestsToday"]
+        second = wait_job(c, c.post("/v1/jobs", json=build_request(approved, key="build-key-0002", version=2)).json()["jobId"])
+        assert second["status"] == "succeeded", second
+        a = zipfile.ZipFile(io.BytesIO(c.get(first["result"]["artifactUrl"]).content))
+        b = zipfile.ZipFile(io.BytesIO(c.get(second["result"]["artifactUrl"]).content))
+        clips = [n for n in a.namelist() if n.startswith("audio/") and n.endswith(".opus")]
+        assert clips and all(a.read(n) == b.read(n) for n in clips)
+        tts_calls_in_second = c.app.state.provider.usage()["requestsToday"] - used
+        assert tts_calls_in_second <= 1, tts_calls_in_second  # only the embeddings request; no TTS
+        assert json.loads(b.read("manifest.json"))["generator"]["models"] == ["fake-embed", "fake-tts"]

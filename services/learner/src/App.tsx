@@ -1,6 +1,7 @@
+import { BrandMark } from "./components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
-import brand from "./brand.json";
+import brand from "@brand";
 import { Dialog } from "./components/Dialog";
 import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
@@ -58,11 +59,11 @@ function Shell() {
         {t("nav.skip")}
       </a>
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => go("/")}>{brand.name}</button>
+        <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}</button>
         <nav aria-label={t("nav.label")} className="topnav">
-          {joined && <button type="button" className="link-btn" onClick={() => go("/")}>{t("nav.home")}</button>}
-          <button type="button" className="link-btn" onClick={() => go("/settings")}>{t("nav.settings")}</button>
-          <button type="button" className="link-btn" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+          {joined && <button type="button" className="nav-link" onClick={() => go("/")}>{t("nav.home")}</button>}
+          <button type="button" className="nav-link" onClick={() => go("/settings")}>{t("nav.settings")}</button>
+          <button type="button" className="nav-link" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
         </nav>
         <span className={`net ${app.online ? "on" : "off"}`} role="status">
           {app.online ? t("net.online") : `● ${t("net.offline")}`}

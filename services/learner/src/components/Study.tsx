@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
@@ -35,7 +36,8 @@ const VIEWS: Record<ViewId, { title: string; node: ReactNode }> = {
 
 function Tile({ id, title, desc, chip, onOpen, refs }: { id: string; title: string; desc: string; chip?: string; onOpen: () => void; refs: React.MutableRefObject<Record<string, HTMLButtonElement | null>> }) {
   return (
-    <button type="button" className="tile" ref={(el) => { refs.current[id] = el; }} onClick={onOpen}>
+    <button type="button" className="tile" data-tile={id} ref={(el) => { refs.current[id] = el; }} onClick={onOpen}>
+      <span className="tile-icon"><Icon name={id === "terms" ? "terms" : id} /></span>
       <span className="tile-title">{title}</span>
       <span className="tile-desc">{desc}</span>
       {chip && <span className="chip static">{chip}</span>}

@@ -207,7 +207,7 @@ test("export, delete, import verifies; a tampered file is rejected", async ({ pa
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Yes, do it" }).click();
   await page.getByRole("button", { name: "Home" }).click();
-  await page.locator("#import-file").setInputFiles("fixtures/invalid-hash-mismatch.zip");
+  await page.locator("#import-file").setInputFiles("../../contracts/fixtures/invalid-hash-mismatch.zip");
   await expect(page.getByText("could not be checked")).toBeVisible();
   await page.locator("#import-file").setInputFiles(path);
   await expect(page.getByText("Installed How plants make food.")).toBeVisible();
@@ -333,7 +333,7 @@ for (const scheme of ["light", "dark"] as const) {
 }
 
 test("brand name comes from brand.json", async ({ page }) => {
-  const brand = JSON.parse(readFileSync("src/brand.json", "utf-8")) as { name: string };
+  const brand = JSON.parse(readFileSync("../../contracts/brand.json", "utf-8")) as { name: string };
   await page.goto("/");
   await expect(page.locator(".brand")).toHaveText(brand.name);
 });

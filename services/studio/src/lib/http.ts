@@ -95,12 +95,32 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+// Slow down token guessing: after 10 wrong tokens in a minute from one address the answer is 429 until the window passes.
+const FAILED_AUTH_LIMIT = 10;
+const FAILED_AUTH_WINDOW_MS = 60_000;
+const failedAuth = new Map<string, number[]>();
+export const resetAuthThrottle = () => failedAuth.clear();
+
+function clientKey(req: Request): string {
+  return (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim() || "local";
+}
+
 export function checkTeacherAuth(req: Request) {
+  const key = clientKey(req);
+  const now = Date.now();
+  const recent = (failedAuth.get(key) ?? []).filter((t) => now - t < FAILED_AUTH_WINDOW_MS);
+  if (recent.length >= FAILED_AUTH_LIMIT) {
+    const retry = Math.max(1, Math.ceil((FAILED_AUTH_WINDOW_MS - (now - recent[0])) / 1000));
+    throw new ApiError(429, "quota_exhausted", "Too many wrong tokens. Wait a minute and try again.", { retryAfterSeconds: retry });
+  }
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token || !safeEqual(token, env().studioToken)) {
+    recent.push(now);
+    failedAuth.set(key, recent);
     throw new ApiError(401, "unauthorized", "Missing or wrong teacher token.");
   }
+  failedAuth.delete(key);
 }
 
 export async function readJson(req: Request): Promise<unknown> {

@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""End-to-end scenario (Ref 12 section 5) against the real services, LLM_PROVIDER=fake.
+
+Start the services first:  node scripts/dev.mjs start
+Run:                       .venv/Scripts/python scripts/e2e.py        (Windows)   |   .venv/bin/python scripts/e2e.py
+
+Steps 1-7 and 9-12 are driven over HTTP exactly as the browsers would. Step 8 (the learner app itself, offline) is covered by the
+Playwright suite in services/learner; here a scripted "learner" does the same HTTP calls (index, manifest, hash-checked files, tutor,
+events, replies). Every line printed is a real result; the script exits 1 on the first failure.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parent.parent
+PIPELINE, STUDIO, REGISTRY, TUTOR = (f"http://localhost:{p}" for p in (8101, 8102, 8103, 8104))
+TEACHER = {"Authorization": f"Bearer {os.environ.get('STUDIO_TOKEN', 'dev-studio-token')}"}
+CHAPTER = "how-plants-make-food"  # made unique per run in main(): the registry keys packs by chapterId across all classes
+LEARNER = "a1b2c3d4e5f60718"
+http = httpx.Client(timeout=60)
+results: list[tuple[str, bool, str]] = []
+
+
+def step(name: str, ok: bool, detail: str = "") -> None:
+    results.append((name, ok, detail))
+    print(f"{'ok  ' if ok else 'FAIL'} {name}{(' - ' + detail) if detail else ''}", flush=True)
+    if not ok:
+        print("\nstopped at the first failure; see the line above", file=sys.stderr)
+        sys.exit(1)
+
+
+def poll(fn, want, what: str, timeout=120, every=1.0):
+    end = time.time() + timeout
+    last = None
+    while time.time() < end:
+        last = fn()
+        if want(last):
+            return last
+        time.sleep(every)
+    step(what, False, f"timed out, last={last!r}")
+
+
+def sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def chapter_status(code: str) -> dict:
+    return http.get(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}", headers=TEACHER).json()
+
+
+def install(code: str, into: Path) -> dict:
+    """What the learner app does: class index, manifest, every client file hash-checked."""
+    index = http.get(f"{REGISTRY}/v1/classes/{code}").json()
+    ch = index["chapters"][0]
+    manifest = http.get(REGISTRY + ch["manifestUrl"]).json()
+    base = ch["manifestUrl"].rsplit("/", 1)[0]
+    into.mkdir(parents=True, exist_ok=True)
+    (into / "manifest.json").write_bytes(http.get(REGISTRY + ch["manifestUrl"]).content)
+    for f in manifest["files"]:
+        if f["role"] != "client":
+            continue
+        data = http.get(f"{REGISTRY}{base}/{f['path']}").content
+        assert sha(data) == f["sha256"], f"hash mismatch for {f['path']}"
+        (into / f["path"]).parent.mkdir(parents=True, exist_ok=True)
+        (into / f["path"]).write_bytes(data)
+    return {"index": index, "manifest": manifest, "version": ch["version"]}
+
+
+def edit_one_sentence(code: str, suffix: str) -> int:
+    lock = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/lock", headers=TEACHER, json={"holder": "e2e-tab"})
+    assert lock.status_code == 200, lock.text
+    r = http.get(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/draft", headers=TEACHER)
+    draft, etag = r.json(), r.headers["etag"]
+    sent = draft["content"]["paragraphs"][1]["sentences"][0]
+    sent["standard"] = sent["standard"].rstrip() + suffix
+    put = http.put(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/draft", headers={**TEACHER, "If-Match": etag, "X-Lock-Holder": "e2e-tab"}, json=draft)
+    assert put.status_code == 200, put.text
+    return put.json()["revision"]
+
+
+def approve_and_build(code: str) -> None:
+    a = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/approve", headers=TEACHER, json={"approvedBy": "Mrs. Lakshmi", "secondReviewer": "Mr. Rao"})
+    assert a.status_code == 200, a.text
+    b = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/build", headers=TEACHER)
+    assert b.status_code == 202, b.text
+    poll(lambda: chapter_status(code)["status"], lambda s: s in ("built", "failed"), "build finished", timeout=180)
+    assert chapter_status(code)["status"] == "built", chapter_status(code)
+
+
+def main() -> None:
+    # 1 ---------------------------------------------------------------- health
+    for name, url in (("pipeline", PIPELINE), ("studio-api", STUDIO), ("registry", REGISTRY), ("tutor-gateway", TUTOR)):
+        r = http.get(f"{url}/v1/health")
+        step(f"1 health {name}", r.status_code == 200 and r.json().get("status") == "ok")
+
+    # 2 ---------------------------------------------------------------- create class
+    r = http.post(f"{STUDIO}/v1/classes", headers=TEACHER, json={"name": "Class 7 Science", "subject": "Science", "grade": 7, "language": "hi", "teacherName": "Mrs. Lakshmi"})
+    step("2 create class", r.status_code == 201, r.text[:120])
+    code = r.json()["classCode"]
+    global CHAPTER
+    CHAPTER = f"how-plants-make-food-{code.lower()}"
+    reg = http.get(f"{REGISTRY}/v1/classes/{code}")
+    step("2 registry knows the class, no chapters", reg.status_code == 200 and reg.json()["chapters"] == [], code)
+
+    # 3 ---------------------------------------------------------------- source and draft
+    pdf = ROOT / "contracts" / "fixtures" / "sample-chapter.pdf"
+    if not pdf.exists():
+        subprocess.run([sys.executable, str(ROOT / "tools" / "make_sample_pdf.py")], check=True)
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters", headers=TEACHER, json={"chapterId": CHAPTER, "title": "How plants make food", "license": {"name": "Original sample text", "redistributable": True}})
+    step("3 create chapter", r.status_code == 201, r.text[:120])
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/sources", headers=TEACHER, files={"file": ("sample-chapter.pdf", pdf.read_bytes(), "application/pdf")})
+    step("3 upload source", r.status_code == 201, r.text[:120])
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/draft/generate", headers=TEACHER)
+    step("3 generate draft accepted", r.status_code == 202, r.text[:120])
+    st = poll(lambda: chapter_status(code), lambda c: c["status"] in ("draft_ready", "failed"), "3 draft ready")
+    step("3 draft ready", st["status"] == "draft_ready", f"revision {st['draftRevision']}")
+
+    # 4 ---------------------------------------------------------------- lock, edit, save
+    rev = edit_one_sentence(code, " (checked)")
+    step("4 lock, edit with If-Match, revision increments", rev == 2, f"revision {rev}")
+
+    # 5 ---------------------------------------------------------------- approve, build
+    approve_and_build(code)
+    step("5 approve (second reviewer) and build", True)
+
+    # 6 ---------------------------------------------------------------- publish
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/publish", headers=TEACHER, json={"changelog": "First version"})
+    step("6 publish", r.status_code == 201, r.text[:120])
+    index = http.get(f"{REGISTRY}/v1/classes/{code}").json()
+    ch = index["chapters"][0]
+    step("6 class index lists the chapter at version 1", ch["chapterId"] == CHAPTER and ch["version"] == 1)
+    manifest1 = http.get(REGISTRY + ch["manifestUrl"]).json()
+    server_files = [f["path"] for f in manifest1["files"] if f["role"] == "server"]
+    base = ch["manifestUrl"].rsplit("/", 1)[0]
+    step("6 server-role file is 404 on the public route", bool(server_files) and all(http.get(f"{REGISTRY}{base}/{p}").status_code == 404 for p in server_files), ", ".join(server_files))
+    etag = http.get(f"{REGISTRY}/v1/classes/{code}").headers.get("etag")
+    step("6 class index ETag gives 304", http.get(f"{REGISTRY}/v1/classes/{code}", headers={"If-None-Match": etag}).status_code == 304)
+
+    # 7 ---------------------------------------------------------------- validator on the downloaded pack
+    tmp = Path(tempfile.mkdtemp(prefix="alp-e2e-"))
+    v1 = install(code, tmp / "v1")
+    # the validator wants every manifest file, so also fetch the server file with the internal token
+    for p in server_files:
+        data = http.get(f"{REGISTRY}/internal{base}/{p}", headers={"X-Service-Token": os.environ.get("SERVICE_TOKEN", "dev-service-token")}).content
+        (tmp / "v1" / p).write_bytes(data)
+    out = subprocess.run([sys.executable, str(ROOT / "tools" / "validate_pack.py"), str(tmp / "v1"), "--strict"], capture_output=True, text=True)
+    step("7 validate_pack --strict on the downloaded pack", out.returncode == 0, out.stdout.strip().splitlines()[-1])
+
+    # 8 ---------------------------------------------------------------- scripted learner: install and tutor
+    step("8 learner installed every client file with matching hashes", v1["version"] == 1)
+    qa = json.loads((tmp / "v1" / "qa.json").read_text(encoding="utf-8"))
+    ask = {"classCode": code, "chapterId": CHAPTER, "chapterVersion": 1, "question": "क्लोरोफिल क्या है?", "mode": "new_to_this", "readingLevel": "simple", "history": []}
+    r = http.post(f"{TUTOR}/v1/tutor/ask", json=ask)
+    step("8 tutor answers an in-chapter question with citations", r.status_code == 200 and r.json()["grounded"] and r.json()["paragraphIds"], r.text[:100])
+    r = http.post(f"{TUTOR}/v1/tutor/ask", json={**ask, "question": "Who won the cricket world cup in 2011?"})
+    step("8 out-of-chapter question: grounded=false, canEscalate", r.status_code == 200 and not r.json()["grounded"] and r.json()["canEscalate"])
+    step("8 offline Q&A exists in the pack", len(qa["items"]) >= 2, f"{len(qa['items'])} items")
+
+    # 9 ---------------------------------------------------------------- events
+    events = json.loads((ROOT / "contracts" / "fixtures" / "events.example.json").read_text(encoding="utf-8"))["events"]
+    alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    stamp = int(time.time() * 1000)
+    for i, e in enumerate(events):  # fresh ULIDs each run: event ids are unique across the whole studio database
+        e["eventId"] = "".join(alphabet[(stamp >> (5 * k)) % 32] for k in range(9, -1, -1)) + "".join(alphabet[(os.getpid() * 7 + i * 13 + k * 5) % 32] for k in range(16))
+        e["classCode"], e["learnerId"] = code, LEARNER
+    r1 = http.post(f"{STUDIO}/v1/events", json={"events": events})
+    r2 = http.post(f"{STUDIO}/v1/events", json={"events": events})
+    step("9 events: 3 accepted then 3 duplicates", r1.json()["accepted"] == 3 and r2.json()["duplicates"] == 3, f"{r1.json()} / {r2.json()}")
+    ins = http.get(f"{STUDIO}/v1/classes/{code}/insights", headers=TEACHER).json()
+    step("9 insights show the attempt and no learner id", ins["quizzes"] and LEARNER not in json.dumps(ins), f"activeLearners={ins['activeLearners']}")
+
+    # 10 --------------------------------------------------------------- reply
+    qid = events[2]["eventId"]
+    r = http.post(f"{STUDIO}/v1/classes/{code}/questions/{qid}/reply", headers=TEACHER, json={"text": "Plants make food in the day; at night they use it."})
+    step("10 teacher replies", r.status_code == 204, r.text[:80])
+    rep = http.get(f"{STUDIO}/v1/public/classes/{code}/replies", params={"learnerId": LEARNER, "since": "2026-01-01T00:00:00Z"}).json()
+    step("10 learner sees the reply", any(x["eventId"] == qid for x in rep.get("replies", rep if isinstance(rep, list) else [])), json.dumps(rep)[:100])
+
+    # 11 --------------------------------------------------------------- v2 delta
+    edit_one_sentence(code, " (v2)")
+    approve_and_build(code)
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/publish", headers=TEACHER, json={"changelog": "Fixed a sentence"})
+    step("11 publish v2", r.status_code == 201, r.text[:100])
+    ch2 = http.get(f"{REGISTRY}/v1/classes/{code}").json()["chapters"][0]
+    manifest2 = http.get(REGISTRY + ch2["manifestUrl"]).json()
+    old = {f["path"]: f["sha256"] for f in manifest1["files"] if f["role"] == "client"}
+    changed = sorted(p for p, h in ((f["path"], f["sha256"]) for f in manifest2["files"] if f["role"] == "client") if old.get(p) != h)
+    step("11 v1 to v2 changes only content.json and the edited sentence's clip (plus the manifest)", ch2["version"] == 2 and changed == ["audio/p002.s01.standard.opus", "content.json"], str(changed))
+
+    # 12 --------------------------------------------------------------- tamper
+    bad = (ROOT / "contracts" / "fixtures" / "invalid-hash-mismatch.zip").read_bytes()
+    r = http.post(f"{REGISTRY}/v1/packs", content=bad, headers={"Authorization": f"Bearer {os.environ.get('REGISTRY_ADMIN_TOKEN', 'dev-registry-admin')}", "Content-Type": "application/zip"})
+    step("12 tampered pack rejected with hash_mismatch", r.status_code == 422 and r.json().get("code") == "hash_mismatch", r.text[:120])
+    step("12 learner still on v2", http.get(f"{REGISTRY}/v1/classes/{code}").json()["chapters"][0]["version"] == 2)
+
+    print(f"\nALL {len(results)} CHECKS PASSED")
+
+
+if __name__ == "__main__":
+    main()

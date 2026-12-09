@@ -1,0 +1,12 @@
+{
+  "name": "alp-monorepo",
+  "private": true,
+  "description": "Offline-first learning platform: pipeline, platform (registry + tutor gateway), teacher studio, learner PWA. No Docker.",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/dev.mjs start",
+    "stop": "node scripts/dev.mjs stop",
+    "status": "node scripts/dev.mjs status",
+    "backup": "node scripts/backup.mjs"
+  }
+}

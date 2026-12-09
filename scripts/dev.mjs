@@ -49,7 +49,7 @@ async function start(names) {
     const s = services[n];
     if (await up(s)) { console.log(`${n.padEnd(14)} already up on :${s.port}`); continue; }
     const out = fs.openSync(path.join(LOGS, `${n}.log`), "a");
-    const child = spawn(s.cmd, s.args, { cwd: s.cwd, env: { ...process.env, ...common, ...s.env }, stdio: ["ignore", out, out], detached: !win, windowsHide: true, shell: win && s.cmd.endsWith(".cmd") });
+    const child = spawn(s.cmd, s.args, { cwd: s.cwd, env: { ...process.env, ...common, ...s.env }, stdio: ["ignore", out, out], detached: true, windowsHide: true, shell: win && s.cmd.endsWith(".cmd") });
     child.unref();
     pids[n] = { wrapper: child.pid }; writePids(pids);
     let ok = false;

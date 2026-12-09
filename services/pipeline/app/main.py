@@ -44,6 +44,8 @@ class RequestContext(BaseHTTPMiddleware):
             log.exception("unhandled error")
             response = problem_response("internal_error", f"unexpected error (requestId {rid})")
         response.headers["X-Request-Id"] = rid
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Cache-Control", "no-store")
         log.info("request", extra={"method": request.method, "path": request.url.path, "status": response.status_code,
                                    "ms": round((time.perf_counter() - started) * 1000)})
         request_id_var.reset(token)

@@ -24,14 +24,18 @@ export function Shell({ brand, children }: { brand: { name: string; tagline: str
       <a className="skip" href="#main">{t("skip")}</a>
       <header className="topbar">
         <Link href="/" className="brand">
-          {brand.name}
-          <small>{brand.tagline}</small>
+          <svg className="brand-mark" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect width="32" height="32" rx="9" fill="var(--primary)" />
+            <path d="M9 21V11.5A2.5 2.5 0 0 1 11.5 9H23v12H11.5A2.5 2.5 0 0 0 9 23.5" fill="none" stroke="var(--on-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M13.5 15.5l2.2 2.2 4.3-4.6" fill="none" stroke="var(--on-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>{brand.name}<small>{brand.tagline}</small></span>
         </Link>
         {!onLogin && (
           <nav aria-label="Main">
-            <Link className="btn" href="/">{t("navClasses")}</Link>
-            <Link className="btn" href="/commons">{t("navCommons")}</Link>
-            <Link className="btn" href="/settings">{t("navSettings")}</Link>
+            <Link className="btn nav" aria-current={path === "/" || path.startsWith("/classes") ? "page" : undefined} href="/">{t("navClasses")}</Link>
+            <Link className="btn nav" aria-current={path.startsWith("/commons") ? "page" : undefined} href="/commons">{t("navCommons")}</Link>
+            <Link className="btn nav" aria-current={path.startsWith("/settings") ? "page" : undefined} href="/settings">{t("navSettings")}</Link>
             <button onClick={() => { clearToken(); router.replace("/login"); }}>{t("signOut")}</button>
           </nav>
         )}

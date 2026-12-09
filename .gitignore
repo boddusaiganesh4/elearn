@@ -13,3 +13,5 @@ test-results/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+backups/
+.run/
