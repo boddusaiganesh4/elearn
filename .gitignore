@@ -1,6 +1,15 @@
-﻿node_modules/
+node_modules/
 .env
 dist/
 __pycache__/
 *.pyc
 .venv/
+.next/
+data/
+*.sqlite3
+*.db
+playwright-report/
+test-results/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

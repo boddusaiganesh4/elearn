@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# Pack files are hash-checked byte for byte: never let git rewrite line endings.
+contracts/fixtures/** -text
+*.opus binary
+*.zip binary
+*.pdf binary
+*.png binary
