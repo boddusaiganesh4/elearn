@@ -1,0 +1,107 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { t, type Key } from "@/i18n";
+import { Dictate, ErrorAlert, fmtTime } from "@/components/common";
+import { ApiProblem } from "@/lib/web/api";
+import { getToken } from "@/lib/web/session";
+import type { JobView, ProblemBody } from "@/lib/types";
+
+const MAX_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 50);
+
+/** multipart upload with progress events (fetch has no upload progress). */
+function upload(url: string, file: File, onProgress: (pct: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let body: ProblemBody;
+      try { body = JSON.parse(xhr.responseText); } catch { body = { type: "about:blank", title: "Upload failed", status: xhr.status }; }
+      reject(new ApiProblem(body));
+    };
+    xhr.onerror = () => reject(new ApiProblem({ type: "about:blank", title: "Network error", status: 0, detail: "The upload did not reach the studio. Check your connection and try again." }));
+    const form = new FormData();
+    form.append("file", file, file.name);
+    xhr.send(form);
+  });
+}
+
+export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, language, onChanged, onGenerate }: {
+  basePath: string; count: number; canAdd: boolean; canGenerate: boolean; regenerate: boolean; language: string;
+  onChanged: () => void; onGenerate: (confirm: boolean) => Promise<void>;
+}) {
+  const [pct, setPct] = useState<number | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [note, setNote] = useState("");
+  const [paste, setPaste] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function send(file: File) {
+    setError(null);
+    setNote("");
+    if (file.size > MAX_MB * 1024 * 1024) return setError(new ApiProblem({ type: "about:blank", title: "Too large", status: 413, detail: t("tooBig", { mb: MAX_MB }) }));
+    try {
+      setPct(0);
+      await upload(`${basePath}/sources`, file, setPct);
+      setNote(t("sourceAdded"));
+      if (input.current) input.current.value = "";
+      setPaste("");
+      onChanged();
+    } catch (e) { setError(e); } finally { setPct(null); }
+  }
+
+  return (
+    <div className="stack">
+      <h2>{t("sourcesTitle")}</h2>
+      <p className="muted">{t("sourcesHelp")}</p>
+      <ErrorAlert error={error} />
+      {canAdd && (
+        <>
+          <div className="field">
+            <label htmlFor="file">{t("uploadFile")}</label>
+            <input id="file" ref={input} type="file" accept="application/pdf,.pdf,text/plain" aria-describedby="limit" />
+            <p id="limit" className="hint">{t("sizeLimit", { mb: MAX_MB })}</p>
+            <button className="primary" disabled={pct !== null} onClick={() => { const f = input.current?.files?.[0]; if (f) void send(f); }}>{pct !== null ? t("uploading") : t("uploadButton")}</button>
+          </div>
+          {pct !== null && (
+            <div role="status"><div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t("uploading")}><span style={{ width: `${pct}%` }} /></div><p>{t("uploadProgress", { pct })}</p></div>
+          )}
+          <div className="field">
+            <label htmlFor="paste">{t("pasteLabel")}</label>
+            <textarea id="paste" style={{ minHeight: 140 }} value={paste} onChange={(e) => setPaste(e.target.value)} />
+            <div className="row" style={{ marginTop: 8 }}>
+              <button disabled={!paste.trim() || pct !== null} onClick={() => void send(new File([paste], "pasted.txt", { type: "text/plain" }))}>{t("pasteButton")}</button>
+              <Dictate lang={language} onText={(x) => setPaste((p) => `${p} ${x}`.trim())} />
+            </div>
+          </div>
+        </>
+      )}
+      <p role="status">{note || (count ? t("sourceStatus", { n: count }) : t("sourceNone"))}</p>
+      {canGenerate && count > 0 && !regenerate && <button className="primary" onClick={() => void onGenerate(false).catch(setError)}>{t("generate")}</button>}
+      {regenerate && (
+        <div>
+          <p className="notice" role="note">{t("regenerateWarn")}</p>
+          {!confirming ? <button onClick={() => setConfirming(true)}>{t("regenerate")}</button> : <button className="danger" onClick={() => void onGenerate(true).catch(setError)}>{t("regenerateConfirm")}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function JobProgress({ job, title, help }: { job?: JobView; title: string; help: string }) {
+  const pct = job?.percent ?? 0;
+  const stage = job?.stage ? t(`stage_${job.stage}` as Key) : "";
+  return (
+    <div className="stack" role="status" aria-live="polite">
+      <h2>{title}</h2>
+      <p className="muted">{help}</p>
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={title}><span style={{ width: `${pct}%` }} /></div>
+      <p>{stage} {job?.status === "queued" ? "(waiting to start)" : `· ${pct}%`}</p>
+      {job?.status === "paused_quota" && <p className="notice">{t("pausedQuota", { time: fmtTime(job.resumesAt) })}</p>}
+    </div>
+  );
+}

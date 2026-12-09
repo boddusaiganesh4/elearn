@@ -1,0 +1,33 @@
+[project]
+name = "alp-pipeline"
+version = "1.0.0"
+description = "Pipeline service: source PDF to reviewed draft, approved draft to pack zip"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+  "pydantic>=2.6",
+  "pymupdf>=1.24",
+  "jsonschema>=4.21",
+  "referencing>=0.35",
+  "PyYAML>=6",
+  "google-genai>=1.0",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+ocr = ["pytesseract", "Pillow"]
+dev = ["pytest>=8", "ruff", "httpx", "openapi-spec-validator>=0.7", "imageio-ffmpeg"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "E702", "E701", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

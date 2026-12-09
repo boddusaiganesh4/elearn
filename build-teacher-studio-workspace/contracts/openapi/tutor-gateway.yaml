@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: ALP Tutor Gateway API
+  version: 1.0.0
+  description: |
+    Owner: AI-3 (platform). Port 8104. The only service that calls Gemini for learners, and the only one holding the learner-facing API key.
+    Rules the implementation must enforce:
+    1. Answer only from paragraphs of the named chapter version, loaded from the registry. Never from model memory.
+    2. If retrieval finds nothing relevant, return grounded=false with the fixed not-in-this-chapter message, without calling the model.
+    3. Return only paragraph IDs that exist in that chapter. Drop any other ID the model invents.
+    4. Rate limit per classCode and per IP. On limit or upstream 429 return 429 with code quota_exhausted and Retry-After.
+    5. Never log question text with a learnerId; the request carries no learnerId on purpose.
+servers:
+  - url: http://localhost:8104
+security: []
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, provider]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  provider: { type: string, enum: [gemini, fake] }
+  /v1/tutor/ask:
+    post:
+      operationId: askTutor
+      summary: Ask a question about one chapter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../schemas/tutor.schema.json#/$defs/AskRequest' }
+      responses:
+        '200':
+          description: Answer
+          content:
+            application/json:
+              schema: { $ref: '../schemas/tutor.schema.json#/$defs/AskResponse' }
+        '404':
+          description: Unknown class, chapter or version
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+        '422':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+        '429':
+          description: Rate limit or upstream quota. Includes Retry-After header.
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+        '503':
+          description: Upstream model unavailable
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }

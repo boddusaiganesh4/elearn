@@ -1,0 +1,152 @@
+"""Small, flat Pydantic schemas used as structured-output schemas (Ref 05: keep them small)."""
+from pydantic import BaseModel, Field
+
+
+class TranslatedItem(BaseModel):
+    id: str
+    standard: str
+    simple: str
+
+
+class TranslateOut(BaseModel):
+    items: list[TranslatedItem]
+
+
+class GlossaryTerm(BaseModel):
+    id: str
+    en: str
+    localized: str
+    definition: str
+    example: str
+    paragraphIds: list[str] = Field(default_factory=list)
+
+
+class GlossaryOut(BaseModel):
+    terms: list[GlossaryTerm]
+
+
+class BackItem(BaseModel):
+    id: str
+    backTranslation: str
+    meaningPreserved: bool
+    issue: str | None = None
+
+
+class BackOut(BaseModel):
+    items: list[BackItem]
+
+
+class EquationOut(BaseModel):
+    ref: str
+    latex: str
+    mathml: str
+    spoken: list[str]
+    issue: str | None = None
+
+
+class FigureOut(BaseModel):
+    ref: str
+    alt: str
+    longDescription: str
+    issue: str | None = None
+
+
+class PageOut(BaseModel):
+    equations: list[EquationOut] = Field(default_factory=list)
+    figures: list[FigureOut] = Field(default_factory=list)
+
+
+class OcrOut(BaseModel):
+    text: str
+
+
+class Cited(BaseModel):
+    paragraphIds: list[str]
+
+
+class SummaryOut(BaseModel):
+    text: str
+    paragraphIds: list[str]
+
+
+class FlashcardOut(BaseModel):
+    id: str
+    front: str
+    back: str
+    termId: str | None = None
+    paragraphIds: list[str]
+
+
+class SummaryCardsOut(BaseModel):
+    summary: SummaryOut
+    flashcards: list[FlashcardOut]
+
+
+class TableOut(BaseModel):
+    id: str
+    title: str
+    columns: list[str]
+    rows: list[list[str]]
+    paragraphIds: list[str]
+
+
+class ComparisonOut(BaseModel):
+    tables: list[TableOut]
+
+
+class OptionOut(BaseModel):
+    id: str
+    text: str
+    ifChosen: str | None = None
+
+
+class QuizItemOut(BaseModel):
+    id: str
+    stem: str
+    options: list[OptionOut]
+    correctOptionId: str
+    hint: str
+    explanation: str
+    difficulty: str | None = None
+    paragraphIds: list[str]
+
+
+class QuizOut(BaseModel):
+    questions: list[QuizItemOut]
+
+
+class NodeOut(BaseModel):
+    id: str
+    parentId: str | None = None
+    depth: int
+    label: str
+    definition: str | None = None
+    example: str | None = None
+    termId: str | None = None
+    examImportant: bool | None = None
+    paragraphIds: list[str]
+
+
+class MindmapOut(BaseModel):
+    nodes: list[NodeOut]
+
+
+class QaItemOut(BaseModel):
+    id: str
+    questions: list[str]
+    answer: str
+    paragraphIds: list[str]
+
+
+class QaOut(BaseModel):
+    items: list[QaItemOut]
+
+
+class LeakItem(BaseModel):
+    quizId: str
+    figureId: str
+    evidence: str
+
+
+class LeakOut(BaseModel):
+    leaks: list[LeakItem]

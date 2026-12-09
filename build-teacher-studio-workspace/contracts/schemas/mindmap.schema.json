@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mindmap.json",
+  "description": "Three-depth map. depth 0 = chapter root, depth 1 = 4 or 5 chunks (the chapter map), depth 2 = node cards. Flat list with parentId so the schema stays simple. Tree integrity is checked by tools/validate_pack.py.",
+  "type": "object",
+  "required": ["schemaVersion", "chapterId", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "nodes": {
+      "type": "array", "minItems": 3,
+      "items": {
+        "type": "object", "required": ["id", "parentId", "depth", "label", "paragraphIds"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/Slug" },
+          "parentId": { "oneOf": [ { "type": "null" }, { "$ref": "common.schema.json#/$defs/Slug" } ] },
+          "depth": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "label": { "type": "string", "maxLength": 60, "description": "Short enough for a 360 px wide screen." },
+          "definition": { "type": "string", "description": "Required at depth 2." },
+          "example": { "type": "string", "description": "Required at depth 2." },
+          "termId": { "$ref": "common.schema.json#/$defs/Slug" },
+          "examImportant": { "type": "boolean", "default": false },
+          "paragraphIds": { "$ref": "common.schema.json#/$defs/ParagraphIdList", "description": "Grounding. A node without valid paragraph IDs is invalid." }
+        }
+      }
+    }
+  }
+}

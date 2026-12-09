@@ -1,0 +1,51 @@
+import { env } from "@/lib/env";
+import { call, ensureOk, registryHeaders } from "@/lib/upstream";
+
+export type PackInfo = { chapterId: string; version: number; contentHash: string; clientBytes: number; manifestUrl: string };
+
+export type ClassMeta = { name: string; subject: string; grade: number; language: string; teacherName?: string };
+
+type ClassIndex = { chapters?: { chapterId: string; version: number }[] };
+
+const url = (p: string) => `${env().registryUrl}${p}`;
+
+export async function upsertClass(classCode: string, meta: ClassMeta): Promise<void> {
+  await ensureOk(
+    await call(url(`/v1/classes/${classCode}`), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...registryHeaders() },
+      body: JSON.stringify(meta),
+      idempotent: true,
+    }),
+  );
+}
+
+export async function uploadPack(zip: ArrayBuffer): Promise<PackInfo> {
+  const res = await ensureOk(
+    await call(url("/v1/packs"), {
+      method: "POST",
+      headers: { "Content-Type": "application/zip", ...registryHeaders() },
+      body: zip,
+      timeoutMs: 120_000,
+    }),
+  );
+  return res.json();
+}
+
+export async function assignChapter(classCode: string, chapterId: string, version: number, changelog?: string): Promise<void> {
+  await ensureOk(
+    await call(url(`/v1/classes/${classCode}/chapters/${chapterId}`), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...registryHeaders() },
+      body: JSON.stringify(changelog ? { version, changelog } : { version }),
+      idempotent: true,
+    }),
+  );
+}
+
+/** Highest version the registry shows this class for a chapter, or 0 when none. */
+export async function registryVersion(classCode: string, chapterId: string): Promise<number> {
+  const res = await ensureOk(await call(url(`/v1/classes/${classCode}`), { idempotent: true }));
+  const index = (await res.json()) as ClassIndex;
+  return index.chapters?.find((c) => c.chapterId === chapterId)?.version ?? 0;
+}

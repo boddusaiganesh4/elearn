@@ -1,0 +1,514 @@
+openapi: 3.1.0
+info:
+  title: ALP Studio API
+  version: 1.0.0
+  description: |
+    Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
+    Teacher routes need Authorization Bearer STUDIO_TOKEN (single-teacher local mode; no accounts in v1).
+    Public routes (tag public) are scoped by classCode and take no auth. They must validate every body against event.schema.json.
+    Studio calls pipeline (8101) and registry (8103) only through their OpenAPI contracts.
+servers:
+  - url: http://localhost:8102
+security:
+  - bearerAuth: []
+tags:
+  - name: classes
+  - name: chapters
+  - name: review
+  - name: publish
+  - name: insights
+  - name: public
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+  /v1/classes:
+    get:
+      tags: [classes]
+      operationId: listClasses
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Class' }
+    post:
+      tags: [classes]
+      operationId: createClass
+      summary: Create a class. Generates the class code and registers it with the registry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateClass' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Class' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [classes]
+      operationId: getClass
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Class' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [chapters]
+      operationId: listChapters
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ChapterProject' }
+    post:
+      tags: [chapters]
+      operationId: createChapter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chapterId, title]
+              additionalProperties: false
+              properties:
+                chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                title: { type: string }
+                license:
+                  type: object
+                  required: [name, redistributable]
+                  properties:
+                    name: { type: string }
+                    attribution: { type: string }
+                    redistributable: { type: boolean }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [chapters]
+      operationId: getChapter
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/sources:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [chapters]
+      operationId: addSource
+      summary: Upload a source file. Studio forwards it to pipeline POST /v1/sources and stores the returned sourceId.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/generate:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: generateDraft
+      summary: Start a pipeline draft job. Idempotency key is derived from classCode, chapterId and the source list.
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [review]
+      operationId: getDraft
+      responses:
+        '200':
+          description: Current draft with revision
+          headers:
+            ETag: { schema: { type: string }, description: The revision number in quotes. }
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [review]
+      operationId: saveDraft
+      summary: Save teacher edits. Requires the lock and If-Match.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string }, description: 'The revision from the last GET, in quotes.' }
+        - { name: X-Lock-Holder, in: header, required: true, schema: { type: string }, description: 'The same holder id that was sent to POST /lock. 423 if it does not match the current lock holder.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../schemas/draft.schema.json' }
+      responses:
+        '200':
+          description: Saved. Body has the new revision.
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/lock:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: acquireLock
+      summary: Single-writer lock with a 10 minute lease. Renew by calling again with the same holder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holder]
+              properties:
+                holder: { type: string, description: Random per browser tab id. }
+      responses:
+        '200':
+          description: Lock held
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lock' }
+        '423': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [review]
+      operationId: releaseLock
+      parameters:
+        - { name: holder, in: query, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Released }
+  /v1/classes/{classCode}/chapters/{chapterId}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: approveDraft
+      summary: Approve. Fails 422 while any unresolved flag of kind number_mismatch, equation_mismatch or missing_citation remains.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approvedBy]
+              properties:
+                approvedBy: { type: string }
+                secondReviewer: { type: string }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/build:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [publish]
+      operationId: buildPack
+      summary: Start the pipeline build job (audio, embeddings, manifest, zip). Only for an approved draft.
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/publish:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [publish]
+      operationId: publishPack
+      summary: Download the built zip from pipeline, upload to registry, assign the version to the class.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changelog: { type: string }
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [chapterId, version, manifestUrl]
+                properties:
+                  chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                  version: { $ref: '../schemas/common.schema.json#/$defs/Version' }
+                  manifestUrl: { type: string }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/insights:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [insights]
+      operationId: getInsights
+      responses:
+        '200':
+          description: Aggregated, never per-child scores by name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Insights' }
+  /v1/classes/{classCode}/questions/{eventId}/reply:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { name: eventId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/Ulid' } }
+    post:
+      tags: [insights]
+      operationId: replyToQuestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 1000 }
+      responses:
+        '204': { description: Stored }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/events:
+    post:
+      tags: [public]
+      operationId: postEvents
+      security: []
+      summary: Learner app uploads queued events in batches of at most 50.
+      description: |
+        Each element must validate against event.schema.json. A repeated eventId counts as a duplicate and is not an error.
+        The response is 202 even if some events were rejected; rejected ones are listed so the client can drop them instead of retrying forever.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              additionalProperties: false
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: '../schemas/event.schema.json' }
+      responses:
+        '202':
+          description: Processed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, duplicates, rejected]
+                properties:
+                  accepted: { type: integer, minimum: 0 }
+                  duplicates: { type: integer, minimum: 0 }
+                  rejected:
+                    type: array
+                    items:
+                      type: object
+                      required: [eventId, reason]
+                      properties:
+                        eventId: { type: string }
+                        reason: { type: string }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/public/classes/{classCode}/replies:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [public]
+      operationId: getReplies
+      security: []
+      summary: Learner app polls for teacher replies to its own escalated questions.
+      parameters:
+        - { name: learnerId, in: query, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/LearnerId' } }
+        - { name: since, in: query, required: false, schema: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [replies]
+                properties:
+                  replies:
+                    type: array
+                    items:
+                      type: object
+                      required: [eventId, text, repliedAt]
+                      properties:
+                        eventId: { $ref: '../schemas/common.schema.json#/$defs/Ulid' }
+                        text: { type: string }
+                        repliedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    classCode:
+      name: classCode
+      in: path
+      required: true
+      schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+    chapterId:
+      name: chapterId
+      in: path
+      required: true
+      schema: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+  schemas:
+    CreateClass:
+      type: object
+      required: [name, subject, grade, language]
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        subject: { type: string }
+        grade: { type: integer, minimum: 1, maximum: 12 }
+        language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
+        teacherName: { type: string }
+    Class:
+      allOf:
+        - { $ref: '#/components/schemas/CreateClass' }
+        - type: object
+          required: [classCode, createdAt]
+          properties:
+            classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+            createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    Lock:
+      type: object
+      required: [holder, expiresAt]
+      properties:
+        holder: { type: string }
+        expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    ChapterProject:
+      type: object
+      required: [classCode, chapterId, title, status, sourceIds, draftRevision]
+      properties:
+        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+        chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+        title: { type: string }
+        status: { type: string, enum: [created, sources_added, drafting, draft_ready, in_review, approved, building, built, published, failed] }
+        sourceIds: { type: array, items: { type: string } }
+        draftRevision: { type: integer, minimum: 0 }
+        publishedVersion: { $ref: '../schemas/common.schema.json#/$defs/Version' }
+        lock: { $ref: '#/components/schemas/Lock' }
+        job:
+          type: object
+          description: Latest pipeline job, mirrored so the UI needs one call.
+          properties:
+            jobId: { type: string }
+            kind: { type: string, enum: [draft, build] }
+            status: { type: string, enum: [queued, running, succeeded, failed, paused_quota, cancelled] }
+            stage: { type: string }
+            percent: { type: integer }
+            resumesAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    Insights:
+      type: object
+      required: [activeLearners, quizzes, flaggedSentences, escalatedQuestions]
+      properties:
+        activeLearners: { type: integer, minimum: 0 }
+        quizzes:
+          type: array
+          items:
+            type: object
+            required: [quizId, attempts, correctRate]
+            properties:
+              quizId: { type: string }
+              attempts: { type: integer }
+              correctRate: { type: number, minimum: 0, maximum: 1 }
+              mostChosenWrongOptionId: { type: string }
+        flaggedSentences:
+          type: array
+          items:
+            type: object
+            required: [sentenceId, count]
+            properties:
+              sentenceId: { $ref: '../schemas/common.schema.json#/$defs/SentenceId' }
+              count: { type: integer }
+        escalatedQuestions:
+          type: array
+          items:
+            type: object
+            required: [eventId, questionText, occurredAt, replied]
+            properties:
+              eventId: { $ref: '../schemas/common.schema.json#/$defs/Ulid' }
+              questionText: { type: string }
+              occurredAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+              replied: { type: boolean }

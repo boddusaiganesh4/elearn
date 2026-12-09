@@ -1,0 +1,49 @@
+"""Build job: audio -> embed -> package -> done. Never re-translates, re-numbers or re-orders approved text."""
+from app.jobs.context import JobContext
+from app.jobs.store import read_json, write_json
+from app.llm.local import LocalModelMissing
+from app.stages.audio import run_audio
+from app.stages.embed import run_embeddings
+from app.stages.package import run_validator, validation_failure, write_pack, zip_pack
+
+
+def _remember_models(ctx: JobContext) -> list[str]:
+    path = ctx.dir / "models.json"
+    models = sorted(set(read_json(path) or []) | set(ctx.provider.models_used()))
+    write_json(path, models)
+    return models
+
+
+def run_build(ctx: JobContext) -> None:
+    req, provider = ctx.request, ctx.provider
+    draft, options = req["draft"], req.get("options") or {}
+    levels = options.get("audioLevels") or ["simple", "standard"]
+    pack_dir = ctx.dir / "pack"
+    provider.reset_models_used()
+    warnings: list[str] = []
+
+    ctx.progress("audio", 1)
+    if options.get("audio", True) and not (pack_dir / "audio.json").is_file():
+        try:
+            run_audio(provider, draft, levels, pack_dir, ctx.dir, ctx.ticker("audio", 1, 69))
+        except LocalModelMissing as exc:
+            warnings.append(f"audio skipped: {exc}")
+    models = _remember_models(ctx)
+    ctx.progress("embed", 70)
+    if options.get("embeddings", True) and not (pack_dir / "embeddings.json").is_file():
+        try:
+            run_embeddings(provider, draft, pack_dir, ctx.dir, ctx.ticker("embed", 70, 84))
+        except LocalModelMissing as exc:
+            warnings.append(f"embeddings skipped: {exc}")
+    models = _remember_models(ctx)
+    ctx.progress("package", 85)
+    manifest = write_pack(pack_dir, draft, req["license"], req["version"], models, ctx.store.draft_media_dir(draft["draftId"]))
+    ok, lines = run_validator(pack_dir)
+    if not ok:
+        raise validation_failure(lines)
+    ctx.progress("package", 95)
+    client_bytes = zip_pack(pack_dir, ctx.store.artifact_path(ctx.job_id))
+    result = {"artifactUrl": f"/v1/jobs/{ctx.job_id}/artifact", "clientBytes": client_bytes}
+    ctx.store.update(ctx.job_id, status="succeeded", stage="done", percent=100, result=result)
+    if warnings or manifest:
+        write_json(ctx.dir / "build-warnings.json", warnings + [ln for ln in lines if ln.startswith("WARN")])

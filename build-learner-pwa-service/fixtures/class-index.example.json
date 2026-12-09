@@ -1,0 +1,18 @@
+{
+  "classCode": "K7M2QX",
+  "name": "Class 10 Science (Hindi medium)",
+  "subject": "Science",
+  "grade": 10,
+  "language": "hi",
+  "teacherName": "Mrs. Lakshmi",
+  "chapters": [
+    {
+      "chapterId": "how-plants-make-food",
+      "title": "How plants make food",
+      "version": 1,
+      "manifestUrl": "/packs/how-plants-make-food/1/manifest.json",
+      "publishedAt": "2026-12-01T10:00:00Z",
+      "clientBytes": 20936
+    }
+  ]
+}

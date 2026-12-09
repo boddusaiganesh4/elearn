@@ -1,0 +1,287 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+
+jobs:
+  # Decides which lane jobs need to run (path filtering).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      contracts: ${{ steps.filter.outputs.contracts }}
+      pipeline: ${{ steps.filter.outputs.pipeline }}
+      studio_api: ${{ steps.filter.outputs.studio_api }}
+      studio_web: ${{ steps.filter.outputs.studio_web }}
+      registry: ${{ steps.filter.outputs.registry }}
+      tutor_gateway: ${{ steps.filter.outputs.tutor_gateway }}
+      eval: ${{ steps.filter.outputs.eval }}
+      learner: ${{ steps.filter.outputs.learner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - 'contracts/**'
+              - 'tools/**'
+              - 'reference-snippets/**'
+              - '.github/workflows/ci.yml'
+            contracts: *shared
+            pipeline:
+              - *shared
+              - 'services/pipeline/**'
+            studio_api:
+              - *shared
+              - 'services/studio/api/**'
+            studio_web:
+              - *shared
+              - 'services/studio/web/**'
+            registry:
+              - *shared
+              - 'services/platform/registry/**'
+            tutor_gateway:
+              - *shared
+              - 'services/platform/tutor-gateway/**'
+            eval:
+              - *shared
+              - 'services/platform/eval/**'
+            learner:
+              - *shared
+              - 'services/learner/**'
+
+  # The contracts and the golden packs must be valid, with no warnings at all.
+  contracts:
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - run: pip install -r tools/requirements.txt
+      - name: Contracts are valid (every line must say ok)
+        run: |
+          set -o pipefail
+          python3 -W error tools/validate_contracts.py | tee /tmp/contracts.log
+          if grep -v '^ok' /tmp/contracts.log; then echo "::error::validate_contracts.py printed something other than ok"; exit 1; fi
+      - name: Golden packs are valid (0 errors, 0 warnings)
+        run: |
+          set -o pipefail
+          for v in 1 2; do
+            python3 tools/validate_pack.py contracts/fixtures/golden-pack-v$v --strict | tee /tmp/golden-$v.log
+            grep -q '^0 error(s), 0 warning(s)$' /tmp/golden-$v.log
+          done
+      - name: The tampered pack must be rejected
+        run: "! python3 tools/validate_pack.py contracts/fixtures/invalid-hash-mismatch.zip"
+
+  pipeline:
+    needs: changes
+    if: needs.changes.outputs.pipeline == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: hashFiles('services/pipeline/pyproject.toml') != ''
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/pipeline/pyproject.toml
+      - name: Install, lint, test
+        if: hashFiles('services/pipeline/pyproject.toml') != ''
+        run: |
+          pip install -r ../../tools/requirements.txt
+          pip install -e ".[dev]"
+          ruff check .
+          pytest
+
+  studio-api:
+    needs: changes
+    if: needs.changes.outputs.studio_api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/studio/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: hashFiles('services/studio/api/pyproject.toml') != ''
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/studio/api/pyproject.toml
+      - name: Install, lint, test
+        if: hashFiles('services/studio/api/pyproject.toml') != ''
+        run: |
+          pip install -r ../../../tools/requirements.txt
+          pip install -e ".[dev]"
+          ruff check .
+          pytest
+
+  registry:
+    needs: changes
+    if: needs.changes.outputs.registry == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/platform/registry
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/platform/registry/pyproject.toml
+      - run: pip install -r ../../../tools/requirements.txt -e ".[dev]"
+      - run: ruff check .
+      - run: pytest
+
+  tutor-gateway:
+    needs: changes
+    if: needs.changes.outputs.tutor_gateway == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/platform/tutor-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/platform/tutor-gateway/pyproject.toml
+      - run: pip install -r ../../../tools/requirements.txt -e ".[dev]"
+      - run: ruff check .
+      - run: pytest
+
+  eval:
+    needs: changes
+    if: needs.changes.outputs.eval == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/platform/eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/platform/eval/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - run: pytest
+
+  # Both platform services as real processes: upload, install, delta update, ask.
+  platform-smoke:
+    needs: [changes, registry, tutor-gateway, eval]
+    if: always() && !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.registry == 'true' || needs.changes.outputs.tutor_gateway == 'true' || needs.changes.outputs.eval == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            services/platform/registry/pyproject.toml
+            services/platform/tutor-gateway/pyproject.toml
+      - run: pip install -r tools/requirements.txt -e services/platform/registry -e services/platform/tutor-gateway -r services/platform/eval/requirements.txt
+      - run: python services/platform/scripts/smoke.py
+
+  studio-web:
+    needs: changes
+    if: needs.changes.outputs.studio_web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/studio/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: hashFiles('services/studio/web/package-lock.json') != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: services/studio/web/package-lock.json
+      - name: Install, lint, typecheck, test
+        if: hashFiles('services/studio/web/package-lock.json') != ''
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npx vitest run
+
+  learner:
+    needs: changes
+    if: needs.changes.outputs.learner == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/learner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: hashFiles('services/learner/package-lock.json') != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: services/learner/package-lock.json
+      - name: Install, lint, typecheck, test
+        if: hashFiles('services/learner/package-lock.json') != ''
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npx vitest run
+
+  # Optional: the learner's Playwright suite against the stub servers in tools/stubs.py.
+  e2e-offline:
+    needs: [changes, learner]
+    if: needs.changes.outputs.learner == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: hashFiles('services/learner/playwright.config.ts') != ''
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - uses: actions/setup-node@v4
+        if: hashFiles('services/learner/playwright.config.ts') != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: services/learner/package-lock.json
+      - name: Playwright suite against the stubs
+        if: hashFiles('services/learner/playwright.config.ts') != ''
+        run: |
+          pip install -r tools/requirements.txt
+          python tools/stubs.py registry --pack-version 1 &
+          python tools/stubs.py tutor &
+          python tools/stubs.py studio-public &
+          cd services/learner
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test

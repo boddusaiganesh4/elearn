@@ -1,0 +1,153 @@
+import { and, asc, eq, gt } from "drizzle-orm";
+import { db } from "@/db";
+import { chapters, locks, type LicenseInfo } from "@/db/schema";
+import { ApiError, fail } from "@/lib/http";
+import { errorsFor } from "@/lib/schemas";
+import { env } from "@/lib/env";
+import { uploadSource } from "@/lib/clients/pipeline";
+import { UpstreamError } from "@/lib/upstream";
+import { assertChapterId, assertClassCode, getClassRow } from "@/lib/service/classes";
+import type { ChapterProject, ChapterStatus } from "@/lib/types";
+
+export type ChapterRow = typeof chapters.$inferSelect;
+
+export const DEFAULT_LICENSE: LicenseInfo = { name: "Teacher-authored", redistributable: true };
+
+/** Legal transitions from Ref 02, section 3. Used by tests and by assertStatus. */
+export const TRANSITIONS: Record<ChapterStatus, ChapterStatus[]> = {
+  created: ["sources_added"],
+  sources_added: ["sources_added", "drafting"],
+  drafting: ["draft_ready", "failed"],
+  draft_ready: ["in_review", "approved", "drafting"],
+  in_review: ["in_review", "approved", "drafting"],
+  approved: ["building", "in_review"],
+  building: ["built", "failed"],
+  built: ["published", "approved", "in_review"],
+  published: ["in_review", "building"],
+  failed: ["drafting", "building", "sources_added", "approved"],
+};
+
+export async function activeLock(classCode: string, chapterId: string) {
+  const [lock] = await db
+    .select()
+    .from(locks)
+    .where(and(eq(locks.classCode, classCode), eq(locks.chapterId, chapterId), gt(locks.expiresAt, new Date())));
+  return lock;
+}
+
+export async function toProject(row: ChapterRow): Promise<ChapterProject> {
+  const lock = await activeLock(row.classCode, row.chapterId);
+  return {
+    classCode: row.classCode,
+    chapterId: row.chapterId,
+    title: row.title,
+    status: row.status as ChapterStatus,
+    sourceIds: row.sourceIds,
+    draftRevision: row.draftRevision,
+    ...(row.publishedVersion ? { publishedVersion: row.publishedVersion } : {}),
+    ...(lock ? { lock: { holder: lock.holder, expiresAt: lock.expiresAt.toISOString() } } : {}),
+    ...(row.job ? { job: row.job } : {}),
+    license: row.license,
+    ...(row.error ? { error: row.error } : {}),
+  };
+}
+
+export async function getChapterRow(classCode: string, chapterId: string): Promise<ChapterRow> {
+  assertClassCode(classCode);
+  assertChapterId(chapterId);
+  const [row] = await db.select().from(chapters).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
+  if (!row) throw fail.notFound(`There is no chapter ${chapterId} in class ${classCode}.`);
+  return row;
+}
+
+export async function setChapter(classCode: string, chapterId: string, patch: Partial<typeof chapters.$inferInsert>) {
+  const [row] = await db
+    .update(chapters)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)))
+    .returning();
+  return row;
+}
+
+export async function listChapters(classCode: string): Promise<ChapterProject[]> {
+  await getClassRow(classCode);
+  const rows = await db.select().from(chapters).where(eq(chapters.classCode, classCode)).orderBy(asc(chapters.updatedAt));
+  return Promise.all(rows.map(toProject));
+}
+
+export function parseLicense(raw: unknown): LicenseInfo {
+  if (raw === undefined) return DEFAULT_LICENSE;
+  const l = raw as Record<string, unknown>;
+  const ok = l && typeof l.name === "string" && l.name.trim() && typeof l.redistributable === "boolean";
+  if (!ok) throw fail.validation("The licence needs a name and a redistributable yes/no.", [{ path: "/license", message: "name and redistributable are required" }]);
+  return {
+    name: (l.name as string).trim(),
+    redistributable: l.redistributable as boolean,
+    ...(typeof l.attribution === "string" && l.attribution.trim() ? { attribution: l.attribution.trim() } : {}),
+  };
+}
+
+export async function createChapter(classCode: string, body: unknown): Promise<ChapterProject> {
+  await getClassRow(classCode);
+  const b = (body ?? {}) as Record<string, unknown>;
+  const errors = errorsFor("common.schema.json#/$defs/ChapterId", b.chapterId).map((e) => ({ path: "/chapterId", message: e.message }));
+  if (typeof b.title !== "string" || !b.title.trim()) errors.push({ path: "/title", message: "is required" });
+  if (errors.length) throw fail.validation("The chapter details are not valid.", errors);
+  const license = parseLicense(b.license);
+  const inserted = await db
+    .insert(chapters)
+    .values({ classCode, chapterId: b.chapterId as string, title: (b.title as string).trim(), license })
+    .onConflictDoNothing()
+    .returning();
+  if (!inserted.length) throw fail.conflict(`A chapter called ${b.chapterId} already exists in this class.`);
+  return toProject(inserted[0]);
+}
+
+export async function getChapter(classCode: string, chapterId: string): Promise<ChapterProject> {
+  return toProject(await getChapterRow(classCode, chapterId));
+}
+
+const SOURCE_STATES: ChapterStatus[] = ["created", "sources_added", "failed"];
+
+function upstreamToApi(e: unknown): never {
+  if (e instanceof ApiError) throw e;
+  if (e instanceof UpstreamError) {
+    const { status, detail } = e.problem;
+    if (status === 413) throw new ApiError(413, "payload_too_large", detail ?? "The file is too large.");
+    if (status === 415) throw new ApiError(415, "unsupported_media", detail ?? "Upload a PDF or paste text.");
+  }
+  throw new ApiError(503, "upstream_unavailable", "The pipeline is not available right now. Try again in a minute.");
+}
+
+export async function addSource(classCode: string, chapterId: string, req: Request): Promise<ChapterProject> {
+  const row = await getChapterRow(classCode, chapterId);
+  if (!SOURCE_STATES.includes(row.status as ChapterStatus)) {
+    throw fail.conflict("Sources can only be added before a draft is generated, or after a failed draft.");
+  }
+  const limit = env().maxUploadMb * 1024 * 1024;
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > limit + 64 * 1024) throw new ApiError(413, "payload_too_large", `The file is larger than ${env().maxUploadMb} MB.`);
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    throw fail.validation("Send the file as multipart/form-data with a field called file.");
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) throw fail.validation("Send the file as multipart/form-data with a field called file.", [{ path: "/file", message: "is required" }]);
+  if (file.size > limit) throw new ApiError(413, "payload_too_large", `The file is larger than ${env().maxUploadMb} MB.`);
+  let sourceId: string;
+  try {
+    sourceId = (await uploadSource(file, file.name || "upload")).sourceId;
+  } catch (e) {
+    upstreamToApi(e);
+  }
+  const updated = await setChapter(classCode, chapterId, {
+    sourceIds: [...row.sourceIds, sourceId],
+    status: "sources_added",
+    error: null,
+  });
+  return toProject(updated);
+}
+
+export { upstreamToApi };

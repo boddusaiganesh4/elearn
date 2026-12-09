@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.0",
+  "chapterId": "how-plants-make-food",
+  "nodes": [
+    {
+      "id": "root",
+      "parentId": null,
+      "depth": 0,
+      "label": "पौधे भोजन कैसे बनाते हैं",
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "inputs",
+      "parentId": "root",
+      "depth": 1,
+      "label": "क्या चाहिए",
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "name",
+      "parentId": "root",
+      "depth": 1,
+      "label": "इसका नाम",
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "place",
+      "parentId": "root",
+      "depth": 1,
+      "label": "कहाँ होता है",
+      "paragraphIds": [
+        "p003"
+      ]
+    },
+    {
+      "id": "green",
+      "parentId": "root",
+      "depth": 1,
+      "label": "हरा पदार्थ",
+      "paragraphIds": [
+        "p003"
+      ]
+    },
+    {
+      "id": "card-inputs",
+      "parentId": "inputs",
+      "depth": 2,
+      "label": "धूप, पानी, गैस",
+      "definition": "पौधे को तीन चीज़ें चाहिए: धूप, पानी और कार्बन डाइऑक्साइड।",
+      "example": "धूप में रखा पौधा तेज़ी से बढ़ता है।",
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "card-name",
+      "parentId": "name",
+      "depth": 2,
+      "label": "प्रकाश संश्लेषण",
+      "definition": "धूप की मदद से भोजन बनाने की क्रिया।",
+      "example": "पौधा पत्तियों में अपना खाना पकाता है।",
+      "termId": "photosynthesis",
+      "examImportant": true,
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "card-place",
+      "parentId": "place",
+      "depth": 2,
+      "label": "पत्तियाँ",
+      "definition": "भोजन बनाने का मुख्य स्थान पत्तियाँ हैं।",
+      "example": "हरी पत्तियाँ धूप की ओर मुड़ती हैं।",
+      "paragraphIds": [
+        "p003"
+      ]
+    },
+    {
+      "id": "card-green",
+      "parentId": "green",
+      "depth": 2,
+      "label": "क्लोरोफिल",
+      "definition": "हरा पदार्थ जो धूप को पकड़ता है।",
+      "example": "पत्ती का हरा रंग इसी से है।",
+      "termId": "chlorophyll",
+      "examImportant": true,
+      "paragraphIds": [
+        "p003"
+      ]
+    }
+  ]
+}

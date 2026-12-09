@@ -1,0 +1,131 @@
+import { EVENTS_URL } from "../api/config";
+import { ApiError, NetworkError, problemFrom, request } from "../api/http";
+import { db, getProfile, logDebug, type OutboxRow } from "../db/db";
+import { nowIso, ulid } from "../lib/crypto";
+import type { EventType, LearnerEvent } from "../lib/types";
+
+export interface EventContext {
+  classCode: string;
+  chapterId: string;
+  chapterVersion: number;
+}
+
+export interface PostResult {
+  accepted: number;
+  duplicates: number;
+  rejected: { eventId: string; reason: string }[];
+}
+
+const MAX_BATCH = 50;
+const MAX_DELAY_MS = 60 * 60 * 1000;
+
+/** Exponential backoff with jitter, capped at one hour. */
+export function backoffDelay(attempts: number, random: () => number = Math.random): number {
+  const base = Math.min(MAX_DELAY_MS, 5000 * 2 ** attempts);
+  return Math.round(base * (0.5 + random() * 0.5));
+}
+
+/**
+ * Queue one event. Progress events are only created when the learner chose to share progress;
+ * question_escalated is always allowed here because the caller has already collected per-question consent.
+ */
+export async function recordEvent(type: EventType, payload: Record<string, unknown>, ctx: EventContext): Promise<LearnerEvent | null> {
+  const profile = await getProfile();
+  if (type !== "question_escalated" && !profile.shareProgress) return null;
+  if (ctx.classCode === "imported") return null;
+  const event: LearnerEvent = {
+    eventId: ulid(),
+    type,
+    classCode: ctx.classCode,
+    learnerId: profile.learnerId,
+    occurredAt: nowIso(),
+    chapterId: ctx.chapterId,
+    chapterVersion: ctx.chapterVersion,
+    payload,
+  };
+  await db.outbox.put({ eventId: event.eventId, event, attempts: 0, nextTryAt: 0 });
+  return event;
+}
+
+export async function postEvents(events: LearnerEvent[]): Promise<PostResult> {
+  const res = await request(`${EVENTS_URL}/v1/events`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ events }),
+  });
+  if (res.status !== 202 && !res.ok) throw await problemFrom(res);
+  return (await res.json()) as PostResult;
+}
+
+let inFlight: Promise<FlushSummary> | null = null;
+
+export interface FlushSummary {
+  sent: number;
+  dropped: number;
+  failed: number;
+}
+
+async function flushOnce(now: number, post: typeof postEvents): Promise<FlushSummary> {
+  const summary: FlushSummary = { sent: 0, dropped: 0, failed: 0 };
+  for (;;) {
+    const due: OutboxRow[] = await db.outbox.where("nextTryAt").belowOrEqual(now).limit(MAX_BATCH).toArray();
+    if (!due.length) return summary;
+    try {
+      const result = await post(due.map((r) => r.event));
+      const rejected = new Set(result.rejected.map((r) => r.eventId));
+      for (const r of result.rejected) await logDebug(`event ${r.eventId} rejected: ${r.reason}`);
+      await db.outbox.bulkDelete(due.map((r) => r.eventId));
+      summary.dropped += rejected.size;
+      summary.sent += due.length - rejected.size;
+    } catch (e) {
+      const permanent = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
+      if (permanent) {
+        await logDebug(`batch dropped: ${e.code}`);
+        await db.outbox.bulkDelete(due.map((r) => r.eventId));
+        summary.dropped += due.length;
+        continue;
+      }
+      if (!(e instanceof NetworkError) && !(e instanceof ApiError)) throw e;
+      for (const r of due) {
+        await db.outbox.update(r.eventId, { attempts: r.attempts + 1, nextTryAt: now + backoffDelay(r.attempts + 1) });
+      }
+      summary.failed += due.length;
+      return summary;
+    }
+  }
+}
+
+/** Send everything that is due, 50 at a time. Safe to call from many triggers at once. */
+export function flushOutbox(now: number = Date.now(), post: typeof postEvents = postEvents): Promise<FlushSummary> {
+  if (inFlight) return inFlight;
+  inFlight = flushOnce(now, post).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+export async function pollReplies(classCode: string, learnerId: string): Promise<number> {
+  const last = (await db.replies.toArray()).map((r) => r.repliedAt).sort().pop();
+  const q = new URLSearchParams({ learnerId });
+  if (last) q.set("since", last);
+  const res = await request(`${EVENTS_URL}/v1/public/classes/${classCode}/replies?${q}`);
+  if (!res.ok) throw await problemFrom(res);
+  const body = (await res.json()) as { replies: { eventId: string; text: string; repliedAt: string }[] };
+  let added = 0;
+  for (const r of body.replies ?? []) {
+    if (await db.replies.get(r.eventId)) continue;
+    await db.replies.put({ ...r, seen: false });
+    added++;
+  }
+  return added;
+}
+
+/** Flush, then poll replies. All failures are swallowed: the app works offline. */
+export async function syncNow(classCode: string | undefined): Promise<void> {
+  try {
+    await flushOutbox();
+    if (classCode) await pollReplies(classCode, (await getProfile()).learnerId);
+  } catch {
+    /* offline or server down: try again on the next trigger */
+  }
+}

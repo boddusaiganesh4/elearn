@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Regenerates contracts/fixtures/* (deterministic; no ffmpeg needed). The fixture is ORIGINAL sample text written for this project (not NCERT).
+Hindi wording is illustrative and must be reviewed by a native speaker before any demo.
+Run: python tools/build_golden_fixture.py
+"""
+import base64
+import hashlib
+import json
+import math
+import random
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FX = ROOT / "contracts" / "fixtures"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validate_pack import content_hash  # noqa: E402
+
+CH = "how-plants-make-food"
+T = lambda tid, txt: f"[[{tid}|{txt}]]"  # noqa: E731
+PS, CL = T("photosynthesis", "प्रकाश संश्लेषण"), T("chlorophyll", "क्लोरोफिल")
+
+
+def sent(pid, n, source, standard, simple, status="verified", conf=0.95):
+    return {"id": f"{pid}.s{n:02d}", "source": source, "standard": standard, "simple": simple, "status": status, "confidence": conf}
+
+
+def build_content(v):
+    s2 = "पत्तियों में {c} होता है, जो एक हरा पदार्थ है और सूर्य के प्रकाश को ग्रहण करता है।".format(c=CL)
+    if v == 2:  # one sentence improved in v2 to exercise delta updates
+        s2 = "पत्तियों में {c} नाम का हरा पदार्थ होता है, जो सूर्य के प्रकाश को ग्रहण करता है।".format(c=CL)
+    return {
+        "schemaVersion": "1.0", "chapterId": CH,
+        "title": {"source": "How plants make food", "target": "पौधे भोजन कैसे बनाते हैं"},
+        "sourceLanguage": "en", "targetLanguage": "hi",
+        "paragraphs": [
+            {"id": "p001", "kind": "heading", "headingLevel": 1, "sentences": [sent("p001", 1, "How plants make food", "पौधे भोजन कैसे बनाते हैं", "पौधे अपना खाना कैसे बनाते हैं")]},
+            {"id": "p002", "kind": "text", "sentences": [
+                sent("p002", 1, "Plants make their own food using sunlight, water and carbon dioxide.", "पौधे सूर्य के प्रकाश, जल और कार्बन डाइऑक्साइड की सहायता से अपना भोजन स्वयं बनाते हैं।", "पौधे धूप, पानी और हवा की एक गैस से अपना खाना खुद बनाते हैं।"),
+                sent("p002", 2, "This process is called photosynthesis.", f"इस प्रक्रिया को {PS} कहते हैं।", f"इस काम को {PS} कहते हैं।")]},
+            {"id": "p003", "kind": "text", "sentences": [
+                sent("p003", 1, "Photosynthesis happens mostly in the leaves.", f"{PS} मुख्य रूप से पत्तियों में होता है।", f"{PS} ज़्यादातर पत्तियों में होता है।"),
+                sent("p003", 2, "Leaves contain chlorophyll, a green substance that captures sunlight.", s2, f"पत्तियों में {CL} नाम का हरा पदार्थ होता है। यह धूप को पकड़ता है।")]},
+            {"id": "p004", "kind": "equation", "equationId": "overall-reaction", "sentences": [
+                sent("p004", 1, "The overall reaction is shown below.", "कुल अभिक्रिया नीचे दिखाई गई है।", "पूरी क्रिया नीचे लिखी है।")]},
+            {"id": "p005", "kind": "figure", "figureId": "leaf-gas-exchange", "sentences": [
+                sent("p005", 1, "A leaf takes in carbon dioxide and gives out oxygen.", "पत्ती कार्बन डाइऑक्साइड लेती है और ऑक्सीजन छोड़ती है।", "पत्ती हवा से कार्बन डाइऑक्साइड लेती है और ऑक्सीजन बाहर निकालती है।")]},
+        ],
+        "equations": [{"id": "overall-reaction", "latex": "6CO_2 + 6H_2O \\rightarrow C_6H_{12}O_6 + 6O_2",
+                       "mathml": "<math><mrow><mn>6</mn><msub><mi>CO</mi><mn>2</mn></msub><mo>+</mo><mn>6</mn><msub><mi>H</mi><mn>2</mn></msub><mi>O</mi><mo>→</mo><msub><mi>C</mi><mn>6</mn></msub><msub><mi>H</mi><mn>12</mn></msub><msub><mi>O</mi><mn>6</mn></msub><mo>+</mo><mn>6</mn><msub><mi>O</mi><mn>2</mn></msub></mrow></math>",
+                       "spoken": ["छह कार्बन डाइऑक्साइड के अणु और छह जल के अणु मिलते हैं।", "प्रकाश की ऊर्जा से ये एक ग्लूकोज़ अणु और छह ऑक्सीजन के अणु बनाते हैं।"]}],
+        "figures": [{"id": "leaf-gas-exchange", "file": "media/leaf-gas-exchange.svg", "alt": "पत्ती में गैसों के आने और जाने को दिखाने वाला चित्र",
+                     "longDescription": "एक हरी पत्ती का सरल चित्र। बाईं ओर से एक तीर पत्ती के अंदर जाता है और दाईं ओर एक तीर पत्ती से बाहर आता है। दोनों तीरों के पास एक-एक गैस का नाम लिखा है।"}],
+    }
+
+
+GLOSSARY = {"schemaVersion": "1.0", "chapterId": CH, "glossaryVersion": 1, "terms": [
+    {"id": "photosynthesis", "en": "photosynthesis", "localized": "प्रकाश संश्लेषण", "definition": "वह क्रिया जिसमें पौधे धूप की मदद से अपना भोजन बनाते हैं।", "example": "जैसे आप रसोई में खाना पकाते हैं, वैसे ही पौधा पत्तियों में अपना खाना पकाता है।", "status": "locked", "paragraphIds": ["p002", "p003"]},
+    {"id": "chlorophyll", "en": "chlorophyll", "localized": "क्लोरोफिल", "definition": "पत्तियों का हरा पदार्थ जो धूप को पकड़ता है।", "example": "पत्ती का हरा रंग इसी की वजह से होता है।", "status": "locked", "paragraphIds": ["p003"]}]}
+
+STUDY = {"schemaVersion": "1.0", "chapterId": CH,
+         "summary": {"text": f"पौधे धूप, पानी और एक गैस से अपना खाना बनाते हैं। इसे {PS} कहते हैं। यह ज़्यादातर पत्तियों में होता है, जहाँ {CL} धूप को पकड़ता है।", "paragraphIds": ["p002", "p003"]},
+         "workedExamples": [],
+         "flashcards": [
+             {"id": "card-photosynthesis", "front": "प्रकाश संश्लेषण", "back": "पौधे का धूप से भोजन बनाना", "termId": "photosynthesis", "paragraphIds": ["p002"]},
+             {"id": "card-chlorophyll", "front": "क्लोरोफिल", "back": "पत्ती का हरा पदार्थ जो धूप को पकड़ता है", "termId": "chlorophyll", "paragraphIds": ["p003"]}],
+         "quiz": [
+             {"id": "quiz-chlorophyll-role", "type": "mcq", "stem": "पत्तियों के हरे पदार्थ का क्या काम है?",
+              "options": [{"id": "a", "text": "धूप को पकड़ना"}, {"id": "b", "text": "जड़ से पानी खींचना", "ifChosen": "पानी जड़ से आता है, पर हरा पदार्थ यह काम नहीं करता। पत्तियों वाला पैराग्राफ फिर पढ़ें।"}, {"id": "c", "text": "फूल को रंग देना", "ifChosen": "इस पैराग्राफ में फूलों की बात नहीं है। देखिए हरा पदार्थ किस चीज़ को पकड़ता है।"}],
+              "correctOptionId": "a", "hint": "वाक्य में 'पकड़ता है' शब्द ढूँढिए।", "explanation": "हरा पदार्थ क्लोरोफिल है और वह धूप को पकड़ता है।", "difficulty": "easy", "paragraphIds": ["p003"]},
+             {"id": "quiz-where-happens", "type": "mcq", "stem": "प्रकाश संश्लेषण मुख्य रूप से कहाँ होता है?",
+              "options": [{"id": "a", "text": "जड़ों में", "ifChosen": "जड़ें पानी लेती हैं, पर भोजन बनाने का मुख्य काम कहीं और होता है। पैराग्राफ फिर देखिए।"}, {"id": "b", "text": "पत्तियों में"}, {"id": "c", "text": "तने में", "ifChosen": "तना पौधे को सहारा देता है। भोजन कहाँ बनता है, यह पैराग्राफ में लिखा है।"}],
+              "correctOptionId": "b", "hint": "हरे रंग वाला हिस्सा सोचिए।", "explanation": "यह क्रिया मुख्य रूप से पत्तियों में होती है।", "difficulty": "easy", "paragraphIds": ["p003"]}]}
+
+MINDMAP = {"schemaVersion": "1.0", "chapterId": CH, "nodes": [
+    {"id": "root", "parentId": None, "depth": 0, "label": "पौधे भोजन कैसे बनाते हैं", "paragraphIds": ["p002"]},
+    {"id": "inputs", "parentId": "root", "depth": 1, "label": "क्या चाहिए", "paragraphIds": ["p002"]},
+    {"id": "name", "parentId": "root", "depth": 1, "label": "इसका नाम", "paragraphIds": ["p002"]},
+    {"id": "place", "parentId": "root", "depth": 1, "label": "कहाँ होता है", "paragraphIds": ["p003"]},
+    {"id": "green", "parentId": "root", "depth": 1, "label": "हरा पदार्थ", "paragraphIds": ["p003"]},
+    {"id": "card-inputs", "parentId": "inputs", "depth": 2, "label": "धूप, पानी, गैस", "definition": "पौधे को तीन चीज़ें चाहिए: धूप, पानी और कार्बन डाइऑक्साइड।", "example": "धूप में रखा पौधा तेज़ी से बढ़ता है।", "paragraphIds": ["p002"]},
+    {"id": "card-name", "parentId": "name", "depth": 2, "label": "प्रकाश संश्लेषण", "definition": "धूप की मदद से भोजन बनाने की क्रिया।", "example": "पौधा पत्तियों में अपना खाना पकाता है।", "termId": "photosynthesis", "examImportant": True, "paragraphIds": ["p002"]},
+    {"id": "card-place", "parentId": "place", "depth": 2, "label": "पत्तियाँ", "definition": "भोजन बनाने का मुख्य स्थान पत्तियाँ हैं।", "example": "हरी पत्तियाँ धूप की ओर मुड़ती हैं।", "paragraphIds": ["p003"]},
+    {"id": "card-green", "parentId": "green", "depth": 2, "label": "क्लोरोफिल", "definition": "हरा पदार्थ जो धूप को पकड़ता है।", "example": "पत्ती का हरा रंग इसी से है।", "termId": "chlorophyll", "examImportant": True, "paragraphIds": ["p003"]}]}
+
+QA = {"schemaVersion": "1.0", "chapterId": CH, "items": [
+    {"id": "what-is-photosynthesis", "questions": ["प्रकाश संश्लेषण क्या है?", "पौधे अपना खाना कैसे बनाते हैं?", "What is photosynthesis?"], "answer": f"{PS} वह क्रिया है जिसमें पौधे धूप, पानी और कार्बन डाइऑक्साइड से अपना भोजन बनाते हैं।", "paragraphIds": ["p002"]},
+    {"id": "what-is-chlorophyll", "questions": ["क्लोरोफिल क्या है?", "पत्तियाँ हरी क्यों होती हैं?", "What is chlorophyll?"], "answer": f"{CL} पत्तियों का हरा पदार्थ है। यह धूप को पकड़ता है।", "paragraphIds": ["p003"]}]}
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" role="img"><title>Leaf gas exchange</title><ellipse cx="100" cy="50" rx="50" ry="25" fill="#4a8"/><path d="M10 50h40M150 50h40" stroke="#333" stroke-width="3"/></svg>\n'
+
+
+def wj(p: Path, obj):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+OPUS_B64 = (
+    "T2dnUwACAAAAAAAAAAAF6KfeAAAAAIVC1rcBE09wdXNIZWFkAQE4AcBdAAAAAABPZ2dTAAAAAAAAAAAAAAXop94B"
+    "AAAALNg+XwE+T3B1c1RhZ3MNAAAATGF2ZjYwLjE2LjEwMAEAAAAdAAAAZW5jb2Rlcj1MYXZjNjAuMzEuMTAyIGxp"
+    "Ym9wdXNPZ2dTAAT4XgAAAAAAAAXop94CAAAA5v35oRoDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA9j//tj//tj/"
+    "/tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj//tj/"
+    "/tj//g=="
+)
+
+
+def make_opus(path: Path):
+    """0.5 s of silence, 24 kHz mono Opus in Ogg (268 bytes). Embedded as bytes so every machine gets identical audio and hashes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(base64.b64decode(OPUS_B64))
+
+
+def embeddings(content):
+    rnd = random.Random(42)
+    vecs = []
+    for p in content["paragraphs"]:
+        v = [rnd.gauss(0, 1) for _ in range(768)]
+        n = math.sqrt(sum(x * x for x in v))
+        vecs.append({"paragraphId": p["id"], "vector": [round(x / n, 6) for x in v]})
+    return {"schemaVersion": "1.0", "chapterId": CH, "model": "fixture-random-not-a-real-model", "dimensions": 768, "normalized": True, "vectors": vecs}
+
+
+def build(version: int, out: Path):
+    if out.exists():
+        shutil.rmtree(out)
+    content = build_content(version)
+    glossary = json.loads(json.dumps(GLOSSARY))
+    wj(out / "content.json", content)
+    wj(out / "glossary.json", glossary)
+    wj(out / "study.json", STUDY)
+    wj(out / "mindmap.json", MINDMAP)
+    wj(out / "qa.json", QA)
+    wj(out / "embeddings.json", embeddings(content))
+    (out / "media").mkdir(parents=True, exist_ok=True)
+    (out / "media" / "leaf-gas-exchange.svg").write_text(SVG, encoding="utf-8")
+    tracks = []
+    for p in content["paragraphs"]:
+        for s in p["sentences"]:
+            for lvl in ("standard", "simple"):
+                f = f"audio/{s['id']}.{lvl}.opus"
+                make_opus(out / f)
+                tracks.append({"sentenceId": s["id"], "level": lvl, "file": f, "durationMs": 500})
+    wj(out / "audio.json", {"schemaVersion": "1.0", "chapterId": CH, "language": "hi", "codec": "opus", "tracks": tracks})
+    files = []
+    for p in sorted(out.rglob("*")):
+        if p.is_file():
+            rel = str(p.relative_to(out)).replace("\\", "/")
+            files.append({"path": rel, "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "bytes": p.stat().st_size,
+                          "role": "server" if rel == "embeddings.json" else "client"})
+    manifest = {"schemaVersion": "1.0", "chapterId": CH, "version": version, "createdAt": f"2026-12-0{version}T10:00:00Z",
+                "title": "How plants make food", "sourceLanguage": "en", "targetLanguage": "hi", "glossaryVersion": 1,
+                "contentHash": content_hash(files), "files": files,
+                "license": {"name": "Original sample text written for ALP. Not NCERT.", "attribution": "ALP fixture", "redistributable": True},
+                "generator": {"pipelineVersion": "fixture-1", "models": ["fixture"]},
+                "review": {"status": "approved", "approvedBy": "Fixture Teacher", "approvedAt": f"2026-12-0{version}T09:30:00Z"},
+                "changelog": "Initial version." if version == 1 else "Clearer wording of the chlorophyll sentence."}
+    wj(out / "manifest.json", manifest)
+
+
+def zip_dir(src: Path, dst: Path):
+    if dst.exists():
+        dst.unlink()
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(src.rglob("*")):
+            if p.is_file():
+                info = zipfile.ZipInfo(str(p.relative_to(src)).replace("\\", "/"), date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                z.writestr(info, p.read_bytes())
+
+
+def main():
+    build(1, FX / "golden-pack-v1")
+    build(2, FX / "golden-pack-v2")
+    zip_dir(FX / "golden-pack-v1", FX / "golden-pack-v1.zip")
+    zip_dir(FX / "golden-pack-v2", FX / "golden-pack-v2.zip")
+    # negative fixture: tampered file, same manifest
+    bad = FX / "_tmp_bad"
+    shutil.copytree(FX / "golden-pack-v1", bad, dirs_exist_ok=False) if not bad.exists() else None
+    c = json.loads((bad / "content.json").read_text(encoding="utf-8"))
+    c["paragraphs"][1]["sentences"][0]["standard"] += " (tampered)"
+    wj(bad / "content.json", c)
+    zip_dir(bad, FX / "invalid-hash-mismatch.zip")
+    shutil.rmtree(bad)
+    cls = {"classCode": "K7M2QX", "name": "Class 10 Science (Hindi medium)", "subject": "Science", "grade": 10, "language": "hi", "teacherName": "Mrs. Lakshmi",
+           "chapters": [{"chapterId": CH, "title": "How plants make food", "version": 1, "manifestUrl": f"/packs/{CH}/1/manifest.json",
+                         "publishedAt": "2026-12-01T10:00:00Z", "clientBytes": sum(f["bytes"] for f in json.loads((FX / 'golden-pack-v1' / 'manifest.json').read_text())["files"] if f["role"] == "client")}]}
+    wj(FX / "class-index.example.json", cls)
+    events = {"events": [
+        {"eventId": "01JEXAMPLE00000000000000AA".replace("J", "H").replace("L", "M"), "type": "chapter_opened", "classCode": "K7M2QX", "learnerId": "a1b2c3d4e5f60718", "occurredAt": "2026-12-06T10:30:00Z", "chapterId": CH, "chapterVersion": 1, "payload": {"readingLevel": "simple"}},
+        {"eventId": "01HEXAMPLE00000000000000AB".replace("L", "M"), "type": "quiz_attempted", "classCode": "K7M2QX", "learnerId": "a1b2c3d4e5f60718", "occurredAt": "2026-12-06T10:35:00Z", "chapterId": CH, "chapterVersion": 1, "payload": {"quizId": "quiz-where-happens", "selectedOptionId": "a", "correct": False, "hintsUsed": 1, "timeMs": 14000}},
+        {"eventId": "01HEXAMPLE00000000000000AC".replace("L", "M"), "type": "question_escalated", "classCode": "K7M2QX", "learnerId": "a1b2c3d4e5f60718", "occurredAt": "2026-12-06T10:40:00Z", "chapterId": CH, "chapterVersion": 1, "payload": {"questionText": "रात में पौधे क्या करते हैं?", "consent": True, "tutorAnswerShown": True, "paragraphIds": ["p003"]}}]}
+    wj(FX / "events.example.json", events)
+    ask = {"request": {"classCode": "K7M2QX", "chapterId": CH, "chapterVersion": 1, "question": "क्लोरोफिल क्या है?", "mode": "new_to_this", "readingLevel": "simple", "history": []},
+           "response": {"answerId": "01HEXAMPLE00000000000000AD".replace("L", "M"), "grounded": True, "answer": f"{CL} पत्तियों का हरा पदार्थ है। यह धूप को पकड़ता है।", "paragraphIds": ["p003"], "followUps": ["प्रकाश संश्लेषण कहाँ होता है?"], "canEscalate": False},
+           "responseNotGrounded": {"answerId": "01HEXAMPLE00000000000000AE".replace("L", "M"), "grounded": False, "answer": "यह बात इस अध्याय में नहीं है। आप यह सवाल शिक्षक को भेज सकते हैं।", "paragraphIds": [], "followUps": [], "canEscalate": True}}
+    wj(FX / "tutor.example.json", ask)
+    print("fixtures written to", FX)
+
+
+if __name__ == "__main__":
+    main()

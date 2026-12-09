@@ -1,0 +1,234 @@
+import Dexie, { type Table } from "dexie";
+import { newLearnerId, nowIso } from "../lib/crypto";
+import type { AskResponse, ClassIndex, LearnerEvent, Manifest, ReadingLevel } from "../lib/types";
+
+export interface Prefs {
+  level: ReadingLevel;
+  textSize: 0 | 1 | 2 | 3;
+  highContrast: boolean;
+  comfort: boolean;
+  speed: number;
+  ladder: 0 | 1 | 2 | 3;
+}
+export interface Profile {
+  id: 1;
+  learnerId: string;
+  displayName?: string;
+  uiLang: "en" | "hi";
+  prefs: Prefs;
+  shareProgress: boolean;
+  sharePrompted: boolean;
+  consentSendToTeacher: boolean;
+  activeClassCode?: string;
+}
+export interface ClassRow {
+  classCode: string;
+  name: string;
+  language: string;
+  index: ClassIndex;
+  lastCheckedAt: string;
+  etag?: string;
+}
+export type PackStatus = "installing" | "ready" | "superseded";
+export interface PackRow {
+  chapterId: string;
+  version: number;
+  classCode: string;
+  imported?: boolean;
+  manifest: Manifest;
+  contentHash: string;
+  status: PackStatus;
+  installedAt: string;
+  audioReady: boolean;
+}
+export interface FileRow {
+  chapterId: string;
+  version: number;
+  path: string;
+  data: ArrayBuffer;
+  sha256: string;
+  size: number;
+}
+export interface PartialRow {
+  chapterId: string;
+  version: number;
+  path: string;
+  data: ArrayBuffer;
+}
+export interface QuizResult {
+  quizId: string;
+  correct: boolean;
+  at: string;
+  ladder?: number;
+  term?: boolean;
+}
+export interface ProgressRow {
+  chapterId: string;
+  lastParagraph?: string;
+  lastOpenedAt?: string;
+  opened: boolean;
+  quizResults: QuizResult[];
+  flashRatings: Record<string, string>;
+  savedWords: string[];
+  savedAnswers: string[];
+}
+export interface OutboxRow {
+  eventId: string;
+  event: LearnerEvent;
+  attempts: number;
+  nextTryAt: number;
+}
+export interface ReplyRow {
+  eventId: string;
+  text: string;
+  repliedAt: string;
+  seen: boolean;
+}
+export interface AnswerRow {
+  answerId: string;
+  chapterId: string;
+  question: string;
+  response: AskResponse;
+  createdAt: string;
+}
+export interface PendingRow {
+  id?: number;
+  chapterId: string;
+  question: string;
+  createdAt: string;
+}
+export interface DebugRow {
+  id?: number;
+  at: string;
+  msg: string;
+}
+
+class AlpDB extends Dexie {
+  profile!: Table<Profile, number>;
+  classes!: Table<ClassRow, string>;
+  packs!: Table<PackRow, [string, number]>;
+  files!: Table<FileRow, [string, number, string]>;
+  partials!: Table<PartialRow, [string, number, string]>;
+  progress!: Table<ProgressRow, string>;
+  outbox!: Table<OutboxRow, string>;
+  replies!: Table<ReplyRow, string>;
+  answers!: Table<AnswerRow, string>;
+  pending!: Table<PendingRow, number>;
+  debug!: Table<DebugRow, number>;
+
+  constructor() {
+    super("alp");
+    this.version(1).stores({
+      profile: "id",
+      classes: "classCode",
+      packs: "[chapterId+version], chapterId, status",
+      files: "[chapterId+version+path], [chapterId+version]",
+      partials: "[chapterId+version+path]",
+      progress: "chapterId",
+      outbox: "eventId, nextTryAt",
+      replies: "eventId",
+      answers: "answerId, chapterId",
+      pending: "++id, chapterId",
+      debug: "++id",
+    });
+  }
+}
+
+export const db = new AlpDB();
+
+export const DEFAULT_PREFS: Prefs = { level: "standard", textSize: 1, highContrast: false, comfort: false, speed: 1, ladder: 0 };
+
+export async function getProfile(): Promise<Profile> {
+  const existing = await db.profile.get(1);
+  if (existing) return existing;
+  const lang = typeof navigator !== "undefined" && navigator.language?.startsWith("hi") ? "hi" : "en";
+  const fresh: Profile = {
+    id: 1,
+    learnerId: newLearnerId(),
+    uiLang: lang,
+    prefs: { ...DEFAULT_PREFS },
+    shareProgress: false,
+    sharePrompted: false,
+    consentSendToTeacher: false,
+  };
+  await db.profile.put(fresh);
+  return fresh;
+}
+
+export async function updateProfile(patch: Partial<Profile>): Promise<Profile> {
+  const cur = await getProfile();
+  const next = { ...cur, ...patch, prefs: { ...cur.prefs, ...(patch.prefs ?? {}) } };
+  await db.profile.put(next);
+  return next;
+}
+
+export async function readyPack(chapterId: string): Promise<PackRow | undefined> {
+  const rows = await db.packs.where("chapterId").equals(chapterId).toArray();
+  return rows.filter((r) => r.status === "ready").sort((a, b) => b.version - a.version)[0];
+}
+
+export async function getFileBytes(chapterId: string, version: number, path: string): Promise<ArrayBuffer | undefined> {
+  return (await db.files.get([chapterId, version, path]))?.data;
+}
+
+export async function getJson<T>(chapterId: string, version: number, path: string): Promise<T | undefined> {
+  const bytes = await getFileBytes(chapterId, version, path);
+  return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as T) : undefined;
+}
+
+export async function getProgress(chapterId: string): Promise<ProgressRow> {
+  return (
+    (await db.progress.get(chapterId)) ?? {
+      chapterId,
+      opened: false,
+      quizResults: [],
+      flashRatings: {},
+      savedWords: [],
+      savedAnswers: [],
+    }
+  );
+}
+
+export async function updateProgress(chapterId: string, fn: (p: ProgressRow) => void): Promise<ProgressRow> {
+  const p = await getProgress(chapterId);
+  fn(p);
+  await db.progress.put(p);
+  return p;
+}
+
+export async function logDebug(msg: string): Promise<void> {
+  await db.debug.add({ at: nowIso(), msg });
+  const count = await db.debug.count();
+  if (count > 200) {
+    const old = await db.debug.orderBy("id").limit(count - 200).primaryKeys();
+    await db.debug.bulkDelete(old);
+  }
+}
+
+export async function storageUsed(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  await db.files.each((f) => {
+    const k = `${f.chapterId}@${f.version}`;
+    out[k] = (out[k] ?? 0) + f.size;
+  });
+  return out;
+}
+
+export async function deleteChapter(chapterId: string): Promise<void> {
+  await db.transaction("rw", db.packs, db.files, db.partials, db.progress, async () => {
+    await db.packs.where("chapterId").equals(chapterId).delete();
+    await db.files.filter((f) => f.chapterId === chapterId).delete();
+    await db.partials.filter((f) => f.chapterId === chapterId).delete();
+    await db.progress.delete(chapterId);
+  });
+}
+
+export async function eraseEverything(): Promise<void> {
+  db.close();
+  await Dexie.delete("alp");
+  try {
+    localStorage.clear();
+  } catch {
+    /* storage may be blocked */
+  }
+}

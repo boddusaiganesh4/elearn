@@ -1,0 +1,205 @@
+// Types mirror contracts/schemas/*.schema.json (consumers parse leniently).
+export type ReadingLevel = "source" | "standard" | "simple";
+export type TutorLevel = "standard" | "simple";
+export type TutorMode = "new_to_this" | "guided_hints" | "exam_revision";
+
+export interface ManifestFile {
+  path: string;
+  sha256: string;
+  bytes: number;
+  role: "client" | "server";
+}
+export interface Manifest {
+  schemaVersion: string;
+  chapterId: string;
+  version: number;
+  createdAt: string;
+  title: string;
+  sourceLanguage: "en";
+  targetLanguage: string;
+  glossaryVersion: number;
+  contentHash: string;
+  files: ManifestFile[];
+  license: { name: string; attribution?: string; redistributable: boolean };
+  changelog?: string;
+}
+
+export interface Sentence {
+  id: string;
+  source: string;
+  standard: string;
+  simple: string;
+  status: "draft" | "flagged" | "verified";
+  confidence?: number;
+}
+export interface Paragraph {
+  id: string;
+  kind: "heading" | "text" | "list_item" | "equation" | "figure";
+  headingLevel?: number;
+  equationId?: string;
+  figureId?: string;
+  sentences: Sentence[];
+}
+export interface Equation {
+  id: string;
+  latex: string;
+  mathml?: string;
+  spoken: string[];
+}
+export interface Figure {
+  id: string;
+  file: string;
+  alt: string;
+  longDescription: string;
+}
+export interface Content {
+  chapterId: string;
+  title: { source: string; target: string };
+  targetLanguage: string;
+  paragraphs: Paragraph[];
+  equations?: Equation[];
+  figures?: Figure[];
+}
+export interface GlossaryTerm {
+  id: string;
+  en: string;
+  localized: string;
+  definition: string;
+  example: string;
+  status: "proposed" | "locked";
+  paragraphIds: string[];
+}
+export interface Glossary {
+  terms: GlossaryTerm[];
+}
+export interface QuizOption {
+  id: string;
+  text: string;
+  ifChosen?: string;
+}
+export interface QuizItem {
+  id: string;
+  type: "mcq";
+  stem: string;
+  options: QuizOption[];
+  correctOptionId: string;
+  hint: string;
+  explanation: string;
+  difficulty?: "easy" | "medium" | "hard";
+  paragraphIds: string[];
+}
+export interface Flashcard {
+  id: string;
+  front: string;
+  back: string;
+  termId?: string;
+  paragraphIds: string[];
+}
+export interface ComparisonTable {
+  id: string;
+  title: string;
+  columns: string[];
+  rows: string[][];
+  paragraphIds: string[];
+}
+export interface WorkedExample {
+  id: string;
+  title: string;
+  steps: string[];
+  paragraphIds: string[];
+}
+export interface Study {
+  summary: { text: string; paragraphIds: string[] };
+  workedExamples?: WorkedExample[];
+  flashcards: Flashcard[];
+  quiz: QuizItem[];
+  comparisonTables?: ComparisonTable[];
+}
+export interface MindNode {
+  id: string;
+  parentId: string | null;
+  depth: number;
+  label: string;
+  definition?: string;
+  example?: string;
+  termId?: string;
+  examImportant?: boolean;
+  paragraphIds: string[];
+}
+export interface Mindmap {
+  nodes: MindNode[];
+}
+export interface QaItem {
+  id: string;
+  questions: string[];
+  answer: string;
+  paragraphIds: string[];
+}
+export interface Qa {
+  items: QaItem[];
+}
+export interface AudioTrack {
+  sentenceId: string;
+  level: "standard" | "simple";
+  file: string;
+  durationMs: number;
+}
+export interface AudioIndex {
+  tracks: AudioTrack[];
+}
+
+export interface ClassChapter {
+  chapterId: string;
+  title: string;
+  version: number;
+  manifestUrl: string;
+  publishedAt: string;
+  clientBytes: number;
+  changelog?: string;
+}
+export interface ClassIndex {
+  classCode: string;
+  name: string;
+  subject: string;
+  grade: number;
+  language: string;
+  teacherName?: string;
+  chapters: ClassChapter[];
+}
+
+export interface AskResponse {
+  answerId: string;
+  grounded: boolean;
+  answer: string;
+  paragraphIds: string[];
+  followUps?: string[];
+  canEscalate: boolean;
+}
+
+export type EventType =
+  | "chapter_opened"
+  | "quiz_attempted"
+  | "flashcard_reviewed"
+  | "word_saved"
+  | "sentence_flagged"
+  | "question_escalated";
+
+export interface LearnerEvent {
+  eventId: string;
+  type: EventType;
+  classCode: string;
+  learnerId: string;
+  occurredAt: string;
+  chapterId: string;
+  chapterVersion: number;
+  payload: Record<string, unknown>;
+}
+
+export interface Problem {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  code?: string;
+  retryAfterSeconds?: number;
+}

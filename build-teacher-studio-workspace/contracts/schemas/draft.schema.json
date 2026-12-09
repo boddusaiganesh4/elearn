@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Draft",
+  "description": "A chapter before publishing. It embeds the same objects that become pack files, plus review flags. Pipeline produces it, Studio edits it, Pipeline consumes the approved version to build the pack.",
+  "type": "object",
+  "required": ["schemaVersion", "draftId", "chapterId", "revision", "content", "glossary", "study", "mindmap", "qa", "flags", "review"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "draftId": { "$ref": "common.schema.json#/$defs/Slug" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "revision": { "type": "integer", "minimum": 1, "description": "Increments on every save in Studio. Used for If-Match style conflict checks." },
+    "content": { "$ref": "content.schema.json" },
+    "glossary": { "$ref": "glossary.schema.json" },
+    "study": { "$ref": "study.schema.json" },
+    "mindmap": { "$ref": "mindmap.schema.json" },
+    "qa": { "$ref": "qa.schema.json" },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "kind", "message"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/Slug" },
+          "kind": { "type": "string", "enum": ["low_confidence", "number_mismatch", "equation_mismatch", "term_not_locked", "missing_citation", "back_translation_diff", "ocr_uncertain"] },
+          "sentenceId": { "$ref": "common.schema.json#/$defs/SentenceId" },
+          "paragraphId": { "$ref": "common.schema.json#/$defs/ParagraphId" },
+          "message": { "type": "string" },
+          "resolved": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "review": {
+      "type": "object", "required": ["status"], "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "enum": ["draft", "in_review", "approved"] },
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "secondReviewer": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,164 @@
+/** Wire types for the studio API (mirrors contracts/openapi/studio-api.yaml). Shared by server and web. */
+
+export type ChapterStatus =
+  | "created"
+  | "sources_added"
+  | "drafting"
+  | "draft_ready"
+  | "in_review"
+  | "approved"
+  | "building"
+  | "built"
+  | "published"
+  | "failed";
+
+export type JobView = {
+  jobId?: string;
+  kind?: "draft" | "build";
+  status?: "queued" | "running" | "succeeded" | "failed" | "paused_quota" | "cancelled";
+  stage?: string;
+  percent?: number;
+  resumesAt?: string;
+};
+
+export type LockView = { holder: string; expiresAt: string };
+
+export type ChapterProject = {
+  classCode: string;
+  chapterId: string;
+  title: string;
+  status: ChapterStatus;
+  sourceIds: string[];
+  draftRevision: number;
+  publishedVersion?: number;
+  lock?: LockView;
+  job?: JobView;
+  license?: { name: string; attribution?: string; redistributable: boolean };
+  error?: { title: string; detail?: string; code?: string };
+};
+
+export type ClassView = {
+  classCode: string;
+  name: string;
+  subject: string;
+  grade: number;
+  language: string;
+  teacherName?: string;
+  createdAt: string;
+};
+
+export type Sentence = {
+  id: string;
+  source: string;
+  standard: string;
+  simple: string;
+  status: "draft" | "flagged" | "verified";
+  confidence?: number;
+};
+
+export type Paragraph = {
+  id: string;
+  kind: "heading" | "text" | "list_item" | "equation" | "figure";
+  headingLevel?: number;
+  equationId?: string;
+  figureId?: string;
+  sentences: Sentence[];
+};
+
+export type Term = {
+  id: string;
+  en: string;
+  localized: string;
+  definition: string;
+  example: string;
+  status: "proposed" | "locked";
+  paragraphIds: string[];
+};
+
+export type MindNode = {
+  id: string;
+  parentId: string | null;
+  depth: number;
+  label: string;
+  definition?: string;
+  example?: string;
+  termId?: string;
+  examImportant?: boolean;
+  paragraphIds: string[];
+};
+
+export type QuizItem = {
+  id: string;
+  type: "mcq";
+  stem: string;
+  options: { id: string; text: string; ifChosen?: string }[];
+  correctOptionId: string;
+  hint: string;
+  explanation: string;
+  difficulty?: "easy" | "medium" | "hard";
+  paragraphIds: string[];
+};
+
+export type Flashcard = { id: string; front: string; back: string; termId?: string; paragraphIds: string[] };
+
+export type ComparisonTable = { id: string; title: string; columns: string[]; rows: string[][]; paragraphIds: string[] };
+
+export type QaItem = { id: string; questions: string[]; answer: string; paragraphIds: string[] };
+
+export type Flag = {
+  id: string;
+  kind: "low_confidence" | "number_mismatch" | "equation_mismatch" | "term_not_locked" | "missing_citation" | "back_translation_diff" | "ocr_uncertain";
+  sentenceId?: string;
+  paragraphId?: string;
+  message: string;
+  resolved?: boolean;
+};
+
+export type Draft = {
+  schemaVersion: "1.0";
+  draftId: string;
+  chapterId: string;
+  revision: number;
+  content: {
+    schemaVersion: "1.0";
+    chapterId: string;
+    title: { source: string; target: string };
+    sourceLanguage: "en";
+    targetLanguage: string;
+    paragraphs: Paragraph[];
+    equations?: { id: string; latex: string; mathml?: string; spoken: string[] }[];
+    figures?: { id: string; file: string; alt: string; longDescription: string }[];
+  };
+  glossary: { schemaVersion: "1.0"; chapterId: string; glossaryVersion: number; terms: Term[] };
+  study: {
+    schemaVersion: "1.0";
+    chapterId: string;
+    summary: { text: string; paragraphIds: string[] };
+    workedExamples?: { id: string; title: string; steps: string[]; paragraphIds: string[] }[];
+    flashcards: Flashcard[];
+    quiz: QuizItem[];
+    comparisonTables?: ComparisonTable[];
+  };
+  mindmap: { schemaVersion: "1.0"; chapterId: string; nodes: MindNode[] };
+  qa: { schemaVersion: "1.0"; chapterId: string; items: QaItem[] };
+  flags: Flag[];
+  review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string; secondReviewer?: string };
+};
+
+export type Insights = {
+  activeLearners: number;
+  quizzes: { quizId: string; attempts: number; correctRate: number; mostChosenWrongOptionId?: string }[];
+  flaggedSentences: { sentenceId: string; count: number }[];
+  escalatedQuestions: { eventId: string; questionText: string; occurredAt: string; replied: boolean }[];
+};
+
+export type ProblemBody = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  code?: string;
+  retryAfterSeconds?: number;
+  errors?: { path: string; message: string }[];
+  [k: string]: unknown;
+};

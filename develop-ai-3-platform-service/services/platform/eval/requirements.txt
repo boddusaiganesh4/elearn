@@ -1,0 +1,6 @@
+sacrebleu>=2.4
+jiwer>=3.0
+pandas>=2.0
+httpx>=0.27
+pytest>=8
+ruff>=0.4

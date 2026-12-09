@@ -1,0 +1,4 @@
+learnerId,group,pre,post,retention,note
+FAKE-0001,machine_translation,3,5,4,FAKE EXAMPLE
+FAKE-0002,teacher_reviewed,2,7,6,FAKE EXAMPLE
+FAKE-0003,teacher_reviewed,4,8,7,FAKE EXAMPLE

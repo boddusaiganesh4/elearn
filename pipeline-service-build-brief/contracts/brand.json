@@ -1,0 +1,7 @@
+{
+  "name": "eLearn",
+  "tagline": "Easy learning: your chapter, in your language, then in English.",
+  "slug": "alp",
+  "note": "Display strings only. Never use these in code identifiers, file names, ids, env var names or URLs. To rename the product, edit this file.",
+  "meaning": "Easy learn"
+}

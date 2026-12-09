@@ -1,0 +1,110 @@
+"""Class metadata and chapter assignment. The class index is what the learner app loads after a class code."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..auth import require_admin
+from ..errors import ProblemError
+from ..httputil import etag_matches, strong_etag
+from ..storage import Storage, is_class_code, is_slug, sha256_bytes
+
+router = APIRouter()
+NO_CACHE = {"Cache-Control": "no-cache"}
+Language = Literal["hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "or", "pa", "as"]
+
+
+class ClassBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1)
+    subject: str = Field(min_length=1)
+    grade: int = Field(ge=1, le=12)
+    language: Language
+    teacher_name: str | None = Field(default=None, alias="teacherName")
+
+
+class AssignBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1)
+    changelog: str | None = None
+
+
+def _storage(request: Request) -> Storage:
+    return request.app.state.storage
+
+
+def _code_or_422(class_code: str) -> None:
+    if not is_class_code(class_code):
+        raise ProblemError(422, "validation_failed", "classCode must be six characters from A-Z and 0-9.",
+                           errors=[{"path": "classCode", "message": "does not match ^[A-Z0-9]{6}$"}])
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@router.get("/v1/classes/{class_code}")
+def get_class_index(class_code: str, request: Request) -> Response:
+    raw = _storage(request).read_class_bytes(class_code)
+    if raw is None:
+        raise ProblemError(404, "not_found", "No class has this code.")
+    etag = strong_etag(sha256_bytes(raw))
+    headers = {**NO_CACHE, "ETag": etag}
+    if etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
+    return Response(raw, media_type="application/json", headers=headers)
+
+
+@router.put("/v1/classes/{class_code}", dependencies=[Depends(require_admin)])
+def upsert_class(class_code: str, body: ClassBody, request: Request) -> JSONResponse:
+    _code_or_422(class_code)
+    storage = _storage(request)
+    with storage.write_lock():
+        existing = storage.read_class(class_code) or {"chapters": []}
+        if existing["chapters"] and existing.get("language") not in (None, body.language):
+            raise ProblemError(409, "conflict", "The language of a class cannot change once it has chapters.")
+        doc: dict[str, Any] = {"classCode": class_code, "name": body.name, "subject": body.subject,
+                               "grade": body.grade, "language": body.language}
+        if body.teacher_name:
+            doc["teacherName"] = body.teacher_name
+        doc["chapters"] = existing["chapters"]
+        storage.write_class(class_code, doc)
+    return JSONResponse(doc)
+
+
+@router.put("/v1/classes/{class_code}/chapters/{chapter_id}", dependencies=[Depends(require_admin)])
+def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: Request) -> JSONResponse:
+    _code_or_422(class_code)
+    if not is_slug(chapter_id):
+        raise ProblemError(422, "validation_failed", "chapterId must be a lowercase kebab-case slug.")
+    storage = _storage(request)
+    with storage.write_lock():
+        doc = storage.read_class(class_code)
+        if doc is None:
+            raise ProblemError(404, "not_found", "No class has this code.")
+        pack = storage.read_pack(chapter_id, body.version)
+        if pack is None:
+            raise ProblemError(404, "not_found", f"{chapter_id} version {body.version} is not stored.")
+        if pack.manifest["targetLanguage"] != doc["language"]:
+            pack_language = pack.manifest["targetLanguage"]
+            raise ProblemError(422, "validation_failed",
+                               f"The pack language ({pack_language}) differs from the class language ({doc['language']}).",
+                               errors=[{"path": "language", "message": "pack and class languages must match"}])
+        entry: dict[str, Any] = {
+            "chapterId": chapter_id, "title": pack.manifest["title"], "version": body.version,
+            "manifestUrl": f"/packs/{chapter_id}/{body.version}/manifest.json",
+            "publishedAt": _utc_now(), "clientBytes": pack.client_bytes,
+        }
+        changelog = body.changelog if body.changelog is not None else pack.manifest.get("changelog")
+        if changelog:
+            entry["changelog"] = changelog
+        others = [c for c in doc["chapters"] if c["chapterId"] != chapter_id]
+        position = next((i for i, c in enumerate(doc["chapters"]) if c["chapterId"] == chapter_id), len(others))
+        others.insert(position, entry)
+        doc["chapters"] = others
+        storage.write_class(class_code, doc)
+    return JSONResponse(doc)

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "qa.json",
+  "description": "Pre-generated questions and answers. The offline tutor matches the learner's question against questions[] and shows the answer. No new text is generated offline.",
+  "type": "object",
+  "required": ["schemaVersion", "chapterId", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "questions", "answer", "paragraphIds"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/Slug" },
+          "questions": { "type": "array", "minItems": 2, "items": { "type": "string" }, "description": "Several phrasings in the target language, plus optional English and Hinglish-style variants." },
+          "answer": { "$ref": "common.schema.json#/$defs/InlineTermText" },
+          "paragraphIds": { "$ref": "common.schema.json#/$defs/ParagraphIdList" }
+        }
+      }
+    }
+  }
+}

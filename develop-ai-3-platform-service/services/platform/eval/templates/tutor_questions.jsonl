@@ -1,0 +1,3 @@
+{"question": "क्लोरोफिल क्या है?", "expectGrounded": true, "expectParagraphIds": ["p003"], "note": "FAKE EXAMPLE: written for the golden chapter"}
+{"question": "What is photosynthesis?", "expectGrounded": true, "expectParagraphIds": ["p002"], "note": "FAKE EXAMPLE: written for the golden chapter"}
+{"question": "Who won the cricket world cup in 2011?", "expectGrounded": false, "expectParagraphIds": [], "note": "FAKE EXAMPLE: out-of-chapter question"}

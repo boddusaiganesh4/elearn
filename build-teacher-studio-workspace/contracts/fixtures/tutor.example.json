@@ -1,0 +1,31 @@
+{
+  "request": {
+    "classCode": "K7M2QX",
+    "chapterId": "how-plants-make-food",
+    "chapterVersion": 1,
+    "question": "क्लोरोफिल क्या है?",
+    "mode": "new_to_this",
+    "readingLevel": "simple",
+    "history": []
+  },
+  "response": {
+    "answerId": "01HEXAMPME00000000000000AD",
+    "grounded": true,
+    "answer": "[[chlorophyll|क्लोरोफिल]] पत्तियों का हरा पदार्थ है। यह धूप को पकड़ता है।",
+    "paragraphIds": [
+      "p003"
+    ],
+    "followUps": [
+      "प्रकाश संश्लेषण कहाँ होता है?"
+    ],
+    "canEscalate": false
+  },
+  "responseNotGrounded": {
+    "answerId": "01HEXAMPME00000000000000AE",
+    "grounded": false,
+    "answer": "यह बात इस अध्याय में नहीं है। आप यह सवाल शिक्षक को भेज सकते हैं।",
+    "paragraphIds": [],
+    "followUps": [],
+    "canEscalate": true
+  }
+}

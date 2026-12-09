@@ -1,0 +1,99 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { t } from "@/i18n";
+import { ApiProblem, messageOf } from "@/lib/web/api";
+import type { ChapterStatus } from "@/lib/types";
+
+export function ErrorAlert({ error }: { error: unknown }) {
+  if (!error) return null;
+  const retry = error instanceof ApiProblem && error.problem.retryAfterSeconds ? ` Try again in ${error.problem.retryAfterSeconds} seconds.` : "";
+  return (
+    <div className="alert" role="alert">
+      <strong>{t("errorTitle")}.</strong> {messageOf(error)}{retry}
+    </div>
+  );
+}
+
+const STATUS_TEXT: Record<ChapterStatus, [string, string]> = {
+  created: ["Created", ""],
+  sources_added: ["Source added", ""],
+  drafting: ["Drafting", "warn"],
+  draft_ready: ["Draft ready", "sel"],
+  in_review: ["In review", "sel"],
+  approved: ["Approved", "ok"],
+  building: ["Building", "warn"],
+  built: ["Built", "ok"],
+  published: ["Published", "ok"],
+  failed: ["Failed", "bad"],
+};
+
+/** Status is always text, never colour alone. */
+export function StatusChip({ status }: { status: ChapterStatus }) {
+  const [label, tone] = STATUS_TEXT[status];
+  return <span className={`chip ${tone}`}>{label}</span>;
+}
+
+export function Loading() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLong(true), 1000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div role="status">
+      <p>{long ? t("loadingLong") : t("loading")}</p>
+      <div className="skeleton" /><div className="skeleton" style={{ width: "70%" }} />
+    </div>
+  );
+}
+
+type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> & { length: number } }) => void) | null; onend: (() => void) | null; start(): void; stop(): void };
+type RecognitionCtor = new () => Recognition;
+
+/** Dictate button using the browser's SpeechRecognition; hidden where unsupported. Typing always works. */
+export function Dictate({ onText, lang }: { onText: (text: string) => void; lang: string }) {
+  const supported = useSyncExternalStore(
+    () => () => {},
+    () => {
+      const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+      return !!(w.SpeechRecognition ?? w.webkitSpeechRecognition);
+    },
+    () => false,
+  );
+  const [on, setOn] = useState(false);
+  const rec = useRef<Recognition | null>(null);
+  if (!supported) return null;
+  const toggle = () => {
+    if (on) return rec.current?.stop();
+    const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+    const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition)!;
+    const r = new Ctor();
+    r.lang = lang;
+    r.continuous = false;
+    r.interimResults = false;
+    r.onresult = (e) => onText(Array.from({ length: e.results.length }, (_, i) => e.results[i][0].transcript).join(" "));
+    r.onend = () => setOn(false);
+    rec.current = r;
+    setOn(true);
+    r.start();
+  };
+  return (
+    <span>
+      <button type="button" className="small" aria-pressed={on} onClick={toggle}>{on ? t("dictateStop") : t("dictate")}</button>
+      <span className="hint"> {t("dictateNote")}</span>
+    </span>
+  );
+}
+
+export function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {error && <div className="field-error" id={`${id}-err`}>{error}</div>}
+    </div>
+  );
+}
+
+export const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "later");

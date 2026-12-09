@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "embeddings.json",
+  "description": "Server-side file (role: server). Used only by tutor-gateway for online retrieval. The learner app never downloads it.",
+  "type": "object",
+  "required": ["schemaVersion", "chapterId", "model", "dimensions", "vectors"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "model": { "type": "string", "description": "Exact embedding model id used, for example gemini-embedding-2." },
+    "dimensions": { "type": "integer", "minimum": 2, "maximum": 3072, "description": "768 in production." },
+    "normalized": { "type": "boolean", "default": true },
+    "vectors": {
+      "type": "array",
+      "items": { "type": "object", "required": ["paragraphId", "vector"], "additionalProperties": false, "properties": { "paragraphId": { "$ref": "common.schema.json#/$defs/ParagraphId" }, "vector": { "type": "array", "items": { "type": "number" } } } }
+    }
+  }
+}

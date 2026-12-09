@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audio.json",
+  "description": "Index of per-sentence audio. Sentence-level highlighting is the v1 granularity; word-level timing is out of scope.",
+  "type": "object",
+  "required": ["schemaVersion", "chapterId", "language", "codec", "tracks"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "language": { "$ref": "common.schema.json#/$defs/TargetLanguageCode" },
+    "codec": { "type": "string", "const": "opus" },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["sentenceId", "level", "file", "durationMs"], "additionalProperties": false,
+        "properties": {
+          "sentenceId": { "$ref": "common.schema.json#/$defs/SentenceId" },
+          "level": { "type": "string", "enum": ["standard", "simple"] },
+          "file": { "type": "string", "pattern": "^audio/p[0-9]{3,4}\\.s[0-9]{2}\\.(standard|simple)\\.opus$" },
+          "durationMs": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

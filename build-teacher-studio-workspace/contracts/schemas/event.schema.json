@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LearnerEvent",
+  "description": "Append-only learner event. Learner app queues these in IndexedDB and POSTs batches to studio-api. eventId makes replays harmless: studio-api must treat a repeated eventId as success and store nothing new.",
+  "type": "object",
+  "required": ["eventId", "type", "classCode", "learnerId", "occurredAt", "chapterId", "chapterVersion", "payload"],
+  "properties": {
+    "eventId": { "$ref": "common.schema.json#/$defs/Ulid" },
+    "type": { "type": "string", "enum": ["chapter_opened", "quiz_attempted", "flashcard_reviewed", "word_saved", "sentence_flagged", "question_escalated"] },
+    "classCode": { "$ref": "common.schema.json#/$defs/ClassCode" },
+    "learnerId": { "$ref": "common.schema.json#/$defs/LearnerId" },
+    "occurredAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "chapterVersion": { "$ref": "common.schema.json#/$defs/Version" },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "chapter_opened" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["readingLevel"], "additionalProperties": false, "properties": { "readingLevel": { "$ref": "common.schema.json#/$defs/ReadingLevel" } } } } } },
+    { "if": { "properties": { "type": { "const": "quiz_attempted" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["quizId", "selectedOptionId", "correct", "hintsUsed"], "additionalProperties": false, "properties": { "quizId": { "$ref": "common.schema.json#/$defs/Slug" }, "selectedOptionId": { "type": "string", "pattern": "^[a-e]$" }, "correct": { "type": "boolean" }, "hintsUsed": { "type": "integer", "minimum": 0 }, "timeMs": { "type": "integer", "minimum": 0 } } } } } },
+    { "if": { "properties": { "type": { "const": "flashcard_reviewed" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["cardId", "rating"], "additionalProperties": false, "properties": { "cardId": { "$ref": "common.schema.json#/$defs/Slug" }, "rating": { "type": "string", "enum": ["again", "hard", "good", "easy"] } } } } } },
+    { "if": { "properties": { "type": { "const": "word_saved" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["termId"], "additionalProperties": false, "properties": { "termId": { "$ref": "common.schema.json#/$defs/Slug" } } } } } },
+    { "if": { "properties": { "type": { "const": "sentence_flagged" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["sentenceId", "reason"], "additionalProperties": false, "properties": { "sentenceId": { "$ref": "common.schema.json#/$defs/SentenceId" }, "reason": { "type": "string", "enum": ["confusing", "wrong_word", "wrong_audio", "other"] } } } } } },
+    { "if": { "properties": { "type": { "const": "question_escalated" } } }, "then": { "properties": { "payload": { "type": "object", "required": ["questionText", "consent"], "additionalProperties": false, "properties": { "questionText": { "type": "string", "maxLength": 500 }, "consent": { "type": "boolean", "const": true, "description": "The learner explicitly tapped Send to teacher. The app must never emit this event without that tap." }, "tutorAnswerShown": { "type": "boolean" }, "paragraphIds": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/ParagraphId" } } } } } } }
+  ]
+}
