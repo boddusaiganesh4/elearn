@@ -180,7 +180,11 @@ def main() -> None:
     r2 = http.post(f"{STUDIO}/v1/events", json={"events": events})
     step("9 events: 3 accepted then 3 duplicates", r1.json()["accepted"] == 3 and r2.json()["duplicates"] == 3, f"{r1.json()} / {r2.json()}")
     ins = http.get(f"{STUDIO}/v1/classes/{code}/insights", headers=TEACHER).json()
-    step("9 insights show the attempt and no learner id", ins["quizzes"] and LEARNER not in json.dumps(ins), f"activeLearners={ins['activeLearners']}")
+    # One learner is below the privacy floor (INSIGHTS_MIN_GROUP, default 5): the quiz is held back and counted, the question is listed.
+    step("9 insights: privacy floor holds back one learner's quiz, question listed, no learner id",
+         ins["activeLearners"] == 1 and not ins["quizzes"] and ins.get("hiddenBelowFloor", 0) >= 1
+         and len(ins["escalatedQuestions"]) == 1 and LEARNER not in json.dumps(ins),
+         f"activeLearners={ins['activeLearners']} quizzes={len(ins['quizzes'])} hidden={ins.get('hiddenBelowFloor')}")
 
     # 10 --------------------------------------------------------------- reply
     qid = events[2]["eventId"]
