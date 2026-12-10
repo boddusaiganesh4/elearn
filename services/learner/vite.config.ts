@@ -40,7 +40,7 @@ export default defineConfig({
       injectManifest: { globPatterns: ["**/*.{js,css,html,woff2,svg,png,webmanifest}"], maximumFileSizeToCacheInBytes: 3_000_000 },
     }),
   ],
-  resolve: { alias: { "@": path.resolve(here, "src"), "@brand": path.join(root, "contracts", "brand.json") } },
+  resolve: { alias: { "@": path.resolve(here, "src"), "@brand": path.join(root, "contracts", "brand.json"), "@design": path.join(root, "design") } },
   server: { fs: { allow: [root] } },
   // One JS file: a learner who goes offline right after the first load must never hit a missing lazy chunk.
   build: { target: "es2020", sourcemap: false, rollupOptions: { output: { inlineDynamicImports: true } } },

@@ -117,6 +117,9 @@ def test_guided_hints_never_returns_a_final_answer_only(harness) -> None:
     assert hint["paragraphIds"] == ["p003"]
     points = harness.ask(mode="exam_revision").json()["answer"]
     assert points.startswith("[points] ") and "1." in points
+    check = harness.ask(mode="check_understanding").json()
+    assert check["grounded"] is True and check["answer"].startswith("[check] ") and check["answer"].endswith("?")
+    assert check["paragraphIds"] == ["p003"]
     plain = harness.ask(mode="new_to_this").json()["answer"]
     assert not plain.startswith("[hint]") and "?" not in plain.split("।")[0]
 

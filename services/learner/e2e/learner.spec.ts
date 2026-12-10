@@ -102,7 +102,8 @@ test("update v1 to v2 downloads exactly manifest.json and content.json", async (
   log.length = 0;
   await page.getByRole("button", { name: "Update", exact: true }).click();
   await expect(page.getByText("Version 2").first()).toBeVisible({ timeout: 15000 });
-  const files = log.map((r) => r.url()).filter((u) => u.includes("/packs/")).map((u) => u.split("/packs/")[1]).sort();
+  // Files come from the class's own folder (registry layout v2, plan 6.12).
+  const files = log.map((r) => r.url()).filter((u) => u.includes("/class-packs/K7M2QX/")).map((u) => u.split("/class-packs/K7M2QX/")[1]).sort();
   expect(files).toEqual(["how-plants-make-food/2/content.json", "how-plants-make-food/2/manifest.json"]);
 });
 
@@ -204,6 +205,8 @@ test("export, delete, import verifies; a tampered file is rejected", async ({ pa
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Share chapter file" }).click()]);
   const path = await download.path();
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Storage", exact: true }).click();
+  await expect(page).toHaveURL(/#\/settings\/storage$/);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Yes, do it" }).click();
   await page.getByRole("button", { name: "Home" }).click();
@@ -270,29 +273,155 @@ test("equation has a spoken accessible name", async ({ page }) => {
   await expect(page.getByRole("img", { name: /छह कार्बन डाइऑक्साइड/ })).toBeVisible();
 });
 
-test("layouts at 1280, 900 and 390 px, with screenshots", async ({ page }) => {
+test("adaptive layouts: three resizable panes, two panes, one pane with a tab bar (plan 3b)", async ({ page }) => {
   mkdirSync("screenshots", { recursive: true });
   await join(page);
   await install(page);
   await openChapter(page);
-  await expect(page.locator(".panel-ask")).toBeVisible();
+  // Expanded and up (1280): three panes with keyboard-operable splitters and collapse buttons.
+  for (const c of [".panel-chapter", ".panel-ask", ".panel-study"]) await expect(page.locator(c)).toBeVisible();
+  const splitter = page.getByRole("separator", { name: "Resize the Chapter and Ask panels" });
+  const before = Number(await splitter.getAttribute("aria-valuenow"));
+  await splitter.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  expect(Number(await splitter.getAttribute("aria-valuenow"))).toBeGreaterThan(before);
+  await page.getByRole("button", { name: "Hide the Study panel" }).click();
+  await expect(page.locator(".panel-study")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show the Study panel" }).click();
   await expect(page.locator(".panel-study")).toBeVisible();
   await page.screenshot({ path: "screenshots/desktop-1280.png" });
-  await page.setViewportSize({ width: 900, height: 900 });
+  // Medium (700): chapter plus one supporting pane, switched in its header.
+  await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator(".panel-ask")).toBeVisible();
   await expect(page.locator(".panel-study")).toBeHidden();
-  await page.screenshot({ path: "screenshots/tablet-900.png" });
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.locator(".panel-chapter")).toBeVisible();
+  await page.locator(".panel-ask").getByRole("button", { name: "Study" }).click();
+  await expect(page.locator(".panel-study")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
+  await page.screenshot({ path: "screenshots/tablet-700.png" });
+  // Compact (390): one pane and a bottom tab bar.
+  await page.setViewportSize({ width: 390, height: 800 });
   const tabs = page.getByRole("navigation", { name: "Chapter areas" });
   for (const n of ["Chapter", "Ask", "Study"]) await expect(tabs.getByRole("button", { name: n })).toBeVisible();
+  await tabs.getByRole("button", { name: "Chapter" }).click();
+  await expect(page.locator(".panel-chapter")).toBeVisible();
+  await expect(page.locator(".panel-ask")).toBeHidden();
   await page.screenshot({ path: "screenshots/phone-390.png" });
   await tabs.getByRole("button", { name: "Study" }).click();
   await page.getByRole("button", { name: "Listen", exact: false }).first().click();
   await tabs.getByRole("button", { name: "Chapter" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
   await page.screenshot({ path: "screenshots/phone-player.png" });
+});
+
+test("no horizontal overflow across the size-class matrix (plan 3b.4)", async ({ page }) => {
+  mkdirSync("screenshots/matrix", { recursive: true });
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  const sizes: [number, number][] = [[360, 800], [412, 915], [800, 360], [600, 960], [768, 1024], [1024, 768], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
+    await expect(page.locator("#para-p003")).toBeAttached();
+    await page.screenshot({ path: `screenshots/matrix/chapter-${width}x${height}.png` });
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map"));
+  await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: "screenshots/matrix/map-360x800.png" });
+});
+
+test("every place has an address: deep links, reload and the Back button (plan 3a)", async ({ page }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  // Opening a tool pushes a history entry; Back returns to the tiles and focus goes back to the tile.
+  await page.getByRole("button", { name: /^Quiz/ }).click();
+  await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/quiz$/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Check answer" })).toBeVisible();
+  await page.getByRole("button", { name: /Back to tools/ }).click();
+  await expect(page.getByRole("button", { name: /^Quiz/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Summary/ }).click();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^Summary/ })).toBeFocused();
+  // A paragraph link highlights it, also from a cold start.
+  await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/read?p=p002&level=simple"));
+  await expect(page.locator("#para-p002")).toHaveAttribute("data-highlight", "true");
+  await expect(page.locator("#para-p002")).toContainText("धूप, पानी और हवा की एक गैस");
+  // Bad parameters fall back instead of breaking the page.
+  await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/read?p=<x>&level=huge"));
+  await expect(page.locator("#para-p003")).toBeVisible();
+});
+
+test("mind map: full screen, expand and fold, zoom, node details and links (plan 4.5)", async ({ page }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  await page.getByRole("button", { name: /^Mind map/ }).click();
+  await expect(page).toHaveURL(/\/map$/);
+  const map = page.getByRole("tree", { name: "Mind map" });
+  await expect(map.getByRole("treeitem")).toHaveCount(5); // root and its four branches (two levels open)
+  const inputs = map.getByRole("treeitem", { name: /क्या चाहिए, 1 items/ });
+  await expect(inputs).toHaveAttribute("aria-expanded", "false");
+  await inputs.locator(".mmc-toggle").click();
+  await expect(inputs).toHaveAttribute("aria-expanded", "true");
+  await expect(map.getByRole("treeitem")).toHaveCount(6);
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await expect(map.getByRole("treeitem")).toHaveCount(9);
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  await expect(map.getByRole("treeitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Show 2 levels" }).click();
+  await expect(map.getByRole("treeitem")).toHaveCount(5);
+  // Zoom controls (buttons are the alternative to pinch and wheel).
+  const pct = page.locator(".zoom-pct");
+  const start = await pct.textContent();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(pct).not.toHaveText(start ?? "");
+  await page.getByRole("button", { name: "Fit the map to the screen" }).click();
+  // Selecting a node opens details and puts it in the URL; reload keeps it.
+  await map.getByRole("treeitem", { name: /हरा पदार्थ/ }).click();
+  await expect(page).toHaveURL(/map\?node=green$/);
+  await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "screenshots/map-1280.png" });
+  // "Jump to paragraph" leaves the map for the reader; Back returns to the same node.
+  await page.getByRole("button", { name: "Jump to paragraph" }).click();
+  await expect(page.locator("#para-p003")).toHaveAttribute("data-highlight", "true");
+  await page.goBack();
+  await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
+  // Tree and Outline views share the same state.
+  await page.getByRole("button", { name: "Tree", exact: true }).click();
+  await expect(page.getByRole("tree", { name: "Mind map outline" })).toBeVisible();
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await expect(page.locator(".map-outline")).toContainText("क्लोरोफिल");
+  // Escape closes the details, then the map.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Mind map/ })).toBeVisible();
+});
+
+test("mind map on a phone: bottom sheet for details, no page overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await join(page);
+  await install(page);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map?node=place"));
+  await expect(page.locator(".node-detail.sheet")).toBeVisible();
+  await expect(page.locator(".node-detail.sheet")).toContainText("कहाँ होता है");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "screenshots/map-phone-390.png" });
+  await page.getByRole("button", { name: "Ask about this" }).click();
+  await expect(page).toHaveURL(/\/ask$/);
+  await expect(page.locator(".panel-ask")).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -316,24 +445,186 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: /^प्रकाश संश्लेषण/ }).first().click();
     await scan("glossary");
     await page.keyboard.press("Escape");
-    for (const tile of [/^Quiz/, /^Mind map/, /^Flashcards/, /^Key terms/, /^Summary/, /^Voice-only/, /^English help/, /^Audio dialogue/]) {
+    for (const tile of [/^Quiz/, /^Flashcards/, /^Key terms/, /^Summary/, /^Voice-only/, /^English help/, /^Audio dialogue/]) {
       await page.getByRole("button", { name: tile }).click();
       await scan(String(tile));
       await page.getByRole("button", { name: /Back to tools/ }).click();
     }
+    await page.getByRole("button", { name: /^Mind map/ }).click();
+    await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
+    await scan("mind map");
+    await page.getByRole("tree", { name: "Mind map" }).getByRole("treeitem").first().click();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+    await scan("mind map details");
+    await page.getByRole("button", { name: "Tree", exact: true }).click();
+    await scan("mind map tree");
+    await page.getByRole("button", { name: "Close the mind map" }).click();
     await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByText("From your chapter")).toBeVisible();
     await scan("ask");
+    await page.getByRole("button", { name: "Progress" }).click();
+    await scan("progress");
+    await page.getByRole("button", { name: "Home" }).click();
+    await page.getByRole("region", { name: "Today" }).getByRole("button", { name: /^Start review/ }).click();
+    await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
+    await scan("review");
+    await page.getByRole("button", { name: "Show answer" }).click();
+    await scan("review answer");
     await page.getByRole("button", { name: "Settings" }).click();
-    await scan("settings");
+    await scan("settings reading");
+    for (const tab of ["Study", "Language and audio", "Storage", "Data and privacy"]) {
+      await page.getByRole("button", { name: tab }).click();
+      await scan(`settings ${tab}`);
+    }
     await page.getByRole("button", { name: "Privacy" }).first().click();
     await scan("privacy");
   });
 }
 
+test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  await page.getByRole("button", { name: /^Quiz/ }).click();
+  await page.getByLabel("जड़ से पानी खींचना").check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Home" }).click();
+  // 2 flashcards and 2 quiz questions are new; one wrong first try does not schedule anything yet.
+  await expect(page.getByRole("region", { name: "Today" })).toContainText("Review: 4");
+  const today = page.getByRole("region", { name: "Today" });
+  await expect(today).toContainText("Continue");
+  await today.getByRole("button", { name: /^Continue/ }).click();
+  await expect(page).toHaveURL(/\/read\?p=/);
+  await page.getByRole("button", { name: "Progress" }).click();
+  await expect(page.getByRole("heading", { name: "Your progress" })).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Quiz questions answered correctly" })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+  await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Relaxed" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-line", "2");
+  await page.getByLabel("Calm mode").click();
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
+});
+
 test("brand name comes from brand.json", async ({ page }) => {
   const brand = JSON.parse(readFileSync("../../contracts/brand.json", "utf-8")) as { name: string };
   await page.goto("/");
   await expect(page.locator(".brand")).toHaveText(brand.name);
+});
+
+test("daily review offline: flashcards, quiz with misconception notes, map memory test; no new network calls (plan 6.1)", async ({ page, context }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  await context.setOffline(true);
+  const log = track(page);
+
+  // Memory test: hide labels, reveal one, say it was remembered; it joins the review schedule.
+  await page.getByRole("button", { name: /^Mind map/ }).click();
+  await page.getByLabel("Memory test mode").check();
+  await page.evaluate(() => { location.hash = "#/chapter/how-plants-make-food/map?node=place"; });
+  await page.getByRole("button", { name: "Reveal" }).click();
+  await page.getByRole("button", { name: "Yes, I remembered" }).click();
+  await expect(page.getByText("Saved. It will come back in your review.")).toBeVisible();
+  await page.getByRole("button", { name: "Close the mind map" }).click();
+
+  await page.getByRole("button", { name: "Home" }).click();
+  const today = page.getByRole("region", { name: "Today" });
+  await expect(today).toContainText("Review: 4");
+  await expect(today).toContainText("New: 4");
+  await today.getByRole("button", { name: /^Start review/ }).click();
+  await expect(page).toHaveURL(/#\/review$/);
+  await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
+  await expect(page.getByText("Left: 4")).toBeVisible();
+
+  // First card: answer hidden until asked; each rating says when the card comes back.
+  await expect(page.locator(".review-card")).toContainText("प्रकाश संश्लेषण");
+  await expect(page.locator(".review-card")).not.toContainText("पौधे का धूप से भोजन बनाना");
+  await page.getByRole("button", { name: "Show answer" }).click();
+  await expect(page.locator(".review-answer")).toContainText("पौधे का धूप से भोजन बनाना");
+  const ratings = page.getByRole("group", { name: "How well did you remember?" });
+  await expect(ratings.getByRole("button", { name: /^Again/ })).toContainText("1 minute");
+  await expect(ratings.getByRole("button", { name: /^Good/ })).toContainText("10 minutes");
+  await expect(ratings.getByRole("button", { name: /^Good/ })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: "screenshots/review-phone-390.png" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press("4"); // Easy, by keyboard
+
+  await page.getByRole("button", { name: "Show answer" }).click();
+  await ratings.getByRole("button", { name: /^Easy/ }).click();
+
+  // Quiz: one attempt, then the note for the chosen wrong answer, and when it comes back.
+  await page.getByLabel("जड़ से पानी खींचना").check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.locator(".misconception")).toContainText("पानी जड़ से आता है");
+  await expect(page.getByText("This question comes back in 1 minute.")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+
+  // Work through the rest, including items that come back in the same session, until done.
+  const answers: Record<string, string> = { "पत्तियों के हरे पदार्थ का क्या काम है?": "धूप को पकड़ना", "प्रकाश संश्लेषण मुख्य रूप से कहाँ होता है?": "पत्तियों में" };
+  const done = page.getByRole("heading", { name: "Done for today" });
+  for (let i = 0; i < 12; i++) {
+    // Wait for the next card (or the end) to render before reading it.
+    await expect(page.getByRole("button", { name: /^(Check answer|Show answer)$/ }).or(done)).toBeVisible();
+    if (await done.isVisible()) break;
+    if (await page.getByRole("button", { name: "Show answer" }).isVisible()) {
+      await page.getByRole("button", { name: "Show answer" }).click();
+      await ratings.getByRole("button", { name: /^Easy/ }).click();
+      continue;
+    }
+    const stem = (await page.locator(".review-stem").textContent())?.trim() ?? "";
+    await page.getByLabel(answers[stem]).check();
+    await page.getByRole("button", { name: "Check answer" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Done for today" })).toBeVisible();
+  await expect(page.getByText(/Reviewed: \d+\. Marked Again: 1\./)).toBeVisible();
+
+  // Today is clear; the schedule is on the device.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Today" })).not.toContainText("Review:");
+  const rows = await page.evaluate(() => new Promise<{ itemId: string; due: number }[]>((resolve) => {
+    const open = indexedDB.open("alp");
+    open.onsuccess = () => {
+      const req = open.result.transaction("reviews").objectStore("reviews").getAll();
+      req.onsuccess = () => resolve(req.result);
+    };
+  }));
+  expect(rows.map((r) => r.itemId).sort()).toEqual(["card:card-chlorophyll", "card:card-photosynthesis", "node:place", "quiz:quiz-chlorophyll-role", "quiz:quiz-where-happens"]);
+  for (const r of rows.filter((x) => !x.itemId.startsWith("node:"))) expect(r.due).toBeGreaterThan(Date.now() + 12 * 3600_000);
+
+  // Sharing is off, so studying offline tries nothing new. The two existing background checks are allowed: the reply
+  // poll, and the class-index update check that runs whenever the connection state changes (here: going offline).
+  const other = log.filter((r) => !/\/v1\/public\/classes\/[A-Z0-9]+\/replies|\/v1\/classes\/[A-Z0-9]+$/.test(r.url()));
+  expect(other.map((r) => r.url())).toEqual([]);
+});
+
+test("tutor styles: skip a hint to the answer, then check my understanding (plan 6.13)", async ({ page }) => {
+  const sent: { mode: string; question: string; history?: { role: string }[] }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/v1/tutor/ask")) sent.push(r.postDataJSON());
+  });
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  await page.getByLabel("How should I help?").selectOption("guided_hints");
+  // A stored answer exists for this question, but hint mode asks the tutor instead of showing the full answer.
+  await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log.getByText("Answered from this chapter")).toBeVisible();
+  await log.getByRole("button", { name: "Show me the answer" }).click();
+  await expect(log.getByText("Show me the answer.")).toBeVisible();
+  await expect(log.getByText("From your chapter")).toBeVisible(); // plain mode may use the stored answer
+  await log.getByRole("button", { name: "Check my understanding" }).click();
+  await expect(log.getByText("Check my understanding of this.")).toBeVisible();
+  await expect(page.getByLabel("Your answer to the tutor's question")).toBeVisible();
+  await page.getByLabel("Your answer to the tutor's question").fill("पत्तियों का हरा पदार्थ");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByLabel("Your question")).toBeVisible();
+  expect(sent.map((r) => r.mode)).toEqual(["guided_hints", "check_understanding", "check_understanding"]);
+  expect(sent[2].history?.length).toBeGreaterThanOrEqual(4); // the tutor sees its own question and the learner's answer
 });

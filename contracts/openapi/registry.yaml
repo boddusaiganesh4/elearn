@@ -123,6 +123,74 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/packs:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
+    post:
+      operationId: uploadClassPack
+      summary: Admin. Upload a pack zip for one class (layout v2, contracts 1.0.3).
+      description: |
+        Same validation as POST /v1/packs, but the pack is stored for this class only, so two classes can use the same chapterId.
+        Versions count per class and chapterId: the manifest version must be one greater than the highest stored for this class,
+        else 409. Identical bytes again return 200. The returned manifestUrl is /class-packs/{classCode}/{chapterId}/{version}/manifest.json.
+        404 when the class does not exist.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackInfo' }
+        '200':
+          description: Already stored with the same contentHash
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackInfo' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /class-packs/{classCode}/{chapterId}/{version}/{filePath}:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
+      - { name: chapterId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: filePath, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getClassPackFile
+      summary: Public static file of a class pack (layout v2). Same headers and rules as /packs/...
+      responses:
+        '200':
+          description: File bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '206': { description: Partial content }
+        '404': { $ref: '#/components/responses/Problem' }
+  /internal/class-packs/{classCode}/{chapterId}/{version}/{filePath}:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
+      - { name: chapterId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: filePath, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getInternalClassPackFile
+      summary: Service-to-service access to role=server files of a class pack
+      security: [{ serviceToken: [] }]
+      responses:
+        '200':
+          description: File bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /packs/{chapterId}/{version}/{filePath}:
     parameters:
       - { name: chapterId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' } }

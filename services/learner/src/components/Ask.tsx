@@ -28,12 +28,16 @@ interface Msg {
   saved?: boolean;
   markers: boolean;
   hits?: string[];
+  /** Tutor mode the message was produced in (tutor messages only). */
+  mode?: TutorMode;
+  grounded?: boolean;
 }
 
 const MODES: { value: TutorMode; key: string }[] = [
   { value: "new_to_this", key: "ask.mode.new" },
   { value: "guided_hints", key: "ask.mode.hints" },
   { value: "exam_revision", key: "ask.mode.exam" },
+  { value: "check_understanding", key: "ask.mode.check" },
 ];
 
 function snippet(data: ReturnType<typeof useChapter>["data"], pid: string, level: "standard" | "simple"): string {
@@ -50,6 +54,8 @@ export function Ask() {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<TutorMode>("new_to_this");
   const [busy, setBusy] = useState(false);
+  /** The tutor asked a recall question (check my understanding): the next message is the learner's answer to it. */
+  const [answering, setAnswering] = useState(false);
   const [consentFor, setConsentFor] = useState<Msg | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const handledNonce = useRef(0);
@@ -62,9 +68,9 @@ export function Ask() {
   const push = useCallback((m: Omit<Msg, "id">) => setMsgs((prev) => [...prev, { ...m, id: ulid() }]), []);
 
   const render = useCallback(
-    (question: string, r: AnswerResult): void => {
+    (question: string, r: AnswerResult, mode: TutorMode): void => {
       if (r.kind === "stored") {
-        push({ role: "tutor", text: r.item.answer, label: t("ask.from_chapter"), cites: r.item.paragraphIds, followUps: [], canEscalate: false, question, tutorAnswerShown: true, markers: true });
+        push({ role: "tutor", text: r.item.answer, label: t("ask.from_chapter"), cites: r.item.paragraphIds, followUps: [], canEscalate: false, question, tutorAnswerShown: true, markers: true, grounded: true });
         turns.current.push({ role: "tutor", text: r.item.answer.replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, "$1") });
       } else if (r.kind === "tutor") {
         const { response } = r;
@@ -79,6 +85,8 @@ export function Ask() {
           question,
           tutorAnswerShown: response.grounded,
           markers: true,
+          mode,
+          grounded: response.grounded,
         });
         turns.current.push({ role: "tutor", text: response.answer.replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, "$1") });
       } else {
@@ -100,22 +108,28 @@ export function Ask() {
     [push, data.pack.chapterId],
   );
 
+  /** Asks the tutor. `use` overrides the chosen mode for one turn; `shown` is what the learner's bubble says. */
   const ask = useCallback(
-    async (raw: string) => {
+    async (raw: string, use?: TutorMode, shown?: string) => {
       const question = raw.trim().slice(0, 500);
       if (!question || busy) return;
+      const turnMode = use ?? (answering ? "check_understanding" : mode);
       setBusy(true);
-      push({ role: "learner", text: question, cites: [], followUps: [], canEscalate: false, tutorAnswerShown: false, markers: false });
-      const request = buildAskRequest({ ...ctx, question, mode, level, turns: turns.current });
+      setAnswering(false);
+      push({ role: "learner", text: shown ?? question, cites: [], followUps: [], canEscalate: false, tutorAnswerShown: false, markers: false });
+      const request = buildAskRequest({ ...ctx, question, mode: turnMode, level, turns: turns.current });
       turns.current.push({ role: "learner", text: question });
       try {
-        render(question, await answerQuestion({ question, index: data.index, online: navigator.onLine, request }));
+        const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
+        render(question, result, turnMode);
+        // A recall question from the tutor waits for the learner's answer (not after the tutor's verdict on one).
+        if (turnMode === "check_understanding" && !answering && result.kind === "tutor" && result.response.grounded) setAnswering(true);
       } finally {
         setBusy(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, mode, level, data.index, render, push, data.pack.version],
+    [busy, mode, answering, level, data.index, render, push, data.pack.version],
   );
 
   useEffect(() => {
@@ -163,6 +177,8 @@ export function Ask() {
     ...data.qa.items.slice(0, 3).map((i) => i.questions[0]),
     ...(msgs.filter((m) => m.followUps.length).slice(-1)[0]?.followUps ?? []),
   ].filter(Boolean);
+
+  const lastTutorId = msgs.filter((m) => m.role === "tutor").slice(-1)[0]?.id;
 
   const markSeen = async () => {
     await db.replies.toCollection().modify({ seen: true });
@@ -250,6 +266,20 @@ export function Ask() {
                 ))}
               </div>
             )}
+            {m.role === "tutor" && m.question && m.grounded && m.id === lastTutorId && (
+              <div className="msg-actions">
+                {m.mode === "guided_hints" && (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask(m.question ?? "", "new_to_this", t("ask.show_answer_bubble"))}>
+                    {t("ask.show_answer")}
+                  </button>
+                )}
+                {m.mode !== "check_understanding" && app.online && (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask(m.question ?? "", "check_understanding", t("ask.check_bubble"))}>
+                    {t("ask.check_me")}
+                  </button>
+                )}
+              </div>
+            )}
             {m.role === "tutor" && m.question && (
               <div className="msg-actions">
                 {m.allowSave && (
@@ -287,7 +317,7 @@ export function Ask() {
           void ask(q);
         }}
       >
-        <label htmlFor="ask-input">{t("ask.input")}</label>
+        <label htmlFor="ask-input">{answering ? t("ask.input_answer") : t("ask.input")}</label>
         <div className="ask-row">
           <input id="ask-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} autoComplete="off" lang={lang} />
           {speech.supported && (

@@ -20,7 +20,7 @@
           "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
           "title": { "type": "string" },
           "version": { "$ref": "common.schema.json#/$defs/Version" },
-          "manifestUrl": { "type": "string", "description": "Path relative to the registry origin, for example /packs/how-plants-make-food/1/manifest.json." },
+          "manifestUrl": { "type": "string", "description": "Path relative to the registry origin, for example /class-packs/K7M2QX/how-plants-make-food/1/manifest.json (layout v2) or /packs/how-plants-make-food/1/manifest.json (layout v1). Clients fetch every pack file from the folder of this URL." },
           "publishedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
           "clientBytes": { "type": "integer", "minimum": 0, "description": "Total size of role=client files. The UI shows this before download." },
           "changelog": { "type": "string" }

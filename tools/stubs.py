@@ -74,10 +74,12 @@ class Registry(BaseHTTPRequestHandler):
             idx = json.loads((FX / "class-index.example.json").read_text(encoding="utf-8"))
             mf = json.loads((FX / f"golden-pack-v{v}" / "manifest.json").read_text(encoding="utf-8"))
             ch = idx["chapters"][0]
-            ch["version"], ch["manifestUrl"] = v, f"/packs/{CHAPTER}/{v}/manifest.json"
+            prefix = f"/class-packs/K7M2QX/{CHAPTER}" if ARGS.layout == "class" else f"/packs/{CHAPTER}"
+            ch["version"], ch["manifestUrl"] = v, f"{prefix}/{v}/manifest.json"
             ch["clientBytes"] = sum(f["bytes"] for f in mf["files"] if f["role"] == "client")
             return send(self, 200, json.dumps(idx, ensure_ascii=False).encode(), headers={"Cache-Control": "no-cache"})
-        m = re.fullmatch(r"/packs/([a-z0-9-]+)/(\d+)/(.+)", path)
+        # Layout v1 (/packs/...) is always served; layout v2 (/class-packs/K7M2QX/...) serves the same golden files.
+        m = re.fullmatch(r"/(?:packs|class-packs/K7M2QX)/([a-z0-9-]+)/(\d+)/(.+)", path)
         if m and ".." not in m.group(3):
             ch, ver, rel = m.groups()
             f = FX / f"golden-pack-v{ver}" / rel
@@ -86,7 +88,7 @@ class Registry(BaseHTTPRequestHandler):
             data = f.read_bytes()
             ctype = {".json": "application/json", ".opus": "audio/ogg", ".svg": "image/svg+xml"}.get(f.suffix, "application/octet-stream")
             return send(self, 200, data, ctype, {"Cache-Control": "public, max-age=31536000, immutable", "Accept-Ranges": "bytes"})
-        m = re.fullmatch(r"/internal/packs/([a-z0-9-]+)/(\d+)/(.+)", path)
+        m = re.fullmatch(r"/internal/(?:packs|class-packs/K7M2QX)/([a-z0-9-]+)/(\d+)/(.+)", path)
         if m:
             if not self.headers.get("X-Service-Token"):
                 return problem(self, 401, "unauthorized", "Missing X-Service-Token")
@@ -172,6 +174,7 @@ def main():
     ap.add_argument("service", choices=["registry", "tutor", "studio-public"])
     ap.add_argument("--port", type=int)
     ap.add_argument("--pack-version", type=int, default=1, choices=[1, 2])
+    ap.add_argument("--layout", default="v1", choices=["v1", "class"], help="manifestUrl in the class index: /packs (v1) or /class-packs (v2)")
     ARGS = ap.parse_args()
     handler, port = {"registry": (Registry, 8103), "tutor": (Tutor, 8104), "studio-public": (StudioPublic, 8102)}[ARGS.service]
     port = ARGS.port or port

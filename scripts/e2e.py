@@ -24,9 +24,11 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 PIPELINE, STUDIO, REGISTRY, TUTOR = (f"http://localhost:{p}" for p in (8101, 8102, 8103, 8104))
 TEACHER = {"Authorization": f"Bearer {os.environ.get('STUDIO_TOKEN', 'dev-studio-token')}"}
-CHAPTER = "how-plants-make-food"  # made unique per run in main(): the registry keys packs by chapterId across all classes
+CHAPTER = "how-plants-make-food"  # the same id in every run: registry layout v2 stores packs per class (plan 6.12)
 LEARNER = "a1b2c3d4e5f60718"
 http = httpx.Client(timeout=60)
+for _stream in (sys.stdout, sys.stderr):  # Hindi answers in the output; Windows pipes default to cp1252
+    _stream.reconfigure(encoding="utf-8")
 results: list[tuple[str, bool, str]] = []
 
 
@@ -107,7 +109,8 @@ def main() -> None:
     step("2 create class", r.status_code == 201, r.text[:120])
     code = r.json()["classCode"]
     global CHAPTER
-    CHAPTER = f"how-plants-make-food-{code.lower()}"
+    # The same chapterId in every run (so in many classes): registry layout v2 stores packs per class (plan 6.12).
+    CHAPTER = "how-plants-make-food"
     reg = http.get(f"{REGISTRY}/v1/classes/{code}")
     step("2 registry knows the class, no chapters", reg.status_code == 200 and reg.json()["chapters"] == [], code)
 
@@ -138,6 +141,7 @@ def main() -> None:
     index = http.get(f"{REGISTRY}/v1/classes/{code}").json()
     ch = index["chapters"][0]
     step("6 class index lists the chapter at version 1", ch["chapterId"] == CHAPTER and ch["version"] == 1)
+    step("6 pack is stored under the class (layout v2)", ch["manifestUrl"] == f"/class-packs/{code}/{CHAPTER}/1/manifest.json", ch["manifestUrl"])
     manifest1 = http.get(REGISTRY + ch["manifestUrl"]).json()
     server_files = [f["path"] for f in manifest1["files"] if f["role"] == "server"]
     base = ch["manifestUrl"].rsplit("/", 1)[0]

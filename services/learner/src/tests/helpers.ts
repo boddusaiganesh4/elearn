@@ -36,17 +36,20 @@ export interface FakeRegistry {
   tamper: Set<string>;
   failOnce: Map<string, "mid-stream">;
   rangeHeaders: string[];
+  paths: string[];
 }
 
 /** Installs a fetch stub that serves the golden packs; returns the request log. */
 export function installFakeRegistry(): FakeRegistry {
-  const state: FakeRegistry = { requested: [], tamper: new Set(), failOnce: new Map(), rangeHeaders: [] };
+  const state: FakeRegistry = { requested: [], tamper: new Set(), failOnce: new Map(), rangeHeaders: [], paths: [] };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
-    const m = /^\/packs\/([a-z0-9-]+)\/(\d+)\/(.+)$/.exec(url.pathname);
+    // Layout v1 (/packs/...) and v2 (/class-packs/CODE/...) serve the same golden files.
+    const m = /^\/(?:packs|class-packs\/[A-Z0-9]{6})\/([a-z0-9-]+)\/(\d+)\/(.+)$/.exec(url.pathname);
     if (!m) return new Response("{}", { status: 404 });
     const rel = m[3];
     state.requested.push(`${m[2]}/${rel}`);
+    state.paths.push(url.pathname);
     let data: Uint8Array;
     try {
       data = readPackFile(Number(m[2]) as 1 | 2, rel);

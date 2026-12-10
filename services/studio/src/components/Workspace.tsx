@@ -11,10 +11,15 @@ import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/ap
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
 import { outlineProblems } from "@/lib/web/outline";
 import { getToken, tabHolder } from "@/lib/web/session";
+import { setQuery, useUrlParam } from "@/lib/web/urlState";
+import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
+import { useSizeClass } from "@/lib/web/sizeClass";
 import type { ChapterProject, ClassView, Draft } from "@/lib/types";
 
-type Tab = "text" | "glossary" | "mindmap" | "summary" | "quiz" | "flashcards" | "qa" | "tables" | "audio" | "preview";
-type Panel = "sources" | "review" | "outputs";
+const TABS = ["text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
+type Tab = (typeof TABS)[number];
+const PANELS = ["sources", "review", "outputs"] as const;
+type Panel = (typeof PANELS)[number];
 type SaveState = "saved" | "saving" | "unsaved" | "blocked" | "conflict" | { error: string };
 type LockState = { mine: boolean; expiresAt?: string };
 
@@ -44,8 +49,12 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [cls, setCls] = useState<ClassView | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [panel, setPanel] = useState<Panel>("review");
-  const [tab, setTab] = useState<Tab>("text");
+  const [panel, setPanel] = useUrlParam<Panel>("panel", PANELS, "review");
+  const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "text");
+  const size = useSizeClass();
+  const wide = size !== "compact" && size !== "medium";
+  const panes = usePaneLayout();
+  const wsRef = useRef<HTMLDivElement>(null);
   const [level, setLevel] = useState<"standard" | "simple">("standard");
   const [filter, setFilter] = useState<FlagFilter>("open");
   const [target, setTarget] = useState<string | undefined>();
@@ -201,7 +210,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const saveText = save === "saved" ? t("saved") : save === "saving" ? t("saving") : save === "unsaved" ? t("unsaved") : save === "conflict" ? t("conflictMsg") : save === "blocked" ? "Not saved yet: fix the mind map items first." : t("saveFailed", { msg: save.error });
 
   function jump(pid: string, sid?: string) {
-    setTab("text"); setPanel("review"); setTarget(sid ?? pid);
+    // Opening a sentence is a place the teacher can come back to: push it so Back returns to the list.
+    setQuery({ tab: null, panel: null, sentence: sid ?? null, paragraph: sid ? null : pid }, { push: true });
+    setTarget(sid ?? pid);
     setTimeout(() => document.getElementById(sid ? `sent-${sid}` : `para-${pid}`)?.scrollIntoView({ block: "center" }), 50);
   }
 
@@ -267,9 +278,34 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   }
 
   const hasDraft = !!draft && !sourceStep && chapter.status !== "drafting";
+  const st = chapter.status;
+  const after = (states: ChapterProject["status"][]) => states.includes(st);
+  const mapProblems = draft ? outlineProblems(draft.mindmap.nodes).length : 0;
+  const checklist: CheckItem[] = [
+    { key: "source", ok: chapter.sourceIds.length > 0, label: t("checkSource") },
+    { key: "draft", ok: !!draft, label: t("checkDraft") },
+    { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft && blockers ? t("checkLeft", { n: blockers }) : undefined },
+    { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
+    { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
+    { key: "second", ok: !!draft?.review.secondReviewer, label: t("checkSecond"), optional: true },
+    { key: "licence", ok: chapter.license?.redistributable !== false, label: t("checkLicence"), optional: true },
+    { key: "built", ok: after(["built", "published"]), label: t("checkBuilt") },
+    { key: "published", ok: st === "published", label: t("checkPublished") },
+  ];
+  const rail = (i: number, name: "panelSources" | "panelOutputs") => (
+    <button className="pane-rail" aria-expanded="false" onClick={() => panes.toggle(i)} aria-label={t("paneShow", { name: t(name) })}>
+      <span className="pane-rail-label">{t(name)}</span>
+    </button>
+  );
   return (
     <div className="page">
-      <p><Link href={`/classes/${classCode}`}>{t("backToClass")}</Link></p>
+      <nav aria-label={t("breadcrumb")} className="breadcrumb">
+        <ol>
+          <li><Link href="/">{t("navClasses")}</Link></li>
+          <li><Link href={`/classes/${classCode}`}>{cls?.name ?? classCode}</Link></li>
+          <li aria-current="page">{chapter.title}</li>
+        </ol>
+      </nav>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>{chapter.title}</h1>
         <StatusChip status={chapter.status} />
@@ -286,9 +322,13 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         ))}
       </div>
 
-      <div className="ws" data-active={panel}>
+      <div className="ws" data-active={panel} data-wide={wide} ref={wsRef} style={wide ? { gridTemplateColumns: gridColumns(panes.layout) } : undefined}>
+        {wide && panes.layout.collapsed[0] ? rail(0, "panelSources") : (
         <aside className="panel panel-sources" aria-labelledby="ps-h">
-          <h2 id="ps-h" className="panel-title">{t("panelSources")}</h2>
+          <div className="panel-head">
+            <h2 id="ps-h" className="panel-title">{t("panelSources")}</h2>
+            {wide && <button className="small ghost" aria-expanded="true" onClick={() => panes.toggle(0)} aria-label={t("paneHide", { name: t("panelSources") })}>⟨</button>}
+          </div>
           <div className="card" style={{ background: "var(--subtle)" }}>
             <strong>{t("sourceCard")}</strong>
             <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
@@ -331,14 +371,22 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
             </>
           )}
         </aside>
+        )}
+        {wide && <Splitter label={t("paneResize", { a: t("panelSources"), b: t("panelReview") })} layout={panes.layout} gap={0} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
 
         <section className="panel panel-review" aria-labelledby="pr-h">
           <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
           {centre}
         </section>
+        {wide && <Splitter label={t("paneResize", { a: t("panelReview"), b: t("panelOutputs") })} layout={panes.layout} gap={1} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
 
+        {wide && panes.layout.collapsed[2] ? rail(2, "panelOutputs") : (
         <aside className="panel panel-outputs" aria-labelledby="po-h">
-          <h2 id="po-h" className="panel-title">{t("panelOutputs")}</h2>
+          <div className="panel-head">
+            <h2 id="po-h" className="panel-title">{t("panelOutputs")}</h2>
+            {wide && <button className="small ghost" aria-expanded="true" onClick={() => panes.toggle(2)} aria-label={t("paneHide", { name: t("panelOutputs") })}>⟩</button>}
+          </div>
+          <PublishChecklist items={checklist} />
           <div className="card" style={{ background: "var(--subtle)" }}>
             <h3>{t("workflow")}</h3>
             {chapter.license && !chapter.license.redistributable && <p className="notice" role="note">{t("licenceWarning")}</p>}
@@ -399,7 +447,35 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
             </div>
           )}
         </aside>
+        )}
       </div>
     </div>
+  );
+}
+
+type CheckItem = { key: string; ok: boolean; label: string; detail?: string; optional?: boolean };
+
+/** Sticky publish checklist (plan 5.2): what is done and what still blocks publishing, in plain words. */
+function PublishChecklist({ items }: { items: CheckItem[] }) {
+  const done = items.filter((i) => i.ok).length;
+  return (
+    <section className="checklist card" aria-labelledby="cl-h">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h3 id="cl-h" style={{ margin: 0 }}>{t("checklistTitle")}</h3>
+        <span className="chip">{t("checklistDone", { done, total: items.length })}</span>
+      </div>
+      <ul>
+        {items.map((i) => (
+          <li key={i.key} className={i.ok ? "ok" : i.optional ? "optional" : "todo"}>
+            <span aria-hidden="true" className="mark">{i.ok ? "✓" : i.optional ? "○" : "•"}</span>
+            <span>
+              {i.label}
+              <span className="sr-only">: {i.ok ? t("checkDone") : i.optional ? t("checkOptional") : t("checkTodo")}</span>
+              {i.detail && <span className="hint"> · {i.detail}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

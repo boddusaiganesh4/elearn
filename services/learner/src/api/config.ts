@@ -13,6 +13,12 @@ export function registryFile(chapterId: string, version: number, path: string): 
   return `${REGISTRY_URL}/packs/${chapterId}/${version}/${path}`;
 }
 
+/** Folder of a manifest URL, so every pack file is fetched from wherever the class index says the pack lives. */
+export function packBase(manifestUrl: string): string | undefined {
+  const abs = resolveRegistry(manifestUrl);
+  return abs.endsWith("/manifest.json") ? abs.slice(0, -"manifest.json".length) : undefined;
+}
+
 export function resolveRegistry(url: string): string {
   return /^https?:\/\//.test(url) ? url : `${REGISTRY_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }

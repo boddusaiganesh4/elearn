@@ -115,6 +115,41 @@ describe("install, update and verification", () => {
   });
 });
 
+describe("registry layout v2: class packs (plan 6.12)", () => {
+  const classChapter = (code: string, v: 1 | 2) => {
+    const ch = classIndex(v).chapters[0];
+    return { ...ch, manifestUrl: `/class-packs/${code}/how-plants-make-food/${v}/manifest.json` };
+  };
+
+  it("fetches every file from the folder of manifestUrl, also audio installed later", async () => {
+    const reg = installFakeRegistry();
+    await installPack("AAAAA1", classChapter("AAAAA1", 1), noSleep);
+    expect(reg.paths.length).toBeGreaterThan(3);
+    expect(reg.paths.every((p) => p.startsWith("/class-packs/AAAAA1/how-plants-make-food/1/"))).toBe(true);
+    reg.paths.length = 0;
+    await installAudio("how-plants-make-food", noSleep);
+    expect(reg.paths.length).toBeGreaterThan(0);
+    expect(reg.paths.every((p) => p.startsWith("/class-packs/AAAAA1/"))).toBe(true);
+  });
+
+  it("the same pack listed by another class is not downloaded again; the row moves to the new class", async () => {
+    const reg = installFakeRegistry();
+    await installPack("AAAAA1", classChapter("AAAAA1", 1), noSleep);
+    reg.paths.length = 0;
+    const row = await installPack("BBBBB2", classChapter("BBBBB2", 1), noSleep);
+    expect(reg.paths).toEqual(["/class-packs/BBBBB2/how-plants-make-food/1/manifest.json"]);
+    expect(row.classCode).toBe("BBBBB2");
+    expect(row.baseUrl).toContain("/class-packs/BBBBB2/");
+  });
+
+  it("refuses a manifest that is not the chapter and version the class index lists", async () => {
+    installFakeRegistry();
+    const wrong = { ...classChapter("AAAAA1", 2), version: 1 };
+    await expect(installPack("AAAAA1", wrong, noSleep)).rejects.toMatchObject({ code: "invalid" });
+    expect(await readyPack("how-plants-make-food")).toBeUndefined();
+  });
+});
+
 describe("export and import", () => {
   it("exports, erases, imports and verifies; rejects a tampered file", async () => {
     installFakeRegistry();

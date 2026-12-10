@@ -29,11 +29,12 @@ def _not_found() -> ProblemError:
     return ProblemError(404, "not_found", "No such file in this pack.")
 
 
-def _locate(storage: Storage, chapter_id: str, version: str, file_path: str, internal: bool) -> tuple[StoredPack, str]:
+def _locate(storage: Storage, chapter_id: str, version: str, file_path: str, internal: bool,
+            class_code: str | None) -> tuple[StoredPack, str]:
     """Resolve the request to (pack, sha256 of the file) or raise 404. The public route never reveals server files."""
     if not version.isdigit() or int(version) < 1 or not safe_relative_path(file_path):
         raise _not_found()
-    pack = storage.read_pack(chapter_id, int(version))
+    pack = storage.read_pack(chapter_id, int(version), class_code)
     if pack is None:
         raise _not_found()
     if file_path == "manifest.json":
@@ -44,8 +45,9 @@ def _locate(storage: Storage, chapter_id: str, version: str, file_path: str, int
     return pack, entry["sha256"]
 
 
-def serve(request: Request, chapter_id: str, version: str, file_path: str, *, internal: bool) -> Response:
-    pack, sha = _locate(request.app.state.storage, chapter_id, version, file_path, internal)
+def serve(request: Request, chapter_id: str, version: str, file_path: str, *, internal: bool,
+          class_code: str | None = None) -> Response:
+    pack, sha = _locate(request.app.state.storage, chapter_id, version, file_path, internal, class_code)
     target = pack.directory / file_path
     if not target.is_file():
         raise _not_found()
@@ -91,3 +93,14 @@ def get_pack_file(chapter_id: str, version: str, file_path: str, request: Reques
                   dependencies=[Depends(require_service_token)])
 def get_internal_pack_file(chapter_id: str, version: str, file_path: str, request: Request) -> Response:
     return serve(request, chapter_id, version, file_path, internal=True)
+
+
+@router.api_route("/class-packs/{class_code}/{chapter_id}/{version}/{file_path:path}", methods=["GET", "HEAD"])
+def get_class_pack_file(class_code: str, chapter_id: str, version: str, file_path: str, request: Request) -> Response:
+    return serve(request, chapter_id, version, file_path, internal=False, class_code=class_code)
+
+
+@router.api_route("/internal/class-packs/{class_code}/{chapter_id}/{version}/{file_path:path}", methods=["GET", "HEAD"],
+                  dependencies=[Depends(require_service_token)])
+def get_internal_class_pack_file(class_code: str, chapter_id: str, version: str, file_path: str, request: Request) -> Response:
+    return serve(request, chapter_id, version, file_path, internal=True, class_code=class_code)

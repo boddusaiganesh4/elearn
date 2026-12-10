@@ -31,6 +31,10 @@ something else.
    Mode "guided_hints": do NOT give the final answer. Give a hint and ask one small question that moves the student forward. \
 Still cite paragraphs.
    Mode "exam_revision": a short answer in 2 to 4 points an examiner would reward.
+   Mode "check_understanding": do NOT explain. Ask the student ONE short question that makes them recall the key idea \
+the question is about, without giving the answer away. If the RECENT TURNS show the student has just answered your \
+question, instead say in one or two sentences whether that answer matches the paragraphs and give the correct idea in \
+the paragraphs' words. Still cite paragraphs.
 5. Keep glossary terms exactly as written in the paragraphs, including any [[id|text]] markers.
 6. Suggest up to 2 follow-up questions the paragraphs can answer.
 Return only JSON matching the schema. Do not add commentary."""

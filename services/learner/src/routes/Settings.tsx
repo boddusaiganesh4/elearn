@@ -1,13 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog } from "../components/Dialog";
 import { db, deleteChapter, eraseEverything, storageUsed, updateProfile } from "../db/db";
 import { t } from "../i18n";
 import { formatBytes } from "../lib/crypto";
 import type { ReadingLevel } from "../lib/types";
 import { useApp } from "../state/app";
-import { go } from "../state/hooks";
+import { chapterPath, go, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
+import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
+import { exportProgress, importProgress } from "../state/reviews";
 
-export function Settings() {
+const SEG = <T extends number>({ legend, value, options, onChange }: { legend: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) => (
+  <fieldset>
+    <legend>{legend}</legend>
+    <div className="seg">
+      {options.map((o) => (
+        <button key={o.v} type="button" className="seg-btn" aria-pressed={value === o.v} onClick={() => onChange(o.v)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  </fieldset>
+);
+
+export function Settings({ section = "reading" }: { section?: SettingsSection }) {
   const app = useApp();
   const prefs = app.profile.prefs;
   const [used, setUsed] = useState<Record<string, number>>({});
@@ -15,6 +30,28 @@ export function Settings() {
   const [total, setTotal] = useState("");
   const setPrefs = (patch: Partial<typeof prefs>) => updateProfile({ prefs: { ...prefs, ...patch } });
   const packKey = app.packs.map((p) => `${p.chapterId}@${p.version}`).join();
+  const backupInput = useRef<HTMLInputElement>(null);
+  const [backupMsg, setBackupMsg] = useState("");
+
+  const saveBackup = async () => {
+    const url = URL.createObjectURL(await exportProgress());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setBackupMsg(t("settings.backup_saved"));
+  };
+  const loadBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const r = await importProgress(await file.text());
+      setBackupMsg(t("settings.backup_loaded", { n: r.reviews, chapters: r.chapters }));
+    } catch {
+      setBackupMsg(t("settings.backup_failed"));
+    }
+    if (backupInput.current) backupInput.current.value = "";
+  };
 
   useEffect(() => {
     void storageUsed().then(setUsed);
@@ -25,7 +62,16 @@ export function Settings() {
   return (
     <div className="settings pad">
       <h1>{t("settings.title")}</h1>
+      <nav className="settings-tabs" aria-label={t("settings.sections")}>
+        {SETTINGS_SECTIONS.map((id) => (
+          <button key={id} type="button" className="nav-link" aria-current={section === id ? "page" : undefined} onClick={() => navigate(`/settings/${id}`, { replace: true })}>
+            {t(`settings.tab.${id}`)}
+          </button>
+        ))}
+      </nav>
 
+      {section === "reading" && (
+      <div className="comfort-grid">
       <section className="card">
         <h2>{t("settings.reading")}</h2>
         <label className="inline-field">
@@ -34,19 +80,14 @@ export function Settings() {
             {(["source", "standard", "simple"] as const).map((l) => <option key={l} value={l}>{t(`level.${l}`)}</option>)}
           </select>
         </label>
-        <fieldset>
-          <legend>{t("settings.text_size")}</legend>
-          <div className="seg">
-            {([0, 1, 2, 3] as const).map((s) => (
-              <button key={s} type="button" className="seg-btn" aria-pressed={prefs.textSize === s} onClick={() => void setPrefs({ textSize: s })}>
-                {t(`settings.size.${s}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <SEG legend={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => ({ v, label: t(`settings.size.${v}`) }))} onChange={(v) => void setPrefs({ textSize: v })} />
+        <SEG legend={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => ({ v, label: t(`settings.line.${v}`) }))} onChange={(v) => void setPrefs({ lineSpacing: v })} />
+        <SEG legend={t("settings.measure")} value={prefs.measure ?? 1} options={([0, 1, 2] as const).map((v) => ({ v, label: t(`settings.measure.${v}`) }))} onChange={(v) => void setPrefs({ measure: v })} />
         <label className="check"><input type="checkbox" checked={prefs.highContrast} onChange={(e) => void setPrefs({ highContrast: e.target.checked })} /><span>{t("settings.contrast")}</span></label>
         <label className="check"><input type="checkbox" checked={prefs.comfort} onChange={(e) => void setPrefs({ comfort: e.target.checked })} /><span>{t("settings.comfort")}</span></label>
         <p className="muted small">{t("settings.comfort_help")}</p>
+        <label className="check"><input type="checkbox" checked={!!prefs.calm} onChange={(e) => void setPrefs({ calm: e.target.checked })} /><span>{t("settings.calm")}</span></label>
+        <p className="muted small">{t("settings.calm_help")}</p>
         <label className="inline-field">
           <span>{t("settings.ladder")}</span>
           <select value={prefs.ladder} onChange={(e) => void setPrefs({ ladder: Number(e.target.value) as 0 | 1 | 2 | 3 })}>
@@ -54,7 +95,28 @@ export function Settings() {
           </select>
         </label>
       </section>
+      <section className="card comfort-preview" aria-labelledby="preview-h">
+        <h2 id="preview-h">{t("settings.preview")}</h2>
+        <div className="paras">
+          <p lang={app.classRow?.language ?? "hi"}>{t("settings.preview_text")}</p>
+        </div>
+      </section>
+      </div>
+      )}
 
+      {section === "study" && (
+      <section className="card">
+        <h2>{t("settings.review")}</h2>
+        <p className="muted small">{t("settings.review_help")}</p>
+        <SEG legend={t("settings.new_per_day")} value={prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY} options={[5, 10, 20].map((v) => ({ v, label: String(v) }))} onChange={(v) => void setPrefs({ srsNewPerDay: v })} />
+        <label className="check"><input type="checkbox" checked={!!prefs.srsShort} onChange={(e) => void setPrefs({ srsShort: e.target.checked })} /><span>{t("settings.srs_short")}</span></label>
+        <p className="muted small">{t("settings.srs_short_help")}</p>
+        <button type="button" className="btn" onClick={() => go("/review")}>{t("today.start")}</button>
+      </section>
+      )}
+
+      {section === "language" && (
+      <>
       <section className="card">
         <h2>{t("settings.audio")}</h2>
         <label className="inline-field">
@@ -64,7 +126,7 @@ export function Settings() {
           </select>
         </label>
         {first && (
-          <button type="button" className="btn ghost" onClick={() => go(`/chapter/${first.chapterId}?view=voice`)}>
+          <button type="button" className="btn ghost" onClick={() => go(chapterPath(first.chapterId, "voice"))}>
             {t("settings.voice_mode")}
           </button>
         )}
@@ -80,7 +142,11 @@ export function Settings() {
           </select>
         </label>
       </section>
+      </>
+      )}
 
+      {section === "data" && (
+      <>
       <section className="card">
         <h2>{t("settings.privacy")}</h2>
         <label className="check">
@@ -92,6 +158,21 @@ export function Settings() {
         <button type="button" className="link-btn" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
       </section>
 
+      <section className="card">
+        <h2>{t("settings.backup")}</h2>
+        <p className="muted small">{t("settings.backup_help")}</p>
+        <input ref={backupInput} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label={t("settings.backup_load")} onChange={(e) => void loadBackup(e.target.files?.[0])} />
+        <div className="row">
+          <button type="button" className="btn ghost" onClick={() => void saveBackup()}>{t("settings.backup_save")}</button>
+          <button type="button" className="btn ghost" onClick={() => backupInput.current?.click()}>{t("settings.backup_load")}</button>
+        </div>
+        {backupMsg && <p role="status" className="muted small">{backupMsg}</p>}
+      </section>
+
+      </>
+      )}
+
+      {section === "storage" && (
       <section className="card">
         <h2>{t("settings.storage")}</h2>
         {total && <p className="muted small">{t("settings.storage_total", { size: total })}</p>}
@@ -105,12 +186,15 @@ export function Settings() {
           {app.packs.length === 0 && <li className="muted">{t("settings.no_chapters")}</li>}
         </ul>
       </section>
+      )}
 
+      {section === "data" && (
       <section className="card danger">
         <h2>{t("settings.erase_title")}</h2>
         <p>{t("settings.erase_help")}</p>
         <button type="button" className="btn danger-btn" onClick={() => setConfirm("erase")}>{t("settings.erase")}</button>
       </section>
+      )}
 
       {confirm && (
         <Dialog title={confirm === "erase" ? t("settings.erase_title") : t("settings.delete_title")} onClose={() => setConfirm(null)}>

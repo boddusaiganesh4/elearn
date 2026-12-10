@@ -11,7 +11,7 @@
         "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
         "chapterVersion": { "$ref": "common.schema.json#/$defs/Version" },
         "question": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "mode": { "type": "string", "enum": ["new_to_this", "guided_hints", "exam_revision"] },
+        "mode": { "type": "string", "enum": ["new_to_this", "guided_hints", "exam_revision", "check_understanding"] },
         "readingLevel": { "type": "string", "enum": ["standard", "simple"] },
         "history": { "type": "array", "maxItems": 6, "items": { "type": "object", "required": ["role", "text"], "additionalProperties": false, "properties": { "role": { "type": "string", "enum": ["learner", "tutor"] }, "text": { "type": "string", "maxLength": 1000 } } } }
       }

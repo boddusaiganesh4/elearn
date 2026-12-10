@@ -41,7 +41,9 @@ afterAll(async () => {
   await pipe.close();
   await reg.close();
 });
-beforeEach(() => {
+beforeEach(async () => {
+  // Chapter ids are unique across the studio, and most tests reuse the golden chapter id in a new class.
+  await db.execute(sql`TRUNCATE studio_locks, studio_drafts, studio_chapters CASCADE`);
   pipe.state.mode = "succeed";
   pipe.state.down = false;
   reg.state.down = false;
@@ -182,6 +184,9 @@ describe("teacher journey", () => {
     expect(openapiErrors("ChapterProject", created.body)).toEqual([]);
     expect(created.body).toMatchObject({ status: "created", license: { redistributable: false } });
     expect((await c.create()).status).toBe(409);
+    // The same chapter id in another class is fine: packs are stored per class (registry layout v2, plan 6.12).
+    const other = await newClass();
+    expect((await new Chapter(other).create()).status).toBe(201);
 
     const uploaded = await c.upload();
     expect(uploaded.body).toMatchObject({ status: "sources_added", sourceIds: ["src-1"] });
@@ -229,8 +234,9 @@ describe("teacher journey", () => {
 
     const published = await c.publish({ changelog: "First version" });
     expect(published.status).toBe(201);
-    expect(published.body).toMatchObject({ chapterId: CH, version: 1 });
+    expect(published.body).toMatchObject({ chapterId: CH, version: 1, manifestUrl: `/class-packs/${code}/${CH}/1/manifest.json` });
     expect(reg.state.stored).toBeGreaterThan(0);
+    expect(reg.state.packPaths.at(-1)).toBe(`/v1/classes/${code}/packs`); // layout v2: the pack belongs to this class
     expect((await c.get()).body).toMatchObject({ status: "published", publishedVersion: 1 });
   });
 

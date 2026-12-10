@@ -1,0 +1,139 @@
+/*
+ * Shared design tokens for the learner app and the teacher studio (plan section 4.3 and 5.6).
+ * One source of truth: colour (light, dark, high contrast), type, spacing, radius, elevation, motion, layers.
+ * Size classes (plan 3b.1) live in size-classes.ts because CSS custom properties cannot be used inside media queries;
+ * the same numbers are written into each app's media queries: 600, 840, 1200, 1600.
+ * Contrast pairs were checked for WCAG AA in the earlier polish pass; do not change a colour without re-running axe.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Colour */
+  --bg: #f8fafd;
+  --surface: #ffffff;
+  --subtle: #f0f4f9;
+  --text: #1f1f1f;
+  --text2: #444746;
+  --text-2: var(--text2);
+  --primary: #0b57d0;
+  --on-primary: #ffffff;
+  --primary-container: #d3e3fd;
+  --on-primary-container: #001d35;
+  --border: #e3e3e3;
+  --error: #b3261e;
+  --success: #146c2e;
+  --warn-bg: #fff4d6;
+  --warn-text: #7a4f01;
+  --tint: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  /* Branch accents for mind maps and subject colours: used for borders and connectors, never as the only signal. */
+  --accent-1: #0b57d0;
+  --accent-2: #146c2e;
+  --accent-3: #9c4100;
+  --accent-4: #7a2fb3;
+  --accent-5: #00677d;
+  --accent-6: #b3261e;
+
+  /* Type scale (rem follows the learner's text-size setting) */
+  --font: "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --fs-2xl: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  --measure: 70ch;
+
+  /* Spacing (4-point scale) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --elev-1: 0 1px 2px rgba(31, 31, 31, 0.06), 0 1px 3px rgba(31, 31, 31, 0.08);
+  --elev-2: 0 2px 6px rgba(31, 31, 31, 0.08), 0 8px 24px rgba(31, 31, 31, 0.08);
+  --elev-3: 0 12px 40px rgba(31, 31, 31, 0.18);
+  --shadow: var(--elev-2);
+
+  /* Motion: emphasized-decelerate for things entering, standard for things moving. Zeroed under reduced motion. */
+  --dur-1: 100ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* Layers */
+  --z-sticky: 20;
+  --z-nav: 40;
+  --z-dock: 50;
+  --z-sheet: 70;
+  --z-dialog: 80;
+  --z-toast: 90;
+
+  /* Safe areas (phones with notches and gesture bars) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131314;
+    --surface: #1e1f20;
+    --subtle: #282a2c;
+    --text: #e3e3e3;
+    --text2: #c4c7c5;
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --primary-container: #0842a0;
+    --on-primary-container: #d3e3fd;
+    --border: #3c3f41;
+    --error: #f2b8b5;
+    --success: #6dd58c;
+    --warn-bg: #4a3a00;
+    --warn-text: #ffe08a;
+    --scrim: rgba(0, 0, 0, 0.65);
+    --accent-1: #a8c7fa;
+    --accent-2: #6dd58c;
+    --accent-3: #ffb68a;
+    --accent-4: #dcb8ff;
+    --accent-5: #5fd4f0;
+    --accent-6: #f2b8b5;
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --elev-2: 0 8px 28px rgba(0, 0, 0, 0.55);
+    --elev-3: 0 16px 48px rgba(0, 0, 0, 0.7);
+  }
+}
+
+html[data-contrast="high"] {
+  --bg: #ffffff; --surface: #ffffff; --subtle: #ffffff; --text: #000000; --text2: #000000; --primary: #0000cc;
+  --primary-container: #ffffff; --on-primary-container: #000000; --border: #000000; --error: #8a0000; --success: #004d00;
+  --warn-bg: #ffffff; --warn-text: #000000; --on-primary: #ffffff; --tint: #ffffff;
+  --accent-1: #000000; --accent-2: #000000; --accent-3: #000000; --accent-4: #000000; --accent-5: #000000; --accent-6: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-contrast="high"] {
+    --bg: #000000; --surface: #000000; --subtle: #000000; --text: #ffffff; --text2: #ffffff; --primary: #9ecbff;
+    --primary-container: #000000; --on-primary-container: #ffffff; --border: #ffffff; --error: #ffb4ab; --success: #8dffa8;
+    --warn-bg: #000000; --warn-text: #ffff66; --on-primary: #000000; --tint: #000000;
+    --accent-1: #ffffff; --accent-2: #ffffff; --accent-3: #ffffff; --accent-4: #ffffff; --accent-5: #ffffff; --accent-6: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+}
+html[data-motion="calm"] { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }

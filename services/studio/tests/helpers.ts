@@ -155,6 +155,7 @@ export async function startRegistryDouble() {
     classes: new Map<string, Record<string, unknown>>(),
     packMode: "ok" as "ok" | "conflict" | "down",
     stored: 0,
+    packPaths: [] as string[],
     chapters: [] as { chapterId: string; version: number }[],
     auth: [] as string[],
     down: false,
@@ -174,6 +175,17 @@ export async function startRegistryDouble() {
       return send(res, 200, { classCode: cls[1], chapters: state.chapters });
     }
     if (cls && req.method === "GET") return send(res, 200, { classCode: cls[1], chapters: state.chapters });
+    const classPack = /^\/v1\/classes\/([A-Z0-9]{6})\/packs$/.exec(url.pathname);
+    if (req.method === "POST" && classPack) {
+      state.packPaths.push(url.pathname);
+      if (state.packMode === "conflict") {
+        state.chapters = [{ chapterId: "how-plants-make-food", version: 3 }];
+        return problem(res, 409, "conflict", "version is not highest + 1");
+      }
+      if (state.packMode === "down") return problem(res, 503, "upstream_unavailable");
+      state.stored++;
+      return send(res, 201, { chapterId: "how-plants-make-food", version: 1, contentHash: "a".repeat(64), clientBytes: 1000, manifestUrl: `/class-packs/${classPack[1]}/how-plants-make-food/1/manifest.json` });
+    }
     if (req.method === "POST" && url.pathname === "/v1/packs") {
       if (state.packMode === "conflict") {
         state.chapters = [{ chapterId: "how-plants-make-food", version: 3 }];

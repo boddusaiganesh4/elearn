@@ -3,6 +3,9 @@ import { t } from "../../i18n";
 import type { QuizItem } from "../../lib/types";
 import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
+import { useApp } from "../../state/app";
+import { rateItem } from "../../state/reviews";
+import { quizEase } from "../../lib/srs";
 import { Cites } from "../Markup";
 
 interface QState {
@@ -25,6 +28,9 @@ export function easierFollowUp(quiz: QuizItem[], current: number): number {
 
 export default function Quiz() {
   const { data, openParagraph, recordQuizResult } = useChapter();
+  const app = useApp();
+  /** Questions already scheduled in this session: FSRS sees each question's first outcome only (plan 6.1). */
+  const rated = useRef(new Set<string>());
   const quiz = data.study.quiz;
   const lang = data.content.targetLanguage;
   const [i, setI] = useState(0);
@@ -54,6 +60,10 @@ export default function Quiz() {
     recordQuizResult(q.id, correct);
     void syncNow(data.classCode);
     const attempts = s.attempts + 1;
+    if ((correct || attempts >= 2) && !rated.current.has(q.id)) {
+      rated.current.add(q.id);
+      void rateItem(data.pack.chapterId, "quiz", q.id, quizEase(correct, attempts, hintsUsed.current), { short: !!app.profile.prefs.srsShort });
+    }
     if (correct) {
       setScores((x) => ({ ...x, [q.id]: x[q.id] ?? attempts === 1 }));
       setS({ ...s, attempts, done: true, correct: true, revealed: q.correctOptionId, feedback: q.explanation });

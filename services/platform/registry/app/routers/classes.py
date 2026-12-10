@@ -86,7 +86,8 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
         doc = storage.read_class(class_code)
         if doc is None:
             raise ProblemError(404, "not_found", "No class has this code.")
-        pack = storage.read_pack(chapter_id, body.version)
+        # The class's own pack (layout v2) wins; a v1 pack shared by chapterId is still accepted.
+        pack = storage.read_pack(chapter_id, body.version, class_code) or storage.read_pack(chapter_id, body.version)
         if pack is None:
             raise ProblemError(404, "not_found", f"{chapter_id} version {body.version} is not stored.")
         if pack.manifest["targetLanguage"] != doc["language"]:
@@ -96,7 +97,7 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
                                errors=[{"path": "language", "message": "pack and class languages must match"}])
         entry: dict[str, Any] = {
             "chapterId": chapter_id, "title": pack.manifest["title"], "version": body.version,
-            "manifestUrl": f"/packs/{chapter_id}/{body.version}/manifest.json",
+            "manifestUrl": pack.manifest_url,
             "publishedAt": _utc_now(), "clientBytes": pack.client_bytes,
         }
         changelog = body.changelog if body.changelog is not None else pack.manifest.get("changelog")

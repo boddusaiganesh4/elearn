@@ -1,7 +1,8 @@
 import { Icon } from "../components/Icon";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ask } from "../components/Ask";
 import { Dialog } from "../components/Dialog";
+import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
 import { Study } from "../components/Study";
 import { getJson, readyPack, updateProgress } from "../db/db";
@@ -9,11 +10,14 @@ import { t } from "../i18n";
 import type { AudioIndex, Content, Glossary, Mindmap, Qa, ReadingLevel, Study as StudyData } from "../lib/types";
 import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
-import { go, useReducedMotion } from "../state/hooks";
+import { useReducedMotion, useSizeClass } from "../state/hooks";
+import { back, chapterPath, go, navigate, type Route, type StudyTool } from "../state/router";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
 import { db } from "../db/db";
 import { useLive } from "../state/hooks";
+
+const MapPage = lazy(() => import("../components/study/MapPage"));
 
 async function load(chapterId: string): Promise<ChapterData | null> {
   const pack = await readyPack(chapterId);
@@ -36,18 +40,27 @@ async function load(chapterId: string): Promise<ChapterData | null> {
   };
 }
 
-export function ChapterRoute({ chapterId, initialView }: { chapterId: string; initialView?: string }) {
+const tabOf = (route: Route): Tab => (route.tab === "ask" ? "ask" : route.tab === "study" ? "study" : "chapter");
+const segOf = (tab: Tab) => (tab === "chapter" ? "read" : tab);
+const PANES: Tab[] = ["chapter", "ask", "study"];
+
+export function ChapterRoute({ route }: { route: Route }) {
+  const chapterId = route.chapterId as string;
   const app = useApp();
+  const size = useSizeClass();
   const [data, setData] = useState<ChapterData | null | undefined>(undefined);
-  const [level, setLevel] = useState<ReadingLevel>(app.profile.prefs.level);
-  const [tab, setTab] = useState<Tab>(initialView ? "study" : "chapter");
-  const [highlight, setHighlight] = useState<string | null>(null);
+  const [level, setLevel] = useState<ReadingLevel>(route.level ?? app.profile.prefs.level);
   const [term, setTerm] = useState<{ id: string; trigger: HTMLElement | null } | null>(null);
   const [pending, setPending] = useState<{ text: string; nonce: number } | null>(null);
   const reduced = useReducedMotion();
   const nonce = useRef(0);
+  const workspace = useRef<HTMLDivElement>(null);
+  const panes = usePaneLayout();
   const unseen = useLive(() => db.replies.filter((r) => !r.seen).count(), [], 0);
   const packVersion = app.packs.find((p) => p.chapterId === chapterId)?.version;
+  const tab = tabOf(route);
+  const highlight = route.paragraph ?? null;
+  const wide = size !== "compact" && size !== "medium";
 
   useEffect(() => {
     let live = true;
@@ -56,6 +69,10 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
       live = false;
     };
   }, [chapterId, packVersion]);
+
+  useEffect(() => {
+    if (route.level) setLevel(route.level);
+  }, [route.level]);
 
   const opened = useRef<string | null>(null);
   useEffect(() => {
@@ -69,17 +86,27 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, chapterId]);
 
-  const openParagraph = useCallback(
-    (paragraphId: string) => {
-      setTab("chapter");
-      setHighlight(paragraphId);
-      window.setTimeout(() => {
-        const el = document.getElementById(`para-${paragraphId}`);
-        el?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-        el?.focus({ preventScroll: true });
-      }, 60);
-    },
-    [reduced],
+  // A paragraph in the URL (citation, map node, quiz "look here", deep link) is scrolled to and focused.
+  useEffect(() => {
+    if (!data || !highlight) return;
+    const id = window.setTimeout(() => {
+      const el = document.getElementById(`para-${highlight}`);
+      el?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+      el?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [data, highlight, reduced]);
+
+  const setTab = useCallback((next: Tab) => navigate(chapterPath(chapterId, segOf(next)), { replace: true }), [chapterId]);
+  const openParagraph = useCallback((paragraphId: string) => navigate(chapterPath(chapterId, "read", { p: paragraphId })), [chapterId]);
+  const openTool = useCallback(
+    (tool: StudyTool, params: Record<string, string | undefined> = {}) => navigate(chapterPath(chapterId, tool, params)),
+    [chapterId],
+  );
+  const closeTool = useCallback(() => back(chapterPath(chapterId, "study")), [chapterId]);
+  const setNodeParam = useCallback(
+    (node: string | undefined) => navigate(chapterPath(chapterId, "map", { node }), { replace: true }),
+    [chapterId],
   );
 
   const recordQuizResult = useCallback(
@@ -106,20 +133,32 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
             openParagraph,
             openTerm: (id: string, trigger?: HTMLElement | null) => setTerm({ id, trigger: trigger ?? null }),
             askAbout: (question: string) => {
-              setTab("ask");
+              navigate(chapterPath(chapterId, "ask"));
               setPending({ text: question, nonce: ++nonce.current });
             },
             pendingQuestion: pending,
             recordQuizResult,
+            tool: route.tool,
+            openTool,
+            closeTool,
+            nodeParam: route.node,
+            setNodeParam,
           }
         : null,
-    [data, level, tab, highlight, openParagraph, pending, recordQuizResult],
+    [data, level, tab, setTab, highlight, openParagraph, pending, recordQuizResult, route.tool, route.node, openTool, closeTool, setNodeParam, chapterId],
   );
 
-  if (data === undefined) return <p role="status" className="pad">{t("common.loading")}</p>;
+  if (data === undefined) {
+    return (
+      <div className="pad" role="status" aria-label={t("common.loading")}>
+        <div className="skeleton" />
+        <div className="skeleton short" />
+      </div>
+    );
+  }
   if (!data || !ctx) {
     return (
-      <div className="pad">
+      <div className="pad empty-state">
         <p>{t("chapter.missing")}</p>
         <button type="button" className="btn" onClick={() => go("/")}>{t("nav.home")}</button>
       </div>
@@ -128,6 +167,7 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
 
   const termData = term ? data.terms.get(term.id) : undefined;
   const lang = data.content.targetLanguage;
+  const support: Tab = tab === "study" ? "study" : "ask";
 
   const saveWord = async (id: string) => {
     await updateProgress(chapterId, (p) => {
@@ -137,37 +177,97 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
     app.say(t("terms.saved"));
   };
 
+  const paneHead = (id: Tab) => {
+    const index = PANES.indexOf(id);
+    const collapsed = wide && panes.layout.collapsed[index];
+    return (
+      <div className="panel-head">
+        {size === "medium" ? (
+          <div role="group" aria-label={t("tabs.label")} className="seg">
+            {(["ask", "study"] as Tab[]).map((p) => (
+              <button key={p} type="button" className="seg-btn" aria-pressed={support === p} onClick={() => setTab(p)}>
+                {t(`tab.${p}`)}
+                {p === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2 className="panel-title" id={`pane-${id}`}>{t(`tab.${id}`)}</h2>
+        )}
+        {wide && (
+          <button
+            type="button"
+            className="icon-btn ghost pane-toggle"
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? "pane.show" : "pane.hide", { name: t(`tab.${id}`) })}
+            onClick={() => panes.toggle(index)}
+          >
+            <Icon name={collapsed ? "expand" : "collapse"} size={18} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const collapsedRail = (id: Tab) => (
+    <button type="button" className="pane-rail" onClick={() => panes.toggle(PANES.indexOf(id))} aria-label={t("pane.show", { name: t(`tab.${id}`) })} aria-expanded={false}>
+      <Icon name={id} size={20} />
+      <span className="pane-rail-label">{t(`tab.${id}`)}</span>
+    </button>
+  );
+
+  const style = wide ? { gridTemplateColumns: gridColumns(panes.layout) } : undefined;
+
   return (
     <ChapterContext.Provider value={ctx}>
-      <div className="workspace" data-tab={tab}>
-        <nav className="tabbar" aria-label={t("tabs.label")}>
-          {(["chapter", "ask", "study"] as Tab[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              id={`tab-${id}`}
-              className={`tab tab-${id}`}
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => setTab(id)}
-            >
-              <Icon name={id} size={22} />
-              <span>{t(`tab.${id}`)}</span>
-              {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
-            </button>
-          ))}
-        </nav>
-        <section className="panel panel-chapter" aria-labelledby="tab-chapter">
+      <div className="workspace" data-tab={tab} data-support={support} data-size={size} ref={workspace} style={style} hidden={route.tool === "map"}>
+        {size === "compact" && (
+          <nav className="tabbar" aria-label={t("tabs.label")}>
+            {PANES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                id={`tab-${id}`}
+                className={`tab tab-${id}`}
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => setTab(id)}
+              >
+                <Icon name={id} size={22} />
+                <span>{t(`tab.${id}`)}</span>
+                {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
+              </button>
+            ))}
+          </nav>
+        )}
+        <section className="panel panel-chapter" aria-label={t("tab.chapter")}>
           <Reader />
         </section>
-        <section className="panel panel-ask" aria-labelledby="tab-ask">
-          <h2 className="panel-title">{t("tab.ask")}</h2>
-          <Ask />
-        </section>
-        <section className="panel panel-study" aria-labelledby="tab-study">
-          <h2 className="panel-title">{t("tab.study")}</h2>
-          <Study initialView={initialView} />
-        </section>
+        {wide && <Splitter label={t("pane.resize", { a: t("tab.chapter"), b: t("tab.ask") })} layout={panes.layout} gap={0} container={workspace} onResize={panes.resize} onSetPair={panes.setPair} />}
+        {wide && panes.layout.collapsed[1] ? (
+          collapsedRail("ask")
+        ) : (
+          <section className="panel panel-ask" aria-labelledby={size === "medium" ? undefined : "pane-ask"} aria-label={size === "medium" ? t("tab.ask") : undefined}>
+            {size !== "compact" && paneHead("ask")}
+            {size === "compact" && <h2 className="panel-title">{t("tab.ask")}</h2>}
+            <Ask />
+          </section>
+        )}
+        {wide && <Splitter label={t("pane.resize", { a: t("tab.ask"), b: t("tab.study") })} layout={panes.layout} gap={1} container={workspace} onResize={panes.resize} onSetPair={panes.setPair} />}
+        {wide && panes.layout.collapsed[2] ? (
+          collapsedRail("study")
+        ) : (
+          <section className="panel panel-study" aria-labelledby={size === "medium" ? undefined : "pane-study"} aria-label={size === "medium" ? t("tab.study") : undefined}>
+            {size !== "compact" && paneHead("study")}
+            {size === "compact" && <h2 className="panel-title">{t("tab.study")}</h2>}
+            <Study />
+          </section>
+        )}
       </div>
+      {route.tool === "map" && (
+        <Suspense fallback={<div className="map-page" role="status">{t("common.loading")}</div>}>
+          <MapPage />
+        </Suspense>
+      )}
       {term && termData && (
         <Dialog title={termData.localized} trigger={term.trigger} onClose={() => setTerm(null)}>
           <p className="muted" lang="en">
@@ -178,9 +278,14 @@ export function ChapterRoute({ chapterId, initialView }: { chapterId: string; in
             <strong>{t("mm.example")}: </strong>
             {termData.example}
           </p>
-          <button type="button" className="btn" onClick={() => void saveWord(termData.id)}>
-            {t("terms.save")}
-          </button>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => void saveWord(termData.id)}>
+              {t("terms.save")}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => { setTerm(null); openTool("glossary", { term: termData.id }); }}>
+              {t("terms.see_all")}
+            </button>
+          </div>
         </Dialog>
       )}
     </ChapterContext.Provider>

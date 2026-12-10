@@ -26,8 +26,8 @@ class RegistryClient:
         self._http = httpx.AsyncClient(base_url=base_url, transport=transport, timeout=httpx.Timeout(10.0, connect=3.0))
         self._token, self._backoffs = service_token, backoffs
         self._indexes: TtlCache[str, dict[str, Any]] = TtlCache(500, CACHE_SECONDS)
-        self._hashes: TtlCache[tuple[str, int], str] = TtlCache(500, CACHE_SECONDS)
-        self._chapters: TtlCache[tuple[str, int, str], ChapterData] = TtlCache(KEEP_CHAPTERS, None)
+        self._hashes: TtlCache[str, str] = TtlCache(500, CACHE_SECONDS)
+        self._chapters: TtlCache[tuple[str, str], ChapterData] = TtlCache(KEEP_CHAPTERS, None)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -64,8 +64,8 @@ class RegistryClient:
         self._indexes.set(class_code, index)
         return index
 
-    async def _manifest(self, chapter_id: str, version: int) -> dict[str, Any]:
-        response = await self._get(f"/packs/{chapter_id}/{version}/manifest.json")
+    async def _manifest(self, prefix: str, chapter_id: str, version: int) -> dict[str, Any]:
+        response = await self._get(f"{prefix}/manifest.json")
         if response.status_code == 404:
             raise ProblemError(404, "not_found", f"{chapter_id} version {version} is not stored.")
         if response.status_code != 200:
@@ -84,9 +84,9 @@ class RegistryClient:
             raise UpstreamUnavailable(f"{name} does not match its manifest hash")
         return json.loads(response.content)
 
-    async def _embeddings(self, chapter_id: str, version: int, manifest: dict[str, Any]) -> dict[str, Any] | None:
+    async def _embeddings(self, prefix: str, chapter_id: str, manifest: dict[str, Any]) -> dict[str, Any] | None:
         """Embeddings are optional: any failure means lexical retrieval, never a failed question."""
-        path = f"/internal/packs/{chapter_id}/{version}/embeddings.json"
+        path = f"/internal{prefix}/embeddings.json"
         try:
             found: dict[str, Any] = await self._json_file(path, manifest, "embeddings.json", {"X-Service-Token": self._token})
             return found
@@ -94,21 +94,22 @@ class RegistryClient:
             log(logging.WARNING, "embeddings not loaded, using lexical retrieval", chapterId=chapter_id, error=type(exc).__name__)
             return None
 
-    async def _chapter(self, chapter_id: str, version: int) -> ChapterData:
+    async def _chapter(self, prefix: str, chapter_id: str, version: int) -> ChapterData:
+        """prefix is the pack folder URL; caches key on it, so two classes' packs with one chapterId never mix."""
         manifest: dict[str, Any] | None = None
-        content_hash = self._hashes.get((chapter_id, version))
+        content_hash = self._hashes.get(prefix)
         if content_hash is None:
-            manifest = await self._manifest(chapter_id, version)
+            manifest = await self._manifest(prefix, chapter_id, version)
             content_hash = manifest["contentHash"]
-            self._hashes.set((chapter_id, version), content_hash)
-        cached = self._chapters.get((chapter_id, version, content_hash))
+            self._hashes.set(prefix, content_hash)
+        cached = self._chapters.get((prefix, content_hash))
         if cached is not None:
             return cached
-        manifest = manifest or await self._manifest(chapter_id, version)
-        content = await self._json_file(f"/packs/{chapter_id}/{version}/content.json", manifest, "content.json")
-        embeddings = await self._embeddings(chapter_id, version, manifest)
+        manifest = manifest or await self._manifest(prefix, chapter_id, version)
+        content = await self._json_file(f"{prefix}/content.json", manifest, "content.json")
+        embeddings = await self._embeddings(prefix, chapter_id, manifest)
         data = build_chapter(chapter_id, version, content_hash, content, embeddings)
-        self._chapters.set((chapter_id, version, content_hash), data)
+        self._chapters.set((prefix, content_hash), data)
         return data
 
     async def resolve(self, class_code: str, chapter_id: str, version: int) -> ChapterData:
@@ -117,4 +118,11 @@ class RegistryClient:
         entry = next((c for c in index["chapters"] if c["chapterId"] == chapter_id), None)
         if entry is None or entry["version"] < version:
             raise ProblemError(404, "not_found", "This class does not have that chapter version.")
-        return await self._chapter(chapter_id, version)
+        return await self._chapter(pack_prefix(entry.get("manifestUrl", ""), class_code, chapter_id, version), chapter_id, version)
+
+
+def pack_prefix(manifest_url: str, class_code: str, chapter_id: str, version: int) -> str:
+    """Folder of the requested version, in the layout the class index uses (v2 /class-packs or v1 /packs)."""
+    if manifest_url.startswith(f"/class-packs/{class_code}/{chapter_id}/"):
+        return f"/class-packs/{class_code}/{chapter_id}/{version}"
+    return f"/packs/{chapter_id}/{version}"

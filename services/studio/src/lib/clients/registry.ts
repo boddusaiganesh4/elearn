@@ -20,9 +20,10 @@ export async function upsertClass(classCode: string, meta: ClassMeta): Promise<v
   );
 }
 
-export async function uploadPack(zip: ArrayBuffer): Promise<PackInfo> {
+/** Registry layout v2 (plan 6.12): the pack is stored for this class, so classes may share a chapterId. */
+export async function uploadPack(classCode: string, zip: ArrayBuffer): Promise<PackInfo> {
   const res = await ensureOk(
-    await call(url("/v1/packs"), {
+    await call(url(`/v1/classes/${classCode}/packs`), {
       method: "POST",
       headers: { "Content-Type": "application/zip", ...registryHeaders() },
       body: zip,

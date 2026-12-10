@@ -19,7 +19,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@brand": ["../../contracts/brand.json"]
+      "@brand": ["../../contracts/brand.json"],
+      "@design/*": ["../../design/*"]
     },
 
     /* Linting */
@@ -28,5 +29,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "../../design/*.ts", "vite.config.ts", "playwright.config.ts"]
 }

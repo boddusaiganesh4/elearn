@@ -65,7 +65,8 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 - Teacher auth is one shared bearer token (`STUDIO_TOKEN`). Change it, serve the studio over HTTPS, and bind the pipeline to localhost.
   Wrong tokens are throttled (10 a minute per address). Packs are public by URL: never publish licensed text on a public registry.
-- The registry stores packs by `chapterId` and `version` across all classes. Two classes must not reuse a `chapterId`.
+- The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
+  chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
 - `node scripts/backup.mjs` copies `data/` (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
   server for the studio instead of the embedded one.
 - Static hosting for learners: `services/platform/registry/scripts/export_static.py` exports the read-only registry routes.

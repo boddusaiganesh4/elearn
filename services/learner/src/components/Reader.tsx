@@ -73,9 +73,10 @@ function FigureBlock({ fig, lang, chapterId, version }: { fig: Figure; lang: str
 }
 
 function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: ReadingLevel; compare: ReadingLevel | null; ladder: number }) {
-  const { data, highlight, setTab } = useChapter();
+  const { data, highlight, setTab, askAbout } = useChapter();
   const audio = useAudio();
   const app = useApp();
+  const [more, setMore] = useState(false);
   const [flagging, setFlagging] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const lang = data.content.targetLanguage;
@@ -150,14 +151,34 @@ function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: Rea
       {eq && <EquationBlock eq={eq} lang={lang} />}
       {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} />}
       <div className="para-tools">
-        <button type="button" className="mini-btn" onClick={() => { listen(); setTab("chapter"); }}>
-          <Icon name="listen" size={16} />{t("para.listen")}
+        <span className={`verified-mark ${verified ? "ok" : "warn"}`}>
+          <Icon name={verified ? "check" : "help"} size={14} />
+          {verified ? t("para.verified") : t("para.unverified")}
+        </span>
+        <button type="button" className="icon-btn ghost" onClick={() => { listen(); setTab("chapter"); }} aria-label={t("para.listen_label", { id: p.id })} title={t("para.listen")}>
+          <Icon name="listen" size={18} />
         </button>
-        <button type="button" className="mini-btn" aria-expanded={flagging} onClick={() => setFlagging((v) => !v)}>
-          <Icon name="help" size={16} />{t("para.flag")}
+        <button type="button" className="icon-btn ghost" aria-expanded={more} aria-controls={`more-${p.id}`} onClick={() => { setMore((v) => !v); setFlagging(false); }} aria-label={t("para.more", { id: p.id })} title={t("para.more_short")}>
+          <span aria-hidden="true" className="more-dots">⋯</span>
         </button>
-        <span className={`badge ${verified ? "ok" : "warn"}`}>{verified ? `✓ ${t("para.verified")}` : `• ${t("para.unverified")}`}</span>
       </div>
+      {more && (
+        <div className="para-more" id={`more-${p.id}`} role="group" aria-label={t("para.more", { id: p.id })}>
+          <button type="button" className="mini-btn" aria-expanded={flagging} onClick={() => setFlagging((v) => !v)}>
+            <Icon name="help" size={16} />{t("para.flag")}
+          </button>
+          <button type="button" className="mini-btn" onClick={() => { setMore(false); askAbout(t("para.ask_prompt", { text: p.sentences.map((x) => x[level === "source" ? "standard" : level]).join(" ").replace(/\[\[[^\]|]*\|?([^\]]*)\]\]/g, "$1").slice(0, 120) })); }}>
+            <Icon name="ask" size={16} />{t("para.ask")}
+          </button>
+          <button type="button" className="mini-btn" onClick={() => {
+            const url = `${location.href.split("#")[0]}#/chapter/${data.pack.chapterId}/read?p=${p.id}`;
+            void navigator.clipboard?.writeText(url).then(() => app.say(t("para.link_copied")), () => app.say(url));
+            setMore(false);
+          }}>
+            <Icon name="chapter" size={16} />{t("para.copy_link")}
+          </button>
+        </div>
+      )}
       {flagging && (
         <div className="flag-box" role="group" aria-label={t("flag.title")}>
           <span>{t("flag.title")}</span>

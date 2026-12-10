@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { db, getJson, type PackRow } from "../db/db";
 import { t } from "../i18n";
 import { formatBytes } from "../lib/crypto";
-import type { ClassChapter, Flashcard, Manifest, Study } from "../lib/types";
+import type { ClassChapter, Content, Manifest } from "../lib/types";
+import { Icon } from "../components/Icon";
+import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib/srs";
+import { chapterPath } from "../state/router";
+import { loadStudySets } from "../state/reviews";
 import { useApp } from "../state/app";
 import { go, useLive } from "../state/hooks";
 import { audioBytesFromManifest, exportPack, fetchManifest, importPack, InstallError, isAudioClip } from "../sync/install";
@@ -128,41 +132,90 @@ function ChapterCard({ chapter, pack }: { chapter: ClassChapter; pack?: PackRow 
   );
 }
 
-function Recap() {
+interface TodayItem {
+  key: string;
+  icon: string;
+  title: string;
+  detail?: string;
+  detailLang?: string;
+  action: string;
+  to: string;
+}
+
+/** The "Today" card (plan 4.2): one place that says what to do next, built only from data on this device. */
+function Today() {
   const app = useApp();
-  const [cards, setCards] = useState<{ card: Flashcard; lang: string }[]>([]);
-  const key = app.packs.map((p) => `${p.chapterId}@${p.version}`).join();
+  const progress = useLive(() => db.progress.toArray(), [], []);
+  const unseen = useLive(() => db.replies.filter((r) => !r.seen).count(), [], 0);
+  const reviewed = useLive(async () => { const r = await db.reviews.orderBy("due").toArray(); return `${r.length}:${Math.max(0, ...r.map((x) => x.reviewedAt))}`; }, [], "");
+  const [items, setItems] = useState<TodayItem[] | null>(null);
+  const newPerDay = app.profile.prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY;
+  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${progress.map((p) => `${p.chapterId}:${p.lastParagraph}:${p.lastOpenedAt}`).join()}|${unseen}|${reviewed}|${newPerDay}`;
+
   useEffect(() => {
     let live = true;
     void (async () => {
-      const out: { card: Flashcard; lang: string }[] = [];
-      for (const pack of app.packs) {
-        const prog = await db.progress.get(pack.chapterId);
-        const again = Object.entries(prog?.flashRatings ?? {}).filter(([, r]) => r === "again").map(([id]) => id);
-        if (!again.length) continue;
-        const study = await getJson<Study>(pack.chapterId, pack.version, "study.json");
-        for (const c of study?.flashcards ?? []) if (again.includes(c.id)) out.push({ card: c, lang: pack.manifest.targetLanguage });
+      const out: TodayItem[] = [];
+      const byRecent = [...progress].filter((p) => p.lastOpenedAt && app.packs.some((k) => k.chapterId === p.chapterId)).sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""));
+      const last = byRecent[0];
+      const lastPack = last && app.packs.find((p) => p.chapterId === last.chapterId);
+      if (last && lastPack) {
+        const content = await getJson<Content>(lastPack.chapterId, lastPack.version, "content.json");
+        const para = content?.paragraphs.find((p) => p.id === last.lastParagraph) ?? content?.paragraphs[0];
+        const excerpt = para?.sentences.map((s) => s.standard).join(" ").replace(/\[\[[^\]|]*\|?([^\]]*)\]\]/g, "$1");
+        out.push({
+          key: "continue", icon: "chapter", title: t("today.continue", { title: lastPack.manifest.title }),
+          detail: excerpt ? `“${excerpt.slice(0, 90)}${excerpt.length > 90 ? "…" : ""}”` : undefined, detailLang: lastPack.manifest.targetLanguage,
+          action: t("home.continue_btn"), to: chapterPath(lastPack.chapterId, "read", { p: para?.id }),
+        });
       }
-      if (live) setCards(out.slice(0, 3));
+      // One review item for everything FSRS says is due today, plus today's new items (plan 6.1).
+      const sets = await loadStudySets(app.packs);
+      const rows = await db.reviews.toArray();
+      const now = Date.now();
+      const queue = buildQueue(rows, sets.flatMap((x) => newCandidates(x.pack.chapterId, x.study)), liveKeys(new Map(sets.map((x) => [x.pack.chapterId, x.live]))), now, newPerDay);
+      if (queue.length) {
+        const fresh = queue.filter((q) => !rows.some((r) => r.chapterId === q.chapterId && r.itemId === q.itemId)).length;
+        out.push({
+          key: "review", icon: "flashcards", title: t("today.review", { n: queue.length }),
+          detail: t("today.review_detail", { due: queue.length - fresh, fresh, min: Math.max(1, Math.round((queue.length * 20) / 60)) }),
+          action: t("today.start"), to: "/review",
+        });
+      }
+      if (unseen && last && lastPack) out.push({ key: "replies", icon: "ask", title: t("today.replies", { n: unseen }), action: t("today.read"), to: chapterPath(lastPack.chapterId, "ask") });
+      if (live) setItems(out.slice(0, 5));
     })();
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  if (!cards.length) return null;
+
+  if (!items || !app.packs.length) return null;
   return (
-    <section className="card" aria-labelledby="recap-h">
-      <h2 id="recap-h">{t("home.recap")}</h2>
-      <ul>
-        {cards.map(({ card, lang }) => (
-          <li key={card.id} lang={lang}>
-            <details>
-              <summary>{card.front}</summary>
-              {card.back}
-            </details>
-          </li>
-        ))}
-      </ul>
+    <section className="card today" aria-labelledby="today-h">
+      <div className="today-head">
+        <span className="tile-icon" aria-hidden="true"><Icon name="today" /></span>
+        <h2 id="today-h">{t("today.title")}</h2>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted">{t("today.clear")}</p>
+      ) : (
+        <ul className="today-list">
+          {items.map((it) => (
+            <li key={it.key} className="today-item">
+              <span className="today-icon" aria-hidden="true"><Icon name={it.icon} size={18} /></span>
+              <span className="today-text">
+                <span className="today-title">{it.title}</span>
+                {it.detail && <span className="today-detail muted small" lang={it.detailLang}>{it.detail}</span>}
+              </span>
+              <button type="button" className="btn ghost" onClick={() => go(it.to)} aria-label={`${it.action}: ${it.title}`}>
+                {it.action}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -171,11 +224,8 @@ export function Home() {
   const app = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
-  const progress = useLive(() => db.progress.toArray(), [], []);
   const row = app.classRow;
   if (!row) return <p className="pad" role="status">{t("common.loading")}</p>;
-  const last = [...progress].filter((p) => p.lastOpenedAt && app.packs.some((k) => k.chapterId === p.chapterId)).sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""))[0];
-  const lastPack = last && app.packs.find((p) => p.chapterId === last.chapterId);
   const imported = app.packs.filter((p) => p.imported);
 
   const onFile = async (file?: File) => {
@@ -198,22 +248,12 @@ export function Home() {
           {row.index.teacherName ? ` · ${row.index.teacherName}` : ""} · <span>{t("home.code")} {row.classCode}</span>
         </p>
       </header>
-      {lastPack && (
-        <section className="card continue" aria-labelledby="cont-h">
-          <h2 id="cont-h">{t("home.continue")}</h2>
-          <p lang={lastPack.manifest.targetLanguage}>{lastPack.manifest.title}</p>
-          {last?.lastParagraph && <p className="muted small">{t("home.continue_at", { id: last.lastParagraph })}</p>}
-          <button type="button" className="btn" onClick={() => go(`/chapter/${lastPack.chapterId}`)}>
-            {t("home.continue_btn")}
-          </button>
-        </section>
-      )}
-      <Recap />
+      <Today />
       <h2>{t("home.chapters")}</h2>
       {row.index.chapters.length === 0 && <p className="muted">{t("home.no_chapters")}</p>}
       <ul className="cards">
         {row.index.chapters.map((c) => (
-          <ChapterCard key={c.chapterId} chapter={c} pack={app.packs.find((p) => p.chapterId === c.chapterId)} />
+          <ChapterCard key={c.chapterId} chapter={c} pack={app.packs.find((p) => p.chapterId === c.chapterId && (p.imported || p.classCode === row.classCode))} />
         ))}
       </ul>
       {imported.length > 0 && (

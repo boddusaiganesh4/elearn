@@ -1,5 +1,5 @@
 import { ApiError, NetworkError, problemFrom, request, sleep } from "../api/http";
-import { registryFile, resolveRegistry } from "../api/config";
+import { packBase, registryFile, resolveRegistry } from "../api/config";
 import { db, readyPack, type PackRow } from "../db/db";
 import { contentHash, nowIso, sha256Hex } from "../lib/crypto";
 import type { ClassChapter, Manifest, ManifestFile } from "../lib/types";
@@ -163,9 +163,9 @@ async function stageFile(chapterId: string, version: number, entry: ManifestFile
   await db.files.put({ chapterId, version, path: entry.path, data: bytes.slice().buffer as ArrayBuffer, sha256: entry.sha256, size: bytes.length });
 }
 
-async function fetchVerified(chapterId: string, version: number, entry: ManifestFile, deps: InstallDeps): Promise<Uint8Array> {
+async function fetchVerified(chapterId: string, version: number, entry: ManifestFile, deps: InstallDeps, base?: string): Promise<Uint8Array> {
   const store = dbPartialStore(chapterId, version, entry.path);
-  const url = registryFile(chapterId, version, entry.path);
+  const url = base ? `${base}${entry.path}` : registryFile(chapterId, version, entry.path);
   for (let attempt = 0; attempt < 2; attempt++) {
     const bytes = await downloadWithResume(url, store, deps);
     if (await verifyFile(entry, bytes)) return bytes;
@@ -218,6 +218,10 @@ export async function fetchManifest(chapter: ClassChapter): Promise<Manifest> {
   if (!res.ok) throw await problemFrom(res);
   const manifest = (await res.json()) as Manifest;
   await checkManifest(manifest);
+  // The manifest must be the one the class index promised, wherever the URL pointed.
+  if (manifest.chapterId !== chapter.chapterId || manifest.version !== chapter.version) {
+    throw new InstallError("invalid", `manifest is ${manifest.chapterId} v${manifest.version}, the class lists ${chapter.chapterId} v${chapter.version}`);
+  }
   return manifest;
 }
 
@@ -234,14 +238,28 @@ export async function installPack(classCode: string, chapter: ClassChapter, deps
   try {
     const manifest = await fetchManifest(chapter);
     const { chapterId, version } = manifest;
-    const old = await readyPack(chapterId);
-    if (old && old.version === version) return old;
+    const base = packBase(chapter.manifestUrl);
+    let old = await readyPack(chapterId);
+    // The same pack (by content, not only by number) is already here: just record which class it now serves.
+    if (old && old.contentHash === manifest.contentHash) {
+      if (old.classCode !== classCode || old.baseUrl !== base) await db.packs.update([old.chapterId, old.version], { classCode, baseUrl: base });
+      return (await db.packs.get([old.chapterId, old.version])) as PackRow;
+    }
+    // Another class's pack with this chapterId and version number but different content (registry layout v2 allows it):
+    // it cannot be upgraded in place, so it is removed first. Files are still reused by hash where they match.
+    if (old && old.version === version) {
+      await db.transaction("rw", db.packs, db.files, async () => {
+        await db.packs.delete([chapterId, version]);
+        await db.files.where("[chapterId+version]").equals([chapterId, version]).delete();
+      });
+      old = undefined;
+    }
     const includeAudio = old?.audioReady ?? false;
     const have = old ? await installedHashes(chapterId, old.version) : new Map<string, string>();
     const plan = planInstall(manifest, have, includeAudio);
     await db.packs.put({
       chapterId, version, classCode, manifest, contentHash: manifest.contentHash,
-      status: "installing", installedAt: nowIso(), audioReady: false,
+      status: "installing", installedAt: nowIso(), audioReady: false, ...(base ? { baseUrl: base } : {}),
     });
     if (old) await copyReused(chapterId, old.version, version, plan.reuse);
     const bytesTotal = plan.download.reduce((n, f) => n + f.bytes, 0);
@@ -251,7 +269,7 @@ export async function installPack(classCode: string, chapter: ClassChapter, deps
       const staged = await db.files.get([chapterId, version, entry.path]);
       if (!staged || staged.sha256 !== entry.sha256) {
         try {
-          await stageFile(chapterId, version, entry, await fetchVerified(chapterId, version, entry, deps));
+          await stageFile(chapterId, version, entry, await fetchVerified(chapterId, version, entry, deps, base));
         } catch (e) {
           if (e instanceof InstallError && e.code === "hash_mismatch") await discardStaged(chapterId, version);
           throw e;
@@ -277,7 +295,7 @@ export async function installAudio(chapterId: string, deps: InstallDeps = {}): P
     for (const entry of todo) {
       const staged = await db.files.get([chapterId, pack.version, entry.path]);
       if (!staged || staged.sha256 !== entry.sha256) {
-        await stageFile(chapterId, pack.version, entry, await fetchVerified(chapterId, pack.version, entry, deps));
+        await stageFile(chapterId, pack.version, entry, await fetchVerified(chapterId, pack.version, entry, deps, pack.baseUrl));
       }
       deps.onProgress?.({ doneFiles: ++done, totalFiles: todo.length, bytesDone: 0, bytesTotal: 0 });
     }

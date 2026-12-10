@@ -1,7 +1,7 @@
 // Types mirror contracts/schemas/*.schema.json (consumers parse leniently).
 export type ReadingLevel = "source" | "standard" | "simple";
 export type TutorLevel = "standard" | "simple";
-export type TutorMode = "new_to_this" | "guided_hints" | "exam_revision";
+export type TutorMode = "new_to_this" | "guided_hints" | "exam_revision" | "check_understanding";
 
 export interface ManifestFile {
   path: string;

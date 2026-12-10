@@ -39,8 +39,13 @@ def ask_body(question: str = CHLOROPHYLL_HI, **overrides: Any) -> dict[str, Any]
     return {**body, **overrides}
 
 
-def make_registry(listed_version: int = 1) -> FastAPI:
-    """A tiny registry double that serves the golden packs and the example class (written from registry.yaml)."""
+OTHER_CODE = "AAAAA1"
+
+
+def make_registry(listed_version: int = 1, layout: str = "v1") -> FastAPI:
+    """A tiny registry double that serves the golden packs and the example class (written from registry.yaml).
+    layout "v2" serves class packs (/class-packs/{code}/...): class OTHER_CODE lists the same chapterId, and its
+    version 1 is the golden v2 pack, so a cache that ignored the class would answer from the wrong pack."""
     app = FastAPI()
     app.state.hits = []
     app.state.fail = None
@@ -54,10 +59,13 @@ def make_registry(listed_version: int = 1) -> FastAPI:
         app.state.hits.append(f"class:{code}")
         if app.state.fail:
             return problem(app.state.fail, "upstream_unavailable")
-        if code != CODE:
+        if code != CODE and not (layout == "v2" and code == OTHER_CODE):
             return problem(404, "not_found")
         index = json.loads((FIXTURES / "class-index.example.json").read_text(encoding="utf-8"))
+        index["classCode"] = code
         index["chapters"][0]["version"] = listed_version
+        if layout == "v2":
+            index["chapters"][0]["manifestUrl"] = f"/class-packs/{code}/{CHAPTER}/{listed_version}/manifest.json"
         return JSONResponse(index)
 
     def serve(version: int, path: str, server_files: bool) -> Response:
@@ -68,6 +76,30 @@ def make_registry(listed_version: int = 1) -> FastAPI:
         if app.state.fail or not allowed or not (pack / path).is_file():
             return problem(app.state.fail or 404, "not_found")
         return Response((pack / path).read_bytes(), media_type="application/json")
+
+    if layout == "v2":
+        def pick(code: str, chapter: str, version: int) -> int | None:
+            if chapter != CHAPTER:
+                return None
+            if code == CODE and version in (1, 2):
+                return version
+            return 2 if code == OTHER_CODE and version == 1 else None
+
+        @app.get("/class-packs/{code}/{chapter}/{version}/{path:path}")
+        def class_public(code: str, chapter: str, version: int, path: str) -> Response:
+            app.state.hits.append(f"public:{code}:{version}:{path}")
+            real = pick(code, chapter, version)
+            return serve(real, path, False) if real else problem(404, "not_found")
+
+        @app.get("/internal/class-packs/{code}/{chapter}/{version}/{path:path}")
+        def class_internal(code: str, chapter: str, version: int, path: str, x_service_token: str | None = Header(default=None)) -> Response:
+            app.state.hits.append(f"internal:{code}:{version}:{path}")
+            if x_service_token != SERVICE_TOKEN:
+                return problem(401, "unauthorized")
+            real = pick(code, chapter, version)
+            return serve(real, path, True) if real else problem(404, "not_found")
+
+        return app
 
     @app.get("/packs/{chapter}/{version}/{path:path}")
     def public(chapter: str, version: int, path: str) -> Response:
@@ -129,9 +161,9 @@ def output(answer: str, ids: list[str], grounded: bool = True, follow_ups: list[
 def make_harness() -> Iterator[Any]:
     clients: list[TestClient] = []
 
-    def build(settings: Settings | None = None, provider: Any = None, listed_version: int = 1) -> Harness:
+    def build(settings: Settings | None = None, provider: Any = None, listed_version: int = 1, layout: str = "v1") -> Harness:
         settings = settings or make_settings()
-        registry = make_registry(listed_version)
+        registry = make_registry(listed_version, layout)
         provider = provider or FakeProvider(DailyBudget(settings.daily_request_budget), settings.fake_quota_after)
         app = create_app(settings, provider=provider, registry_transport=httpx.ASGITransport(app=registry),
                          registry_backoffs=(0.0, 0.0))

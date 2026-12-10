@@ -9,15 +9,20 @@ import { ChapterRoute } from "./routes/Chapter";
 import { Home } from "./routes/Home";
 import { Join } from "./routes/Join";
 import { Privacy } from "./routes/Privacy";
+import { Progress } from "./routes/Progress";
+import { Review } from "./routes/Review";
 import { Settings } from "./routes/Settings";
 import { AppProvider, useApp } from "./state/app";
-import { go, useRoute } from "./state/hooks";
+import { go, useRoute } from "./state/router";
 
 function applyPrefs(profile: Profile): void {
   const el = document.documentElement;
   el.dataset.textSize = String(profile.prefs.textSize);
   el.dataset.contrast = profile.prefs.highContrast ? "high" : "normal";
   el.dataset.comfort = profile.prefs.comfort ? "on" : "off";
+  el.dataset.line = String(profile.prefs.lineSpacing ?? 1);
+  el.dataset.measure = String(profile.prefs.measure ?? 1);
+  el.dataset.motion = profile.prefs.calm ? "calm" : "normal";
 }
 
 function Shell() {
@@ -44,26 +49,32 @@ function Shell() {
   const view = needsJoin || route.name === "join" ? (
     <Join initialCode={route.code} />
   ) : route.name === "chapter" && route.chapterId ? (
-    <ChapterRoute key={route.chapterId} chapterId={route.chapterId} initialView={route.view} />
+    <ChapterRoute key={route.chapterId} route={route} />
   ) : route.name === "settings" ? (
-    <Settings />
+    <Settings section={route.section} />
   ) : route.name === "privacy" ? (
     <Privacy />
+  ) : route.name === "progress" ? (
+    <Progress />
+  ) : route.name === "review" ? (
+    <Review />
   ) : (
     <Home />
   );
 
   return (
     <AudioProvider initialSpeed={app.profile.prefs.speed} onSpeed={(s) => void updateProfile({ prefs: { ...app.profile.prefs, speed: s } })}>
+      <div className="shell">
       <a href="#main" className="skip" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
         {t("nav.skip")}
       </a>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}</button>
         <nav aria-label={t("nav.label")} className="topnav">
-          {joined && <button type="button" className="nav-link" onClick={() => go("/")}>{t("nav.home")}</button>}
-          <button type="button" className="nav-link" onClick={() => go("/settings")}>{t("nav.settings")}</button>
-          <button type="button" className="nav-link" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+          {joined && <button type="button" className="nav-link" aria-current={route.name === "home" ? "page" : undefined} onClick={() => go("/")}>{t("nav.home")}</button>}
+          {joined && <button type="button" className="nav-link" aria-current={route.name === "progress" ? "page" : undefined} onClick={() => go("/progress")}>{t("nav.progress")}</button>}
+          <button type="button" className="nav-link" aria-current={route.name === "settings" ? "page" : undefined} onClick={() => go("/settings")}>{t("nav.settings")}</button>
+          <button type="button" className="nav-link" aria-current={route.name === "privacy" ? "page" : undefined} onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
         </nav>
         <span className={`net ${app.online ? "on" : "off"}`} role="status">
           {app.online ? t("net.online") : `● ${t("net.offline")}`}
@@ -78,6 +89,7 @@ function Shell() {
       <main id="main" ref={mainRef} tabIndex={-1} className="main">
         {view}
       </main>
+      </div>
       <p className="sr-only" role="status" aria-live="polite">{app.status}</p>
       {joined && !app.profile.sharePrompted && (
         <Dialog title={t("share.prompt_title")} onClose={() => void updateProfile({ sharePrompted: true })}>

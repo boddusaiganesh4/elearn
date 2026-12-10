@@ -1,52 +1,89 @@
-import { useState } from "react";
-import { db, updateProgress } from "../../db/db";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { db, updateProgress, type Ease, type ReviewRow } from "../../db/db";
 import { t } from "../../i18n";
 import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
-import { useLive } from "../../state/hooks";
+import { go, useLive } from "../../state/hooks";
+import { useApp } from "../../state/app";
+import { rateItem } from "../../state/reviews";
+import { itemId, type SrsOptions } from "../../lib/srs";
+import type { Flashcard } from "../../lib/types";
+import { Ratings } from "./Ratings";
 import { Cites, Markup } from "../Markup";
 
+/** Flashcards for one chapter, scheduled by FSRS (plan 6.1): due cards first, then new ones, then the rest for extra practice. */
 export function Flashcards() {
   const { data } = useChapter();
-  const cards = data.study.flashcards;
+  const app = useApp();
+  const opts: SrsOptions = useMemo(() => ({ short: !!app.profile.prefs.srsShort }), [app.profile.prefs.srsShort]);
+  const chapterId = data.pack.chapterId;
   const lang = data.content.targetLanguage;
+  const [order, setOrder] = useState<Flashcard[] | null>(null);
+  const [rows, setRows] = useState<Map<string, ReviewRow>>(new Map());
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [done, setDone] = useState(false);
   const [again, setAgain] = useState(0);
-  const ctx = { classCode: data.classCode, chapterId: data.pack.chapterId, chapterVersion: data.pack.version };
-  if (!cards.length) return <p className="muted">{t("cards.none")}</p>;
-  const card = cards[i];
+  const ratings = useRef<HTMLDivElement>(null);
+  const ctx = { classCode: data.classCode, chapterId, chapterVersion: data.pack.version };
 
-  const rate = async (rating: "again" | "good") => {
-    await updateProgress(data.pack.chapterId, (p) => {
-      p.flashRatings[card.id] = rating;
+  useEffect(() => {
+    let live = true;
+    void db.reviews.where("chapterId").equals(chapterId).toArray().then((all) => {
+      if (!live) return;
+      const byId = new Map(all.map((r) => [r.itemId, r]));
+      setRows(byId);
+      setOrder(cardOrder(data.study.flashcards, byId, Date.now()));
     });
-    void recordEvent("flashcard_reviewed", { cardId: card.id, rating }, ctx);
+    return () => {
+      live = false;
+    };
+  }, [chapterId, data.study.flashcards]);
+
+  useEffect(() => {
+    if (flipped) ratings.current?.querySelector<HTMLButtonElement>('[data-ease="good"]')?.focus();
+  }, [flipped]);
+
+  if (!data.study.flashcards.length) return <p className="muted">{t("cards.none")}</p>;
+  if (!order) return <p className="muted" role="status">{t("common.loading")}</p>;
+  const done = i >= order.length;
+  const card = order[i];
+
+  const rate = async (ease: Ease) => {
+    const row = await rateItem(chapterId, "card", card.id, ease, opts);
+    setRows((m) => new Map(m).set(row.itemId, row));
+    await updateProgress(chapterId, (p) => {
+      p.flashRatings[card.id] = ease;
+    });
+    void recordEvent("flashcard_reviewed", { cardId: card.id, rating: ease }, ctx);
     void syncNow(data.classCode);
-    if (rating === "again") setAgain((n) => n + 1);
-    if (i + 1 >= cards.length) setDone(true);
-    else {
-      setI(i + 1);
-      setFlipped(false);
-    }
+    if (ease === "again") setAgain((n) => n + 1);
+    setI(i + 1);
+    setFlipped(false);
   };
 
   if (done) {
     return (
       <div className="card">
         <h3>{t("cards.finished")}</h3>
-        <p role="status">{t("cards.summary", { again, total: cards.length })}</p>
-        <button type="button" className="btn" onClick={() => { setDone(false); setI(0); setFlipped(false); setAgain(0); }}>
-          {t("cards.restart")}
-        </button>
+        <p role="status">{t("cards.summary", { again, total: order.length })}</p>
+        <p className="muted small">{t("cards.scheduled")}</p>
+        <div className="row">
+          <button type="button" className="btn" onClick={() => go("/review")}>{t("cards.review_all")}</button>
+          <button type="button" className="btn ghost" onClick={() => { setOrder(cardOrder(data.study.flashcards, rows, Date.now())); setI(0); setFlipped(false); setAgain(0); }}>
+            {t("cards.restart")}
+          </button>
+        </div>
       </div>
     );
   }
 
+  const row = rows.get(itemId("card", card.id));
+  const isDue = !row || row.due <= Date.now();
   return (
     <div className="flash">
-      <p className="muted small">{t("cards.progress", { n: i + 1, total: cards.length })}</p>
+      <p className="muted small">
+        {t("cards.progress", { n: i + 1, total: order.length })} · {row ? (isDue ? t("cards.due") : t("cards.extra")) : t("cards.new")}
+      </p>
       <div className="card flashcard" lang={lang}>
         <p className="flash-side">{flipped ? t("cards.back") : t("cards.front")}</p>
         <p className="flash-text" aria-live="polite">{flipped ? card.back : card.front}</p>
@@ -56,19 +93,19 @@ export function Flashcards() {
         <button type="button" className="btn ghost" aria-pressed={flipped} onClick={() => setFlipped((f) => !f)}>
           {flipped ? t("cards.hide") : t("cards.flip")}
         </button>
-        {flipped && (
-          <>
-            <button type="button" className="btn" onClick={() => void rate("good")}>
-              {t("cards.got")}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => void rate("again")}>
-              {t("cards.again")}
-            </button>
-          </>
-        )}
       </div>
+      {flipped && <Ratings ref={ratings} prev={row?.card} opts={opts} onRate={(e) => void rate(e)} uiLang={app.profile.uiLang} />}
     </div>
   );
+}
+
+/** Due cards (oldest first), then new cards in pack order, then cards not yet due (soonest first). */
+export function cardOrder(cards: Flashcard[], rows: Map<string, ReviewRow>, now: number): Flashcard[] {
+  const r = (c: Flashcard) => rows.get(itemId("card", c.id));
+  const due = cards.filter((c) => r(c) && r(c)!.due <= now).sort((a, b) => r(a)!.due - r(b)!.due);
+  const fresh = cards.filter((c) => !r(c));
+  const later = cards.filter((c) => r(c) && r(c)!.due > now).sort((a, b) => r(a)!.due - r(b)!.due);
+  return [...due, ...fresh, ...later];
 }
 
 export function KeyTerms() {

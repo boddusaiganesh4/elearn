@@ -9,6 +9,14 @@ export interface Prefs {
   comfort: boolean;
   speed: number;
   ladder: 0 | 1 | 2 | 3;
+  /** Reading comfort (plan 4.2). Optional so profiles saved by older versions still load. */
+  lineSpacing?: 0 | 1 | 2;
+  measure?: 0 | 1 | 2;
+  calm?: boolean;
+  /** Shorter review intervals for younger learners (plan 6.1). */
+  srsShort?: boolean;
+  /** New review items introduced per day. */
+  srsNewPerDay?: number;
 }
 export interface Profile {
   id: 1;
@@ -40,6 +48,8 @@ export interface PackRow {
   status: PackStatus;
   installedAt: string;
   audioReady: boolean;
+  /** Folder URL the files come from (from the class index manifestUrl; registry layout v1 or v2, plan 6.12). */
+  baseUrl?: string;
 }
 export interface FileRow {
   chapterId: string;
@@ -97,6 +107,34 @@ export interface PendingRow {
   question: string;
   createdAt: string;
 }
+/** What kind of study item a review row schedules. */
+export type ReviewKind = "card" | "quiz" | "node";
+export type Ease = "again" | "hard" | "good" | "easy";
+/** FSRS card state with dates as epoch milliseconds, so rows survive JSON export and import unchanged. */
+export interface StoredCard {
+  due: number;
+  stability: number;
+  difficulty: number;
+  elapsed_days: number;
+  scheduled_days: number;
+  learning_steps: number;
+  reps: number;
+  lapses: number;
+  state: 0 | 1 | 2 | 3;
+  last_review?: number;
+}
+/** One scheduled study item (plan 6.1). itemId is "card:<id>", "quiz:<id>" or "node:<id>". */
+export interface ReviewRow {
+  chapterId: string;
+  itemId: string;
+  kind: ReviewKind;
+  due: number;
+  card: StoredCard;
+  lastEase: Ease;
+  reviewedAt: number;
+  /** Local date (YYYY-MM-DD) the item was first reviewed, for the daily new-item limit. */
+  introducedOn: string;
+}
 export interface DebugRow {
   id?: number;
   at: string;
@@ -115,6 +153,7 @@ class AlpDB extends Dexie {
   answers!: Table<AnswerRow, string>;
   pending!: Table<PendingRow, number>;
   debug!: Table<DebugRow, number>;
+  reviews!: Table<ReviewRow, [string, string]>;
 
   constructor() {
     super("alp");
@@ -131,6 +170,8 @@ class AlpDB extends Dexie {
       pending: "++id, chapterId",
       debug: "++id",
     });
+    // v2 adds the FSRS review table (plan 6.1); existing data is untouched.
+    this.version(2).stores({ reviews: "[chapterId+itemId], chapterId, due" });
   }
 }
 
@@ -215,11 +256,12 @@ export async function storageUsed(): Promise<Record<string, number>> {
 }
 
 export async function deleteChapter(chapterId: string): Promise<void> {
-  await db.transaction("rw", db.packs, db.files, db.partials, db.progress, async () => {
+  await db.transaction("rw", [db.packs, db.files, db.partials, db.progress, db.reviews], async () => {
     await db.packs.where("chapterId").equals(chapterId).delete();
     await db.files.filter((f) => f.chapterId === chapterId).delete();
     await db.partials.filter((f) => f.chapterId === chapterId).delete();
     await db.progress.delete(chapterId);
+    await db.reviews.where("chapterId").equals(chapterId).delete();
   });
 }
 

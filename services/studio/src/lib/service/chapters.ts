@@ -94,6 +94,7 @@ export async function createChapter(classCode: string, body: unknown): Promise<C
   if (typeof b.title !== "string" || !b.title.trim()) errors.push({ path: "/title", message: "is required" });
   if (errors.length) throw fail.validation("The chapter details are not valid.", errors);
   const license = parseLicense(b.license);
+  // Chapter ids only need to be unique within a class: packs are stored per class in the registry (layout v2, plan 6.12).
   const inserted = await db
     .insert(chapters)
     .values({ classCode, chapterId: b.chapterId as string, title: (b.title as string).trim(), license })

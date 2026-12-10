@@ -97,6 +97,9 @@ class FakeProvider:
             answer = f"[hint] {hint} {sentences[0]} {ask}"
         elif mode == "exam_revision":
             answer = "[points] " + " ".join(f"{n}. {s}" for n, s in enumerate(sentences[:3], 1))
+        elif mode == "check_understanding":
+            ask = "अपने शब्दों में बताइए:" if hindi else "In your own words:"
+            answer = f"[check] {ask} {sentences[0].rstrip('।.')}?"
         else:
             answer = text
         return schema.model_validate({"grounded": True, "answer": answer, "paragraphIds": [paragraph_id], "followUps": []})

@@ -2,6 +2,26 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## 1.0.3 (2026-12-10), registry layout v2 (plan 6.12)
+
+- **registry.yaml**: new admin route `POST /v1/classes/{classCode}/packs` stores a pack under its class
+  (`class-packs/{classCode}/{chapterId}/{version}`), so two classes can use the same `chapterId`. Versions count per class and
+  chapter; a class moving from the old layout continues from the version its index lists. New file routes
+  `GET /class-packs/{classCode}/{chapterId}/{version}/{path}` and the internal twin under `/internal/class-packs/...`.
+- **class-index.schema.json `manifestUrl`**: may now point to either layout. Clients must fetch the manifest and files from the
+  folder of `manifestUrl` and must not build pack paths from `chapterId` and `version`.
+- `POST /v1/packs` and `/packs/...` are unchanged and still served, so packs published before this change keep working.
+- Rollout: registry first, then the tutor gateway and learner (both follow `manifestUrl`), then the studio (uploads to the new route).
+
+## 1.0.2 (2026-12-10), learning value (plan Phase 2)
+
+- **tutor.schema.json `AskRequest.mode`**: new value `check_understanding`. The tutor asks the learner one recall question
+  about the topic; when the recent turns show the learner's answer, it says whether the answer matches the chapter. Same
+  grounding and citation rules as the other modes. Additive: older clients never send it. A gateway older than this change
+  answers it with `422`, so deploy the gateway before the learner.
+- No change to `event.schema.json`: `flashcard_reviewed` already allows the four FSRS ratings (`again`, `hard`, `good`,
+  `easy`). Review schedules stay on the device and are not sent.
+
 ## 1.0.1 (2026-12-09), integrator round 1
 
 Accepted change requests:
@@ -27,4 +47,6 @@ Tooling fixes (no contract change): `tools/validate_contracts.py` builds `file:/
 Golden fixtures are protected from line-ending conversion by `.gitattributes`; their hashes are byte-exact.
 
 Known design limit: the registry stores packs by `chapterId` and `version` across **all** classes (Ref 02 section 6). Two classes
-that use the same `chapterId` collide on publish (409). Use distinct chapter ids until a `v2` layout adds the class code.
+that use the same `chapterId` collide on publish (409). Since 2026-12-10 the studio refuses a `chapterId` already used by another
+class (409 with a suggested id), so a single studio cannot hit the collision. Several studios sharing one registry still can,
+until a `v2` layout adds a namespace.

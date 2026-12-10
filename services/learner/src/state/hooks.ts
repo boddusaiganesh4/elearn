@@ -1,4 +1,5 @@
 import { liveQuery } from "dexie";
+import { MEDIA, sizeClassFor, type SizeClass } from "@design/size-classes";
 import { useCallback, useEffect, useState } from "react";
 
 /** Subscribe to a Dexie query; re-runs whenever the tables it read change. */
@@ -27,43 +28,7 @@ export function useOnline(): boolean {
   return online;
 }
 
-export interface Route {
-  name: "home" | "join" | "chapter" | "settings" | "privacy";
-  chapterId?: string;
-  code?: string;
-  view?: string;
-}
-
-export function parseHash(hash: string): Route {
-  const [path, query = ""] = hash.replace(/^#/, "").split("?");
-  const parts = path.split("/").filter(Boolean);
-  if (parts[0] === "join") return { name: "join", code: new URLSearchParams(query).get("code") ?? undefined };
-  if (parts[0] === "chapter" && parts[1]) return { name: "chapter", chapterId: parts[1], view: new URLSearchParams(query).get("view") ?? undefined };
-  if (parts[0] === "settings") return { name: "settings" };
-  if (parts[0] === "privacy") return { name: "privacy" };
-  return { name: "home" };
-}
-
-export function useRoute(): Route {
-  const read = () => {
-    const route = parseHash(window.location.hash);
-    if (route.name === "home" && window.location.pathname.endsWith("/join")) {
-      return { name: "join", code: new URLSearchParams(window.location.search).get("code") ?? undefined } as Route;
-    }
-    return route;
-  };
-  const [route, setRoute] = useState<Route>(read);
-  useEffect(() => {
-    const on = () => setRoute(read());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
-  return route;
-}
-
-export const go = (hash: string): void => {
-  window.location.hash = hash;
-};
+export { go, navigate, back, useRoute, parseHash, chapterPath, type Route } from "./router";
 
 export function useReducedMotion(): boolean {
   const query = "(prefers-reduced-motion: reduce)";
@@ -77,4 +42,17 @@ export function useReducedMotion(): boolean {
     return () => m.removeEventListener("change", on);
   }, []);
   return reduced;
+}
+
+/** Current window size class (plan 3b.1), via matchMedia so it updates only when a boundary is crossed. */
+export function useSizeClass(): SizeClass {
+  const get = () => (typeof window === "undefined" ? "expanded" : sizeClassFor(window.innerWidth));
+  const [size, setSize] = useState<SizeClass>(get);
+  useEffect(() => {
+    const lists = Object.values(MEDIA).map((q) => window.matchMedia?.(q)).filter(Boolean) as MediaQueryList[];
+    const on = () => setSize(get());
+    lists.forEach((m) => m.addEventListener("change", on));
+    return () => lists.forEach((m) => m.removeEventListener("change", on));
+  }, []);
+  return size;
 }

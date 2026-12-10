@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { PackRow } from "../db/db";
 import type { AudioIndex, Content, Glossary, GlossaryTerm, Mindmap, Qa, ReadingLevel, Study } from "../lib/types";
 import type { SearchIndex } from "../tutor/search";
+import type { StudyTool } from "./router";
 
 export interface ChapterData {
   pack: PackRow;
@@ -30,6 +31,13 @@ export interface ChapterCtx {
   askAbout: (question: string) => void;
   pendingQuestion: { text: string; nonce: number } | null;
   recordQuizResult: (quizId: string, correct: boolean) => void;
+  /** The study tool named by the URL, if any. */
+  tool: StudyTool | undefined;
+  openTool: (tool: StudyTool, params?: Record<string, string | undefined>) => void;
+  closeTool: () => void;
+  /** Mind-map node named by the URL (?node=). */
+  nodeParam: string | undefined;
+  setNodeParam: (nodeId: string | undefined) => void;
 }
 
 export const ChapterContext = createContext<ChapterCtx | null>(null);

@@ -1,7 +1,11 @@
 """File storage for classes and packs. Layout (see the architecture page, section 6):
 
     classes/{classCode}.json
-    packs/{chapterId}/{version}/manifest.json and every file the manifest lists
+    class-packs/{classCode}/{chapterId}/{version}/...  packs uploaded for one class (layout v2, plan 6.12)
+    packs/{chapterId}/{version}/manifest.json and every file the manifest lists   (layout v1, still served)
+
+Layout v2 lets two classes use the same chapterId: versions count per class and chapter. Class codes and chapter ids
+live in separate trees, so a code such as 123456 (also a valid slug) or case-insensitive file systems cannot collide.
 
 Everything is written to tmp/ first and moved into place with os.replace, so nobody ever sees a half-written pack.
 """
@@ -60,10 +64,22 @@ class StoredPack:
     manifest_sha256: str
     files: dict[str, dict[str, Any]]
     directory: Path
+    class_code: str | None = None
 
     @property
     def client_bytes(self) -> int:
         return sum(f["bytes"] for f in self.files.values() if f["role"] == "client")
+
+    @property
+    def url_prefix(self) -> str:
+        """Public URL of the pack folder, without a trailing slash."""
+        if self.class_code:
+            return f"/class-packs/{self.class_code}/{self.chapter_id}/{self.version}"
+        return f"/packs/{self.chapter_id}/{self.version}"
+
+    @property
+    def manifest_url(self) -> str:
+        return f"{self.url_prefix}/manifest.json"
 
 
 class Storage:
@@ -71,13 +87,15 @@ class Storage:
         self.root = root
         self.classes_dir = root / "classes"
         self.packs_dir = root / "packs"
+        self.class_packs_dir = root / "class-packs"
         self.tmp_dir = root / "tmp"
-        self._packs: dict[tuple[str, int], StoredPack] = {}
+        self._packs: dict[tuple[str | None, str, int], StoredPack] = {}
         self._thread_lock = threading.Lock()
 
     def init(self) -> None:
         self.classes_dir.mkdir(parents=True, exist_ok=True)
         self.packs_dir.mkdir(parents=True, exist_ok=True)
+        self.class_packs_dir.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(self.tmp_dir, ignore_errors=True)  # leftovers of interrupted uploads
         self.tmp_dir.mkdir(parents=True, exist_ok=True)
 
@@ -97,44 +115,60 @@ class Storage:
         return Path(tempfile.mkdtemp(dir=self.tmp_dir))
 
     # ---- packs -----------------------------------------------------------------------------------------
-    def pack_dir(self, chapter_id: str, version: int) -> Path:
-        return self.packs_dir / chapter_id / str(version)
+    def chapter_dir(self, chapter_id: str, class_code: str | None = None) -> Path:
+        return self.class_packs_dir / class_code / chapter_id if class_code else self.packs_dir / chapter_id
 
-    def highest_version(self, chapter_id: str) -> int:
-        chapter_dir = self.packs_dir / chapter_id
+    def pack_dir(self, chapter_id: str, version: int, class_code: str | None = None) -> Path:
+        return self.chapter_dir(chapter_id, class_code) / str(version)
+
+    def highest_version(self, chapter_id: str, class_code: str | None = None) -> int:
+        chapter_dir = self.chapter_dir(chapter_id, class_code)
         if not chapter_dir.is_dir():
             return 0
         found = [int(p.name) for p in chapter_dir.iterdir() if p.name.isdigit() and p.is_dir()]
         return max(found, default=0)
 
-    def read_pack(self, chapter_id: str, version: int) -> StoredPack | None:
+    def read_pack(self, chapter_id: str, version: int, class_code: str | None = None) -> StoredPack | None:
         """Manifests never change once stored, so a parsed manifest is cached for the life of the process."""
-        key = (chapter_id, version)
+        key = (class_code, chapter_id, version)
         if key in self._packs:
             return self._packs[key]
-        directory = self.pack_dir(chapter_id, version)
+        if not is_slug(chapter_id) or (class_code is not None and not is_class_code(class_code)):
+            return None
+        directory = self.pack_dir(chapter_id, version, class_code)
         manifest_path = directory / "manifest.json"
-        if not is_slug(chapter_id) or not manifest_path.is_file():
+        if not manifest_path.is_file():
             return None
         raw = manifest_path.read_bytes()
         manifest = json.loads(raw)
         pack = StoredPack(chapter_id, version, manifest, sha256_bytes(raw),
-                          {f["path"]: f for f in manifest["files"]}, directory)
+                          {f["path"]: f for f in manifest["files"]}, directory, class_code)
         self._packs[key] = pack
         return pack
 
-    def publish_pack(self, extracted: Path, chapter_id: str, version: int) -> None:
-        destination = self.pack_dir(chapter_id, version)
+    def publish_pack(self, extracted: Path, chapter_id: str, version: int, class_code: str | None = None) -> None:
+        destination = self.pack_dir(chapter_id, version, class_code)
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(extracted, destination)
 
+    def _versions(self, chapter_dir: Path) -> list[int]:
+        return sorted(int(p.name) for p in chapter_dir.iterdir() if p.name.isdigit())
+
     def all_packs(self) -> Iterator[StoredPack]:
+        """Every stored pack: layout v1 first, then layout v2 by class."""
         for chapter_dir in sorted(p for p in self.packs_dir.iterdir() if p.is_dir()):
-            versions = sorted(int(p.name) for p in chapter_dir.iterdir() if p.name.isdigit())
-            for version in versions:
+            for version in self._versions(chapter_dir):
                 pack = self.read_pack(chapter_dir.name, version)
                 if pack:
                     yield pack
+        if not self.class_packs_dir.is_dir():
+            return
+        for class_dir in sorted(p for p in self.class_packs_dir.iterdir() if p.is_dir()):
+            for chapter_dir in sorted(p for p in class_dir.iterdir() if p.is_dir()):
+                for version in self._versions(chapter_dir):
+                    pack = self.read_pack(chapter_dir.name, version, class_dir.name)
+                    if pack:
+                        yield pack
 
     # ---- classes ---------------------------------------------------------------------------------------
     def read_class_bytes(self, class_code: str) -> bytes | None:

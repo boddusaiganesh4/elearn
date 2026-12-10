@@ -79,7 +79,7 @@ def main() -> int:
     parser.add_argument("--class-code", required=True)
     parser.add_argument("--chapter-id", required=True)
     parser.add_argument("--chapter-version", type=int, default=1)
-    parser.add_argument("--mode", default="new_to_this", choices=["new_to_this", "guided_hints", "exam_revision"])
+    parser.add_argument("--mode", default="new_to_this", choices=["new_to_this", "guided_hints", "exam_revision", "check_understanding"])
     parser.add_argument("--reading-level", default="simple", choices=["standard", "simple"])
     parser.add_argument("--delay", type=float, default=0.0, help="seconds to wait between questions")
     parser.add_argument("--out", type=Path)

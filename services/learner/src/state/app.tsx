@@ -77,7 +77,9 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       const ready = await db.packs.where("status").equals("ready").toArray();
       for (const ch of row.index.chapters) {
         const have = ready.find((p) => p.chapterId === ch.chapterId);
-        if (!have || ch.version <= have.version) continue;
+        // A pack installed for another class with the same chapterId is not this class's chapter (registry layout v2).
+        const foreign = !!have && !have.imported && have.classCode !== classCode;
+        if (!have || (!foreign && ch.version <= have.version)) continue;
         let bytes = ch.clientBytes;
         try {
           bytes = await updateSize(ch);

@@ -39,7 +39,7 @@ export async function publish(classCode: string, chapterId: string, body: unknow
   let version: number;
   let manifestUrl: string;
   try {
-    const info = await uploadPack(zip);
+    const info = await uploadPack(classCode, zip);
     version = info.version;
     manifestUrl = info.manifestUrl;
     await assignChapter(classCode, chapterId, version, changelog);

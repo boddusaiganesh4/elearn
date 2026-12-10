@@ -5,6 +5,7 @@
 
 Writes:
   packs/<chapterId>/<version>/manifest.json and every role=client file   (never role=server files)
+  class-packs/<CODE>/<chapterId>/<version>/...                           (layout v2, same rule)
   v1/classes/<CODE>                                                      (class index JSON, no extension)
   _headers                                                               (Cloudflare Pages: content types and caching)
 
@@ -28,6 +29,9 @@ HEADERS_FILE = """/v1/classes/*
 
 /packs/*
   Cache-Control: public, max-age=31536000, immutable
+
+/class-packs/*
+  Cache-Control: public, max-age=31536000, immutable
 """
 
 
@@ -43,7 +47,7 @@ def export(data_dir: Path, outdir: Path) -> dict[str, int]:
     outdir.mkdir(parents=True)
     counts = {"files": 0, "classes": 0, "tooLarge": 0}
     for pack in storage.all_packs():
-        target = outdir / "packs" / pack.chapter_id / str(pack.version)
+        target = outdir / pack.url_prefix.lstrip("/")
         names = ["manifest.json"] + [p for p, f in pack.files.items() if f["role"] == "client"]
         for name in names:
             destination = target / name
