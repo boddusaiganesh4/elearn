@@ -92,7 +92,9 @@ def make_registry(listed_version: int = 1, layout: str = "v1") -> FastAPI:
             return serve(real, path, False) if real else problem(404, "not_found")
 
         @app.get("/internal/class-packs/{code}/{chapter}/{version}/{path:path}")
-        def class_internal(code: str, chapter: str, version: int, path: str, x_service_token: str | None = Header(default=None)) -> Response:
+        def class_internal(
+            code: str, chapter: str, version: int, path: str, x_service_token: str | None = Header(default=None)
+        ) -> Response:
             app.state.hits.append(f"internal:{code}:{version}:{path}")
             if x_service_token != SERVICE_TOKEN:
                 return problem(401, "unauthorized")

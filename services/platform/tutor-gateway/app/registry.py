@@ -118,7 +118,8 @@ class RegistryClient:
         entry = next((c for c in index["chapters"] if c["chapterId"] == chapter_id), None)
         if entry is None or entry["version"] < version:
             raise ProblemError(404, "not_found", "This class does not have that chapter version.")
-        return await self._chapter(pack_prefix(entry.get("manifestUrl", ""), class_code, chapter_id, version), chapter_id, version)
+        prefix = pack_prefix(entry.get("manifestUrl", ""), class_code, chapter_id, version)
+        return await self._chapter(prefix, chapter_id, version)
 
 
 def pack_prefix(manifest_url: str, class_code: str, chapter_id: str, version: int) -> str:

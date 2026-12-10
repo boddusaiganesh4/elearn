@@ -72,8 +72,12 @@ def test_class_upload_needs_admin_a_valid_code_and_an_existing_class(client: Tes
 def test_paths_cannot_escape_the_class_tree(client: TestClient) -> None:
     make_class(client, "AAAAA1")
     client.post("/v1/classes/AAAAA1/packs", content=golden_zip(1), headers=ADMIN)
-    for path in (f"/class-packs/AAAAA1/{CHAPTER}/1/../../../classes/AAAAA1.json", f"/class-packs/aaaaa1/{CHAPTER}/1/manifest.json",
-                 f"/class-packs/AAAAA1/{CHAPTER}/0/manifest.json", "/class-packs/AAAAA1/Bad_Id/1/manifest.json"):
+    for path in (
+        f"/class-packs/AAAAA1/{CHAPTER}/1/../../../classes/AAAAA1.json",
+        f"/class-packs/aaaaa1/{CHAPTER}/1/manifest.json",
+        f"/class-packs/AAAAA1/{CHAPTER}/0/manifest.json",
+        "/class-packs/AAAAA1/Bad_Id/1/manifest.json",
+    ):
         assert client.get(path).status_code == 404, path
 
 
