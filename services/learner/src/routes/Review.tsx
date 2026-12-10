@@ -9,6 +9,7 @@ import { useApp } from "../state/app";
 import { back, chapterPath, go } from "../state/router";
 import { loadStudySets, rateItem, type ChapterStudy } from "../state/reviews";
 import { recordEvent, syncNow } from "../sync/outbox";
+import { tutorUsedSince } from "../tutor/usage";
 
 /** Items rated Again or still in a learning step come back in the same session if they are due within this window. */
 const SAME_SESSION_MS = 30 * 60_000;
@@ -217,7 +218,7 @@ function QuizReview({ item, set, row, opts, onRate, headingRef, uiLang, head, q 
     const ease = quizEase(correct, 1, hint ? 1 : 0);
     setResult({ correct, ease });
     const ctx = { classCode: set.pack.classCode, chapterId: set.pack.chapterId, chapterVersion: set.pack.version };
-    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: selected, correct, hintsUsed: hint ? 1 : 0, timeMs: Date.now() - started.current }, ctx);
+    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: selected, correct, hintsUsed: hint ? 1 : 0, timeMs: Date.now() - started.current, tutorUsedFirst: tutorUsedSince(ctx.chapterId, started.current) }, ctx);
     void updateProgress(item.chapterId, (p) => {
       p.quizResults = [...p.quizResults, { quizId: q.id, correct, at: new Date().toISOString() }];
     });

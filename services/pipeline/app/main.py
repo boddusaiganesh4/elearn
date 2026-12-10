@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api import drafts, health, jobs, sources
+from app.api import drafts, health, jobs, mindmap, sources, suggest
 from app.config import Settings
 from app.errors import ProblemError, problem_body
 from app.jobs.runner import Runner
@@ -84,7 +84,7 @@ def create_app(settings: Settings | None = None, provider=None, start_runner: bo
         code = STATUS_CODES.get(exc.status_code, "internal_error" if exc.status_code >= 500 else "validation_failed")
         return problem_response(code, str(exc.detail), exc.status_code)
 
-    for module in (health, sources, jobs, drafts):
+    for module in (health, sources, jobs, drafts, mindmap, suggest):
         app.include_router(module.router)
     return app
 

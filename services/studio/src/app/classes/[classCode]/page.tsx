@@ -3,13 +3,46 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { t } from "@/i18n";
-import { ErrorAlert, Field, Loading, StatusChip } from "@/components/common";
+import { t, type Key } from "@/i18n";
+import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
 import { get, post } from "@/lib/web/api";
-import type { ChapterProject, ClassView } from "@/lib/types";
+import type { ChapterProject, ChapterStatus, ClassView } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
+
+type Quota = { requestsToday: number; estimatedDailyLimit?: number; paused: boolean; resumesAt?: string };
+
+/** The chapter pipeline board (plan 5.5): one column per stage, in the order a chapter moves through them. */
+const STAGES = ["sources", "drafting", "review", "approved", "built", "published"] as const;
+type Stage = (typeof STAGES)[number];
+const STAGE_LABEL: Record<Stage, Parameters<typeof t>[0]> = {
+  sources: "stageSources", drafting: "stageDrafting", review: "stageReview", approved: "stageApproved", built: "stageBuilt", published: "stagePublished",
+};
+function stageOf(c: ChapterProject): Stage {
+  const s: ChapterStatus = c.status;
+  if (s === "created" || s === "sources_added") return "sources";
+  if (s === "drafting") return "drafting";
+  if (s === "draft_ready" || s === "in_review") return "review";
+  if (s === "approved") return "approved";
+  if (s === "building" || s === "built") return "built";
+  if (s === "published") return "published";
+  return c.job?.kind === "build" ? "built" : c.draftRevision ? "review" : "drafting"; // failed: where it failed
+}
+
+function ChapterCard({ classCode, c }: { classCode: string; c: ChapterProject }) {
+  const job = c.job;
+  return (
+    <li className="board-card">
+      <Link href={`/classes/${classCode}/chapters/${c.chapterId}`}><strong>{c.title}</strong></Link>
+      <p className="row fine"><StatusChip status={c.status} />{c.publishedVersion ? <span className="chip">{t("versionN", { v: c.publishedVersion })}</span> : null}</p>
+      {job?.status === "running" && <p className="fine">{t("jobRunning", { stage: job.stage ? t(`stage_${job.stage}` as Key) : "", pct: job.percent ?? 0 })}</p>}
+      {job?.status === "paused_quota" && <p className="fine chip warn">{t("jobPaused", { when: fmtWhen(job.resumesAt) })}</p>}
+      {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
+      {c.publishedVersion ? <Link className="fine" href={`/classes/${classCode}/chapters/${c.chapterId}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
+    </li>
+  );
+}
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
 
@@ -19,6 +52,7 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
   const [cls, setCls] = useState<ClassView | null>(null);
   const [chapters, setChapters] = useState<ChapterProject[] | null>(null);
   const [qr, setQr] = useState("");
+  const [quota, setQuota] = useState<Quota | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
@@ -31,6 +65,7 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
   }, [classCode]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (canChange) get<Quota>("/v1/quota").then(setQuota).catch(() => setQuota(null)); }, [canChange]);
   useEffect(() => {
     QRCode.toDataURL(`${LEARNER_ORIGIN}/join?code=${classCode}`, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(""));
   }, [classCode]);
@@ -62,6 +97,7 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
           <h2 id="code-h">{t("classCode")}</h2>
           <p className="code-big" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</p>
           <p className="muted">{t("classCodeHelp")}</p>
+          <Link className="btn" href={`/classes/${classCode}/card`}>{t("cardLink")}</Link>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {qr && <img className="qr" src={qr} alt={t("qrAlt")} />}
@@ -96,15 +132,24 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
           </form>
         )}
         {chapters === null ? <Loading /> : chapters.length === 0 ? <div className="card"><p>{t("chaptersEmpty")}</p></div> : (
-          <div className="grid">
-            {chapters.map((c) => (
-              <article className="card" key={c.chapterId}>
-                <h3>{c.title}</h3>
-                <p className="row"><StatusChip status={c.status} />{c.publishedVersion ? <span className="chip">Version {c.publishedVersion}</span> : null}</p>
-                <Link className="btn" href={`/classes/${classCode}/chapters/${c.chapterId}`}>{t("open")}<span className="sr-only"> {c.title}</span></Link>
-              </article>
-            ))}
-          </div>
+          <>
+            {quota && (
+              <p className={quota.paused ? "notice" : "hint"} role="note">
+                {quota.paused ? t("boardQuotaPaused", { when: fmtWhen(quota.resumesAt) }) : quota.estimatedDailyLimit ? t("quotaUsed", { n: quota.requestsToday, of: quota.estimatedDailyLimit }) : t("quotaUsedNoLimit", { n: quota.requestsToday })}
+              </p>
+            )}
+            <div className="board">
+              {STAGES.map((s) => {
+                const list = chapters.filter((c) => stageOf(c) === s);
+                return (
+                  <section key={s} className="board-col" aria-labelledby={`st-${s}`}>
+                    <h3 id={`st-${s}`}>{t(STAGE_LABEL[s])} <span className="muted">({list.length})</span></h3>
+                    {list.length ? <ul className="plain board-list">{list.map((c) => <ChapterCard key={c.chapterId} classCode={classCode} c={c} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
+                  </section>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
     </div>

@@ -54,3 +54,43 @@ export async function getQuota(): Promise<Record<string, unknown>> {
   const res = await ensureOk(await call(url("/v1/quota"), { idempotent: true }));
   return res.json();
 }
+
+export type BranchRequest = {
+  language: string;
+  title: string;
+  paragraphs: { id: string; text: string }[];
+  terms: { id: string; en: string; localized: string }[];
+  branch: { id: string; depth: 1 | 2; label: string; paragraphIds: string[] };
+  siblings: string[];
+  takenIds: string[];
+  instruction?: string;
+};
+
+export type SuggestReplyRequest = { language: string; title: string; paragraphs: { id: string; text: string }[]; question: string; paragraphIds: string[] };
+export type SuggestNoteRequest = {
+  language: string;
+  title: string;
+  paragraphs: { id: string; text: string }[];
+  question: string;
+  options: { id: string; text: string }[];
+  correctOptionId: string;
+  wrongOptionId: string;
+};
+
+/** Draft a reply to an escalated question (Insights v2). Spends quota, so no retries. */
+export async function suggestReply(body: SuggestReplyRequest): Promise<{ answer: string; paragraphIds: string[] }> {
+  const res = await ensureOk(await call(url("/v1/suggest/reply"), { ...jsonInit(body), timeoutMs: 60_000 }));
+  return res.json();
+}
+
+/** Draft a misconception note for a popular wrong option (Insights v2). Spends quota, so no retries. */
+export async function suggestNote(body: SuggestNoteRequest): Promise<{ note: string; paragraphIds: string[] }> {
+  const res = await ensureOk(await call(url("/v1/suggest/note"), { ...jsonInit(body), timeoutMs: 60_000 }));
+  return res.json();
+}
+
+/** Ask the model for a new version of one mind-map branch. Not idempotent (it spends quota), so no retries. */
+export async function regenerateBranch(body: BranchRequest): Promise<{ nodes: Record<string, unknown>[] }> {
+  const res = await ensureOk(await call(url("/v1/mindmap/branch"), { ...jsonInit(body), timeoutMs: 90_000 }));
+  return res.json();
+}

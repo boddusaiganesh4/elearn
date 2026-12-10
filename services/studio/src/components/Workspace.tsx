@@ -325,7 +325,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
           </>
         )}
         {tab === "glossary" && <GlossaryEditor {...common} />}
-        {tab === "mindmap" && <MindmapEditor {...common} />}
+        {tab === "mindmap" && <MindmapEditor {...common} basePath={base} />}
         {tab === "summary" && <SummaryEditor {...common} />}
         {tab === "quiz" && <QuizEditor {...common} />}
         {tab === "flashcards" && <FlashcardEditor {...common} />}

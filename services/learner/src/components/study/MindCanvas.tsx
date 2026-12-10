@@ -34,7 +34,7 @@ export interface CanvasApi {
 
 interface Props {
   apiRef: React.MutableRefObject<CanvasApi | null>;
-  tree: Tree;
+  tree: Tree<MindNode>;
   order: MindNode[];
   expanded: Set<string>;
   selected: string | null;

@@ -7,6 +7,7 @@ import { useApp } from "../../state/app";
 import { rateItem } from "../../state/reviews";
 import { quizEase } from "../../lib/srs";
 import { Cites } from "../Markup";
+import { tutorUsedSince } from "../../tutor/usage";
 
 interface QState {
   selected: string | null;
@@ -56,7 +57,7 @@ export default function Quiz() {
     if (!s.selected) return;
     // The right answer is read from the stored JSON only now, never kept in the DOM.
     const correct = s.selected === q.correctOptionId;
-    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: s.selected, correct, hintsUsed: hintsUsed.current, timeMs: Date.now() - started.current }, ctx);
+    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: s.selected, correct, hintsUsed: hintsUsed.current, timeMs: Date.now() - started.current, tutorUsedFirst: tutorUsedSince(ctx.chapterId, started.current) }, ctx);
     recordQuizResult(q.id, correct);
     void syncNow(data.classCode);
     const attempts = s.attempts + 1;

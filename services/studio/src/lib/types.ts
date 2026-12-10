@@ -150,11 +150,31 @@ export type Draft = {
   review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string; secondReviewer?: string };
 };
 
+/**
+ * Class insights. Every number that comes from learners is shown only when at least minGroup distinct learners are behind it
+ * (privacy floor, plan 5.3); hiddenBelowFloor counts what was held back. No learner id is ever included.
+ */
 export type Insights = {
   activeLearners: number;
-  quizzes: { quizId: string; attempts: number; correctRate: number; mostChosenWrongOptionId?: string }[];
-  flaggedSentences: { sentenceId: string; count: number }[];
-  escalatedQuestions: { eventId: string; questionText: string; occurredAt: string; replied: boolean }[];
+  minGroup: number;
+  hiddenBelowFloor: number;
+  quizzes: {
+    quizId: string;
+    attempts: number;
+    correctRate: number;
+    mostChosenWrongOptionId?: string;
+    chapterId?: string;
+    learners?: number;
+    /** Share of attempts (that report it) where the learner asked the tutor first. */
+    tutorFirstRate?: number;
+    /** From the chapter's latest draft, when the item still exists there. */
+    item?: { stem: string; options: { id: string; text: string; ifChosen?: string }[]; correctOptionId: string };
+  }[];
+  /** "What is confusing": sentences flagged by learners, ranked by how many distinct learners flagged them. */
+  flaggedSentences: { sentenceId: string; count: number; chapterId?: string; learners?: number; text?: string }[];
+  /** "Who needs help": groups, never names; a quiz answered wrong twice, or a card rated "again" twice, by each learner counted. */
+  needHelp: { kind: "quiz" | "flashcard"; chapterId: string; itemId: string; learners: number; label?: string }[];
+  escalatedQuestions: { eventId: string; questionText: string; occurredAt: string; replied: boolean; chapterId?: string; paragraphIds?: string[]; replyText?: string }[];
 };
 
 export type ProblemBody = {

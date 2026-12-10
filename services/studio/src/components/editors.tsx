@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { Dictate, Field } from "@/components/common";
 import { ParagraphPicker } from "@/components/ParagraphPicker";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode } from "@/lib/web/outline";
-import { flagSentence, lensOf, verifySentence, wordDiff } from "@/lib/web/review";
+import { flagSentence, lensOf, loadUndo, pushUndo, rejectTerm, saveUndo, setTermStatus, termsIn, termUsage, verifySentence, wordDiff, type UndoHistory } from "@/lib/web/review";
 import type { Baseline, Draft, Paragraph } from "@/lib/types";
 
 export type EditorProps = { draft: Draft; update: (fn: (d: Draft) => void) => void; readOnly: boolean };
@@ -35,14 +35,39 @@ function DiffText({ before, after, label }: { before: string; after: string; lab
   );
 }
 
+/** A term's card inside the text (plan 5.2): what it means, where it is used, and accept (lock), unlock or reject. */
+function TermPanel({ draft, update, readOnly, termId, onClose }: EditorProps & { termId: string; onClose: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const term = draft.glossary.terms.find((x) => x.id === termId);
+  if (!term) return null;
+  const used = termUsage(draft, termId);
+  return (
+    <div className="term-panel" role="region" aria-label={t("termPanel", { term: term.en })}>
+      <p><strong lang="en">{term.en}</strong> → <strong lang={lang(draft)}>{term.localized}</strong>{" "}
+        <span className={`chip ${term.status === "locked" ? "ok" : "warn"}`}>{term.status === "locked" ? `🔒 ${t("termLocked")}` : t("termProposed")}</span></p>
+      {term.definition && <p lang={lang(draft)}>{term.definition}</p>}
+      <p className="fine"><strong>{t("usedIn")}:</strong> {used.length ? used.map((id) => <a className="cite" key={id} href={`#sent-${id}`}>{id}</a>) : t("termNoUse")}</p>
+      {!readOnly && (
+        <div className="row">
+          {term.status === "proposed"
+            ? <button className="small primary" onClick={() => update((d) => setTermStatus(d, termId, "locked"))}>{t("termAccept")}</button>
+            : <button className="small" onClick={() => update((d) => setTermStatus(d, termId, "proposed"))}>{t("termUnlock")}</button>}
+          {term.status === "proposed" && (confirm
+            ? <button className="small danger" onClick={() => { update((d) => rejectTerm(d, termId)); onClose(); }}>{t("termRejectConfirm", { n: used.length })}</button>
+            : <button className="small" onClick={() => setConfirm(true)}>{t("termReject")}</button>)}
+          <button className="small" onClick={onClose}>{t("close")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TextEditor({ draft, update, readOnly, level, target, review }: EditorProps & { level: "standard" | "simple"; target?: string; review?: ReviewView }) {
-  // Per-sentence undo for this visit: the text before each focus, revert or dictation.
-  const [history, setHistory] = useState<Record<string, string[]>>({});
-  const remember = (key: string, text: string) =>
-    setHistory((h) => {
-      const stack = h[key] ?? [];
-      return stack[stack.length - 1] === text ? h : { ...h, [key]: [...stack.slice(-19), text] };
-    });
+  // Per-sentence undo: the text before each focus, revert or dictation. Kept on this device across visits (plan 5.2).
+  const [history, setHistory] = useState<UndoHistory>(() => loadUndo(draft.draftId));
+  useEffect(() => saveUndo(draft.draftId, history), [draft.draftId, history]);
+  const remember = (key: string, text: string) => setHistory((h) => pushUndo(h, key, text));
+  const [openTerm, setOpenTerm] = useState<{ sentence: string; termId: string } | null>(null);
   const base = review?.compare !== "off" ? review?.baseline : undefined;
   const changed = (id: string, text: string) => !!base?.sentences[id] && base.sentences[id][level] !== text;
   const diffLabel = review?.compare === "published" ? t("diffSincePublished") : t("diffSinceAi");
@@ -91,6 +116,22 @@ export function TextEditor({ draft, update, readOnly, level, target, review }: E
                       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); document.getElementById(`sent-${s.id}`)?.focus(); } }}
                       onChange={(e) => setText(e.target.value)} />
                     {was !== undefined && was !== s[level] && <DiffText before={was} after={s[level]} label={diffLabel} />}
+                    {termsIn(s[level]).length > 0 && (
+                      <p className="row term-row fine"><span className="muted">{t("termsHere")}</span>
+                        {termsIn(s[level]).map((id) => {
+                          const term = draft.glossary.terms.find((x) => x.id === id);
+                          const open = openTerm?.sentence === s.id && openTerm.termId === id;
+                          return (
+                            <button key={id} className={`chip term-chip ${term?.status === "locked" ? "ok" : "warn"}`} aria-expanded={open}
+                              onClick={() => setOpenTerm(open ? null : { sentence: s.id, termId: id })}>
+                              <span lang={lang(draft)}>{term?.localized ?? id}</span> <span aria-hidden="true">{term?.status === "locked" ? "🔒" : "?"}</span>
+                              <span className="sr-only">{term?.status === "locked" ? t("termLocked") : t("termProposed")}</span>
+                            </button>
+                          );
+                        })}
+                      </p>
+                    )}
+                    {openTerm?.sentence === s.id && <TermPanel draft={draft} update={update} readOnly={readOnly} termId={openTerm.termId} onClose={() => setOpenTerm(null)} />}
                     <div className="row">
                       {review?.lens ? (
                         <span className={`chip lens-chip lens-${lens.tone}`}><span aria-hidden="true">{lens.icon}</span> {t(lens.label, { pct: lens.pct ?? "" })}</span>
@@ -136,49 +177,7 @@ export function GlossaryEditor({ draft, update, readOnly }: EditorProps) {
 
 // ------------------------------------------------------------------ mind map
 
-export function MindmapEditor({ draft, update, readOnly }: EditorProps) {
-  const nodes = draft.mindmap.nodes;
-  const problems = outlineProblems(nodes);
-  const setNodes = (next: typeof nodes) => update((d) => { d.mindmap.nodes = next; });
-  return (
-    <div>
-      <p className="muted">{t("mindmapHelp")}</p>
-      <div role="status">{problems.length > 0 && <ul className="notice">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}</div>
-      {nodes.map((n, i) => (
-        <div className="node" key={n.id} style={{ marginLeft: n.depth * 20 }}>
-          <div className="card">
-            <Field id={`m-${i}`} label={`${t("nodeLabel")} (depth ${n.depth})`}>
-              <input id={`m-${i}`} lang={lang(draft)} maxLength={60} readOnly={readOnly} value={n.label} onChange={(e) => setNodes(patchNode(nodes, n.id, { label: e.target.value }))} />
-            </Field>
-            {n.depth === 2 && (
-              <>
-                <Field id={`md-${i}`} label={t("termDefinition")}><textarea id={`md-${i}`} lang={lang(draft)} readOnly={readOnly} value={n.definition ?? ""} onChange={(e) => setNodes(patchNode(nodes, n.id, { definition: e.target.value }))} /></Field>
-                <Field id={`me-${i}`} label={t("termExample")}><textarea id={`me-${i}`} lang={lang(draft)} readOnly={readOnly} value={n.example ?? ""} onChange={(e) => setNodes(patchNode(nodes, n.id, { example: e.target.value }))} /></Field>
-              </>
-            )}
-            <ParagraphPicker id={`mp-${i}`} value={n.paragraphIds} paragraphs={draft.content.paragraphs} disabled={readOnly} onChange={(v) => setNodes(patchNode(nodes, n.id, { paragraphIds: v }))} />
-            {!readOnly && (
-              <div className="row">
-                <button className="small" disabled={n.depth === 0} onClick={() => setNodes(indent(nodes, n.id))}>{t("indent")}</button>
-                <button className="small" disabled={n.depth < 2} onClick={() => setNodes(outdent(nodes, n.id))}>{t("outdent")}</button>
-                <button className="small" disabled={n.depth === 0} onClick={() => setNodes(move(nodes, n.id, -1))}>{t("moveUp")}</button>
-                <button className="small" disabled={n.depth === 0} onClick={() => setNodes(move(nodes, n.id, 1))}>{t("moveDown")}</button>
-                <button className="small" disabled={n.depth >= 2} onClick={() => setNodes(addChild(nodes, n.id, `node-${Date.now().toString(36)}`, "New node", n.paragraphIds.slice(0, 1)))}>{t("addNode")}</button>
-                <button className="small danger" disabled={n.depth === 0} onClick={() => setNodes(removeNode(nodes, n.id))}>{t("deleteNode")}<span className="sr-only"> {n.label}</span></button>
-              </div>
-            )}
-          </div>
-        </div>
-      ))}
-      <section className="card" aria-labelledby="mp-h">
-        <h3 id="mp-h">{t("mapPreview")}</h3>
-        <ul role="tree" aria-label={t("mapPreview")} style={{ listStyle: "none", paddingLeft: 0 }}>
-          {nodes.map((n) => <li role="treeitem" aria-level={n.depth + 1} aria-selected="false" key={n.id} lang={lang(draft)} style={{ marginLeft: n.depth * 20 }}>{n.depth === 0 ? "● " : n.depth === 1 ? "◦ " : "– "}{n.label}</li>)}
-        </ul>
-      </section>
-    </div>
-  );
-}
+export { MindmapEditor } from "@/components/MindmapEditor";
 
 // ------------------------------------------------------------------ summary, quiz, flashcards, qa, tables
 

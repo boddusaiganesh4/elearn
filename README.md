@@ -78,8 +78,10 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Honest status
 
-Verified in this repository on Windows: contract and golden-pack validators; pipeline 60 tests, registry 32, tutor-gateway 65,
-eval 7, studio 47, learner 27 unit and 18 Playwright (including axe light and dark); the 12-step scenario against the real services.
+Verified in this repository on Windows: contract and golden-pack validators; pipeline 66 tests, registry 32, tutor-gateway 65,
+eval 7, studio 79, learner 55 unit and 25 Playwright (including axe light and dark); the 12-step scenario against the real services.
+Phase 3 (accounts, review canvas, mind-map editor, Insights v2 with a privacy floor, class page) is described with its checks in
+`REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
 
 **Not verified** (needs your key, devices or people): real Gemini calls (model ids, TTS voices and Hindi quality), Tesseract OCR and
 local models, a native-speaker review of every Hindi string and the golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end

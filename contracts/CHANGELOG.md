@@ -2,6 +2,27 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## 1.2.0 (2026-12-10), teacher power: mind-map editor, Insights v2, class page (plan Phase 3)
+
+- **event.schema.json `quiz_attempted.payload.tutorUsedFirst`** (optional boolean): the learner asked the tutor in this
+  chapter after the question was shown and before answering. Additive, but `payload` has `additionalProperties: false`, so
+  **deploy the studio before the learner**; an older studio rejects these events (the learner drops rejected events, it does
+  not retry them).
+- **pipeline.yaml** (version 1.1.0): `POST /v1/mindmap/branch` (a proposed replacement for one mind-map branch or card),
+  `POST /v1/suggest/reply` (a draft reply to a learner question) and `POST /v1/suggest/note` (a draft misconception note
+  for a wrong quiz option). All three are synchronous, grounded in the paragraphs sent, cite paragraph ids, and store nothing.
+- **studio-api.yaml** (version 1.2.0):
+  - `Insights` gains `minGroup`, `hiddenBelowFloor`, `needHelp` (groups of learners stuck on a quiz item or card, counts only),
+    per-quiz `chapterId`, `learners`, `tutorFirstRate` and `item` (question and options from the latest draft), per-sentence
+    `chapterId`, `learners` and `text`, and per-question `chapterId`, `paragraphIds` and `replyText`. **Behaviour change:**
+    quizzes, flagged sentences and groups backed by fewer than `INSIGHTS_MIN_GROUP` (default 5) distinct learners are no
+    longer listed; quizzes are now grouped per chapter. Escalated questions are still listed one by one.
+  - New routes: `POST .../chapters/{chapterId}/mindmap/branch`, `POST .../chapters/{chapterId}/suggest-note`,
+    `POST /v1/classes/{classCode}/questions/{eventId}/suggest`, `POST .../chapters/{chapterId}/draft/quick-edit` (add a Q&A
+    item or a misconception note as a new revision; `423` while the chapter is open in the editor) and
+    `GET .../chapters/{chapterId}/draft/published` (what learners have now).
+- Retention of learner events is now configurable (`EVENTS_RETENTION_DAYS`, default 180, unchanged).
+
 ## 1.1.0 (2026-12-10), teacher accounts, roles and activity log (plan 6.2)
 
 - **studio-api.yaml** (version 1.1.0). New sign-in methods next to the shared token: the `alp_studio_session` cookie

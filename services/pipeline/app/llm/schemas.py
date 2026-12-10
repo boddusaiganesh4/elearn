@@ -150,3 +150,13 @@ class LeakItem(BaseModel):
 
 class LeakOut(BaseModel):
     leaks: list[LeakItem]
+
+
+class SuggestReplyOut(BaseModel):
+    answer: str
+    paragraphIds: list[str]
+
+
+class SuggestNoteOut(BaseModel):
+    note: str
+    paragraphIds: list[str]

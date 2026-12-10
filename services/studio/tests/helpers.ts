@@ -105,6 +105,7 @@ export type PipelineDouble = Awaited<ReturnType<typeof startPipelineDouble>>;
 export async function startPipelineDouble() {
   const state = {
     mode: "succeed" as "succeed" | "running" | "paused" | "fail",
+    branchMode: "ok" as "ok" | "quota",
     jobs: new Map<string, Record<string, unknown>>(),
     requests: [] as { path: string; body: Record<string, unknown> | null }[],
     down: false,
@@ -141,6 +142,21 @@ export async function startPipelineDouble() {
       return send(res, 200, { ...base, status: "succeeded", stage: "done", percent: 100, result: job.kind === "draft" ? { draftId: "how-plants-make-food-d1" } : { artifactUrl: "/artifact", clientBytes: 1000 } });
     }
     if (req.method === "GET" && url.pathname === "/v1/drafts/how-plants-make-food-d1") return send(res, 200, goldenDraft());
+    if (req.method === "POST" && url.pathname === "/v1/mindmap/branch") {
+      if (state.branchMode === "quota") return send(res, 429, { type: "urn:alp:problem:quota-exhausted", title: "Quota exhausted", status: 429, code: "quota_exhausted", detail: "quota", retryAfterSeconds: 120 }, "application/problem+json");
+      const b = json.branch;
+      const cite = b.paragraphIds.length ? b.paragraphIds : [json.paragraphs[0].id];
+      const head = { id: b.id, parentId: null, depth: b.depth, label: `New ${b.label}`.slice(0, 60), paragraphIds: cite };
+      if (b.depth === 2) return send(res, 200, { nodes: [{ ...head, definition: "new definition", example: "new example" }] });
+      return send(res, 200, { nodes: [head, { id: `${b.id}-fresh`, parentId: b.id, depth: 2, label: "Fresh card", definition: "d", example: "e", paragraphIds: cite }] });
+    }
+    if (req.method === "POST" && (url.pathname === "/v1/suggest/reply" || url.pathname === "/v1/suggest/note")) {
+      if (state.branchMode === "quota") return send(res, 429, { type: "urn:alp:problem:quota-exhausted", title: "Quota exhausted", status: 429, code: "quota_exhausted", detail: "quota", retryAfterSeconds: 120 }, "application/problem+json");
+      const cite = json.paragraphIds?.length ? json.paragraphIds : [json.paragraphs[0].id];
+      if (url.pathname === "/v1/suggest/reply") return send(res, 200, { answer: `Suggested answer to: ${json.question}`, paragraphIds: cite });
+      const wrong = json.options.find((o: { id: string }) => o.id === json.wrongOptionId);
+      return send(res, 200, { note: `Not "${wrong.text}": see the chapter.`, paragraphIds: cite });
+    }
     if (req.method === "GET" && url.pathname === "/v1/quota") return send(res, 200, { provider: "fake", requestsToday: 12, estimatedDailyLimit: 400, paused: false });
     problem(res, 404, "not_found");
   });

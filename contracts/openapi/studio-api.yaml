@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     Teacher routes need one of:
@@ -256,6 +256,138 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Baselines' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/published:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [review]
+      operationId: getPublishedDraft
+      summary: The draft revision that was last published, which is what learners have now (plan 5.5). Any class member.
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag: { schema: { type: string }, description: The revision number in quotes. }
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/quick-edit:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [insights]
+      operationId: quickEditDraft
+      summary: Add a Q&A item or set a wrong option's misconception note from Insights, without opening the editor. Teachers only.
+      description: >-
+        Stored as a new revision on top of the latest one, like a save, and the chapter goes back to in_review (learners keep the
+        published version until it is approved and published again). Refused with 423 while anyone holds the editing lock.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [kind, questions, answer, paragraphIds]
+                  properties:
+                    kind: { const: qa_add }
+                    questions: { type: array, minItems: 2, maxItems: 6, items: { type: string, maxLength: 500 } }
+                    answer: { type: string, minLength: 1, maxLength: 1000 }
+                    paragraphIds: { type: array, minItems: 1, items: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' }, description: Ids not in the chapter are dropped; at least one must remain. }
+                - type: object
+                  required: [kind, quizId, optionId, note]
+                  properties:
+                    kind: { const: quiz_note }
+                    quizId: { type: string }
+                    optionId: { type: string, pattern: '^[a-e]$', description: A wrong option. }
+                    note: { type: string, maxLength: 300, description: Empty removes the note. }
+      responses:
+        '200':
+          description: Saved. Body has the new revision.
+          headers:
+            ETag: { schema: { type: string }, description: The revision number in quotes. }
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '423':
+          description: The chapter is open in the editor. The problem adds expiresAt and, with accounts, holderName.
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/mindmap/branch:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: proposeMindmapBranch
+      summary: Ask the AI for a new version of one mind-map branch or card (plan 5.4). Teachers only; nothing is saved.
+      description: The teacher sees before and after, and accepts the proposal as a normal draft edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nodeId]
+              properties:
+                nodeId: { type: string, description: A node of depth 1 (branch with its cards) or 2 (one card). }
+                instruction: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: The current branch and the proposal.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branchId, before, after]
+                properties:
+                  branchId: { type: string }
+                  before: { type: array, items: { type: object } }
+                  after: { type: array, minItems: 1, items: { type: object } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/suggest-note:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [insights]
+      operationId: suggestMisconceptionNote
+      summary: An AI-drafted note for a popular wrong quiz option, from the chapter only. Teachers only; nothing is saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quizId, optionId]
+              properties:
+                quizId: { type: string }
+                optionId: { type: string, pattern: '^[a-e]$' }
+      responses:
+        '200':
+          description: Suggested note
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [note, paragraphIds]
+                properties:
+                  note: { type: string, maxLength: 300 }
+                  paragraphIds: { type: array, items: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters/{chapterId}/lock:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -394,6 +526,30 @@ paths:
       responses:
         '204': { description: Stored }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/questions/{eventId}/suggest:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { name: eventId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/Ulid' } }
+    post:
+      tags: [insights]
+      operationId: suggestReply
+      summary: An AI-drafted reply to an escalated question, from the chapter it was asked in. Teachers only; nothing is sent.
+      description: The studio shows it marked as an AI draft; the teacher edits it and sends it with replyToQuestion.
+      responses:
+        '200':
+          description: Suggested reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, paragraphIds]
+                properties:
+                  answer: { type: string, maxLength: 1000 }
+                  paragraphIds: { type: array, items: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/events:
     post:
       tags: [public]
@@ -1067,9 +1223,15 @@ components:
             code: { type: string }
     Insights:
       type: object
+      description: >-
+        Privacy floor (plan 5.3): quizzes, flaggedSentences and needHelp only list items with at least minGroup distinct learners
+        behind them (INSIGHTS_MIN_GROUP, default 5); hiddenBelowFloor counts what was held back. No learner id is ever included.
+        Escalated questions are listed one by one because each was sent, with consent, to be answered.
       required: [activeLearners, quizzes, flaggedSentences, escalatedQuestions]
       properties:
         activeLearners: { type: integer, minimum: 0 }
+        minGroup: { type: integer, minimum: 1 }
+        hiddenBelowFloor: { type: integer, minimum: 0 }
         quizzes:
           type: array
           items:
@@ -1080,14 +1242,41 @@ components:
               attempts: { type: integer }
               correctRate: { type: number, minimum: 0, maximum: 1 }
               mostChosenWrongOptionId: { type: string }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              learners: { type: integer, minimum: 0 }
+              tutorFirstRate: { type: number, minimum: 0, maximum: 1, description: Share of attempts reporting tutorUsedFirst where it was true. }
+              item:
+                type: object
+                description: The question in the chapter's latest draft, when it still exists.
+                required: [stem, options, correctOptionId]
+                properties:
+                  stem: { type: string }
+                  options: { type: array, items: { type: object, required: [id, text], properties: { id: { type: string }, text: { type: string }, ifChosen: { type: string } } } }
+                  correctOptionId: { type: string }
         flaggedSentences:
           type: array
+          description: Ranked by distinct learners, then by flags.
           items:
             type: object
             required: [sentenceId, count]
             properties:
               sentenceId: { $ref: '../schemas/common.schema.json#/$defs/SentenceId' }
               count: { type: integer }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              learners: { type: integer, minimum: 0 }
+              text: { type: string, description: The sentence in the latest draft. }
+        needHelp:
+          type: array
+          description: Groups, never names. A learner is counted when they got a quiz item wrong twice, or rated a card "again" twice, in the last 14 days.
+          items:
+            type: object
+            required: [kind, chapterId, itemId, learners]
+            properties:
+              kind: { type: string, enum: [quiz, flashcard] }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              itemId: { type: string }
+              learners: { type: integer, minimum: 1 }
+              label: { type: string }
         escalatedQuestions:
           type: array
           items:
@@ -1098,3 +1287,6 @@ components:
               questionText: { type: string }
               occurredAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
               replied: { type: boolean }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              paragraphIds: { type: array, items: { type: string } }
+              replyText: { type: string }

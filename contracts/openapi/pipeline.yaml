@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.
@@ -161,6 +161,135 @@ paths:
               schema: { type: string, format: binary }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /v1/mindmap/branch:
+    post:
+      operationId: regenerateMindmapBranch
+      summary: Propose a new version of one mind-map branch (a chunk with its cards, or one card). Synchronous; nothing is stored.
+      description: >-
+        The branch root keeps its id; new cards get ids not in takenIds. Every node cites only the paragraph ids sent.
+        The caller shows the proposal to the teacher and saves it only if accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, paragraphs, branch]
+              properties:
+                language: { type: string }
+                title: { type: string, maxLength: 200 }
+                paragraphs:
+                  type: array
+                  minItems: 1
+                  maxItems: 400
+                  items:
+                    type: object
+                    required: [id, text]
+                    properties:
+                      id: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' }
+                      text: { type: string, maxLength: 6000 }
+                terms:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, en, localized]
+                    properties: { id: { type: string }, en: { type: string }, localized: { type: string } }
+                branch:
+                  type: object
+                  required: [id, depth, label]
+                  properties:
+                    id: { type: string }
+                    depth: { type: integer, enum: [1, 2] }
+                    label: { type: string }
+                    paragraphIds: { type: array, items: { type: string } }
+                siblings: { type: array, items: { type: string }, maxItems: 20, description: Labels of the other chunks, to avoid repeats. }
+                takenIds: { type: array, items: { type: string }, maxItems: 500 }
+                instruction: { type: string, maxLength: 300, description: Optional teacher hint, for example "simpler words". }
+      responses:
+        '200':
+          description: Proposed branch. The first node is the branch root (parentId null here; the caller keeps the real parent).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes: { type: array, minItems: 1, maxItems: 4, items: { type: object } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/suggest/reply:
+    post:
+      operationId: suggestReply
+      summary: Draft a reply to a learner's escalated question from the chapter (Insights v2). Synchronous; nothing is stored.
+      description: The teacher edits the draft before sending it. An answer the chapter cannot support says so and cites nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, paragraphs, question]
+              properties:
+                language: { type: string }
+                title: { type: string, maxLength: 200 }
+                paragraphs: { $ref: '#/components/schemas/SuggestParagraphs' }
+                question: { type: string, minLength: 1, maxLength: 500 }
+                paragraphIds: { type: array, maxItems: 20, items: { type: string }, description: Paragraphs the learner was reading when asking. }
+      responses:
+        '200':
+          description: Suggested reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, paragraphIds]
+                properties:
+                  answer: { type: string, maxLength: 1000 }
+                  paragraphIds: { type: array, items: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/suggest/note:
+    post:
+      operationId: suggestMisconceptionNote
+      summary: Draft a misconception note for a popular wrong quiz option (Insights v2). Synchronous; nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, paragraphs, question, options, correctOptionId, wrongOptionId]
+              properties:
+                language: { type: string }
+                title: { type: string, maxLength: 200 }
+                paragraphs: { $ref: '#/components/schemas/SuggestParagraphs' }
+                question: { type: string, minLength: 1, maxLength: 1000 }
+                options:
+                  type: array
+                  minItems: 2
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [id, text]
+                    properties: { id: { type: string, pattern: '^[a-e]$' }, text: { type: string, maxLength: 500 } }
+                correctOptionId: { type: string, pattern: '^[a-e]$' }
+                wrongOptionId: { type: string, pattern: '^[a-e]$', description: Must differ from correctOptionId. }
+      responses:
+        '200':
+          description: Suggested note, at most 300 characters, with at least one citation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [note, paragraphIds]
+                properties:
+                  note: { type: string, maxLength: 300 }
+                  paragraphIds: { type: array, minItems: 1, items: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
   responses:
     Problem:
@@ -169,6 +298,16 @@ components:
         application/problem+json:
           schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
   schemas:
+    SuggestParagraphs:
+      type: array
+      minItems: 1
+      maxItems: 400
+      items:
+        type: object
+        required: [id, text]
+        properties:
+          id: { $ref: '../schemas/common.schema.json#/$defs/ParagraphId' }
+          text: { type: string, maxLength: 6000 }
     Source:
       type: object
       required: [sourceId, filename, pages, needsOcr]

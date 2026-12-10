@@ -49,6 +49,14 @@ export async function baselines(classCode: string, chapterId: string): Promise<{
   return { ...(ai ? { ai: toBaseline(ai) } : {}), ...(published ? { published: toBaseline(published) } : {}) };
 }
 
+/** The draft as last published: what learners have now (plan 5.5). 404 before the first publish. */
+export async function publishedDraft(classCode: string, chapterId: string): Promise<Draft> {
+  const row = await getChapterRow(classCode, chapterId);
+  const d = row.publishedRevision ? await draftAt(classCode, chapterId, row.publishedRevision) : null;
+  if (!d) throw fail.notFound("This chapter has not been published yet, so learners do not have it.");
+  return d;
+}
+
 export const etag = (revision: number) => `"${revision}"`;
 
 export function parseIfMatch(header: string | null): number {
@@ -116,7 +124,11 @@ export async function saveDraft(classCode: string, chapterId: string, headers: {
   const prev = await readDraft(classCode, chapterId);
   const errors = allErrors(prev, next);
   if (errors.length) throw fail.validation("Some edits are not allowed or are incomplete.", errors);
+  return commitRevision(classCode, chapterId, expected, prev, next);
+}
 
+/** Store next as a new revision on top of expected; the chapter goes back to in_review (it needs approving again). */
+function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft): Promise<Draft> {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .select()
@@ -133,6 +145,73 @@ export async function saveDraft(classCode: string, chapterId: string, headers: {
       .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
     return saved;
   });
+}
+
+// ---------------------------------------------------------------- quick edits (from Insights)
+
+export type QuickEdit =
+  | { kind: "qa_add"; questions: string[]; answer: string; paragraphIds: string[] }
+  | { kind: "quiz_note"; quizId: string; optionId: string; note: string };
+
+const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
+
+function slugFrom(text: string, taken: Set<string>): string {
+  const base = ("asked-" + text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 48).replace(/-+$/, "") || "asked";
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+  return id;
+}
+
+/**
+ * A small edit made from Insights without opening the editor: add a Q&A item, or set the note shown for a wrong quiz option.
+ * It becomes a new revision like any save, so it is refused while someone has the chapter open (423), and a published chapter
+ * goes back to review: learners keep the published version until it is approved and published again.
+ */
+export async function quickEdit(classCode: string, chapterId: string, body: unknown): Promise<Draft> {
+  const row = await getChapterRow(classCode, chapterId);
+  if (!row.draftRevision) throw fail.notFound("This chapter has no draft yet.");
+  if (!EDITABLE.includes(row.status)) throw fail.conflict(`The draft cannot be edited while the chapter is ${row.status}.`);
+  const lock = await activeLock(classCode, chapterId);
+  if (lock) {
+    const by = lock.userName ? `${lock.userName} has` : "Someone has";
+    throw fail.locked(`${by} this chapter open in the editor until ${lock.expiresAt.toISOString()}. Make the change there, or try again later.`, {
+      holder: lock.holder, expiresAt: lock.expiresAt.toISOString(), ...(lock.userName ? { holderName: lock.userName } : {}),
+    });
+  }
+  const prev = await readDraft(classCode, chapterId);
+  const next: Draft = structuredClone(prev);
+  const b = (body ?? {}) as Record<string, unknown>;
+  const valid = new Set(prev.content.paragraphs.map((p) => p.id));
+
+  if (b.kind === "qa_add") {
+    const questions = Array.isArray(b.questions) ? b.questions.map((q) => str(q, 500)).filter((q): q is string => !!q) : [];
+    const answer = str(b.answer, 1000);
+    const cites = Array.isArray(b.paragraphIds) ? [...new Set(b.paragraphIds.filter((p): p is string => typeof p === "string" && valid.has(p)))] : [];
+    const errs = [
+      ...(questions.length < 2 || questions.length > 6 ? [{ path: "/questions", message: "give 2 to 6 ways to ask it" }] : []),
+      ...(!answer ? [{ path: "/answer", message: "is required (at most 1000 characters)" }] : []),
+      ...(!cites.length ? [{ path: "/paragraphIds", message: "cite at least one paragraph of this chapter" }] : []),
+    ];
+    if (errs.length) throw fail.validation("The Q&A item is incomplete.", errs);
+    next.qa.items.push({ id: slugFrom(questions[0], new Set(prev.qa.items.map((x) => x.id))), questions, answer: answer!, paragraphIds: cites });
+  } else if (b.kind === "quiz_note") {
+    const item = next.study.quiz.find((q) => q.id === b.quizId);
+    if (!item) throw fail.validation("That quiz question is not in the latest draft.", [{ path: "/quizId", message: "not found" }]);
+    const option = item.options.find((o) => o.id === b.optionId);
+    if (!option || option.id === item.correctOptionId) throw fail.validation("Pick a wrong option of that question.", [{ path: "/optionId", message: "must be a wrong option" }]);
+    const note = typeof b.note === "string" ? b.note.trim() : "";
+    if (note.length > 300) throw fail.validation("The note can be at most 300 characters.", [{ path: "/note", message: "at most 300 characters" }]);
+    if (note) option.ifChosen = note;
+    else delete option.ifChosen;
+  } else {
+    throw fail.validation('kind must be "qa_add" or "quiz_note".', [{ path: "/kind", message: "unknown" }]);
+  }
+
+  const schemaErrors = errorsFor("draft.schema.json", next);
+  if (schemaErrors.length) throw fail.validation("The change does not fit the draft schema.", schemaErrors);
+  const errors = allErrors(prev, next);
+  if (errors.length) throw fail.validation("The change is not allowed.", errors);
+  return commitRevision(classCode, chapterId, row.draftRevision, prev, next);
 }
 
 // ---------------------------------------------------------------- approve

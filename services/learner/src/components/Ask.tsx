@@ -9,6 +9,7 @@ import { useChapter } from "../state/chapter";
 import { useLive } from "../state/hooks";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { answerQuestion, type AnswerResult } from "../tutor/answer";
+import { noteTutorAsked } from "../tutor/usage";
 import { Cites, Markup } from "./Markup";
 import { Dialog } from "./Dialog";
 import { useSpeechRecognition } from "./voice";
@@ -119,6 +120,7 @@ export function Ask() {
       push({ role: "learner", text: shown ?? question, cites: [], followUps: [], canEscalate: false, tutorAnswerShown: false, markers: false });
       const request = buildAskRequest({ ...ctx, question, mode: turnMode, level, turns: turns.current });
       turns.current.push({ role: "learner", text: question });
+      noteTutorAsked(data.pack.chapterId);
       try {
         const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
         render(question, result, turnMode);

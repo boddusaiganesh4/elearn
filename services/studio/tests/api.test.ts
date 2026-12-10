@@ -15,12 +15,17 @@ import * as sourcesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]
 import * as generateRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/generate/route";
 import * as draftRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/route";
 import * as baselinesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/baselines/route";
+import * as branchRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/mindmap/branch/route";
 import * as lockRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/lock/route";
 import * as approveRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/approve/route";
 import * as buildRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/build/route";
 import * as publishRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/publish/route";
 import * as insightsRoute from "@/app/v1/classes/[classCode]/insights/route";
 import * as replyRoute from "@/app/v1/classes/[classCode]/questions/[eventId]/reply/route";
+import * as suggestReplyRoute from "@/app/v1/classes/[classCode]/questions/[eventId]/suggest/route";
+import * as suggestNoteRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/suggest-note/route";
+import * as publishedRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/published/route";
+import * as quickEditRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/quick-edit/route";
 import * as eventsRoute from "@/app/v1/events/route";
 import * as publicReplies from "@/app/v1/public/classes/[classCode]/replies/route";
 import * as healthRoute from "@/app/v1/health/route";
@@ -46,6 +51,7 @@ beforeEach(async () => {
   // Chapter ids are unique across the studio, and most tests reuse the golden chapter id in a new class.
   await db.execute(sql`TRUNCATE studio_locks, studio_drafts, studio_chapters CASCADE`);
   pipe.state.mode = "succeed";
+  pipe.state.branchMode = "ok";
   pipe.state.down = false;
   reg.state.down = false;
   reg.state.packMode = "ok";
@@ -637,11 +643,12 @@ describe("events inbox", () => {
       ev(7, "question_escalated", { questionText: "Why is the sky blue?", consent: true }),
     ];
     expect((await send({ events: batch })).body.accepted).toBe(7);
-    const r = await call(insightsRoute.GET, request("GET", `/v1/classes/${GOLDEN}/insights`), { classCode: GOLDEN });
+    process.env.INSIGHTS_MIN_GROUP = "1"; // two learners only; the floor itself is tested in "insights v2"
+    const r = await call(insightsRoute.GET, request("GET", `/v1/classes/${GOLDEN}/insights`), { classCode: GOLDEN }).finally(() => delete process.env.INSIGHTS_MIN_GROUP);
     expect(openapiErrors("Insights", r.body)).toEqual([]);
     expect(r.body.activeLearners).toBe(2);
-    expect(r.body.quizzes).toEqual([{ quizId: "q1", attempts: 4, correctRate: 0.25, mostChosenWrongOptionId: "a" }]);
-    expect(r.body.flaggedSentences).toEqual([{ sentenceId: "p002.s01", count: 2 }]);
+    expect(r.body.quizzes).toEqual([{ quizId: "q1", attempts: 4, correctRate: 0.25, mostChosenWrongOptionId: "a", chapterId: CH, learners: 2 }]);
+    expect(r.body.flaggedSentences).toEqual([{ sentenceId: "p002.s01", count: 2, chapterId: CH, learners: 2 }]);
     expect(r.body.escalatedQuestions).toHaveLength(1);
     expect(r.body.escalatedQuestions[0]).toMatchObject({ questionText: "Why is the sky blue?", replied: false });
     expect(JSON.stringify(r.body)).not.toContain(learner);
@@ -689,6 +696,185 @@ describe("events inbox", () => {
     expect(await purgeOldEvents()).toBe(1);
     const left = await db.select().from(events).where(and(eq(events.classCode, GOLDEN)));
     expect(left.map((e) => e.eventId)).toEqual([goldenEvents().events[0].eventId]);
+  });
+});
+
+describe("mind-map branch regeneration", () => {
+  it("proposes a branch without saving it; refuses the root; maps quota and outages", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const draft = (await c.draft()).body as Draft;
+    const chunk = draft.mindmap.nodes.find((n) => n.depth === 1)!;
+    const ask = (body: unknown) => call(branchRoute.POST, request("POST", `${c.base()}/mindmap/branch`, body), c.p());
+
+    const r = await ask({ nodeId: chunk.id, instruction: "simpler words" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.branchId).toBe(chunk.id);
+    expect(r.body.after[0]).toMatchObject({ id: chunk.id, label: `New ${chunk.label}`.slice(0, 60) });
+    expect(r.body.before.map((n: { id: string }) => n.id)).toContain(chunk.id);
+    const sent = pipe.state.requests.filter((q) => q.path === "POST /v1/mindmap/branch").at(-1)!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ language: "hi", instruction: "simpler words", branch: { id: chunk.id, depth: 1 } });
+    expect((sent.paragraphs as { text: string }[]).every((p) => !p.text.includes("[["))).toBe(true); // markers stripped
+    expect((await c.draft()).body.revision).toBe(draft.revision); // nothing saved
+
+    const root = draft.mindmap.nodes.find((n) => n.depth === 0)!;
+    expect((await ask({ nodeId: root.id })).status).toBe(422);
+    expect((await ask({ nodeId: "nope" })).status).toBe(422);
+    pipe.state.branchMode = "quota";
+    const q = await ask({ nodeId: chunk.id });
+    expect(q.status).toBe(429);
+    expect(q.body.retryAfterSeconds).toBe(120);
+    pipe.state.branchMode = "ok";
+    pipe.state.down = true;
+    expect((await ask({ nodeId: chunk.id })).status).toBe(503);
+  });
+});
+
+describe("insights v2", () => {
+  let seq = 0;
+  const learnerN = (i: number) => `00000000000000${String(i).padStart(2, "0")}`;
+  const ev = (code: string, who: number, type: string, payload: unknown) => ({
+    eventId: `01HEXAMPMF${String(++seq).padStart(16, "0")}`, type, classCode: code, learnerId: learnerN(who),
+    occurredAt: new Date().toISOString(), chapterId: CH, chapterVersion: 1, payload,
+  });
+  const ingest = async (list: unknown[]) => {
+    for (let i = 0; i < list.length; i += 50) {
+      const r = await read(await eventsRoute.POST(request("POST", "/v1/events", { events: list.slice(i, i + 50) }, {}, false)));
+      expect(r.body.rejected, JSON.stringify(r.body.rejected)).toEqual([]);
+    }
+  };
+  const insightsOf = (code: string) => call(insightsRoute.GET, request("GET", `/v1/classes/${code}/insights`), { classCode: code });
+
+  it("privacy floor: groups, sentences and quiz items from fewer than 5 learners are held back; no learner id anywhere", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const quizWrong = (who: number, tutorUsedFirst: boolean) =>
+      ev(c.code, who, "quiz_attempted", { quizId: "quiz-chlorophyll-role", selectedOptionId: "b", correct: false, hintsUsed: 0, tutorUsedFirst });
+    const list = [
+      // five learners miss the same question twice (learner 1 asked the tutor first once); learner 6 gets it right
+      ...[1, 2, 3, 4, 5].flatMap((w) => [quizWrong(w, w === 1), quizWrong(w, false)]),
+      ev(c.code, 6, "quiz_attempted", { quizId: "quiz-chlorophyll-role", selectedOptionId: "a", correct: true, hintsUsed: 0, tutorUsedFirst: true }),
+      // only three learners tried the other question: below the floor
+      ...[1, 2, 3].map((w) => ev(c.code, w, "quiz_attempted", { quizId: "quiz-where-happens", selectedOptionId: "b", correct: true, hintsUsed: 0 })),
+      // four learners keep forgetting a card: a group, but below the floor
+      ...[1, 2, 3, 4].flatMap((w) => [1, 2].map(() => ev(c.code, w, "flashcard_reviewed", { cardId: "card-chlorophyll", rating: "again" }))),
+      // five learners find one sentence confusing, two another
+      ...[1, 2, 3, 4, 5].map((w) => ev(c.code, w, "sentence_flagged", { sentenceId: "p002.s01", reason: "confusing" })),
+      ...[1, 2].map((w) => ev(c.code, w, "sentence_flagged", { sentenceId: "p003.s01", reason: "confusing" })),
+      ev(c.code, 1, "question_escalated", { questionText: "पत्तियाँ हरी क्यों होती हैं?", consent: true, paragraphIds: ["p002"] }),
+    ];
+    await ingest(list);
+    const r = await insightsOf(c.code);
+    expect(r.status).toBe(200);
+    expect(openapiErrors("Insights", r.body)).toEqual([]);
+    expect(r.body.minGroup).toBe(5);
+    expect(r.body.activeLearners).toBe(6);
+    expect(r.body.quizzes).toHaveLength(1);
+    expect(r.body.quizzes[0]).toMatchObject({ quizId: "quiz-chlorophyll-role", chapterId: CH, attempts: 11, learners: 6, mostChosenWrongOptionId: "b", tutorFirstRate: 0.182 });
+    expect(r.body.quizzes[0].item.correctOptionId).toBe("a");
+    expect(r.body.needHelp).toEqual([{ kind: "quiz", chapterId: CH, itemId: "quiz-chlorophyll-role", learners: 5, label: r.body.quizzes[0].item.stem }]);
+    expect(r.body.flaggedSentences).toHaveLength(1);
+    expect(r.body.flaggedSentences[0]).toMatchObject({ sentenceId: "p002.s01", chapterId: CH, learners: 5, count: 5 });
+    expect(r.body.flaggedSentences[0].text).toBeTruthy();
+    expect(r.body.hiddenBelowFloor).toBe(3); // quiz-where-happens, the card group, p003.s01
+    expect(r.body.escalatedQuestions[0]).toMatchObject({ chapterId: CH, paragraphIds: ["p002"], replied: false });
+    const text = JSON.stringify(r.body);
+    for (let i = 1; i <= 6; i++) expect(text).not.toContain(learnerN(i));
+
+    process.env.INSIGHTS_MIN_GROUP = "3";
+    try {
+      const lower = await insightsOf(c.code);
+      expect(lower.body.quizzes.map((q: { quizId: string }) => q.quizId)).toEqual(["quiz-chlorophyll-role", "quiz-where-happens"]);
+      expect(lower.body.needHelp.map((g: { kind: string; learners: number }) => `${g.kind}:${g.learners}`)).toEqual(["quiz:5", "flashcard:4"]);
+      expect(lower.body.hiddenBelowFloor).toBe(1);
+    } finally {
+      delete process.env.INSIGHTS_MIN_GROUP;
+    }
+  });
+
+  it("quick edits from insights add a Q&A item or a misconception note as a new revision, and respect the lock", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const before = (await c.draft()).body as Draft;
+    const edit = (body: unknown) => call(quickEditRoute.POST, request("POST", `${c.base()}/draft/quick-edit`, body), c.p());
+
+    const qa = await edit({ kind: "qa_add", questions: ["पत्तियाँ हरी क्यों होती हैं?", "Why are leaves green?"], answer: "क्लोरोफिल के कारण।", paragraphIds: ["p002", "p999"] });
+    expect(qa.status, JSON.stringify(qa.body)).toBe(200);
+    expect(qa.body.revision).toBe(before.revision + 1);
+    const added = qa.body.qa.items.at(-1);
+    expect(added).toMatchObject({ questions: ["पत्तियाँ हरी क्यों होती हैं?", "Why are leaves green?"], paragraphIds: ["p002"] });
+    expect(added.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    expect((await c.get()).body.status).toBe("in_review");
+
+    expect((await edit({ kind: "qa_add", questions: ["only one"], answer: "x", paragraphIds: ["p002"] })).status).toBe(422);
+    expect((await edit({ kind: "qa_add", questions: ["a?", "b?"], answer: "x", paragraphIds: ["p999"] })).status).toBe(422);
+    expect((await edit({ kind: "nope" })).status).toBe(422);
+
+    const note = await edit({ kind: "quiz_note", quizId: "quiz-chlorophyll-role", optionId: "b", note: "Roots take in water; the chapter says food is made in the leaves." });
+    expect(note.status, JSON.stringify(note.body)).toBe(200);
+    const opt = note.body.study.quiz.find((q: { id: string }) => q.id === "quiz-chlorophyll-role").options.find((o: { id: string }) => o.id === "b");
+    expect(opt.ifChosen).toContain("Roots");
+    expect((await edit({ kind: "quiz_note", quizId: "quiz-chlorophyll-role", optionId: "a", note: "x" })).status).toBe(422); // the right answer
+    expect((await edit({ kind: "quiz_note", quizId: "nope", optionId: "b", note: "x" })).status).toBe(422);
+
+    expect((await c.lock()).status).toBe(200);
+    const locked = await edit({ kind: "quiz_note", quizId: "quiz-chlorophyll-role", optionId: "b", note: "" });
+    expect(locked.status).toBe(423);
+    expect(validateProblem(locked.body)).toEqual([]);
+    await c.unlock();
+    const cleared = await edit({ kind: "quiz_note", quizId: "quiz-chlorophyll-role", optionId: "b", note: "" });
+    expect(cleared.body.study.quiz[0].options.find((o: { id: string }) => o.id === "b").ifChosen).toBeUndefined();
+    expect(cleared.body.revision).toBe(before.revision + 3);
+  });
+
+  it("suggests a reply and a misconception note without saving anything; maps quota", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const q = ev(c.code, 1, "question_escalated", { questionText: "Why are leaves green?", consent: true, paragraphIds: ["p002"] });
+    await ingest([q]);
+    const reply = (id: string) => call(suggestReplyRoute.POST, request("POST", `/v1/classes/${c.code}/questions/${id}/suggest`, {}), { classCode: c.code, eventId: id });
+    const r = await reply(q.eventId);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toEqual({ answer: "Suggested answer to: Why are leaves green?", paragraphIds: ["p002"] });
+    const sent = pipe.state.requests.filter((x) => x.path === "POST /v1/suggest/reply").at(-1)!.body!;
+    expect(sent).toMatchObject({ language: "hi", question: "Why are leaves green?", paragraphIds: ["p002"] });
+    expect(JSON.stringify(sent)).not.toContain(learnerN(1));
+    expect((await reply("01HEXAMPMF0000000000009999")).status).toBe(404);
+
+    const noteCall = (body: unknown) => call(suggestNoteRoute.POST, request("POST", `${c.base()}/suggest-note`, body), c.p());
+    const n = await noteCall({ quizId: "quiz-chlorophyll-role", optionId: "b" });
+    expect(n.status, JSON.stringify(n.body)).toBe(200);
+    expect(n.body.note).toMatch(/^Not "/);
+    expect((await noteCall({ quizId: "quiz-chlorophyll-role", optionId: "a" })).status).toBe(422);
+    pipe.state.branchMode = "quota";
+    const quota = await noteCall({ quizId: "quiz-chlorophyll-role", optionId: "b" });
+    expect(quota.status).toBe(429);
+    expect(quota.body.retryAfterSeconds).toBe(120);
+    pipe.state.branchMode = "ok";
+    pipe.state.down = true;
+    expect((await reply(q.eventId)).status).toBe(503);
+    pipe.state.down = false;
+    expect((await c.draft()).body.revision).toBe(1); // nothing saved
+  });
+});
+
+describe("what learners see now", () => {
+  it("serves the last published revision, not the newer draft; 404 before the first publish", async () => {
+    const c = new Chapter(await newClass());
+    await c.toBuilt();
+    const published = () => call(publishedRoute.GET, request("GET", `${c.base()}/draft/published`), c.p());
+    expect((await published()).status).toBe(404);
+    expect((await c.publish()).status).toBe(201);
+    await c.unlock(); // a quick edit is refused while the chapter is open
+    const first = await published();
+    expect(first.status).toBe(200);
+    const at = first.body.revision;
+    const edit = await call(quickEditRoute.POST, request("POST", `${c.base()}/draft/quick-edit`, { kind: "qa_add", questions: ["a?", "b?"], answer: "c", paragraphIds: ["p001"] }), c.p());
+    expect(edit.status, JSON.stringify(edit.body)).toBe(200);
+    expect((await c.get()).body).toMatchObject({ status: "in_review", publishedVersion: 1 });
+    const still = await published();
+    expect(still.body.revision).toBe(at);
+    expect(still.body.qa.items).toHaveLength(first.body.qa.items.length);
   });
 });
 

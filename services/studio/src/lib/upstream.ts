@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
 /** Parsed problem from a neighbour service. */
-export type UpstreamProblem = { status: number; code?: string; detail?: string; title?: string };
+export type UpstreamProblem = { status: number; code?: string; detail?: string; title?: string; retryAfterSeconds?: number };
 
 export class UpstreamError extends Error {
   constructor(public problem: UpstreamProblem) {
@@ -41,7 +41,7 @@ export async function call(
 export async function problemFrom(res: Response): Promise<UpstreamProblem> {
   try {
     const body = await res.json();
-    return { status: res.status, code: body.code, detail: body.detail, title: body.title };
+    return { status: res.status, code: body.code, detail: body.detail, title: body.title, ...(typeof body.retryAfterSeconds === "number" ? { retryAfterSeconds: body.retryAfterSeconds } : {}) };
   } catch {
     return { status: res.status };
   }

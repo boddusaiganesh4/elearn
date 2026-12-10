@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode, toMarkdown } from "@/lib/web/outline";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers } from "@/lib/web/flags";
 import { plainText, splitMarkers } from "@/lib/web/markers";
-import { lensOf, stepQueue, triageQueue, wordDiff } from "@/lib/web/review";
+import { clearAllUndo, lensOf, loadUndo, pushUndo, rejectTerm, saveUndo, setTermStatus, stepQueue, termsIn, termUsage, triageQueue, wordDiff } from "@/lib/web/review";
+import { markerErrors } from "@/lib/service/draft-rules";
 import { goldenDraft } from "./helpers";
 import type { MindNode } from "@/lib/types";
 
@@ -179,5 +180,83 @@ describe("review canvas actions", () => {
     expect(d.content.paragraphs[2].sentences[0].status).toBe("flagged");
     flagSentence(d, "p003.s01");
     expect(d.content.paragraphs[2].sentences[0].status).toBe("draft");
+  });
+});
+
+describe("mind-map editor helpers", () => {
+  it("adds a sibling after the subtree; never beside the root", async () => {
+    const { addSibling } = await import("@/lib/web/outline");
+    expect(ids(addSibling(map(), "a", "x", "X"))).toEqual(["root:0:null", "a:1:root", "a1:2:a", "x:1:root", "b:1:root", "c:1:root"]);
+    expect(ids(addSibling(map(), "a1", "y", "Y"))).toEqual(["root:0:null", "a:1:root", "a1:2:a", "y:2:a", "b:1:root", "c:1:root"]);
+    expect(addSibling(map(), "root", "z", "Z")).toEqual(map());
+  });
+
+  it("reparents within the depth limit and never into its own subtree", async () => {
+    const { reparent, canReparent } = await import("@/lib/web/outline");
+    expect(ids(reparent(map(), "a1", "b"))).toEqual(["root:0:null", "a:1:root", "b:1:root", "a1:2:b", "c:1:root"]);
+    expect(ids(reparent(map(), "c", "b"))).toEqual(["root:0:null", "a:1:root", "a1:2:a", "b:1:root", "c:2:b"]);
+    expect(canReparent(map(), "a", "b")).toBe(false); // a has a child: would reach depth 3
+    expect(canReparent(map(), "a", "a1")).toBe(false); // own subtree
+    expect(canReparent(map(), "root", "a")).toBe(false);
+  });
+
+  it("replaces a branch's fields and cards, keeping its id and place", async () => {
+    const { replaceBranch, subtree } = await import("@/lib/web/outline");
+    const out = replaceBranch(map(), "a", [
+      { id: "a", parentId: null, depth: 1, label: "New A", paragraphIds: ["p002"] },
+      { id: "n1", parentId: "a", depth: 2, label: "Card 1", definition: "d", example: "e", paragraphIds: ["p002"] },
+      { id: "n2", parentId: "a", depth: 2, label: "Card 2", definition: "d", example: "e", paragraphIds: ["p003"] },
+    ]);
+    expect(ids(out)).toEqual(["root:0:null", "a:1:root", "n1:2:a", "n2:2:a", "b:1:root", "c:1:root"]);
+    expect(out.find((n) => n.id === "a")?.label).toBe("New A");
+    expect(subtree(out, "a").map((n) => n.id)).toEqual(["a", "n1", "n2"]);
+  });
+});
+
+function memoryStore() {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k),
+    key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; }, map: m,
+  };
+}
+
+describe("undo kept across visits", () => {
+  it("caps each stack, survives a reload, expires after 30 days and is wiped at sign-out", () => {
+    let h = {};
+    for (let i = 0; i < 30; i++) h = pushUndo(h, "p001.s01:standard", `v${i}`);
+    expect(pushUndo(h, "p001.s01:standard", "v29")).toBe(h); // no repeat of the top
+    expect((h as Record<string, string[]>)["p001.s01:standard"]).toHaveLength(20);
+    const store = memoryStore();
+    saveUndo("draft-1", h, 1_000, store);
+    store.setItem("other", "keep");
+    expect(loadUndo("draft-1", 2_000, store)).toEqual(h);
+    expect(loadUndo("draft-2", 2_000, store)).toEqual({});
+    expect(loadUndo("draft-1", 1_000 + 31 * 86400_000, store)).toEqual({});
+    saveUndo("draft-1", h, 1_000, store);
+    clearAllUndo(store);
+    expect([...store.map.keys()]).toEqual(["other"]);
+    store.setItem("studio-undo:bad", "{not json");
+    expect(loadUndo("bad", 0, store)).toEqual({});
+  });
+});
+
+describe("glossary in context", () => {
+  it("finds marked terms, locks them, and rejecting one keeps its words as plain text everywhere", () => {
+    const d = goldenDraft();
+    const marked = d.content.paragraphs.flatMap((p) => p.sentences).find((s) => termsIn(s.standard).length)!;
+    const id = termsIn(marked.standard)[0];
+    expect(termUsage(d, id)).toContain(marked.id);
+    setTermStatus(d, id, "proposed");
+    expect(d.glossary.terms.find((x) => x.id === id)!.status).toBe("proposed");
+    setTermStatus(d, id, "locked");
+    expect(d.glossary.terms.find((x) => x.id === id)!.status).toBe("locked");
+    const shown = plainText(marked.standard);
+    rejectTerm(d, id);
+    expect(d.glossary.terms.some((x) => x.id === id)).toBe(false);
+    expect(termUsage(d, id)).toEqual([]);
+    expect(plainText(d.content.paragraphs.flatMap((p) => p.sentences).find((s) => s.id === marked.id)!.standard)).toBe(shown);
+    expect(markerErrors(d)).toEqual([]);
+    expect(d.mindmap.nodes.some((n) => n.termId === id)).toBe(false);
   });
 });

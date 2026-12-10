@@ -5,7 +5,8 @@ import { ApiError, fail } from "@/lib/http";
 import { env } from "@/lib/env";
 import { errorsFor } from "@/lib/schemas";
 import { getClassRow } from "@/lib/service/classes";
-import type { Insights } from "@/lib/types";
+import { latestDraft } from "@/lib/service/draft";
+import type { Draft, Insights } from "@/lib/types";
 
 export const MAX_BODY_BYTES = 256 * 1024;
 
@@ -99,50 +100,129 @@ export const resetRate = () => windows.clear();
 
 // ---- insights
 
+type Row = Record<string, unknown>;
+const rows = <T>(r: { rows: unknown[] }) => r.rows as T[];
+const HELP_WINDOW_DAYS = 14;
+
+/** The latest draft of each chapter, loaded once, for labels and sentence text. */
+function draftCache(classCode: string) {
+  const cache = new Map<string, Promise<Draft | null>>();
+  return (chapterId: string) => {
+    if (!cache.has(chapterId)) cache.set(chapterId, latestDraft(classCode, chapterId).catch(() => null));
+    return cache.get(chapterId)!;
+  };
+}
+
+function sentenceText(d: Draft | null, sentenceId: string): string | undefined {
+  for (const p of d?.content.paragraphs ?? []) for (const s of p.sentences) if (s.id === sentenceId) return s.standard;
+  return undefined;
+}
+
 export async function insights(classCode: string): Promise<Insights> {
   await getClassRow(classCode);
-  const since = new Date(Date.now() - 14 * 24 * 3600 * 1000);
+  const floor = env().insightsMinGroup;
+  const draftOf = draftCache(classCode);
+  const since = new Date(Date.now() - HELP_WINDOW_DAYS * 24 * 3600 * 1000).toISOString();
+  let hidden = 0;
+  const visible = (learners: number) => {
+    if (learners >= floor) return true;
+    hidden++;
+    return false;
+  };
+
   const active = await db.execute(sql`
     select count(distinct learner_id)::int as n from studio_events
-    where class_code = ${classCode} and occurred_at >= ${since.toISOString()}`);
+    where class_code = ${classCode} and occurred_at >= ${since}`);
   const quiz = await db.execute(sql`
-    select payload->>'quizId' as quiz_id,
+    select chapter_id, payload->>'quizId' as quiz_id,
            count(*)::int as attempts,
-           avg(case when (payload->>'correct')::boolean then 1.0 else 0.0 end)::float as correct_rate
+           count(distinct learner_id)::int as learners,
+           avg(case when (payload->>'correct')::boolean then 1.0 else 0.0 end)::float as correct_rate,
+           count(payload->'tutorUsedFirst')::int as tf_n,
+           sum(case when (payload->>'tutorUsedFirst')::boolean then 1 else 0 end)::int as tf_yes
     from studio_events where class_code = ${classCode} and type = 'quiz_attempted'
-    group by 1 order by 1`);
+    group by 1, 2 order by 1, 2`);
   const wrong = await db.execute(sql`
-    select distinct on (quiz_id) quiz_id, option_id from (
-      select payload->>'quizId' as quiz_id, payload->>'selectedOptionId' as option_id, count(*) as n
+    select distinct on (chapter_id, quiz_id) chapter_id, quiz_id, option_id from (
+      select chapter_id, payload->>'quizId' as quiz_id, payload->>'selectedOptionId' as option_id, count(*) as n
       from studio_events
       where class_code = ${classCode} and type = 'quiz_attempted' and not (payload->>'correct')::boolean
-      group by 1, 2) t
-    order by quiz_id, n desc, option_id`);
+      group by 1, 2, 3) t
+    order by chapter_id, quiz_id, n desc, option_id`);
   const flagged = await db.execute(sql`
-    select payload->>'sentenceId' as sentence_id, count(*)::int as n
+    select chapter_id, payload->>'sentenceId' as sentence_id, count(*)::int as n, count(distinct learner_id)::int as learners
     from studio_events where class_code = ${classCode} and type = 'sentence_flagged'
-    group by 1 order by n desc, sentence_id`);
+    group by 1, 2 order by learners desc, n desc, 2`);
+  // A learner "needs help" with an item after two misses in the window; we count learners per item, never list them.
+  const stuck = await db.execute(sql`
+    select kind, chapter_id, item_id, count(*)::int as learners from (
+      select 'quiz' as kind, chapter_id, payload->>'quizId' as item_id, learner_id
+      from studio_events
+      where class_code = ${classCode} and type = 'quiz_attempted' and not (payload->>'correct')::boolean and occurred_at >= ${since}
+      group by 1, 2, 3, 4 having count(*) >= 2
+      union all
+      select 'flashcard', chapter_id, payload->>'cardId', learner_id
+      from studio_events
+      where class_code = ${classCode} and type = 'flashcard_reviewed' and payload->>'rating' = 'again' and occurred_at >= ${since}
+      group by 1, 2, 3, 4 having count(*) >= 2) t
+    group by 1, 2, 3 order by learners desc, 1, 2, 3`);
   const asked = await db.execute(sql`
-    select e.event_id, e.payload->>'questionText' as question_text, e.occurred_at, (r.event_id is not null) as replied
+    select e.event_id, e.chapter_id, e.payload->>'questionText' as question_text, e.payload->'paragraphIds' as paragraph_ids,
+           e.occurred_at, r.text as reply_text
     from studio_events e left join studio_replies r on r.event_id = e.event_id
     where e.class_code = ${classCode} and e.type = 'question_escalated'
     order by e.occurred_at desc`);
 
-  const wrongBy = new Map((wrong.rows as { quiz_id: string; option_id: string }[]).map((r) => [r.quiz_id, r.option_id]));
-  return {
-    activeLearners: Number((active.rows[0] as { n: number }).n),
-    quizzes: (quiz.rows as { quiz_id: string; attempts: number; correct_rate: number }[]).map((r) => ({
+  const wrongBy = new Map(rows<{ chapter_id: string; quiz_id: string; option_id: string }>(wrong).map((r) => [`${r.chapter_id}/${r.quiz_id}`, r.option_id]));
+
+  const quizzes: Insights["quizzes"] = [];
+  for (const r of rows<{ chapter_id: string; quiz_id: string; attempts: number; learners: number; correct_rate: number; tf_n: number; tf_yes: number }>(quiz)) {
+    if (!visible(r.learners)) continue;
+    const item = (await draftOf(r.chapter_id))?.study.quiz.find((q) => q.id === r.quiz_id);
+    const wrongId = wrongBy.get(`${r.chapter_id}/${r.quiz_id}`);
+    quizzes.push({
       quizId: r.quiz_id,
       attempts: r.attempts,
       correctRate: Math.round(r.correct_rate * 1000) / 1000,
-      ...(wrongBy.has(r.quiz_id) ? { mostChosenWrongOptionId: wrongBy.get(r.quiz_id) } : {}),
-    })),
-    flaggedSentences: (flagged.rows as { sentence_id: string; n: number }[]).map((r) => ({ sentenceId: r.sentence_id, count: r.n })),
-    escalatedQuestions: (asked.rows as { event_id: string; question_text: string; occurred_at: Date | string; replied: boolean }[]).map((r) => ({
+      ...(wrongId ? { mostChosenWrongOptionId: wrongId } : {}),
+      chapterId: r.chapter_id,
+      learners: r.learners,
+      ...(r.tf_n > 0 ? { tutorFirstRate: Math.round((r.tf_yes / r.tf_n) * 1000) / 1000 } : {}),
+      ...(item ? { item: { stem: item.stem, options: item.options, correctOptionId: item.correctOptionId } } : {}),
+    });
+  }
+
+  const flaggedSentences: Insights["flaggedSentences"] = [];
+  for (const r of rows<{ chapter_id: string; sentence_id: string; n: number; learners: number }>(flagged)) {
+    if (!visible(r.learners)) continue;
+    const text = sentenceText(await draftOf(r.chapter_id), r.sentence_id);
+    flaggedSentences.push({ sentenceId: r.sentence_id, count: r.n, chapterId: r.chapter_id, learners: r.learners, ...(text ? { text } : {}) });
+  }
+
+  const needHelp: Insights["needHelp"] = [];
+  for (const r of rows<{ kind: "quiz" | "flashcard"; chapter_id: string; item_id: string; learners: number }>(stuck)) {
+    if (!visible(r.learners)) continue;
+    const d = await draftOf(r.chapter_id);
+    const label = r.kind === "quiz" ? d?.study.quiz.find((q) => q.id === r.item_id)?.stem : d?.study.flashcards.find((c) => c.id === r.item_id)?.front;
+    needHelp.push({ kind: r.kind, chapterId: r.chapter_id, itemId: r.item_id, learners: r.learners, ...(label ? { label } : {}) });
+  }
+
+  return {
+    activeLearners: Number(rows<{ n: number }>(active)[0].n),
+    minGroup: floor,
+    hiddenBelowFloor: hidden,
+    quizzes,
+    flaggedSentences,
+    needHelp,
+    // Questions are shown one by one: each was sent with the learner's consent, to be answered.
+    escalatedQuestions: rows<Row & { event_id: string; chapter_id: string; question_text: string; paragraph_ids: unknown; occurred_at: Date | string; reply_text: string | null }>(asked).map((r) => ({
       eventId: r.event_id,
       questionText: r.question_text,
       occurredAt: new Date(r.occurred_at).toISOString(),
-      replied: r.replied,
+      replied: r.reply_text !== null,
+      chapterId: r.chapter_id,
+      ...(Array.isArray(r.paragraph_ids) && r.paragraph_ids.length ? { paragraphIds: r.paragraph_ids as string[] } : {}),
+      ...(r.reply_text !== null ? { replyText: r.reply_text } : {}),
     })),
   };
 }
@@ -186,10 +266,10 @@ export async function publicReplies(classCode: string, learnerId: string | null,
   return { replies: rows.map((r) => ({ eventId: r.eventId, text: r.text, repliedAt: r.repliedAt.toISOString() })) };
 }
 
-// ---- retention (events older than 180 days, with their replies)
+// ---- retention (events older than EVENTS_RETENTION_DAYS, default 180, with their replies)
 
 export async function purgeOldEvents(now = new Date()): Promise<number> {
-  const cutoff = new Date(now.getTime() - 180 * 24 * 3600 * 1000);
+  const cutoff = new Date(now.getTime() - env().eventsRetentionDays * 24 * 3600 * 1000);
   const old = await db.select({ id: events.eventId }).from(events).where(lt(events.occurredAt, cutoff));
   if (!old.length) return 0;
   const ids = old.map((o) => o.id);

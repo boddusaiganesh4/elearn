@@ -17,6 +17,10 @@ export function env() {
       .filter(Boolean),
     pollIntervalMs: num(process.env.POLL_INTERVAL_MS, 2000),
     eventsRatePerMin: num(process.env.EVENTS_RATE_PER_MIN, 120),
+    /** Insights privacy floor (plan 5.3): a count from fewer distinct learners than this is never shown. */
+    insightsMinGroup: Math.max(1, Math.floor(num(process.env.INSIGHTS_MIN_GROUP, 5))),
+    /** Learner events (and their replies) are deleted after this many days. */
+    eventsRetentionDays: Math.max(1, Math.floor(num(process.env.EVENTS_RETENTION_DAYS, 180))),
     /** "production" turns the shared STUDIO_TOKEN off: everyone signs in with their own account (plan 6.2). */
     production: process.env.STUDIO_MODE === "production",
     /** Where the studio is served, for passkeys: the origin the browser shows, and the domain (RP ID) passkeys are bound to. */

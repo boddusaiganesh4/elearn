@@ -169,3 +169,68 @@ def test_cancel_returns_job_and_finished_jobs_stay_finished(built):
     r = c.post(f"/v1/jobs/{built['done']['jobId']}/cancel")
     assert r.status_code == 200 and r.json()["status"] == "succeeded"
     assert contract_errors("openapi/pipeline.yaml#/components/schemas/Job", r.json()) == []
+
+
+def _branch_body(**extra):
+    paras = [{"id": "p001", "text": "Plants make their own food."}, {"id": "p002", "text": "Leaves contain chlorophyll."},
+             {"id": "p003", "text": "Sunlight gives the energy."}]
+    body = {"language": "hi", "title": "How plants make food", "paragraphs": paras,
+            "branch": {"id": "chunk-2", "depth": 1, "label": "Leaves", "paragraphIds": ["p002", "p003"]},
+            "siblings": ["Food", "Sunlight"], "takenIds": ["root", "chunk-1", "chunk-2", "chunk-2-card-1"]}
+    return body | extra
+
+
+def test_mindmap_branch_returns_a_grounded_subtree_with_fresh_ids(client):
+    r = client.post("/v1/mindmap/branch", json=_branch_body())
+    assert r.status_code == 200, r.text
+    nodes = r.json()["nodes"]
+    assert nodes[0]["id"] == "chunk-2" and nodes[0]["depth"] == 1
+    cards = nodes[1:]
+    assert 1 <= len(cards) <= 3
+    assert all(c["parentId"] == "chunk-2" and c["depth"] == 2 and c["definition"] and c["example"] for c in cards)
+    assert "chunk-2-card-1" not in {c["id"] for c in cards}  # taken ids are never reused
+    assert all(set(n["paragraphIds"]) <= {"p001", "p002", "p003"} for n in nodes)
+
+
+def test_mindmap_branch_single_card_and_validation(client):
+    card = _branch_body(branch={"id": "card-9", "depth": 2, "label": "Chlorophyll", "paragraphIds": ["p002"]})
+    r = client.post("/v1/mindmap/branch", json=card)
+    assert r.status_code == 200, r.text
+    assert [n["id"] for n in r.json()["nodes"]] == ["card-9"]
+    bad = client.post("/v1/mindmap/branch", json=_branch_body(branch={"id": "root", "depth": 0, "label": "x"}))
+    assert bad.status_code == 422 and bad.json()["code"] == "validation_failed"
+
+
+def test_mindmap_branch_quota(tmp_path):
+    with running(tmp_path / "d", FAKE_QUOTA_AFTER=0) as c:
+        r = c.post("/v1/mindmap/branch", json=_branch_body())
+    assert r.status_code == 429 and r.json()["code"] == "quota_exhausted" and r.json()["retryAfterSeconds"] >= 1
+
+
+PARAS = [{"id": "p001", "text": "Plants make food in their leaves."}, {"id": "p002", "text": "Chlorophyll is green and traps light."}]
+
+
+def test_suggest_reply_is_grounded_in_the_asked_paragraphs(client):
+    r = client.post("/v1/suggest/reply", json={"language": "hi", "paragraphs": PARAS, "question": "Why are leaves green?", "paragraphIds": ["p002", "p999"]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["answer"].startswith("[hi]") and "Chlorophyll" in body["answer"]
+    assert body["paragraphIds"] == ["p002"]
+    bad = client.post("/v1/suggest/reply", json={"language": "hi", "paragraphs": PARAS, "question": ""})
+    assert bad.status_code == 422
+
+
+def test_suggest_note_names_the_wrong_option_and_cites(client):
+    body = {"language": "hi", "paragraphs": PARAS, "question": "Where do plants make food?",
+            "options": [{"id": "a", "text": "Roots"}, {"id": "b", "text": "Leaves"}], "correctOptionId": "b", "wrongOptionId": "a"}
+    r = client.post("/v1/suggest/note", json=body)
+    assert r.status_code == 200, r.text
+    assert "Roots" in r.json()["note"] and r.json()["paragraphIds"] == ["p001"]
+    same = client.post("/v1/suggest/note", json={**body, "wrongOptionId": "b"})
+    assert same.status_code == 422 and same.json()["code"] == "validation_failed"
+
+
+def test_suggest_quota(tmp_path):
+    with running(tmp_path / "d", FAKE_QUOTA_AFTER=0) as c:
+        r = c.post("/v1/suggest/reply", json={"language": "hi", "paragraphs": PARAS, "question": "Why?"})
+    assert r.status_code == 429 and r.json()["retryAfterSeconds"] >= 1

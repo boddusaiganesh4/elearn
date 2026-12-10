@@ -182,6 +182,20 @@ class FakeProvider(BaseProvider):
                           "paragraphIds": [p["id"]]})
         return {"nodes": nodes}
 
+    def _task_mindmap_branch(self, data, lang, paras) -> dict:
+        """A fresh branch from the branch's own paragraphs (or the first ones), so tests can see it changed."""
+        b = data["branch"]
+        cited = [p for p in paras if p["id"] in b.get("paragraphIds", [])] or paras[:2] or [{"id": "p001", "text": ""}]
+        head = {"id": b["id"], "parentId": None, "depth": b["depth"], "label": f"[{lang}] {_snippet(cited[0]['text'], 40)}",
+                "paragraphIds": [cited[0]["id"]]}
+        if b["depth"] == 2:
+            head.update(definition=f"[{lang}] {_snippet(cited[0]['text'], 120)}", example=f"[{lang}] {_snippet(cited[-1]['text'], 60)}")
+            return {"nodes": [head]}
+        cards = [{"id": f"{b['id']}-card-{i + 1}", "parentId": b["id"], "depth": 2, "label": f"[{lang}] {_snippet(p['text'], 30)}",
+                  "definition": f"[{lang}] {_snippet(p['text'], 120)}", "example": f"[{lang}] {_snippet(p['text'], 60)}",
+                  "paragraphIds": [p["id"]]} for i, p in enumerate(cited[:2])]
+        return {"nodes": [head, *cards]}
+
     def _task_qa(self, data, lang, paras) -> dict:
         items = []
         for t in data.get("terms", [])[:12]:
@@ -193,6 +207,15 @@ class FakeProvider(BaseProvider):
             items.append({"id": f"about-{p['id']}", "questions": [f"What does {p['id']} say?", f"{p['id']}?"],
                           "answer": _snippet(p["text"], 200), "paragraphIds": [p["id"]]})
         return {"items": items}
+
+    def _task_suggest_reply(self, data, lang, paras) -> dict:
+        """Answer from the paragraphs the learner was reading, or the first one."""
+        cited = [p for p in paras if p["id"] in data.get("paragraphIds", [])] or paras[:1]
+        return {"answer": f"[{lang}] {_snippet(cited[0]['text'], 160)}", "paragraphIds": [p["id"] for p in cited]}
+
+    def _task_suggest_note(self, data, lang, paras) -> dict:
+        wrong = next((o["text"] for o in data.get("options", []) if o["id"] == data.get("wrongOptionId")), "")
+        return {"note": f"[{lang}] {_snippet(wrong, 40)}: {_snippet(paras[0]['text'], 100)}", "paragraphIds": [paras[0]["id"]]}
 
     def _task_leak_check(self, _data, _lang, _paras) -> dict:
         return {"leaks": []}

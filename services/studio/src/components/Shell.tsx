@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { api, get } from "@/lib/web/api";
 import { MeContext, type Me } from "@/lib/web/me";
 import { clearToken } from "@/lib/web/session";
+import { clearAllUndo } from "@/lib/web/review";
 
 const OPEN_PATHS = ["/login"];
 
@@ -26,6 +27,7 @@ export function Shell({ brand, children }: { brand: { name: string; tagline: str
   async function signOut() {
     await api("/v1/auth/logout", { method: "POST" }).catch(() => undefined);
     clearToken();
+    clearAllUndo();
     setMe(null);
     router.replace("/login");
   }
