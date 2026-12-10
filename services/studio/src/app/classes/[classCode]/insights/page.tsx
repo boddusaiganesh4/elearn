@@ -6,11 +6,13 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading } from "@/components/common";
 import { get, post } from "@/lib/web/api";
 import type { ChapterProject, Insights } from "@/lib/types";
+import { classRoleOf, useMe } from "@/lib/web/me";
 
 function Question({ classCode, q, onDone }: { classCode: string; q: Insights["escalatedQuestions"][number]; onDone: () => void }) {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const canReply = classRoleOf(useMe(), classCode) === "teacher";
   async function send(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -24,12 +26,12 @@ function Question({ classCode, q, onDone }: { classCode: string; q: Insights["es
     <li className="card">
       <p><strong lang="und">{q.questionText}</strong></p>
       <p className="row"><span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("waiting")}</span><span className="muted">{new Date(q.occurredAt).toLocaleString()}</span></p>
-      <form onSubmit={send}>
+      {canReply && <form onSubmit={send}>
         <ErrorAlert error={error} />
         <Field id={`r-${q.eventId}`} label={t("replyLabel")}><textarea id={`r-${q.eventId}`} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <button className="primary" disabled={!text.trim()}>{t("sendReply")}</button>
         <span role="status" className="muted"> {msg}</span>
-      </form>
+      </form>}
     </li>
   );
 }

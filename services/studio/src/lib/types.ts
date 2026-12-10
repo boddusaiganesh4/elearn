@@ -21,7 +21,8 @@ export type JobView = {
   resumesAt?: string;
 };
 
-export type LockView = { holder: string; expiresAt: string };
+/** holderName: the signed-in person holding the lock (absent for the shared token). */
+export type LockView = { holder: string; expiresAt: string; holderName?: string };
 
 export type ChapterProject = {
   classCode: string;
@@ -46,6 +47,10 @@ export type ClassView = {
   teacherName?: string;
   createdAt: string;
 };
+
+/** Sentence texts of one earlier draft revision (the AI draft or the last published one), for the review canvas diff. */
+export type Baseline = { revision: number; sentences: Record<string, { standard: string; simple: string }> };
+export type Baselines = { ai?: Baseline; published?: Baseline };
 
 export type Sentence = {
   id: string;

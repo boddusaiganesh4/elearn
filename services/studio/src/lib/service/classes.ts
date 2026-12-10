@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { classes } from "@/db/schema";
+import { classes, classMembers } from "@/db/schema";
+import type { Actor } from "@/lib/auth/core";
 import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
 import { upsertClass } from "@/lib/clients/registry";
@@ -50,7 +51,7 @@ const toView = (r: typeof classes.$inferSelect): ClassView => ({
 });
 
 /** Registry first: if it fails, nothing is stored (flow A). */
-export async function createClass(input: CreateInput): Promise<ClassView> {
+export async function createClass(input: CreateInput, actor?: Actor): Promise<ClassView> {
   let code = newClassCode();
   while ((await db.select().from(classes).where(eq(classes.classCode, code))).length) code = newClassCode();
   try {
@@ -58,12 +59,19 @@ export async function createClass(input: CreateInput): Promise<ClassView> {
   } catch (e) {
     asUnavailable(e, "registry");
   }
-  const [row] = await db.insert(classes).values({ classCode: code, ...input, teacherName: input.teacherName ?? null }).returning();
+  const teacherName = input.teacherName ?? (actor && actor.via !== "shared" ? actor.name : null);
+  const [row] = await db.insert(classes).values({ classCode: code, ...input, teacherName }).returning();
+  // The person who creates a class teaches it. The shared token is not an account, so it gets no membership row.
+  if (actor && actor.via !== "shared" && actor.via !== "public") await db.insert(classMembers).values({ classCode: code, userId: actor.userId, role: "teacher" });
   return toView(row);
 }
 
-export async function listClasses(): Promise<ClassView[]> {
-  return (await db.select().from(classes).orderBy(desc(classes.createdAt))).map(toView);
+/** Admins (and the shared token) see every class; everyone else sees the classes they are a member of. */
+export async function listClasses(actor?: Actor): Promise<ClassView[]> {
+  if (!actor || actor.role === "admin") return (await db.select().from(classes).orderBy(desc(classes.createdAt))).map(toView);
+  const mine = (await db.select({ c: classMembers.classCode }).from(classMembers).where(eq(classMembers.userId, actor.userId))).map((r) => r.c);
+  if (!mine.length) return [];
+  return (await db.select().from(classes).where(inArray(classes.classCode, mine)).orderBy(desc(classes.createdAt))).map(toView);
 }
 
 export async function getClassRow(classCode: string) {

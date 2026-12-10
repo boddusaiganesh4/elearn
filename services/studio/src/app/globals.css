@@ -165,3 +165,47 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 @media (max-width: 599.98px) { .topbar { padding: 10px 14px; } .topbar nav { margin-left: 0; width: 100%; overflow-x: auto; flex-wrap: nowrap; } .page { padding: 16px 12px 96px; } }
 @media (prefers-reduced-motion: reduce) { .tile:hover { transform: none; } }
 .topbar nav .nav, .topbar nav button { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- accounts (plan 6.2) */
+.tabs:not(.ws-tabs) { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px; border-bottom: 1px solid var(--border); }
+.tabs:not(.ws-tabs) [role="tab"] { border-radius: 12px 12px 0 0; border-bottom: 0; background: transparent; }
+.tabs:not(.ws-tabs) [role="tab"][aria-selected="true"] { background: var(--primary-container); color: var(--on-primary-container); font-weight: 600; box-shadow: inset 0 -3px 0 var(--primary); }
+.topbar .account { display: flex; align-items: center; gap: 8px; }
+.topbar .account button { white-space: nowrap; }
+@media (max-width: 599.98px) {
+  .topbar .brand { flex: 1 1 0; min-width: 0; }
+  .topbar .account { order: 2; }
+  .topbar nav { order: 3; min-width: 0; }
+}
+.whoami { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 40px; color: var(--text); }
+.avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; font-size: 0.875rem; }
+@media (max-width: 599.98px) { .whoami-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.list > li { padding: 8px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
+.list > li:last-child { border-bottom: 0; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.table th, .table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table thead th { font-size: 0.8125rem; color: var(--muted, var(--text)); font-weight: 600; }
+.card:has(> .table) { overflow-x: auto; }
+.secret { display: block; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; user-select: all; }
+.notice.ok { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--text); }
+
+/* ---------------------------------------------------------------- review canvas (plan 5.2) */
+.review-tools { gap: 12px; margin: 8px 0 0; }
+.keys-hint { margin: 4px 0 0; }
+kbd { font: 600 0.75rem/1 ui-monospace, monospace; padding: 2px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--text-2); }
+.diff { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--subtle); white-space: pre-wrap; }
+.diff del { background: color-mix(in srgb, var(--error) 14%, transparent); text-decoration: line-through; text-decoration-thickness: 2px; }
+.diff ins { background: color-mix(in srgb, var(--success) 18%, transparent); text-decoration: underline; text-decoration-thickness: 2px; }
+.pair:focus { outline: 3px solid var(--primary); outline-offset: 4px; border-radius: 8px; }
+.pair.lens-ok { background: color-mix(in srgb, var(--success) 7%, transparent); }
+.pair.lens-bad { background: color-mix(in srgb, var(--error) 8%, transparent); }
+.pair.lens-low { background: color-mix(in srgb, var(--warn-text) 9%, transparent); }
+.lens-chip.lens-ok { border-color: var(--success); }
+.lens-chip.lens-bad { border-color: var(--error); }
+.lens-chip.lens-low { border-color: var(--warn-text); }
+.triage { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.triage > li { padding: 12px; margin: 0; }
+.triage > li[aria-current="true"] { border-color: var(--primary); box-shadow: inset 4px 0 0 var(--primary); }
+/* Touch-only devices have no keyboard: hide the key hints. */
+@media (hover: none) and (pointer: coarse) { kbd, .keys-hint { display: none; } }

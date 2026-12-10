@@ -4,24 +4,27 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field, Loading, StatusChip, fmtTime } from "@/components/common";
-import { FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
+import { type ReviewView, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
 import { Preview } from "@/components/Preview";
 import { JobProgress, SourcesStep } from "@/components/Steps";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
+import { flagSentence, stepQueue, triageQueue, verifySentence } from "@/lib/web/review";
 import { outlineProblems } from "@/lib/web/outline";
 import { getToken, tabHolder } from "@/lib/web/session";
 import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
 import { useSizeClass } from "@/lib/web/sizeClass";
-import type { ChapterProject, ClassView, Draft } from "@/lib/types";
+import { classRoleOf, isAccount, useMe } from "@/lib/web/me";
+import type { Baselines, ChapterProject, ClassView, Draft } from "@/lib/types";
 
 const TABS = ["text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
 type Tab = (typeof TABS)[number];
 const PANELS = ["sources", "review", "outputs"] as const;
 type Panel = (typeof PANELS)[number];
 type SaveState = "saved" | "saving" | "unsaved" | "blocked" | "conflict" | { error: string };
-type LockState = { mine: boolean; expiresAt?: string };
+type LockState = { mine: boolean; expiresAt?: string; holderName?: string };
+const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.problem.expiresAt as string | undefined, holderName: e.problem.holderName as string | undefined });
 
 const TILES: [Tab, Key, Key][] = [
   ["text", "tileText", "stepReview"], ["glossary", "tileGlossary", "tileGlossary"], ["mindmap", "tileMindmap", "tileMindmap"],
@@ -45,6 +48,9 @@ function currentStep(status: ChapterProject["status"]): number {
 
 export function Workspace({ classCode, chapterId }: { classCode: string; chapterId: string }) {
   const base = chapterPath(classCode, chapterId);
+  const me = useMe();
+  const account = isAccount(me);
+  const isReviewer = classRoleOf(me, classCode) === "reviewer";
   const [chapter, setChapter] = useState<ChapterProject | null>(null);
   const [cls, setCls] = useState<ClassView | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -56,6 +62,10 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const panes = usePaneLayout();
   const wsRef = useRef<HTMLDivElement>(null);
   const [level, setLevel] = useState<"standard" | "simple">("standard");
+  const [baselines, setBaselines] = useState<Baselines | null>(null);
+  const [compare, setCompare] = useState<ReviewView["compare"]>("ai");
+  const [lensOn, setLensOn] = useState(false);
+  const [changedOnly, setChangedOnly] = useState(false);
   const [filter, setFilter] = useState<FlagFilter>("open");
   const [target, setTarget] = useState<string | undefined>();
   const [save, setSave] = useState<SaveState>("saved");
@@ -78,7 +88,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   const status = chapter?.status;
   const reviewable = status === "draft_ready" || status === "in_review";
-  const canEdit = reviewable || editing;
+  const canEdit = (reviewable || editing) && !isReviewer;
   const readOnly = !canEdit || !lock.mine;
 
   // ---------------------------------------------------------------- loading
@@ -110,6 +120,11 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   }, [status, loadChapter]);
 
   const revision = chapter?.draftRevision ?? 0;
+  const hasDraftNow = !!status && !["created", "sources_added", "drafting", "failed"].includes(status);
+  useEffect(() => {
+    if (!hasDraftNow) return;
+    get<Baselines>(`${base}/draft/baselines`).then(setBaselines).catch(() => setBaselines(null));
+  }, [base, status, hasDraftNow]);
   useEffect(() => {
     if (status && !["created", "sources_added", "drafting", "failed"].includes(status) && revision !== revRef.current && saving.current === false && dirty.current === 0) void loadDraft();
   }, [status, revision, loadDraft]);
@@ -126,7 +141,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       const l = await post<{ expiresAt: string }>(`${base}/lock`, { holder: holder.current });
       setLock({ mine: true, expiresAt: l.expiresAt });
     } catch (e) {
-      if (e instanceof ApiProblem && e.code === "locked") setLock({ mine: false, expiresAt: e.problem.expiresAt as string | undefined });
+      if (e instanceof ApiProblem && e.code === "locked") setLock(lockedBy(e));
       else setError(e);
     }
   }, [base]);
@@ -135,7 +150,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     if (!canEdit || !draft) return;
     void acquire();
     const id = setInterval(() => void acquire(), 60 * 1000);
-    const release = () => { void fetch(`${base}/lock?holder=${holder.current}`, { method: "DELETE", keepalive: true, headers: { Authorization: `Bearer ${getToken()}` } }); };
+    const release = () => { const tk = getToken(); void fetch(`${base}/lock?holder=${holder.current}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: { ...(tk ? { Authorization: `Bearer ${tk}` } : {}), "X-Studio-Client": "web" } }); };
     window.addEventListener("pagehide", release);
     return () => { clearInterval(id); window.removeEventListener("pagehide", release); release(); };
   }, [canEdit, draft !== null, acquire, base]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,7 +171,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       void loadChapter();
     } catch (e) {
       if (e instanceof ApiProblem && e.code === "conflict") setSave("conflict");
-      else if (e instanceof ApiProblem && e.code === "locked") { setLock({ mine: false, expiresAt: e.problem.expiresAt as string | undefined }); setSave({ error: messageOf(e) }); }
+      else if (e instanceof ApiProblem && e.code === "locked") { setLock(lockedBy(e)); setSave({ error: messageOf(e) }); }
       else setSave({ error: messageOf(e) });
     } finally { saving.current = false; }
   }, [base, loadChapter]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -193,11 +208,20 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const generate = (confirmRegenerate: boolean) => post(`${base}/draft/generate`, confirmRegenerate ? { confirmRegenerate: true } : {}).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; setShowSources(false); await loadChapter(); });
   const approve = () => run(async () => {
     await flush();
-    await post(`${base}/approve`, { approvedBy: form.approvedBy, ...(form.secondReviewer ? { secondReviewer: form.secondReviewer } : {}) });
+    await post(`${base}/approve`, account ? {} : { approvedBy: form.approvedBy, ...(form.secondReviewer ? { secondReviewer: form.secondReviewer } : {}) });
     await loadChapter(); await loadDraft(); setEditing(false);
   });
+  const secondReview = () => run(async () => { await post(`${base}/second-review`); await loadChapter(); await loadDraft(); });
   const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); });
   const publish = () => run(async () => { setPublished(await post(`${base}/publish`, { changelog: form.changelog })); await loadChapter(); });
+
+  // ---------------------------------------------------------------- review keys (plan 5.2): J/K next and previous item, V verified, E edit, F flag
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keysRef.current(e);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   // ---------------------------------------------------------------- render
   if (!chapter) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
@@ -209,11 +233,34 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const lang = cls?.language ?? draft?.content.targetLanguage ?? "hi";
   const saveText = save === "saved" ? t("saved") : save === "saving" ? t("saving") : save === "unsaved" ? t("unsaved") : save === "conflict" ? t("conflictMsg") : save === "blocked" ? "Not saved yet: fix the mind map items first." : t("saveFailed", { msg: save.error });
 
-  function jump(pid: string, sid?: string) {
+  const queue = draft ? triageQueue(draft) : [];
+  const currentSentence = target && draft?.content.paragraphs.some((p) => p.sentences.some((x) => x.id === target)) ? target : undefined;
+  keysRef.current = (e: KeyboardEvent) => {
+    if (tab !== "text" || !draft || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+    const k = e.key.toLowerCase();
+    if (k === "j" || k === "k") {
+      const next = stepQueue(queue, target, k === "j" ? 1 : -1);
+      if (next) { e.preventDefault(); jump(next.paragraphId, next.sentenceId, true); }
+    } else if (currentSentence && k === "e") {
+      e.preventDefault();
+      document.getElementById(`s-${currentSentence}`)?.focus();
+    } else if (currentSentence && !readOnly && (k === "v" || k === "f")) {
+      e.preventDefault();
+      update((d) => (k === "v" ? verifySentence(d, currentSentence) : flagSentence(d, currentSentence)));
+    }
+  };
+
+  function jump(pid: string, sid?: string, focus = false) {
     // Opening a sentence is a place the teacher can come back to: push it so Back returns to the list.
     setQuery({ tab: null, panel: null, sentence: sid ?? null, paragraph: sid ? null : pid }, { push: true });
     setTarget(sid ?? pid);
-    setTimeout(() => document.getElementById(sid ? `sent-${sid}` : `para-${pid}`)?.scrollIntoView({ block: "center" }), 50);
+    setTimeout(() => {
+      const el = document.getElementById(sid ? `sent-${sid}` : `para-${pid}`);
+      el?.scrollIntoView({ block: "center" });
+      if (focus && el) { if (el.tabIndex < 0 && !sid) el.tabIndex = -1; el.focus({ preventScroll: true }); }
+    }, 50);
   }
 
   function resolve(id: string, resolved: boolean) {
@@ -252,16 +299,29 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         <div className="sticky-status" role="status" aria-live="polite">
           <span className="chip">{save === "saved" ? "✓" : "…"} {saveText}</span>{" "}
           {save === "conflict" && <button className="small" onClick={() => { dirty.current = 0; void loadDraft(); setSave("saved"); }}>{t("reload")}</button>}
-          <span className="muted"> {lock.mine ? t("lockMine") : lock.expiresAt ? t("lockOther", { time: fmtTime(lock.expiresAt) }) : canEdit ? t("lockNone") : ""}</span>
+          <span className="muted"> {isReviewer ? t("reviewerReadOnly") : lock.mine ? t("lockMine") : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : ""}</span>
         </div>
-        {!canEdit && <div className="info"><button onClick={() => setEditing(true)}>{t("editAgain")}</button></div>}
+        {!canEdit && !isReviewer && <div className="info"><button onClick={() => setEditing(true)}>{t("editAgain")}</button></div>}
         {tab === "text" && (
           <>
             <div className="row" role="group" aria-label={t("panelReview")}>
               <button className={level === "standard" ? "chip sel" : "chip"} aria-pressed={level === "standard"} style={{ minHeight: 32 }} onClick={() => setLevel("standard")}>{t("levelStandard")}</button>
               <button className={level === "simple" ? "chip sel" : "chip"} aria-pressed={level === "simple"} style={{ minHeight: 32 }} onClick={() => setLevel("simple")}>{t("levelSimple")}</button>
             </div>
-            <TextEditor {...common} level={level} target={target} />
+            <div className="row review-tools">
+              <label style={{ fontWeight: 400 }}>{t("compareWith")}{" "}
+                <select value={compare} onChange={(e) => setCompare(e.target.value as ReviewView["compare"])} style={{ width: "auto" }}>
+                  <option value="ai">{t("compareAi")}</option>
+                  {baselines?.published && <option value="published">{t("comparePublished")}</option>}
+                  <option value="off">{t("compareOff")}</option>
+                </select>
+              </label>
+              <label style={{ fontWeight: 400 }}><input type="checkbox" checked={changedOnly} disabled={compare === "off"} onChange={(e) => setChangedOnly(e.target.checked)} /> {t("changedOnly")}</label>
+              <button className="small" aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
+            </div>
+            <p className="hint keys-hint">{t("reviewKeys")}</p>
+            <TextEditor {...common} level={level} target={target}
+              review={{ baseline: compare === "off" ? undefined : baselines?.[compare], compare, lens: lensOn, changedOnly: changedOnly && compare !== "off" }} />
           </>
         )}
         {tab === "glossary" && <GlossaryEditor {...common} />}
@@ -354,7 +414,27 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                   <label key={f} style={{ fontWeight: 400 }}><input type="radio" name="flt" checked={filter === f} onChange={() => setFilter(f)} /> {t(f === "open" ? "filterOpen" : f === "resolved" ? "filterResolved" : "filterAll")}</label>
                 ))}
               </div>
-              {filterFlags(rows, filter).length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
+              {filter === "open" ? (queue.length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
+                <>
+                  <p className="hint" role="status">{t("triageCount", { n: queue.length })}</p>
+                  <ol className="triage">
+                    {queue.map((q) => (
+                      <li className="card" key={q.key} aria-current={target === q.key || target === q.sentenceId ? "true" : undefined}>
+                        <p style={{ margin: 0 }}>
+                          <strong>{q.sentenceId ?? q.paragraphId}</strong>{" "}
+                          {q.kinds.map((k) => <span key={k} className={`chip ${q.blocking ? "bad" : ""}`}>{k.replaceAll("_", " ")}</span>)}
+                          {q.blocking && <span className="chip bad">{t("blocking")}</span>}
+                        </p>
+                        <p style={{ margin: "4px 0" }}>{q.messages.join(" · ")}</p>
+                        <div className="row">
+                          <button className="small" onClick={() => jump(q.paragraphId, q.sentenceId, true)}>{t("jump")}</button>
+                          {q.flagIds.length > 0 && <button className="small" disabled={readOnly} onClick={() => q.flagIds.forEach((id) => resolve(id, true))}>{t("resolve")}</button>}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )) : filterFlags(rows, filter).length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
                 <ul style={{ listStyle: "none", padding: 0 }}>
                   {filterFlags(rows, filter).map((r) => (
                     <li className="card" key={r.id} style={{ padding: 12 }}>
@@ -392,24 +472,39 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
             {chapter.license && !chapter.license.redistributable && <p className="notice" role="note">{t("licenceWarning")}</p>}
             {(reviewable || chapter.status === "approved" || chapter.status === "building" || chapter.status === "built" || chapter.status === "published") ? (
               <div className="stack">
-                {reviewable && (
+                {reviewable && !isReviewer && (
                   <div>
                     <p className="hint">{t("approveHelp")}</p>
                     {blockers > 0 && <p className="notice" role="status">{t("approveBlocked", { n: blockers })}</p>}
-                    <Field id="ab" label={t("approvedBy")}><input id="ab" value={form.approvedBy} onChange={(e) => setForm({ ...form, approvedBy: e.target.value })} /></Field>
-                    <Field id="sr" label={t("secondReviewer")}><input id="sr" value={form.secondReviewer} onChange={(e) => setForm({ ...form, secondReviewer: e.target.value })} /></Field>
-                    <button className="primary" disabled={busy || !form.approvedBy.trim() || blockers > 0 || readOnly} onClick={() => void approve()}>1. {t("approveButton")}</button>
+                    {account ? <p>{t("approveAs", { name: me?.name ?? "" })}</p> : (
+                      <>
+                        <Field id="ab" label={t("approvedBy")}><input id="ab" value={form.approvedBy} onChange={(e) => setForm({ ...form, approvedBy: e.target.value })} /></Field>
+                        <Field id="sr" label={t("secondReviewer")}><input id="sr" value={form.secondReviewer} onChange={(e) => setForm({ ...form, secondReviewer: e.target.value })} /></Field>
+                      </>
+                    )}
+                    <button className="primary" disabled={busy || (!account && !form.approvedBy.trim()) || blockers > 0 || readOnly} onClick={() => void approve()}>1. {t("approveButton")}</button>
                   </div>
                 )}
                 {chapter.status === "approved" && (
                   <div>
                     <p role="status">✓ {t("approvedDone", { name: draft?.review.approvedBy ?? "" })}</p>
-                    <p className="hint">{t("buildHelp")}</p>
-                    <button className="primary" disabled={busy} onClick={() => void build()}>2. {t("buildButton")}</button>
+                    {draft?.review.secondReviewer ? <p role="status">{t("secondReviewDone", { name: draft.review.secondReviewer })}</p>
+                      : account && draft && me?.name.toLowerCase() !== draft.review.approvedBy?.toLowerCase() && (
+                        <div>
+                          <p className="hint">{t("secondReviewHelp")}</p>
+                          <button disabled={busy} onClick={() => void secondReview()}>{t("secondReviewButton")}</button>
+                        </div>
+                      )}
+                    {!isReviewer && (
+                      <>
+                        <p className="hint">{t("buildHelp")}</p>
+                        <button className="primary" disabled={busy} onClick={() => void build()}>2. {t("buildButton")}</button>
+                      </>
+                    )}
                   </div>
                 )}
                 {chapter.status === "building" && <JobProgress job={chapter.job} title={t("buildingTitle")} help={t("buildHelp")} />}
-                {chapter.status === "built" && (
+                {chapter.status === "built" && !isReviewer && (
                   <div>
                     <h3>{t("builtTitle")}</h3>
                     <p className="hint">{t("publishHelp")}</p>

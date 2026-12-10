@@ -9,4 +9,4 @@ export const GET = route<P>(async (_req, { params }) => {
   await getChapter(params.classCode, params.chapterId);
   await syncChapter(params.classCode, params.chapterId);
   return json(await getChapter(params.classCode, params.chapterId));
-});
+}, { need: "member" });

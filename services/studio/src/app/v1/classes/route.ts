@@ -1,6 +1,12 @@
 import { json, readJson, preflight, route } from "@/lib/http";
+import { record, requireNotReviewer } from "@/lib/auth/core";
 import { createClass, listClasses, parseCreateClass } from "@/lib/service/classes";
 
-export const GET = route(async () => json(await listClasses()));
-export const POST = route(async (req) => json(await createClass(parseCreateClass(await readJson(req))), 201));
+export const GET = route(async (_req, { actor }) => json(await listClasses(actor)));
+export const POST = route(async (req, { actor }) => {
+  requireNotReviewer(actor);
+  const created = await createClass(parseCreateClass(await readJson(req)), actor);
+  await record(actor, "class_created", { classCode: created.classCode });
+  return json(created, 201);
+});
 export const OPTIONS = preflight(false);

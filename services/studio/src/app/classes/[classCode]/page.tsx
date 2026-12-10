@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, StatusChip } from "@/components/common";
 import { get, post } from "@/lib/web/api";
 import type { ChapterProject, ClassView } from "@/lib/types";
+import { classRoleOf, useMe } from "@/lib/web/me";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
@@ -14,6 +15,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 
 export default function ClassPage({ params }: { params: Promise<{ classCode: string }> }) {
   const { classCode } = use(params);
+  const canChange = classRoleOf(useMe(), classCode) === "teacher";
   const [cls, setCls] = useState<ClassView | null>(null);
   const [chapters, setChapters] = useState<ChapterProject[] | null>(null);
   const [qr, setQr] = useState("");
@@ -67,15 +69,16 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
 
       <div className="grid" style={{ marginBottom: 16 }}>
         <Link className="tile" href={`/classes/${classCode}/insights`}><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsDesc")}</span></Link>
+        <Link className="tile" href={`/classes/${classCode}/members`}><strong>{t("membersTitle")}</strong><span className="muted">{t("membersDesc")}</span></Link>
         <Link className="tile" href="/commons"><strong>{t("commonsTile")}</strong><span className="chip warn">{t("commonsDesc")}</span></Link>
       </div>
 
       <section aria-labelledby="ch-h">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 id="ch-h">{t("chapters")}</h2>
-          <button className="primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>{t("addChapter")}</button>
+          {canChange && <button className="primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>{t("addChapter")}</button>}
         </div>
-        {adding && (
+        {adding && canChange && (
           <form className="card" onSubmit={add}>
             <Field id="tt" label={t("chapterTitle")}>
               <input id="tt" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value, chapterId: slugify(e.target.value) })} />

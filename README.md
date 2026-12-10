@@ -63,8 +63,13 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Production notes
 
-- Teacher auth is one shared bearer token (`STUDIO_TOKEN`). Change it, serve the studio over HTTPS, and bind the pipeline to localhost.
-  Wrong tokens are throttled (10 a minute per address). Packs are public by URL: never publish licensed text on a public registry.
+- Teacher sign-in. Locally the studio accepts the shared bearer token (`STUDIO_TOKEN`). For a school, set `STUDIO_MODE=production`
+  and `STUDIO_ORIGIN` (the https address teachers open; passkeys are tied to it). The shared token then stops working and teachers
+  use accounts: passkeys first, an optional passphrase of 15 or more characters, and one-time invite codes. On first start with no
+  accounts the studio writes a first admin invite to `DATA_DIR/first-admin-invite.txt` (it is never logged). Admins invite people
+  and set roles under Settings, People; class teachers invite reviewers and teachers on the class Members page, which also shows the
+  activity log (CSV download). Scripts use personal API tokens from Settings. Serve the studio over HTTPS and bind the pipeline to
+  localhost. Failed sign-ins are throttled (10 a minute per address). Packs are public by URL: never publish licensed text on a public registry.
 - The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
   chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
 - `node scripts/backup.mjs` copies `data/` (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL

@@ -1,16 +1,23 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
-    Teacher routes need Authorization Bearer STUDIO_TOKEN (single-teacher local mode; no accounts in v1).
+    Teacher routes need one of:
+      - Authorization Bearer STUDIO_TOKEN, the shared local token (local mode only; refused when STUDIO_MODE=production);
+      - Authorization Bearer alp_..., a personal API token (POST /v1/me/tokens);
+      - the alp_studio_session cookie (HttpOnly, SameSite=Lax) set by the sign-in routes. Requests other than GET with the
+        cookie must send the header X-Studio-Client: web, or they get 403.
+    Accounts have a role (admin, teacher, reviewer) and per-class membership (teacher or reviewer). Class routes need membership:
+    a non-member gets 404 as if the class did not exist; a reviewer gets 403 on routes that change the class. Admins pass.
     Public routes (tag public) are scoped by classCode and take no auth. They must validate every body against event.schema.json.
     Studio calls pipeline (8101) and registry (8103) only through their OpenAPI contracts.
 servers:
   - url: http://localhost:8102
 security:
   - bearerAuth: []
+  - sessionCookie: []
 tags:
   - name: classes
   - name: chapters
@@ -18,6 +25,7 @@ tags:
   - name: publish
   - name: insights
   - name: public
+  - name: accounts
 paths:
   /v1/quota:
     get:
@@ -228,7 +236,26 @@ paths:
               schema: { $ref: '../schemas/draft.schema.json' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
-        '423': { $ref: '#/components/responses/Problem' }
+        '423':
+          description: Someone else holds the lock. The problem adds expiresAt and, with accounts, holderName.
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/baselines:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [review]
+      operationId: getDraftBaselines
+      summary: Sentence texts of the AI draft and of the last published draft, for the review canvas word diff. Any class member.
+      responses:
+        '200':
+          description: OK. ai is absent only for very old chapters with no stored AI draft; published is absent until the first publish.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Baselines' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters/{chapterId}/lock:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -252,7 +279,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Lock' }
-        '423': { $ref: '#/components/responses/Problem' }
+        '423':
+          description: Someone else holds the lock. The problem adds expiresAt and, with accounts, holderName.
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
     delete:
       tags: [review]
       operationId: releaseLock
@@ -274,7 +305,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [approvedBy]
+              description: >-
+                With an account, approvedBy is the signed-in person and both fields must be left out (a typed secondReviewer
+                is 422); the second reviewer signs off later with POST .../second-review. With the shared token, approvedBy is
+                required and secondReviewer is an optional typed name.
               properties:
                 approvedBy: { type: string }
                 secondReviewer: { type: string }
@@ -433,9 +467,385 @@ paths:
                         eventId: { $ref: '../schemas/common.schema.json#/$defs/Ulid' }
                         text: { type: string }
                         repliedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+  /v1/classes/{classCode}/chapters/{chapterId}/second-review:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: secondReview
+      summary: The signed-in member signs off an approved draft as second reviewer. Accounts only (403 with the shared token).
+      description: 409 unless the chapter is approved or it already has a second reviewer; 422 when the caller approved it.
+      responses:
+        '200':
+          description: Signed off; review.secondReviewer is the caller's name
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/members:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [accounts]
+      operationId: listMembers
+      summary: People in the class. Any member.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Member' } }
+    post:
+      tags: [accounts]
+      operationId: addMember
+      summary: Add someone who already has an account, by name. Class teachers and admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name: { type: string }
+                role: { $ref: '#/components/schemas/ClassRole' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/members/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [accounts]
+      operationId: removeMember
+      summary: Class teachers and admins. 409 when it would remove the class's last teacher.
+      responses:
+        '204': { description: Removed }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/audit:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [accounts]
+      operationId: classAudit
+      summary: The class's activity log, newest first. Class teachers and admins.
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [csv] }, description: csv downloads text/csv (cells starting with = + - @ are prefixed with a quote). }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+            text/csv:
+              schema: { type: string }
+  /v1/audit:
+    get:
+      tags: [accounts]
+      operationId: allAudit
+      summary: The whole studio's activity log. Admins only.
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [csv] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+            text/csv:
+              schema: { type: string }
+  /v1/auth/config:
+    get:
+      tags: [accounts]
+      operationId: authConfig
+      security: []
+      summary: Which sign-in methods the sign-in page offers.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sharedToken, production, needsFirstAdmin]
+                properties:
+                  sharedToken: { type: boolean, description: The shared STUDIO_TOKEN works (local mode only). }
+                  production: { type: boolean }
+                  needsFirstAdmin: { type: boolean, description: No accounts yet; the first admin invite is in DATA_DIR/first-admin-invite.txt. }
+  /v1/auth/invites/redeem:
+    post:
+      tags: [accounts]
+      operationId: redeemInvite
+      security: []
+      summary: Turn a one-time invite code into an account and a session. The passphrase is optional if a passkey is added next.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, description: XXXX-XXXX-XXXX; case, spaces and look-alike letters are tolerated. }
+                name: { type: string, minLength: 2, maxLength: 60 }
+                passphrase: { type: string, minLength: 15, maxLength: 256 }
+      responses:
+        '201': { $ref: '#/components/responses/SignedIn' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/auth/passphrase:
+    post:
+      tags: [accounts]
+      operationId: signInWithPassphrase
+      security: []
+      summary: Sign in with name and passphrase. 401 with the same message for an unknown name; 429 after 10 failures a minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, passphrase]
+              properties:
+                name: { type: string }
+                passphrase: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/auth/passkey/options:
+    post:
+      tags: [accounts]
+      operationId: passkeySignInOptions
+      security: []
+      summary: WebAuthn options for a discoverable-credential sign-in. The challenge is single use and lasts 5 minutes.
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+  /v1/auth/passkey:
+    post:
+      tags: [accounts]
+      operationId: signInWithPasskey
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/WebAuthnResponse' }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /v1/auth/logout:
+    post:
+      tags: [accounts]
+      operationId: logout
+      security: []
+      summary: Ends the session in the cookie, if any, and clears the cookie.
+      responses:
+        '204': { description: Signed out }
+  /v1/me:
+    get:
+      tags: [accounts]
+      operationId: getMe
+      summary: The caller. With the shared token this is the "Local teacher" admin with via shared.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+  /v1/me/passphrase:
+    put:
+      tags: [accounts]
+      operationId: setPassphrase
+      summary: Set, change or (with null, only if a passkey exists) remove the passphrase. Ends the caller's other sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [passphrase]
+              properties:
+                current: { type: string, description: Required when a passphrase is already set. }
+                passphrase: { type: [string, 'null'], minLength: 15, maxLength: 256 }
+      responses:
+        '204': { description: Saved }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/me/passkeys/options:
+    post:
+      tags: [accounts]
+      operationId: passkeyRegistrationOptions
+      summary: WebAuthn options to add a passkey (resident key required, attestation none).
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+  /v1/me/passkeys:
+    get:
+      tags: [accounts]
+      operationId: listPasskeys
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Passkey' } }
+    post:
+      tags: [accounts]
+      operationId: addPasskey
+      requestBody: { $ref: '#/components/requestBodies/WebAuthnResponse' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Passkey' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/me/passkeys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [accounts]
+      operationId: removePasskey
+      summary: 409 when it is the account's only way to sign in.
+      responses:
+        '204': { description: Removed }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/me/tokens:
+    get:
+      tags: [accounts]
+      operationId: listTokens
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ApiToken' } }
+    post:
+      tags: [accounts]
+      operationId: createToken
+      summary: A personal API token (alp_...), shown once. Use it as Authorization Bearer.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label: { type: string, maxLength: 60 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/ApiToken' }
+                  - type: object
+                    required: [token]
+                    properties:
+                      token: { type: string }
+  /v1/me/tokens/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [accounts]
+      operationId: revokeToken
+      responses:
+        '204': { description: Revoked }
+  /v1/users:
+    get:
+      tags: [accounts]
+      operationId: listUsers
+      summary: Everyone with an account. Admins only.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+  /v1/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [accounts]
+      operationId: updateUser
+      summary: Change a person's role or disable them (ends their sessions and tokens). Admins only; cannot disable yourself or remove the last admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+                disabled: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/invites:
+    get:
+      tags: [accounts]
+      operationId: listInvites
+      summary: Open invites. Admins see all; with classCode, that class's teachers see the class's invites.
+      parameters:
+        - { name: classCode, in: query, required: false, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Invite' } }
+    post:
+      tags: [accounts]
+      operationId: createInvite
+      summary: A one-time invite code, shown once. Admins invite any role; class teachers invite to their own class only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+                classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                classRole: { $ref: '#/components/schemas/ClassRole' }
+                expiresInHours: { type: integer, minimum: 1, maximum: 336, default: 72 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Invite' }
+                  - type: object
+                    required: [code]
+                    properties:
+                      code: { type: string }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/invites/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [accounts]
+      operationId: revokeInvite
+      responses:
+        '204': { description: Revoked }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
+    sessionCookie: { type: apiKey, in: cookie, name: alp_studio_session }
   parameters:
     classCode:
       name: classCode
@@ -453,6 +863,39 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+    SignedIn:
+      description: Signed in. Sets the alp_studio_session cookie.
+      headers:
+        Set-Cookie: { schema: { type: string } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user: { $ref: '#/components/schemas/User' }
+    WebAuthnOptions:
+      description: Options to pass to navigator.credentials (via @simplewebauthn/browser), and the id of the stored challenge.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [challengeId, options]
+            properties:
+              challengeId: { type: string }
+              options: { type: object, description: PublicKeyCredentialCreationOptionsJSON or PublicKeyCredentialRequestOptionsJSON. }
+  requestBodies:
+    WebAuthnResponse:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [challengeId, response]
+            properties:
+              challengeId: { type: string }
+              response: { type: object, description: RegistrationResponseJSON or AuthenticationResponseJSON. }
+              label: { type: string, maxLength: 60, description: Name for a new passkey. }
   schemas:
     CreateClass:
       type: object
@@ -481,6 +924,110 @@ components:
       properties:
         holder: { type: string }
         expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        holderName: { type: string, description: The account holding the lock. Absent with the shared token. }
+    Baseline:
+      type: object
+      required: [revision, sentences]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        sentences:
+          type: object
+          description: Keyed by sentence id.
+          additionalProperties:
+            type: object
+            required: [standard, simple]
+            properties:
+              standard: { type: string }
+              simple: { type: string }
+    Baselines:
+      type: object
+      properties:
+        ai: { $ref: '#/components/schemas/Baseline' }
+        published: { $ref: '#/components/schemas/Baseline' }
+    Role: { type: string, enum: [admin, teacher, reviewer] }
+    ClassRole: { type: string, enum: [teacher, reviewer], description: teacher changes the class; reviewer reads it and signs off as second reviewer. }
+    User:
+      type: object
+      required: [id, name, role, disabled, createdAt, hasPassphrase, passkeys]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        disabled: { type: boolean }
+        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        hasPassphrase: { type: boolean }
+        passkeys: { type: integer, minimum: 0 }
+    Me:
+      type: object
+      required: [id, name, role, via, hasPassphrase, passkeys, classes]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        via: { type: string, enum: [shared, session, token] }
+        hasPassphrase: { type: boolean }
+        passkeys: { type: integer, minimum: 0 }
+        classes:
+          type: array
+          items:
+            type: object
+            required: [classCode, role]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              role: { $ref: '#/components/schemas/ClassRole' }
+    Member:
+      type: object
+      required: [userId, name, role, disabled, addedAt]
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/ClassRole' }
+        disabled: { type: boolean }
+        addedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    Invite:
+      type: object
+      required: [id, role, createdAt, expiresAt, used]
+      properties:
+        id: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+        classRole: { $ref: '#/components/schemas/ClassRole' }
+        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        used: { type: boolean }
+    Passkey:
+      type: object
+      required: [id, label, createdAt, backedUp]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        lastUsedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        backedUp: { type: boolean }
+    ApiToken:
+      type: object
+      required: [id, label, createdAt]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        lastUsedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    AuditEntry:
+      type: object
+      required: [at, userName, action, detail]
+      properties:
+        at: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        userName: { type: string }
+        action:
+          type: string
+          description: >-
+            sign_in, sign_out, invite_created, invite_redeemed, invite_revoked, passkey_added, passkey_removed,
+            passphrase_changed, token_created, token_revoked, user_updated, member_added, member_removed, class_created,
+            chapter_created, source_uploaded, draft_generated, draft_saved, approved, second_review, build_started,
+            published, reply_sent. New values may be added.
+        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+        chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+        detail: { type: object }
     ChapterProject:
       type: object
       required: [classCode, chapterId, title, status, sourceIds, draftRevision]

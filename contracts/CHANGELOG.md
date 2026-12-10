@@ -2,6 +2,24 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## 1.1.0 (2026-12-10), teacher accounts, roles and activity log (plan 6.2)
+
+- **studio-api.yaml** (version 1.1.0). New sign-in methods next to the shared token: the `alp_studio_session` cookie
+  (HttpOnly, SameSite=Lax; writes need `X-Studio-Client: web`) and personal API tokens (`Bearer alp_...`). The shared
+  `STUDIO_TOKEN` keeps working in local mode and is refused when `STUDIO_MODE=production`.
+- New routes: `/v1/auth/config`, `/v1/auth/invites/redeem`, `/v1/auth/passphrase`, `/v1/auth/passkey/options`,
+  `/v1/auth/passkey`, `/v1/auth/logout`, `/v1/me` (+ `/passphrase`, `/passkeys`, `/tokens`), `/v1/users`, `/v1/invites`,
+  `/v1/classes/{classCode}/members`, `/v1/classes/{classCode}/audit`, `/v1/audit`, and
+  `POST /v1/classes/{classCode}/chapters/{chapterId}/second-review`.
+- Class routes now check membership for accounts: a non-member gets `404`, a reviewer gets `403` on changes. Behaviour with the
+  shared token is unchanged.
+- `approve`: with an account, `approvedBy` is the signed-in person and the body is `{}`; the second reviewer signs off later
+  with their own account. With the shared token the body is unchanged.
+- `Lock.holderName` and the `423` problem's `holderName`: who holds the chapter. Additive.
+- Review canvas (plan 5.2): `GET /v1/classes/{classCode}/chapters/{chapterId}/draft/baselines` returns the sentence texts of
+  the AI draft and of the last published draft (`Baselines`), so the studio can show a word diff and "revert to AI".
+- Learner-facing public routes and all JSON schemas are unchanged.
+
 ## 1.0.3 (2026-12-10), registry layout v2 (plan 6.12)
 
 - **registry.yaml**: new admin route `POST /v1/classes/{classCode}/packs` stores a pack under its class

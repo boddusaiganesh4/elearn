@@ -1,57 +1,10 @@
 import crypto from "node:crypto";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
-import type { FieldError } from "@/lib/schemas";
+import { ApiError, fail, TITLES, type ProblemCode } from "@/lib/http-errors";
+import { authenticate, CLIENT_HEADER, PUBLIC_ACTOR, requireAdmin, requireClassRole, resetAuthThrottle, type Actor, type Need } from "@/lib/auth/core";
 
-export type ProblemCode =
-  | "validation_failed"
-  | "not_found"
-  | "unauthorized"
-  | "forbidden"
-  | "conflict"
-  | "locked"
-  | "quota_exhausted"
-  | "upstream_unavailable"
-  | "unsupported_media"
-  | "payload_too_large"
-  | "hash_mismatch"
-  | "schema_mismatch"
-  | "internal_error";
-
-const TITLES: Record<ProblemCode, string> = {
-  validation_failed: "The request is not valid",
-  not_found: "Not found",
-  unauthorized: "Sign in again",
-  forbidden: "Not allowed",
-  conflict: "Conflict with the current state",
-  locked: "Locked by another editor",
-  quota_exhausted: "Too many requests",
-  upstream_unavailable: "A required service is unavailable",
-  unsupported_media: "Unsupported file type",
-  payload_too_large: "Too large",
-  hash_mismatch: "Hash mismatch",
-  schema_mismatch: "Schema mismatch",
-  internal_error: "Something went wrong",
-};
-
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: ProblemCode,
-    detail: string,
-    public extra: { errors?: FieldError[]; retryAfterSeconds?: number; [k: string]: unknown } = {},
-  ) {
-    super(detail);
-  }
-}
-
-export const fail = {
-  validation: (detail: string, errors?: FieldError[]) => new ApiError(422, "validation_failed", detail, { errors }),
-  notFound: (detail: string) => new ApiError(404, "not_found", detail),
-  conflict: (detail: string) => new ApiError(409, "conflict", detail),
-  locked: (detail: string, extra: Record<string, unknown> = {}) => new ApiError(423, "locked", detail, extra),
-  upstream: (detail: string) => new ApiError(503, "upstream_unavailable", detail),
-};
+export { ApiError, fail, type ProblemCode } from "@/lib/http-errors";
 
 function corsHeaders(req: Request, isPublic: boolean): Record<string, string> {
   const origin = req.headers.get("origin");
@@ -59,7 +12,7 @@ function corsHeaders(req: Request, isPublic: boolean): Record<string, string> {
   if (!allowed) return {};
   return {
     "Access-Control-Allow-Origin": allowed,
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, X-Lock-Holder, X-Request-Id",
+    "Access-Control-Allow-Headers": `Authorization, Content-Type, If-Match, X-Lock-Holder, X-Request-Id, ${CLIENT_HEADER}`,
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Expose-Headers": "ETag, X-Request-Id, Retry-After",
     Vary: "Origin",
@@ -89,39 +42,7 @@ export function noContent() {
   return new Response(null, { status: 204 });
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const ha = crypto.createHash("sha256").update(a).digest();
-  const hb = crypto.createHash("sha256").update(b).digest();
-  return crypto.timingSafeEqual(ha, hb);
-}
-
-// Slow down token guessing: after 10 wrong tokens in a minute from one address the answer is 429 until the window passes.
-const FAILED_AUTH_LIMIT = 10;
-const FAILED_AUTH_WINDOW_MS = 60_000;
-const failedAuth = new Map<string, number[]>();
-export const resetAuthThrottle = () => failedAuth.clear();
-
-function clientKey(req: Request): string {
-  return (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim() || "local";
-}
-
-export function checkTeacherAuth(req: Request) {
-  const key = clientKey(req);
-  const now = Date.now();
-  const recent = (failedAuth.get(key) ?? []).filter((t) => now - t < FAILED_AUTH_WINDOW_MS);
-  if (recent.length >= FAILED_AUTH_LIMIT) {
-    const retry = Math.max(1, Math.ceil((FAILED_AUTH_WINDOW_MS - (now - recent[0])) / 1000));
-    throw new ApiError(429, "quota_exhausted", "Too many wrong tokens. Wait a minute and try again.", { retryAfterSeconds: retry });
-  }
-  const header = req.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  if (!token || !safeEqual(token, env().studioToken)) {
-    recent.push(now);
-    failedAuth.set(key, recent);
-    throw new ApiError(401, "unauthorized", "Missing or wrong teacher token.");
-  }
-  failedAuth.delete(key);
-}
+export { resetAuthThrottle };
 
 export async function readJson(req: Request): Promise<unknown> {
   try {
@@ -131,8 +52,14 @@ export async function readJson(req: Request): Promise<unknown> {
   }
 }
 
-type Handler<P> = (req: Request, ctx: { params: P; requestId: string }) => Promise<Response>;
-type Options = { public?: boolean };
+export type RouteCtx<P> = { params: P; requestId: string; actor: Actor };
+type Handler<P> = (req: Request, ctx: RouteCtx<P>) => Promise<Response>;
+/**
+ * public: no sign-in (learner routes, health, sign-in itself).
+ * need: for routes under /v1/classes/{classCode}, the class role required ("member" reads, "teacher" changes). Admins pass.
+ * admin: only school admins.
+ */
+type Options = { public?: boolean; need?: Need; admin?: boolean };
 
 /** Wraps a route: auth, request id, CORS, uniform application/problem+json errors, JSON-line logging. */
 export function route<P = Record<string, never>>(handler: Handler<P>, options: Options = {}) {
@@ -141,16 +68,23 @@ export function route<P = Record<string, never>>(handler: Handler<P>, options: O
     const started = Date.now();
     let res: Response;
     try {
-      if (!options.public) checkTeacherAuth(req);
-      const params = (ctx ? await ctx.params : {}) as P;
-      res = await handler(req, { params, requestId });
+      // Next passes a context even to routes without URL parameters; its params are then undefined.
+      const params = ((ctx ? await ctx.params : undefined) ?? {}) as P;
+      let actor = PUBLIC_ACTOR;
+      if (!options.public) {
+        actor = await authenticate(req);
+        if (options.admin) requireAdmin(actor);
+        const classCode = (params as { classCode?: unknown }).classCode;
+        if (options.need && typeof classCode === "string") await requireClassRole(actor, classCode, options.need);
+      }
+      res = await handler(req, { params, requestId, actor });
     } catch (e) {
       if (e instanceof ApiError) {
         const { errors, retryAfterSeconds, ...rest } = e.extra;
         const headers: Record<string, string> = retryAfterSeconds !== undefined ? { "Retry-After": String(retryAfterSeconds) } : {};
         res = problemResponse(e.status, e.code, e.message, { errors, retryAfterSeconds, ...rest }, headers);
       } else {
-        log("error", "unhandled error", requestId, { error: e instanceof Error ? e.name : "unknown" });
+        log("error", "unhandled error", requestId, { error: e instanceof Error ? e.name : "unknown", detail: e instanceof Error ? `${e.message} @ ${e.stack?.split("\n")[1]?.trim() ?? ""}` : undefined });
         res = problemResponse(500, "internal_error", "Unexpected error. Quote the request id when asking for help.");
       }
     }

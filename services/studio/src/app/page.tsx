@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading } from "@/components/common";
 import { get, post } from "@/lib/web/api";
 import type { ClassView } from "@/lib/types";
+import { isAccount, useMe } from "@/lib/web/me";
 
 export const LANGUAGES: [string, string][] = [
   ["hi", "Hindi"], ["kn", "Kannada"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["bn", "Bengali"],
@@ -13,6 +14,7 @@ export const LANGUAGES: [string, string][] = [
 ];
 
 export default function Classes() {
+  const me = useMe();
   const [list, setList] = useState<ClassView[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export default function Classes() {
             ))
           )}
         </section>
-        <form className="card" onSubmit={create} aria-labelledby="new-h">
+        {me?.role !== "reviewer" && <form className="card" onSubmit={create} aria-labelledby="new-h">
           <h2 id="new-h">{t("newClass")}</h2>
           <Field id="cn" label={t("className")}><input id="cn" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field id="cs" label={t("subject")}><input id="cs" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
@@ -64,9 +66,9 @@ export default function Classes() {
               {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </Field>
-          <Field id="ct" label={t("teacherName")}><input id="ct" value={form.teacherName} onChange={(e) => setForm({ ...form, teacherName: e.target.value })} /></Field>
+          {!isAccount(me) && <Field id="ct" label={t("teacherName")}><input id="ct" value={form.teacherName} onChange={(e) => setForm({ ...form, teacherName: e.target.value })} /></Field>}
           <button className="primary" disabled={busy}>{t("create")}</button>
-        </form>
+        </form>}
       </div>
     </div>
   );

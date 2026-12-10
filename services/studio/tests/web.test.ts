@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode, toMarkdown } from "@/lib/web/outline";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers } from "@/lib/web/flags";
 import { plainText, splitMarkers } from "@/lib/web/markers";
+import { lensOf, stepQueue, triageQueue, wordDiff } from "@/lib/web/review";
 import { goldenDraft } from "./helpers";
 import type { MindNode } from "@/lib/types";
 
@@ -95,5 +96,88 @@ describe("term markers", () => {
     expect(splitMarkers("a [[chlorophyll|क्लोरोफिल]] b")).toEqual([{ text: "a " }, { text: "क्लोरोफिल", termId: "chlorophyll" }, { text: " b" }]);
     expect(plainText("x [[t-1|y]] z")).toBe("x y z");
     expect(plainText("no markers")).toBe("no markers");
+  });
+});
+
+describe("review canvas", () => {
+  const draft = () => {
+    const d = goldenDraft();
+    for (const p of d.content.paragraphs) for (const s of p.sentences) { s.status = "draft"; s.confidence = 0.9; }
+    d.flags = [
+      { id: "f-term", kind: "term_not_locked", message: "term", paragraphId: "p003" },
+      { id: "f-num", kind: "number_mismatch", message: "12 became 21", sentenceId: "p004.s01" },
+      { id: "f-low", kind: "low_confidence", message: "check", sentenceId: "p002.s01" },
+      { id: "f-cite", kind: "missing_citation", message: "no source", sentenceId: "p004.s01" },
+      { id: "f-done", kind: "number_mismatch", message: "fixed", sentenceId: "p001.s01", resolved: true },
+    ];
+    d.content.paragraphs[4].sentences[0].status = "flagged";
+    d.content.paragraphs[2].sentences[1].confidence = 0.4;
+    return d;
+  };
+
+  it("orders open items by risk, then reading order, one item per sentence", () => {
+    const q = triageQueue(draft());
+    expect(q.map((x) => `${x.key}:${x.kinds.join("+")}`)).toEqual([
+      "p004.s01:number_mismatch+missing_citation",
+      "p005.s01:flagged_sentence",
+      "p002.s01:low_confidence",
+      "p003.s02:low_confidence",
+      "p003:term_not_locked",
+    ]);
+    expect(q[0]).toMatchObject({ blocking: true, flagIds: ["f-num", "f-cite"] });
+    expect(q[3]).toMatchObject({ flagIds: [], messages: ["Confidence 40%"] });
+  });
+
+  it("a verified sentence leaves the queue even with low confidence; J and K wrap round", () => {
+    const d = draft();
+    d.content.paragraphs[2].sentences[1].status = "verified";
+    const q = triageQueue(d);
+    expect(q.some((x) => x.key === "p003.s02")).toBe(false);
+    expect(stepQueue(q, undefined, 1)?.key).toBe("p004.s01");
+    expect(stepQueue(q, undefined, -1)?.key).toBe("p003");
+    expect(stepQueue(q, "p004.s01", -1)?.key).toBe("p003");
+    expect(stepQueue(q, "p003", 1)?.key).toBe("p004.s01");
+    expect(stepQueue([], "x", 1)).toBeUndefined();
+  });
+
+  it("diffs words, keeps spaces, and handles Devanagari", () => {
+    expect(wordDiff("a b c", "a b c")).toEqual([{ op: "same", text: "a b c" }]);
+    expect(wordDiff("the leaf makes food", "the green leaf makes sugar")).toEqual([
+      { op: "same", text: "the " },
+      { op: "ins", text: "green " },
+      { op: "same", text: "leaf makes " },
+      { op: "del", text: "food" },
+      { op: "ins", text: "sugar" },
+    ]);
+    const d = wordDiff("पौधे भोजन बनाते हैं", "पौधे अपना भोजन बनाते हैं");
+    expect(d.filter((x) => x.op === "ins").map((x) => x.text.trim())).toEqual(["अपना"]);
+    expect(d.filter((x) => x.op !== "ins").map((x) => x.text).join("")).toBe("पौधे भोजन बनाते हैं");
+    expect(wordDiff("", "new")).toEqual([{ op: "ins", text: "new" }]);
+  });
+
+  it("the lens gives every state an icon and words, not only a colour", () => {
+    const s = draft().content.paragraphs[2].sentences[1];
+    expect(lensOf(s)).toEqual({ tone: "low", icon: "◔", label: "lensLow", pct: 40 });
+    expect(lensOf({ ...s, status: "verified" }).label).toBe("lensVerified");
+    expect(lensOf({ ...s, status: "flagged" }).icon).toBe("⚑");
+    expect(lensOf({ ...s, confidence: undefined }).label).toBe("lensDraft");
+  });
+});
+
+describe("review canvas actions", () => {
+  it("verifying settles the sentence's flags; F toggles a colleague flag", async () => {
+    const { verifySentence, flagSentence } = await import("@/lib/web/review");
+    const d = goldenDraft();
+    d.flags = [
+      { id: "a", kind: "number_mismatch", message: "x", sentenceId: "p002.s01" },
+      { id: "b", kind: "low_confidence", message: "y", sentenceId: "p003.s01" },
+    ];
+    verifySentence(d, "p002.s01");
+    expect(d.content.paragraphs[1].sentences[0].status).toBe("verified");
+    expect(d.flags.map((f) => !!f.resolved)).toEqual([true, false]);
+    flagSentence(d, "p003.s01");
+    expect(d.content.paragraphs[2].sentences[0].status).toBe("flagged");
+    flagSentence(d, "p003.s01");
+    expect(d.content.paragraphs[2].sentences[0].status).toBe("draft");
   });
 });

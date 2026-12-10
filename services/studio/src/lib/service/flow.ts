@@ -161,7 +161,7 @@ async function storeDraft(expected: string, classCode: string, chapterId: string
     await tx.insert(drafts).values({ classCode, chapterId, revision, body });
     await tx
       .update(chapters)
-      .set({ status: "draft_ready", draftRevision: revision, job: mirror(job), error: null, updatedAt: new Date() })
+      .set({ status: "draft_ready", draftRevision: revision, aiRevision: revision, job: mirror(job), error: null, updatedAt: new Date() })
       .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
   });
 }

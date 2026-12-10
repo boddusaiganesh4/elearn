@@ -15,10 +15,14 @@ const base = () => process.env.NEXT_PUBLIC_STUDIO_API_URL ?? "";
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<{ data: T; headers: Headers }> {
   const { json, headers, ...rest } = init;
+  const token = getToken();
   const res = await fetch(`${base()}${path}`, {
+    credentials: "same-origin",
     ...rest,
     headers: {
-      Authorization: `Bearer ${getToken()}`,
+      // Signed-in people use an HttpOnly session cookie; the shared token (local use only) travels as a bearer token.
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      "X-Studio-Client": "web",
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(headers as Record<string, string> | undefined),
     },
@@ -40,6 +44,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
 export const get = <T,>(path: string) => api<T>(path).then((r) => r.data);
 export const post = <T,>(path: string, json?: unknown) => api<T>(path, { method: "POST", ...(json !== undefined ? { json } : {}) }).then((r) => r.data);
+export const put = <T,>(path: string, json?: unknown) => api<T>(path, { method: "PUT", ...(json !== undefined ? { json } : {}) }).then((r) => r.data);
+export const patch = <T,>(path: string, json?: unknown) => api<T>(path, { method: "PATCH", json }).then((r) => r.data);
+export const del = (path: string) => api<void>(path, { method: "DELETE" }).then(() => undefined);
 
 export const chapterPath = (classCode: string, chapterId: string) => `/v1/classes/${classCode}/chapters/${chapterId}`;
 

@@ -5,7 +5,8 @@ import { t } from "@/i18n";
 import { Dictate, Field } from "@/components/common";
 import { ParagraphPicker } from "@/components/ParagraphPicker";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode } from "@/lib/web/outline";
-import type { Draft, Paragraph } from "@/lib/types";
+import { flagSentence, lensOf, verifySentence, wordDiff } from "@/lib/web/review";
+import type { Baseline, Draft, Paragraph } from "@/lib/types";
 
 export type EditorProps = { draft: Draft; update: (fn: (d: Draft) => void) => void; readOnly: boolean };
 
@@ -13,48 +14,102 @@ const lang = (d: Draft) => d.content.targetLanguage;
 
 // ------------------------------------------------------------------ chapter text
 
-export function TextEditor({ draft, update, readOnly, level, target }: EditorProps & { level: "standard" | "simple"; target?: string }) {
+/** Review canvas options for the chapter text (plan 5.2). */
+export type ReviewView = {
+  /** Sentence texts to compare against (the AI draft or the last published draft); undefined = no comparison. */
+  baseline?: Baseline;
+  compare: "off" | "ai" | "published";
+  lens: boolean;
+  changedOnly: boolean;
+};
+
+function DiffText({ before, after, label }: { before: string; after: string; label: string }) {
+  return (
+    <p className="diff" aria-label={label}>
+      {wordDiff(before, after).map((part, i) =>
+        part.op === "same" ? <span key={i}>{part.text}</span>
+          : part.op === "del" ? <del key={i}><span className="sr-only">{t("diffRemoved")} </span>{part.text}</del>
+          : <ins key={i}><span className="sr-only">{t("diffAdded")} </span>{part.text}</ins>,
+      )}
+    </p>
+  );
+}
+
+export function TextEditor({ draft, update, readOnly, level, target, review }: EditorProps & { level: "standard" | "simple"; target?: string; review?: ReviewView }) {
+  // Per-sentence undo for this visit: the text before each focus, revert or dictation.
+  const [history, setHistory] = useState<Record<string, string[]>>({});
+  const remember = (key: string, text: string) =>
+    setHistory((h) => {
+      const stack = h[key] ?? [];
+      return stack[stack.length - 1] === text ? h : { ...h, [key]: [...stack.slice(-19), text] };
+    });
+  const base = review?.compare !== "off" ? review?.baseline : undefined;
+  const changed = (id: string, text: string) => !!base?.sentences[id] && base.sentences[id][level] !== text;
+  const diffLabel = review?.compare === "published" ? t("diffSincePublished") : t("diffSinceAi");
+  const revertLabel = review?.compare === "published" ? t("revertPublished") : t("revertAi");
+  const paragraphs = draft.content.paragraphs.filter((p) => !review?.changedOnly || p.sentences.some((s) => changed(s.id, s[level])));
+
+  if (review?.changedOnly && paragraphs.length === 0) return <p className="muted" role="status">{t("noChanges")}</p>;
   return (
     <div>
-      {draft.content.paragraphs.map((p, pi) => (
-        <section key={p.id} id={`para-${p.id}`} aria-label={`Paragraph ${p.id}`}>
-          <div className="row" style={{ marginTop: 12 }}>
-            <strong>{p.id}</strong>
-            <label style={{ fontWeight: 400 }}>
-              <span className="sr-only">{t("paragraphKind")} {p.id}</span>
-              <select disabled={readOnly} value={p.kind} onChange={(e) => update((d) => { d.content.paragraphs[pi].kind = e.target.value as Paragraph["kind"]; if (e.target.value !== "heading") delete d.content.paragraphs[pi].headingLevel; else d.content.paragraphs[pi].headingLevel ??= 2; })} style={{ width: "auto" }}>
-                {["heading", "text", "list_item", "equation", "figure"].map((k) => <option key={k}>{k}</option>)}
-              </select>
-            </label>
-            {p.kind === "heading" && (
+      {paragraphs.map((p) => {
+        const pi = draft.content.paragraphs.indexOf(p);
+        return (
+          <section key={p.id} id={`para-${p.id}`} aria-label={`Paragraph ${p.id}`}>
+            <div className="row" style={{ marginTop: 12 }}>
+              <strong>{p.id}</strong>
               <label style={{ fontWeight: 400 }}>
-                <span className="sr-only">{t("headingLevel")} {p.id}</span>
-                <select disabled={readOnly} value={p.headingLevel ?? 2} onChange={(e) => update((d) => { d.content.paragraphs[pi].headingLevel = Number(e.target.value); })} style={{ width: "auto" }}>
-                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>H{n}</option>)}
+                <span className="sr-only">{t("paragraphKind")} {p.id}</span>
+                <select disabled={readOnly} value={p.kind} onChange={(e) => update((d) => { d.content.paragraphs[pi].kind = e.target.value as Paragraph["kind"]; if (e.target.value !== "heading") delete d.content.paragraphs[pi].headingLevel; else d.content.paragraphs[pi].headingLevel ??= 2; })} style={{ width: "auto" }}>
+                  {["heading", "text", "list_item", "equation", "figure"].map((k) => <option key={k}>{k}</option>)}
                 </select>
               </label>
-            )}
-          </div>
-          {p.sentences.map((s, si) => {
-            const fid = `s-${s.id}`;
-            const setText = (text: string) => update((d) => { d.content.paragraphs[pi].sentences[si][level] = text; });
-            return (
-              <div className={`pair${target === s.id ? " target" : ""}`} key={s.id} id={`sent-${s.id}`}>
-                <div className="src"><span className="hint">{s.id}</span><p lang="en" style={{ margin: 0 }}>{s.source}</p></div>
-                <div>
-                  <label htmlFor={fid}>{level === "standard" ? t("levelStandard") : t("levelSimple")} · {s.id}</label>
-                  <textarea id={fid} lang={lang(draft)} readOnly={readOnly} value={s[level]} onChange={(e) => setText(e.target.value)} />
-                  <div className="row">
-                    <span className={`chip ${s.status === "verified" ? "ok" : s.status === "flagged" ? "bad" : "warn"}`}>{s.status === "verified" ? `✓ ${t("verified")}` : s.status === "flagged" ? `⚑ ${t("flaggedLabel")}` : t("needsReview")}</span>
-                    {!readOnly && s.status !== "verified" && <button className="small" onClick={() => update((d) => { d.content.paragraphs[pi].sentences[si].status = "verified"; })}>{t("markVerified")}</button>}
-                    {!readOnly && <Dictate lang={lang(draft)} onText={(x) => setText(`${s[level]} ${x}`.trim())} />}
+              {p.kind === "heading" && (
+                <label style={{ fontWeight: 400 }}>
+                  <span className="sr-only">{t("headingLevel")} {p.id}</span>
+                  <select disabled={readOnly} value={p.headingLevel ?? 2} onChange={(e) => update((d) => { d.content.paragraphs[pi].headingLevel = Number(e.target.value); })} style={{ width: "auto" }}>
+                    {[1, 2, 3, 4].map((n) => <option key={n} value={n}>H{n}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+            {p.sentences.map((s, si) => {
+              if (review?.changedOnly && !changed(s.id, s[level])) return null;
+              const fid = `s-${s.id}`;
+              const key = `${s.id}:${level}`;
+              const setText = (text: string) => update((d) => { d.content.paragraphs[pi].sentences[si][level] = text; });
+              const lens = lensOf(s);
+              const was = base?.sentences[s.id]?.[level];
+              const undoTo = [...(history[key] ?? [])].reverse().find((x) => x !== s[level]);
+              return (
+                <div className={`pair${target === s.id ? " target" : ""}${review?.lens ? ` lens-${lens.tone}` : ""}`} key={s.id} id={`sent-${s.id}`} tabIndex={-1}>
+                  <div className="src"><span className="hint">{s.id}</span><p lang="en" style={{ margin: 0 }}>{s.source}</p></div>
+                  <div>
+                    <label htmlFor={fid}>{level === "standard" ? t("levelStandard") : t("levelSimple")} · {s.id}</label>
+                    <textarea id={fid} lang={lang(draft)} readOnly={readOnly} value={s[level]}
+                      onFocus={() => remember(key, s[level])}
+                      onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); document.getElementById(`sent-${s.id}`)?.focus(); } }}
+                      onChange={(e) => setText(e.target.value)} />
+                    {was !== undefined && was !== s[level] && <DiffText before={was} after={s[level]} label={diffLabel} />}
+                    <div className="row">
+                      {review?.lens ? (
+                        <span className={`chip lens-chip lens-${lens.tone}`}><span aria-hidden="true">{lens.icon}</span> {t(lens.label, { pct: lens.pct ?? "" })}</span>
+                      ) : (
+                        <span className={`chip ${s.status === "verified" ? "ok" : s.status === "flagged" ? "bad" : "warn"}`}>{s.status === "verified" ? `✓ ${t("verified")}` : s.status === "flagged" ? `⚑ ${t("flaggedLabel")}` : t("needsReview")}</span>
+                      )}
+                      {!readOnly && s.status !== "verified" && <button className="small" onClick={() => update((d) => verifySentence(d, s.id))}>{t("markVerified")} <kbd>V</kbd></button>}
+                      {!readOnly && <button className="small" aria-pressed={s.status === "flagged"} onClick={() => update((d) => flagSentence(d, s.id))}>{s.status === "flagged" ? t("unflag") : t("flagColleague")} <kbd>F</kbd></button>}
+                      {!readOnly && was !== undefined && was !== s[level] && <button className="small" onClick={() => { remember(key, s[level]); setText(was); }}>{revertLabel}</button>}
+                      {!readOnly && undoTo !== undefined && <button className="small" onClick={() => { setText(undoTo); setHistory((h) => ({ ...h, [key]: (h[key] ?? []).filter((x) => x !== undoTo) })); }}>{t("undoSentence")}</button>}
+                      {!readOnly && <Dictate lang={lang(draft)} onText={(x) => { remember(key, s[level]); setText(`${s[level]} ${x}`.trim()); }} />}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </section>
-      ))}
+              );
+            })}
+          </section>
+        );
+      })}
     </div>
   );
 }

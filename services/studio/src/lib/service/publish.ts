@@ -48,6 +48,6 @@ export async function publish(classCode: string, chapterId: string, body: unknow
     const detail = e instanceof UpstreamError ? ` (${e.problem.code ?? e.problem.status})` : "";
     throw new ApiError(503, "upstream_unavailable", `The registry did not accept the pack${detail}. Nothing was published; try again in a minute.`);
   }
-  await setChapter(classCode, chapterId, { status: "published", publishedVersion: version, error: null });
+  await setChapter(classCode, chapterId, { status: "published", publishedVersion: version, publishedRevision: row.draftRevision, error: null });
   return { chapterId, version, manifestUrl };
 }

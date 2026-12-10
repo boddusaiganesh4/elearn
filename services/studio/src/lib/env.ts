@@ -17,5 +17,13 @@ export function env() {
       .filter(Boolean),
     pollIntervalMs: num(process.env.POLL_INTERVAL_MS, 2000),
     eventsRatePerMin: num(process.env.EVENTS_RATE_PER_MIN, 120),
+    /** "production" turns the shared STUDIO_TOKEN off: everyone signs in with their own account (plan 6.2). */
+    production: process.env.STUDIO_MODE === "production",
+    /** Where the studio is served, for passkeys: the origin the browser shows, and the domain (RP ID) passkeys are bound to. */
+    origin: (process.env.STUDIO_ORIGIN ?? "http://localhost:8102").replace(/\/$/, ""),
+    rpId: process.env.STUDIO_RP_ID ?? new URL(process.env.STUDIO_ORIGIN ?? "http://localhost:8102").hostname,
+    rpName: process.env.STUDIO_RP_NAME ?? "eLearn Studio",
+    sessionHours: num(process.env.STUDIO_SESSION_HOURS, 12),
+    dataDir: process.env.DATA_DIR ?? "./data/studio",
   };
 }

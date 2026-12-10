@@ -45,7 +45,7 @@ export async function toProject(row: ChapterRow): Promise<ChapterProject> {
     sourceIds: row.sourceIds,
     draftRevision: row.draftRevision,
     ...(row.publishedVersion ? { publishedVersion: row.publishedVersion } : {}),
-    ...(lock ? { lock: { holder: lock.holder, expiresAt: lock.expiresAt.toISOString() } } : {}),
+    ...(lock ? { lock: { holder: lock.holder, expiresAt: lock.expiresAt.toISOString(), ...(lock.userName ? { holderName: lock.userName } : {}) } } : {}),
     ...(row.job ? { job: row.job } : {}),
     license: row.license,
     ...(row.error ? { error: row.error } : {}),

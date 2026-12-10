@@ -14,6 +14,7 @@ import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]
 import * as sourcesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/route";
 import * as generateRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/generate/route";
 import * as draftRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/route";
+import * as baselinesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/baselines/route";
 import * as lockRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/lock/route";
 import * as approveRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/approve/route";
 import * as buildRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/build/route";
@@ -76,6 +77,7 @@ class Chapter {
   };
   generate = (body: unknown = {}) => call(generateRoute.POST, request("POST", `${this.base()}/draft/generate`, body), this.p());
   draft = () => call(draftRoute.GET, request("GET", `${this.base()}/draft`), this.p());
+  baselines = () => call(baselinesRoute.GET, request("GET", `${this.base()}/draft/baselines`), this.p());
   lock = (holder = this.holder) => call(lockRoute.POST, request("POST", `${this.base()}/lock`, { holder }), this.p());
   unlock = (holder = this.holder) => call(lockRoute.DELETE, request("DELETE", `${this.base()}/lock?holder=${holder}`), this.p());
   save = (body: unknown, revision: number, holder: string | null = this.holder) =>
@@ -212,6 +214,13 @@ describe("teacher journey", () => {
     expect(draft.headers.get("etag")).toBe('"1"');
     expect(draft.body.revision).toBe(1);
 
+    const aiText = draft.body.content.paragraphs[1].sentences[0].simple;
+    const first = await c.baselines();
+    expect(first.status).toBe(200);
+    expect(openapiErrors("Baselines", first.body)).toEqual([]);
+    expect(first.body.ai.revision).toBe(1);
+    expect(first.body.published).toBeUndefined();
+
     expect((await c.lock()).status).toBe(200);
     const edited = await editedDraft(c, (d) => { d.content.paragraphs[1].sentences[0].simple = "बदला हुआ वाक्य।"; });
     const saved = await c.save(edited, 1);
@@ -219,6 +228,8 @@ describe("teacher journey", () => {
     expect(saved.headers.get("etag")).toBe('"2"');
     expect(saved.body.review.status).toBe("in_review");
     expect((await c.get()).body.status).toBe("in_review");
+    // the AI baseline keeps the AI text after the teacher edits
+    expect((await c.baselines()).body.ai.sentences["p002.s01"].simple).toBe(aiText);
 
     const approved = await c.approve({ approvedBy: "Mrs. Lakshmi", secondReviewer: "Mr. Rao" });
     expect(approved.status).toBe(200);
@@ -238,6 +249,11 @@ describe("teacher journey", () => {
     expect(reg.state.stored).toBeGreaterThan(0);
     expect(reg.state.packPaths.at(-1)).toBe(`/v1/classes/${code}/packs`); // layout v2: the pack belongs to this class
     expect((await c.get()).body).toMatchObject({ status: "published", publishedVersion: 1 });
+    const after = (await c.baselines()).body;
+    expect(after.ai.revision).toBe(1);
+    expect(after.published.revision).toBe((await c.get()).body.draftRevision);
+    expect(after.published.sentences["p002.s01"].simple).toBe("बदला हुआ वाक्य।");
+    expect(openapiErrors("Baselines", after)).toEqual([]);
   });
 
   it("failed draft shows the problem and can be retried with a new idempotency key", async () => {
