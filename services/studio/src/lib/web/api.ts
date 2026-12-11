@@ -1,4 +1,3 @@
-import { clearToken, getToken } from "@/lib/web/session";
 import type { ProblemBody } from "@/lib/types";
 
 /** Thin fetch client. Clients branch on problem.code, never on text. */
@@ -15,13 +14,11 @@ const base = () => process.env.NEXT_PUBLIC_STUDIO_API_URL ?? "";
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<{ data: T; headers: Headers }> {
   const { json, headers, ...rest } = init;
-  const token = getToken();
   const res = await fetch(`${base()}${path}`, {
     credentials: "same-origin",
     ...rest,
     headers: {
-      // Signed-in people use an HttpOnly session cookie; the shared token (local use only) travels as a bearer token.
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // Signed-in people hold an HttpOnly session cookie; this header marks requests from the studio page.
       "X-Studio-Client": "web",
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(headers as Record<string, string> | undefined),
@@ -32,10 +29,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    if (res.status === 401) {
-      clearToken();
+    const open = typeof window !== "undefined" && ["/login", "/reset"].some((p) => window.location.pathname.startsWith(p));
+    if (res.status === 401 && !open) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- outside React: hard redirect clears all state
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) window.location.assign("/login");
+      window.location.assign("/login");
     }
     throw new ApiProblem(body ?? { type: "about:blank", title: "Request failed", status: res.status });
   }

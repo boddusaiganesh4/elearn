@@ -11,11 +11,11 @@ import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/ap
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
 import { flagSentence, stepQueue, triageQueue, verifySentence } from "@/lib/web/review";
 import { outlineProblems } from "@/lib/web/outline";
-import { getToken, tabHolder } from "@/lib/web/session";
+import { tabHolder } from "@/lib/web/session";
 import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
 import { useSizeClass } from "@/lib/web/sizeClass";
-import { classRoleOf, isAccount, useMe } from "@/lib/web/me";
+import { classRoleOf, useMe } from "@/lib/web/me";
 import type { Baselines, ChapterProject, ClassView, Draft } from "@/lib/types";
 
 const TABS = ["text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
@@ -49,7 +49,6 @@ function currentStep(status: ChapterProject["status"]): number {
 export function Workspace({ classCode, chapterId }: { classCode: string; chapterId: string }) {
   const base = chapterPath(classCode, chapterId);
   const me = useMe();
-  const account = isAccount(me);
   const isReviewer = classRoleOf(me, classCode) === "reviewer";
   const [chapter, setChapter] = useState<ChapterProject | null>(null);
   const [cls, setCls] = useState<ClassView | null>(null);
@@ -74,7 +73,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [showSources, setShowSources] = useState(false);
   const [edited, setEdited] = useState<Set<Tab>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ approvedBy: "", secondReviewer: "", changelog: "" });
+  const [form, setForm] = useState({ changelog: "" });
   const [published, setPublished] = useState<{ version: number } | null>(null);
 
   const draftRef = useRef<Draft | null>(null);
@@ -150,7 +149,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     if (!canEdit || !draft) return;
     void acquire();
     const id = setInterval(() => void acquire(), 60 * 1000);
-    const release = () => { const tk = getToken(); void fetch(`${base}/lock?holder=${holder.current}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: { ...(tk ? { Authorization: `Bearer ${tk}` } : {}), "X-Studio-Client": "web" } }); };
+    const release = () => { void fetch(`${base}/lock?holder=${holder.current}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: { "X-Studio-Client": "web" } }); };
     window.addEventListener("pagehide", release);
     return () => { clearInterval(id); window.removeEventListener("pagehide", release); release(); };
   }, [canEdit, draft !== null, acquire, base]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -208,7 +207,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const generate = (confirmRegenerate: boolean) => post(`${base}/draft/generate`, confirmRegenerate ? { confirmRegenerate: true } : {}).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; setShowSources(false); await loadChapter(); });
   const approve = () => run(async () => {
     await flush();
-    await post(`${base}/approve`, account ? {} : { approvedBy: form.approvedBy, ...(form.secondReviewer ? { secondReviewer: form.secondReviewer } : {}) });
+    await post(`${base}/approve`, {});
     await loadChapter(); await loadDraft(); setEditing(false);
   });
   const secondReview = () => run(async () => { await post(`${base}/second-review`); await loadChapter(); await loadDraft(); });
@@ -476,20 +475,15 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                   <div>
                     <p className="hint">{t("approveHelp")}</p>
                     {blockers > 0 && <p className="notice" role="status">{t("approveBlocked", { n: blockers })}</p>}
-                    {account ? <p>{t("approveAs", { name: me?.name ?? "" })}</p> : (
-                      <>
-                        <Field id="ab" label={t("approvedBy")}><input id="ab" value={form.approvedBy} onChange={(e) => setForm({ ...form, approvedBy: e.target.value })} /></Field>
-                        <Field id="sr" label={t("secondReviewer")}><input id="sr" value={form.secondReviewer} onChange={(e) => setForm({ ...form, secondReviewer: e.target.value })} /></Field>
-                      </>
-                    )}
-                    <button className="primary" disabled={busy || (!account && !form.approvedBy.trim()) || blockers > 0 || readOnly} onClick={() => void approve()}>1. {t("approveButton")}</button>
+                    <p>{t("approveAs", { name: me?.name ?? "" })}</p>
+                    <button className="primary" disabled={busy || blockers > 0 || readOnly} onClick={() => void approve()}>1. {t("approveButton")}</button>
                   </div>
                 )}
                 {chapter.status === "approved" && (
                   <div>
                     <p role="status">✓ {t("approvedDone", { name: draft?.review.approvedBy ?? "" })}</p>
                     {draft?.review.secondReviewer ? <p role="status">{t("secondReviewDone", { name: draft.review.secondReviewer })}</p>
-                      : account && draft && me?.name.toLowerCase() !== draft.review.approvedBy?.toLowerCase() && (
+                      : draft && me?.name.toLowerCase() !== draft.review.approvedBy?.toLowerCase() && (
                         <div>
                           <p className="hint">{t("secondReviewHelp")}</p>
                           <button disabled={busy} onClick={() => void secondReview()}>{t("secondReviewButton")}</button>

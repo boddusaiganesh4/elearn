@@ -3,7 +3,7 @@
 
   python tools/stubs.py registry   [--pack-version 1|2]   # port 8103
   python tools/stubs.py tutor                              # port 8104
-  python tools/stubs.py studio-public                      # port 8102 (POST /v1/events, GET replies)
+  python tools/stubs.py studio-public                      # port 8102 (POST /v1/events, GET replies, student sign-in)
 
 They serve the golden fixture in contracts/fixtures. They are NOT implementations: do not copy their code into a service.
 Test hooks (send as request headers): X-Stub-Fail: 429 | 503 on the tutor; the registry honours --pack-version.
@@ -129,14 +129,53 @@ class Tutor(BaseHTTPRequestHandler):
         send(self, 200, json.dumps(out, ensure_ascii=False).encode())
 
 
+# Student accounts for the learner app's sign-in (password, must change it, classes).
+# The reset token below sets a new password for forgot@school.example.
+STUDENTS = {
+    "asha@school.example": {"id": "stu-asha", "name": "Asha Kumar", "password": "green leaves cook sunlight", "must": False, "classes": ["K7M2QX"]},
+    "new@school.example": {"id": "stu-new", "name": "New Student", "password": "temp-pass-1234", "must": True, "classes": ["K7M2QX"]},
+    "lonely@school.example": {"id": "stu-lonely", "name": "No Class Yet", "password": "green leaves cook sunlight", "must": False, "classes": []},
+    "forgot@school.example": {"id": "stu-forgot", "name": "Ravi Forgot", "password": "lost and gone forever", "must": False, "classes": ["K7M2QX"]},
+}
+TOKENS = {}
+
+
 class StudioPublic(BaseHTTPRequestHandler):
     log_message = Base.log_message
     do_OPTIONS = Base.do_OPTIONS
+
+    def student(self):
+        auth = self.headers.get("Authorization", "")
+        return STUDENTS.get(TOKENS.get(auth[7:], "")) if auth.startswith("Bearer ") else None
+
+    def do_PUT(self):
+        if self.path != "/v1/me/password":
+            return problem(self, 404, "not_found", "No such route")
+        st = self.student()
+        if not st:
+            return problem(self, 401, "unauthorized", "Sign in to continue.")
+        b = Base.body_json(self)
+        if b.get("current") != st["password"]:
+            return problem(self, 422, "validation_failed", "Your current password is not right.", {"detail": "Your current password is not right.", "errors": [{"path": "/current", "message": "does not match"}]})
+        if len(b.get("password", "")) < 8:
+            return problem(self, 422, "validation_failed", "Choose a different password.", {"detail": "Choose a different password.", "errors": [{"path": "/password", "message": "must be at least 8 characters"}]})
+        st["password"], st["must"] = b["password"], False
+        send(self, 204, b"")
 
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/v1/health":
             return send(self, 200, b'{"status":"ok"}')
+        if u.path == "/v1/auth/config":
+            return send(self, 200, b'{"production":false,"emailEnabled":true,"passwordMinLength":8}')
+        if u.path == "/v1/me/classes":
+            st = self.student()
+            if not st:
+                return problem(self, 401, "unauthorized", "Sign in to continue.")
+            if st["must"]:
+                return problem(self, 403, "forbidden", "Choose a new password first.")
+            body = [{"classCode": c, "name": "Class 10 Science", "language": "hi", "role": "student"} for c in st["classes"]]
+            return send(self, 200, json.dumps(body).encode())
         if re.fullmatch(r"/v1/public/classes/[A-Z0-9]{6}/replies", u.path):
             q = parse_qs(u.query)
             if "learnerId" not in q:
@@ -147,6 +186,25 @@ class StudioPublic(BaseHTTPRequestHandler):
         problem(self, 404, "not_found", "No such route")
 
     def do_POST(self):
+        if self.path == "/v1/auth/login":
+            b = Base.body_json(self)
+            st = STUDENTS.get(str(b.get("email", "")).strip().lower())
+            if not st or b.get("password") != st["password"]:
+                return problem(self, 401, "unauthorized", "That email address and password do not match.", {"detail": "That email address and password do not match."})
+            token = f"stub-{st['id']}-{len(TOKENS)}"
+            TOKENS[token] = str(b["email"]).strip().lower()
+            user = {"id": st["id"], "name": st["name"], "email": TOKENS[token], "role": "student", "mustChangePassword": st["must"]}
+            return send(self, 200, json.dumps({"user": user, "token": token, "expiresAt": "2099-01-01T00:00:00Z"}).encode())
+        if self.path == "/v1/auth/forgot":
+            return send(self, 202, b'{"message":"If an account uses that email address, a link to reset the password is on its way."}')
+        if self.path == "/v1/auth/reset":
+            b = Base.body_json(self)
+            if b.get("token") != "stub-reset-token-0123456789":
+                return problem(self, 422, "validation_failed", "This reset link is wrong, used or expired.", {"detail": "This reset link is wrong, used or expired. Ask for a new one."})
+            STUDENTS["forgot@school.example"]["password"] = b.get("password", "")
+            return send(self, 204, b"")
+        if self.path == "/v1/auth/logout":
+            return send(self, 204, b"")
         if self.path != "/v1/events":
             return problem(self, 404, "not_found", "No such route")
         from alp_schemas import errors_for

@@ -2,25 +2,9 @@
 
 import { useState } from "react";
 import { t } from "@/i18n";
-import { ErrorAlert, fmtTime } from "@/components/common";
-import { getToken } from "@/lib/web/session";
-import type { Role } from "@/lib/web/me";
+import { ErrorAlert } from "@/components/common";
 
-export type Invite = { id: string; role: Role; classCode?: string; classRole?: string; expiresAt: string; used: boolean; code?: string };
-
-/** Shows a new invite code once, with a link that fills it in on the sign-in page. */
-export function InviteCode({ invite }: { invite: Invite }) {
-  const link = typeof window !== "undefined" ? `${window.location.origin}/login?invite=${encodeURIComponent(invite.code ?? "")}` : "";
-  return (
-    <div className="notice" role="status">
-      <p>{t("inviteMade", { role: t(`role_${invite.role}`), date: fmtTime(invite.expiresAt) })}</p>
-      <p className="code-big" aria-label={(invite.code ?? "").split("").join(" ")}>{invite.code}</p>
-      <p className="hint">{t("inviteLink")} <code className="secret">{link}</code></p>
-    </div>
-  );
-}
-
-/** Downloads a file from the API with the same credentials as api(): the session cookie or the shared token. */
+/** Downloads a file from the API with the same credentials as api(): the session cookie. */
 export function DownloadButton({ path, filename }: { path: string; filename: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -29,8 +13,7 @@ export function DownloadButton({ path, filename }: { path: string; filename: str
     setBusy(true);
     setError(null);
     try {
-      const token = getToken();
-      const res = await fetch(path, { credentials: "same-origin", headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "X-Studio-Client": "web" } });
+      const res = await fetch(path, { credentials: "same-origin", headers: { "X-Studio-Client": "web" } });
       if (!res.ok) throw new Error(`Download failed (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
       const a = Object.assign(document.createElement("a"), { href: url, download: filename });
@@ -50,5 +33,21 @@ export function DownloadButton({ path, filename }: { path: string; filename: str
       <button className="small" disabled={busy} onClick={() => void download()}>{t("downloadActivity")}</button>
       <ErrorAlert error={error} />
     </>
+  );
+}
+
+/** A temporary password, shown once, with a copy button. */
+export function ShownOnce({ message, secret }: { message: string; secret: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="notice" role="status">
+      <p>{message}</p>
+      <div className="row">
+        <code className="code-big secret-once" tabIndex={0}>{secret}</code>
+        <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(secret).then(() => setCopied(true))}>
+          {copied ? t("copied") : t("copy")}
+        </button>
+      </div>
+    </div>
   );
 }

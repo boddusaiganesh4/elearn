@@ -12,7 +12,8 @@ npx drizzle-kit push
 npm run build && npm run start
 curl localhost:3000/v1/health        # {"status":"ok"}
 ```
-Teacher token: `STUDIO_TOKEN` (default `dev-studio-token`).
+Sign-in: email and password. Local first admin `admin@elearn.local` / `elearn-admin` unless `ADMIN_EMAIL` / `ADMIN_PASSWORD` are set
+(2026-12-11: the shared `STUDIO_TOKEN`, passkeys and invite codes were removed; see `contracts/CHANGELOG.md` 2.0.0).
 
 ## How to test (real output)
 ```

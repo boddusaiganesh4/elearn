@@ -218,7 +218,18 @@ export async function startRegistryDouble() {
 
 // ------------------------------------------------------------------ request helpers
 
-export const TOKEN = "dev-studio-token";
+/** The session token of the seeded admin (see seedAdmin), sent as a bearer token like the learner app and scripts do. */
+export const TOKEN = "test-admin-session-token";
+export const ADMIN = { id: "admin-1", email: "admin@test.example", password: "admin password one", name: "Test Admin" };
+
+/** An admin account with a known session, so requests made with request() are signed in. Safe to call repeatedly. */
+export async function seedAdmin() {
+  const { db } = await import("@/db");
+  const { sessions, users } = await import("@/db/schema");
+  const { hashPassword, sha256 } = await import("@/lib/auth/core");
+  await db.insert(users).values({ id: ADMIN.id, email: ADMIN.email, name: ADMIN.name, role: "admin", passwordHash: await hashPassword(ADMIN.password) }).onConflictDoNothing();
+  await db.insert(sessions).values({ idHash: sha256(TOKEN), userId: ADMIN.id, expiresAt: new Date(Date.now() + 86_400_000) }).onConflictDoNothing();
+}
 
 export function request(method: string, url: string, body?: unknown, headers: Record<string, string> = {}, auth = true) {
   const init: RequestInit = { method, headers: { ...(auth ? { Authorization: `Bearer ${TOKEN}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers } };

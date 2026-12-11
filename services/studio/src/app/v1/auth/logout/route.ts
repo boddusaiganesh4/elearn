@@ -1,9 +1,10 @@
 import { authenticate, endSession, record } from "@/lib/auth/core";
-import { route } from "@/lib/http";
+import { preflight, route } from "@/lib/http";
 
 /** Public so an expired session can still clear its cookie. */
 export const POST = route(async (req) => {
   const actor = await authenticate(req).catch(() => null);
-  if (actor?.via === "session") await record(actor, "sign_out");
+  if (actor) await record(actor, "sign_out");
   return new Response(null, { status: 204, headers: { "Set-Cookie": await endSession(req) } });
 }, { public: true });
+export const OPTIONS = preflight(true);

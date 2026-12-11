@@ -58,8 +58,12 @@ type Handler<P> = (req: Request, ctx: RouteCtx<P>) => Promise<Response>;
  * public: no sign-in (learner routes, health, sign-in itself).
  * need: for routes under /v1/classes/{classCode}, the class role required ("member" reads, "teacher" changes). Admins pass.
  * admin: only school admins.
+ * students: students may call it too (their own account and class list). Every other route is for staff.
  */
-type Options = { public?: boolean; need?: Need; admin?: boolean };
+type Options = { public?: boolean; need?: Need; admin?: boolean; students?: boolean };
+
+/** Until a temporary password is replaced, only these work. */
+const WHILE_PASSWORD_PENDING = new Set(["/v1/me", "/v1/me/password", "/v1/auth/logout"]);
 
 /** Wraps a route: auth, request id, CORS, uniform application/problem+json errors, JSON-line logging. */
 export function route<P = Record<string, never>>(handler: Handler<P>, options: Options = {}) {
@@ -73,6 +77,10 @@ export function route<P = Record<string, never>>(handler: Handler<P>, options: O
       let actor = PUBLIC_ACTOR;
       if (!options.public) {
         actor = await authenticate(req);
+        if (actor.role === "student" && !options.students) throw new ApiError(403, "forbidden", "Students use the learner app. This part is for teachers.");
+        if (actor.mustChangePassword && !WHILE_PASSWORD_PENDING.has(new URL(req.url).pathname)) {
+          throw new ApiError(403, "forbidden", "Choose a new password first.", { passwordChangeRequired: true });
+        }
         if (options.admin) requireAdmin(actor);
         const classCode = (params as { classCode?: unknown }).classCode;
         if (options.need && typeof classCode === "string") await requireClassRole(actor, classCode, options.need);

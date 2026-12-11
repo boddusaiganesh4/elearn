@@ -2,7 +2,7 @@
  * Hash router (plan section 3a). The URL is the source of truth for the page, the chapter tab, the study tool and the
  * selected object, so links, reloads and the Back button work, also offline and from a static host.
  *
- *   #/  #/join?code=  #/progress  #/review  #/settings[/reading|/study|/language|/storage|/data]  #/privacy
+ *   #/  #/login  #/reset?token=  #/progress  #/review  #/settings[/reading|/study|/language|/storage|/data]  #/privacy
  *   #/chapter/:id[/read|/ask|/study]          chapter workspace on a tab
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
  *   query: p (paragraph), level, node (mind-map node), term
@@ -12,17 +12,18 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
-export type RouteName = "home" | "join" | "chapter" | "settings" | "privacy" | "progress" | "review";
+export type RouteName = "home" | "login" | "reset" | "chapter" | "settings" | "privacy" | "progress" | "review";
 export type ChapterTab = "read" | "ask" | "study";
 export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons"] as const;
 export type StudyTool = (typeof TOOLS)[number];
-export const SETTINGS_SECTIONS = ["reading", "study", "language", "storage", "data"] as const;
+export const SETTINGS_SECTIONS = ["account", "reading", "study", "language", "storage", "data"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export interface Route {
   name: RouteName;
   chapterId?: string;
-  code?: string;
+  /** Password-reset token from an emailed link (#/reset?token=…). */
+  token?: string;
   tab?: ChapterTab;
   tool?: StudyTool;
   section?: SettingsSection;
@@ -47,9 +48,12 @@ export function parseHash(hash: string): Route {
   const q = new URLSearchParams(query);
   const parts = path.split("/").filter(Boolean);
   switch (parts[0]) {
-    case "join": {
-      const code = q.get("code")?.toUpperCase();
-      return { name: "join", code: code && /^[A-Z0-9]{6}$/.test(code) ? code : undefined };
+    case "login":
+    case "join": // old class-code links now open sign-in
+      return { name: "login" };
+    case "reset": {
+      const token = q.get("token") ?? "";
+      return { name: "reset", token: /^[A-Za-z0-9_-]{20,200}$/.test(token) ? token : undefined };
     }
     case "settings": {
       const s = parts[1] as SettingsSection | undefined;
@@ -99,10 +103,7 @@ const EVENT = "alp:route";
 
 function readRoute(): Route {
   const route = parseHash(window.location.hash);
-  if (route.name === "home" && window.location.pathname.endsWith("/join")) {
-    const code = new URLSearchParams(window.location.search).get("code")?.toUpperCase();
-    return { name: "join", code: code && /^[A-Z0-9]{6}$/.test(code) ? code : undefined };
-  }
+  if (route.name === "home" && window.location.pathname.endsWith("/join")) return { name: "login" };
   return route;
 }
 

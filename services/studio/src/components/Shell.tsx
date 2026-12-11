@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { t } from "@/i18n";
-import { api, get } from "@/lib/web/api";
+import { api, get, put } from "@/lib/web/api";
 import { MeContext, type Me } from "@/lib/web/me";
-import { clearToken } from "@/lib/web/session";
+import { PasswordForm } from "@/components/password";
 import { clearAllUndo } from "@/lib/web/review";
 
-const OPEN_PATHS = ["/login"];
+const OPEN_PATHS = ["/login", "/reset"];
 
 /** Page frame: skip link, brand, navigation and the sign-in guard. It asks the API who is signed in before showing a page. */
 export function Shell({ brand, children }: { brand: { name: string; tagline: string }; children: React.ReactNode }) {
@@ -26,7 +26,6 @@ export function Shell({ brand, children }: { brand: { name: string; tagline: str
 
   async function signOut() {
     await api("/v1/auth/logout", { method: "POST" }).catch(() => undefined);
-    clearToken();
     clearAllUndo();
     setMe(null);
     router.replace("/login");
@@ -49,11 +48,12 @@ export function Shell({ brand, children }: { brand: { name: string; tagline: str
             <nav aria-label="Main">
               <Link className="btn nav" aria-current={path === "/" || path.startsWith("/classes") ? "page" : undefined} href="/">{t("navClasses")}</Link>
               <Link className="btn nav" aria-current={path.startsWith("/commons") ? "page" : undefined} href="/commons">{t("navCommons")}</Link>
+              {me?.role === "admin" && <Link className="btn nav" aria-current={path.startsWith("/admin") ? "page" : undefined} href="/admin">{t("navAdmin")}</Link>}
               <Link className="btn nav" aria-current={path.startsWith("/settings") ? "page" : undefined} href="/settings">{t("navSettings")}</Link>
             </nav>
             <div className="account">
               {me && (
-                <span className="whoami" title={t(me.via === "shared" ? "whoShared" : "whoAccount", { role: t(`role_${me.role}`) })}>
+                <span className="whoami" title={`${me.email} · ${t("whoAccount", { role: t(`role_${me.role}`) })}`}>
                   <span aria-hidden="true" className="avatar">{me.name.slice(0, 1).toUpperCase()}</span>
                   <span className="whoami-name">{me.name}</span>
                   <span className="sr-only">, {t(`role_${me.role}`)}</span>
@@ -65,7 +65,18 @@ export function Shell({ brand, children }: { brand: { name: string; tagline: str
         )}
       </header>
       <main id="main" tabIndex={-1}>
-        {me || open ? children : <div className="page" role="status"><p>{t("loading")}</p><div className="skeleton" /></div>}
+        {open ? children : !me ? <div className="page" role="status"><p>{t("loading")}</p><div className="skeleton" /></div> : me.mustChangePassword ? (
+          <div className="page page-narrow">
+            <h1>{t("mustChangeTitle")}</h1>
+            <section className="card stack">
+              <p>{t("mustChangeHelp")}</p>
+              <PasswordForm current submitLabel={t("savePassword")} onSubmit={async (v) => {
+                await put("/v1/me/password", v);
+                setMe({ ...me, mustChangePassword: false });
+              }} />
+            </section>
+          </div>
+        ) : children}
       </main>
     </MeContext.Provider>
   );

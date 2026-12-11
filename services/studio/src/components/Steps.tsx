@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
 import { Dictate, ErrorAlert, fmtTime } from "@/components/common";
 import { ApiProblem } from "@/lib/web/api";
-import { getToken } from "@/lib/web/session";
 import type { JobView, ProblemBody } from "@/lib/types";
 
 const MAX_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 50);
@@ -14,7 +13,7 @@ function upload(url: string, file: File, onProgress: (pct: number) => void): Pro
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
-    xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
+    xhr.setRequestHeader("X-Studio-Client", "web"); // the session cookie goes with it (same origin)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve();

@@ -38,14 +38,38 @@ async function store(index: ClassIndex, etag?: string): Promise<ClassRow> {
   return row;
 }
 
-export async function joinClass(rawCode: string): Promise<ClassRow> {
+export async function joinClass(rawCode: string, makeActive = true): Promise<ClassRow> {
   const code = normaliseCode(rawCode);
   if (!isValidCode(code)) throw new ApiError(422, "validation_failed", "invalid class code");
   const result = await fetchClassIndex(code);
   if (result.status !== "ok") throw new ApiError(500, "internal_error", "unexpected 304");
   const row = await store(result.index, result.etag);
-  await updateProfile({ activeClassCode: code });
+  if (makeActive) await updateProfile({ activeClassCode: code });
   return row;
+}
+
+/**
+ * Makes the classes on this phone match the signed-in student's classes: new ones are fetched from the registry,
+ * ones the teacher removed them from are dropped (downloaded chapters stay until deleted in Settings).
+ * Returns the class codes now on the phone.
+ */
+export async function syncAccountClasses(codes: string[], active?: string): Promise<string[]> {
+  const have = await db.classes.toArray();
+  for (const row of have) if (!codes.includes(row.classCode)) await db.classes.delete(row.classCode);
+  const kept: string[] = [];
+  for (const code of codes) {
+    try {
+      if (!have.some((r) => r.classCode === code)) await joinClass(code, false);
+      kept.push(code);
+    } catch (e) {
+      // A class whose index cannot be fetched now is tried again next time; one already on the phone stays usable.
+      if (have.some((r) => r.classCode === code)) kept.push(code);
+      else if (!(e instanceof NetworkError) && !(e instanceof ApiError)) throw e;
+    }
+  }
+  const next = active && kept.includes(active) ? active : kept[0];
+  await updateProfile({ activeClassCode: next });
+  return kept;
 }
 
 /** Network-first with IndexedDB fallback. Returns the stored row and whether it came from the network. */

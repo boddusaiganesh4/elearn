@@ -67,7 +67,7 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (canChange) get<Quota>("/v1/quota").then(setQuota).catch(() => setQuota(null)); }, [canChange]);
   useEffect(() => {
-    QRCode.toDataURL(`${LEARNER_ORIGIN}/join?code=${classCode}`, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(""));
+    QRCode.toDataURL(LEARNER_ORIGIN, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(""));
   }, [classCode]);
 
   async function add(e: React.FormEvent) {
@@ -97,7 +97,10 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
           <h2 id="code-h">{t("classCode")}</h2>
           <p className="code-big" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</p>
           <p className="muted">{t("classCodeHelp")}</p>
-          <Link className="btn" href={`/classes/${classCode}/card`}>{t("cardLink")}</Link>
+          <div className="row">
+            <Link className="btn" href={`/classes/${classCode}/members`}>{t("manageMembers")}</Link>
+            <Link className="btn" href={`/classes/${classCode}/card`}>{t("cardLink")}</Link>
+          </div>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {qr && <img className="qr" src={qr} alt={t("qrAlt")} />}

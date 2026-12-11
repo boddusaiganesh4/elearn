@@ -1,0 +1,251 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { t } from "@/i18n";
+
+// ---------------------------------------------------------------- modal dialog
+
+/**
+ * A modal on the native <dialog> element (W3C technique H102): the browser moves focus in, keeps it inside, closes on
+ * Escape and returns focus to the button that opened it. Labelled by its heading.
+ */
+export function Modal({ open, onClose, title, description, children, footer, size = "md", busy = false }: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: React.ReactNode;
+  children?: React.ReactNode;
+  footer?: React.ReactNode;
+  size?: "sm" | "md" | "lg";
+  /** While true, Escape and the close button are ignored (an action is running). */
+  busy?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className={`modal modal-${size}`}
+      aria-labelledby={`${id}-t`}
+      aria-describedby={description ? `${id}-d` : undefined}
+      onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}
+      onClick={(e) => { if (e.target === ref.current && !busy) onClose(); }}
+    >
+      {open && (
+        <div className="modal-body">
+          <header className="modal-head">
+            <h2 id={`${id}-t`}>{title}</h2>
+            <button type="button" className="icon-btn" aria-label={t("close")} disabled={busy} onClick={onClose}>
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+            </button>
+          </header>
+          {description && <div id={`${id}-d`} className="modal-desc">{description}</div>}
+          <div className="modal-content">{children}</div>
+          {footer && <footer className="modal-foot">{footer}</footer>}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+// ---------------------------------------------------------------- menu button (WAI-ARIA APG)
+
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; separatorBefore?: boolean };
+
+/**
+ * Action menu per the APG menu button pattern: Enter, Space or Down opens on the first item, Up on the last;
+ * arrows, Home and End move; Escape closes and returns focus; Tab closes. Positioned fixed so table scrolling cannot clip it.
+ */
+export function MenuButton({ label, items, children }: { label: string; items: MenuItem[]; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const firstFocus = useRef<"first" | "last">("first");
+  const id = useId();
+
+  const enabled = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
+  const close = useCallback((refocus = true) => {
+    setOpen(false);
+    if (refocus) btn.current?.focus();
+  }, []);
+
+  const openAt = (where: "first" | "last") => {
+    firstFocus.current = where;
+    setOpen(true);
+  };
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const width = 240;
+    const height = (menu.current?.offsetHeight ?? 200) + 8;
+    const below = r.bottom + height < window.innerHeight;
+    setPos({ top: below ? r.bottom + 4 : Math.max(8, r.top - height), left: Math.max(8, Math.min(window.innerWidth - width - 8, r.right - width)) });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const items = enabled();
+    (firstFocus.current === "first" ? items[0] : items[items.length - 1])?.focus();
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false);
+    };
+    const shut = () => close(false);
+    document.addEventListener("pointerdown", away);
+    window.addEventListener("resize", shut);
+    window.addEventListener("scroll", shut, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("resize", shut);
+      window.removeEventListener("scroll", shut, true);
+    };
+  }, [open, close]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = enabled();
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (n: number) => { e.preventDefault(); items[(n + items.length) % items.length]?.focus(); };
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Tab") close(false);
+    else if (e.key.length === 1 && /\S/.test(e.key)) {
+      // Type-ahead: the next item starting with the typed letter.
+      const k = e.key.toLowerCase();
+      const next = [...items.slice(i + 1), ...items.slice(0, i + 1)].find((b) => b.textContent?.trim().toLowerCase().startsWith(k));
+      if (next) { e.preventDefault(); next.focus(); }
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className="icon-btn"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-m` : undefined}
+        onClick={() => (open ? close() : openAt("first"))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); openAt("first"); }
+          if (e.key === "ArrowUp") { e.preventDefault(); openAt("last"); }
+        }}
+      >
+        {children ?? (
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor" /><circle cx="12" cy="12" r="1.8" fill="currentColor" /><circle cx="19" cy="12" r="1.8" fill="currentColor" /></svg>
+        )}
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          id={`${id}-m`}
+          role="menu"
+          aria-label={label}
+          className="menu"
+          style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden" }}
+          onKeyDown={onMenuKey}
+        >
+          {items.map((it) => (
+            <div key={it.label} role="none">
+              {it.separatorBefore && <div role="separator" className="menu-sep" />}
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                disabled={it.disabled}
+                className={it.danger ? "danger-text" : undefined}
+                onClick={() => { close(); it.onSelect(); }}
+              >
+                {it.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- toasts
+
+type Toast = { id: number; text: string; tone: "ok" | "error" };
+const ToastContext = createContext<(text: string, tone?: Toast["tone"]) => void>(() => undefined);
+export const useToast = () => useContext(ToastContext);
+
+/**
+ * Status messages (WCAG 4.1.3) that never take focus. Success messages close by themselves after a while (paused while
+ * the pointer or focus is on them); errors stay until dismissed.
+ */
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const next = useRef(1);
+  const show = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+    setToasts((all) => [...all.slice(-3), { id: next.current++, text, tone }]);
+  }, []);
+  const dismiss = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite" aria-relevant="additions">
+        {toasts.map((x) => <ToastView key={x.id} toast={x} onDismiss={() => dismiss(x.id)} />)}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (toast.tone === "error" || paused) return;
+    const timer = setTimeout(onDismiss, 8000);
+    return () => clearTimeout(timer);
+  }, [toast.tone, paused, onDismiss]);
+  return (
+    <div className={`toast toast-${toast.tone}`} onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+      <span className="toast-icon" aria-hidden="true">{toast.tone === "ok" ? "✓" : "!"}</span>
+      <span className="toast-text">{toast.text}</span>
+      <button type="button" className="icon-btn" aria-label={t("dismiss")} onClick={onDismiss}>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- avatar and dates
+
+/** Initials on a colour picked from the name, so the same person always looks the same. */
+export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (
+    <span className="avatar-lg" aria-hidden="true" style={{ width: size, height: size, "--av": `var(--accent-${(h % 6) + 1})` } as CSSProperties}>
+      {initials}
+    </span>
+  );
+}
+
+const rtf = typeof Intl !== "undefined" ? new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }) : null;
+/** "3 days ago", "yesterday", "just now". */
+export function relativeTime(iso?: string): string {
+  if (!iso) return "";
+  const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(s);
+  if (!rtf || abs < 45) return t("justNow");
+  const [n, unit]: [number, Intl.RelativeTimeFormatUnit] =
+    abs < 3600 ? [Math.round(s / 60), "minute"] : abs < 86_400 ? [Math.round(s / 3600), "hour"] : abs < 30 * 86_400 ? [Math.round(s / 86_400), "day"]
+      : abs < 365 * 86_400 ? [Math.round(s / (30 * 86_400)), "month"] : [Math.round(s / (365 * 86_400)), "year"];
+  return rtf.format(n, unit);
+}
+export const fullDate = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");

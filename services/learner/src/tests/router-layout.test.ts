@@ -27,8 +27,11 @@ describe("router (plan 3a)", () => {
     expect(unknown.tab ?? unknown.tool).toBeUndefined();
     expect(parseHash("#/settings/reading")).toEqual({ name: "settings", section: "reading" });
     expect(parseHash("#/settings/zzz")).toEqual({ name: "settings", section: undefined });
-    expect(parseHash("#/join?code=ab12cd")).toEqual({ name: "join", code: "AB12CD" });
-    expect(parseHash("#/join?code=x")).toEqual({ name: "join", code: undefined });
+    expect(parseHash("#/login")).toEqual({ name: "login" });
+    expect(parseHash("#/join?code=ab12cd")).toEqual({ name: "login" });
+    expect(parseHash("#/reset?token=stub-reset-token-0123456789")).toEqual({ name: "reset", token: "stub-reset-token-0123456789" });
+    expect(parseHash("#/reset?token=short")).toEqual({ name: "reset", token: undefined });
+    expect(parseHash("#/reset?token=<script>alert(1)</script>xxxxxxxxxxxx")).toEqual({ name: "reset", token: undefined });
     expect(parseHash("#/whatever")).toEqual({ name: "home" });
   });
   it("builds paths and leaves out empty params", () => {

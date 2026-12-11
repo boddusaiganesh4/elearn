@@ -10,7 +10,9 @@ npx drizzle-kit push                      # create the studio_* tables
 npm run build && npm run start            # PORT=3000 by default
 curl localhost:3000/v1/health             # {"status":"ok"}
 ```
-Open the app, paste the teacher token (`STUDIO_TOKEN`, default `dev-studio-token`).
+Open the app and sign in. Locally the first admin is `admin@elearn.local` / `elearn-admin` (printed on first start); set
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` to choose your own. Admins add people at `/admin`. Mail settings for "forgot password" are in
+`.env.example` (Gmail works with an App Password).
 Neighbours: pipeline `PIPELINE_URL` (8101) and registry `REGISTRY_URL` (8103). Until they exist, run `python3 tools/stubs.py registry` for registry reads. Tests use their own doubles.
 
 ## Test

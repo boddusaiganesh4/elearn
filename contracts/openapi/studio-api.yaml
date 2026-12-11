@@ -1,16 +1,17 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 1.2.0
+  version: 2.0.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
-    Teacher routes need one of:
-      - Authorization Bearer STUDIO_TOKEN, the shared local token (local mode only; refused when STUDIO_MODE=production);
-      - Authorization Bearer alp_..., a personal API token (POST /v1/me/tokens);
-      - the alp_studio_session cookie (HttpOnly, SameSite=Lax) set by the sign-in routes. Requests other than GET with the
-        cookie must send the header X-Studio-Client: web, or they get 403.
-    Accounts have a role (admin, teacher, reviewer) and per-class membership (teacher or reviewer). Class routes need membership:
-    a non-member gets 404 as if the class did not exist; a reviewer gets 403 on routes that change the class. Admins pass.
+    Everyone signs in with an email address and a password (POST /v1/auth/login). Signed-in routes need one of:
+      - the alp_studio_session cookie (HttpOnly, SameSite=Lax) set for the studio page. Requests other than GET with the
+        cookie must send the header X-Studio-Client: web, or they get 403;
+      - Authorization Bearer <token>, the session token POST /v1/auth/login returns to the learner app and scripts.
+    Accounts have a role (admin, teacher, reviewer, student) and per-class membership (teacher, reviewer or student).
+    Students may only use /v1/me, /v1/me/classes and /v1/me/password; everything else answers 403. Class routes need staff
+    membership: a non-member gets 404 as if the class did not exist; a reviewer gets 403 on routes that change the class.
+    Admins pass. While an account has a temporary password (mustChangePassword) only /v1/me, /v1/me/password and logout work.
     Public routes (tag public) are scoped by classCode and take no auth. They must validate every body against event.schema.json.
     Studio calls pipeline (8101) and registry (8103) only through their OpenAPI contracts.
 servers:
@@ -438,9 +439,8 @@ paths:
             schema:
               type: object
               description: >-
-                With an account, approvedBy is the signed-in person and both fields must be left out (a typed secondReviewer
-                is 422); the second reviewer signs off later with POST .../second-review. With the shared token, approvedBy is
-                required and secondReviewer is an optional typed name.
+                approvedBy is always the signed-in person (a value sent here is ignored). A typed secondReviewer is 422;
+                the second reviewer signs off later with POST .../second-review.
               properties:
                 approvedBy: { type: string }
                 secondReviewer: { type: string }
@@ -630,7 +630,7 @@ paths:
     post:
       tags: [review]
       operationId: secondReview
-      summary: The signed-in member signs off an approved draft as second reviewer. Accounts only (403 with the shared token).
+      summary: The signed-in member signs off an approved draft as second reviewer. The approver cannot sign off their own approval.
       description: 409 unless the chapter is approved or it already has a second reviewer; 422 when the caller approved it.
       responses:
         '200':
@@ -657,24 +657,30 @@ paths:
     post:
       tags: [accounts]
       operationId: addMember
-      summary: Add someone who already has an account, by name. Class teachers and admins.
+      summary: >-
+        Add someone by email. Class teachers and admins. A teacher may create a student account here (give name; a temporary
+        password is returned once); staff accounts are made by an admin. A student account can only be a student of a class,
+        and a staff account only a teacher or reviewer.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, role]
+              required: [email]
               properties:
-                name: { type: string }
+                email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/ClassRole' }
+                name: { type: string, minLength: 2, maxLength: 60, description: Only for a new student account. }
+                password: { type: string, description: Optional temporary password for a new account; one is generated otherwise. }
       responses:
         '201':
           description: Added
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Member' }
+              schema: { $ref: '#/components/schemas/AddedMember' }
         '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/members/{userId}:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -725,214 +731,178 @@ paths:
       tags: [accounts]
       operationId: authConfig
       security: []
-      summary: Which sign-in methods the sign-in page offers.
+      summary: What the sign-in pages need to know.
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                required: [sharedToken, production, needsFirstAdmin]
-                properties:
-                  sharedToken: { type: boolean, description: The shared STUDIO_TOKEN works (local mode only). }
-                  production: { type: boolean }
-                  needsFirstAdmin: { type: boolean, description: No accounts yet; the first admin invite is in DATA_DIR/first-admin-invite.txt. }
-  /v1/auth/invites/redeem:
+              schema: { $ref: '#/components/schemas/AuthConfig' }
+  /v1/auth/login:
     post:
       tags: [accounts]
-      operationId: redeemInvite
+      operationId: login
       security: []
-      summary: Turn a one-time invite code into an account and a session. The passphrase is optional if a passkey is added next.
+      summary: >-
+        Email and password. With X-Studio-Client: web the studio page gets the session cookie (students get 403 there);
+        other clients get the session token in the body. A wrong password and an unknown email get the same 401.
+        10 failures a minute from one address answer 429.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [code, name]
+              required: [email, password]
               properties:
-                code: { type: string, description: XXXX-XXXX-XXXX; case, spaces and look-alike letters are tolerated. }
-                name: { type: string, minLength: 2, maxLength: 60 }
-                passphrase: { type: string, minLength: 15, maxLength: 256 }
+                email: { type: string }
+                password: { type: string }
       responses:
-        '201': { $ref: '#/components/responses/SignedIn' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /v1/auth/passphrase:
-    post:
-      tags: [accounts]
-      operationId: signInWithPassphrase
-      security: []
-      summary: Sign in with name and passphrase. 401 with the same message for an unknown name; 429 after 10 failures a minute.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, passphrase]
-              properties:
-                name: { type: string }
-                passphrase: { type: string }
-      responses:
-        '200': { $ref: '#/components/responses/SignedIn' }
+        '200':
+          description: Signed in. The studio page also gets Set-Cookie.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
         '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
-  /v1/auth/passkey/options:
+  /v1/auth/forgot:
     post:
       tags: [accounts]
-      operationId: passkeySignInOptions
+      operationId: forgotPassword
       security: []
-      summary: WebAuthn options for a discoverable-credential sign-in. The challenge is single use and lasts 5 minutes.
+      summary: >-
+        Emails a single-use reset link (valid PASSWORD_RESET_MINUTES, default 30) if the address has an active account.
+        Always 202 with the same body, whether or not it has one. Staff links open STUDIO_ORIGIN/reset#token=…, student
+        links LEARNER_ORIGIN/#/reset?token=….
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
       responses:
-        '200': { $ref: '#/components/responses/WebAuthnOptions' }
-  /v1/auth/passkey:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForgotAccepted' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/auth/reset:
     post:
       tags: [accounts]
-      operationId: signInWithPasskey
+      operationId: resetPassword
       security: []
-      requestBody: { $ref: '#/components/requestBodies/WebAuthnResponse' }
+      summary: Sets a new password from a reset link. The token works once; every session of the person ends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string }
       responses:
-        '200': { $ref: '#/components/responses/SignedIn' }
-        '401': { $ref: '#/components/responses/Problem' }
+        '204': { description: Password changed }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/auth/logout:
     post:
       tags: [accounts]
       operationId: logout
       security: []
-      summary: Ends the session in the cookie, if any, and clears the cookie.
+      summary: Ends the caller's session (cookie or bearer token), if any, and clears the cookie.
       responses:
         '204': { description: Signed out }
   /v1/me:
     get:
       tags: [accounts]
       operationId: getMe
-      summary: The caller. With the shared token this is the "Local teacher" admin with via shared.
+      summary: The signed-in person. Students too.
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
-  /v1/me/passphrase:
+  /v1/me/classes:
+    get:
+      tags: [accounts]
+      operationId: myClasses
+      summary: The classes of the signed-in person, with names. The learner app installs these after sign-in.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MyClass' } }
+  /v1/me/password:
     put:
       tags: [accounts]
-      operationId: setPassphrase
-      summary: Set, change or (with null, only if a passkey exists) remove the passphrase. Ends the caller's other sessions.
+      operationId: changePassword
+      summary: Change your password (current one required). Clears mustChangePassword and ends your other sessions.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [passphrase]
+              required: [current, password]
               properties:
-                current: { type: string, description: Required when a passphrase is already set. }
-                passphrase: { type: [string, 'null'], minLength: 15, maxLength: 256 }
+                current: { type: string }
+                password: { type: string, description: 'At least PASSWORD_MIN_LENGTH (default 8) characters, at most 128; not a common password; not containing the email address.' }
       responses:
-        '204': { description: Saved }
-        '401': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
+        '204': { description: Changed }
         '422': { $ref: '#/components/responses/Problem' }
-  /v1/me/passkeys/options:
-    post:
-      tags: [accounts]
-      operationId: passkeyRegistrationOptions
-      summary: WebAuthn options to add a passkey (resident key required, attestation none).
-      responses:
-        '200': { $ref: '#/components/responses/WebAuthnOptions' }
-  /v1/me/passkeys:
+  /v1/users:
     get:
       tags: [accounts]
-      operationId: listPasskeys
+      operationId: listUsers
+      summary: Everyone with an account, with their classes and last sign-in. Admins only.
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Passkey' } }
+              schema: { type: array, items: { $ref: '#/components/schemas/UserListItem' } }
     post:
       tags: [accounts]
-      operationId: addPasskey
-      requestBody: { $ref: '#/components/requestBodies/WebAuthnResponse' }
-      responses:
-        '201':
-          description: Added
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Passkey' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /v1/me/passkeys/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    delete:
-      tags: [accounts]
-      operationId: removePasskey
-      summary: 409 when it is the account's only way to sign in.
-      responses:
-        '204': { description: Removed }
-        '409': { $ref: '#/components/responses/Problem' }
-  /v1/me/tokens:
-    get:
-      tags: [accounts]
-      operationId: listTokens
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/ApiToken' } }
-    post:
-      tags: [accounts]
-      operationId: createToken
-      summary: A personal API token (alp_...), shown once. Use it as Authorization Bearer.
+      operationId: createUser
+      summary: Create an account with a temporary password (typed or generated), returned once. Admins only.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [email, name]
               properties:
-                label: { type: string, maxLength: 60 }
+                email: { type: string, format: email }
+                name: { type: string, minLength: 2, maxLength: 60 }
+                role: { $ref: '#/components/schemas/Role' }
+                password: { type: string }
       responses:
         '201':
           description: Created
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/ApiToken' }
-                  - type: object
-                    required: [token]
-                    properties:
-                      token: { type: string }
-  /v1/me/tokens/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    delete:
-      tags: [accounts]
-      operationId: revokeToken
-      responses:
-        '204': { description: Revoked }
-  /v1/users:
-    get:
-      tags: [accounts]
-      operationId: listUsers
-      summary: Everyone with an account. Admins only.
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+              schema: { $ref: '#/components/schemas/CreatedUser' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/users/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       tags: [accounts]
       operationId: updateUser
-      summary: Change a person's role or disable them (ends their sessions and tokens). Admins only; cannot disable yourself or remove the last admin.
+      summary: >-
+        Change a person's name, email, role, or disable them (a new role or disabling ends their sessions).
+        Admins only; you cannot disable yourself, and the last active admin stays.
       requestBody:
         required: true
         content:
@@ -940,6 +910,8 @@ paths:
             schema:
               type: object
               properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/Role' }
                 disabled: { type: boolean }
       responses:
@@ -949,23 +921,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
         '409': { $ref: '#/components/responses/Problem' }
-  /v1/invites:
-    get:
-      tags: [accounts]
-      operationId: listInvites
-      summary: Open invites. Admins see all; with classCode, that class's teachers see the class's invites.
-      parameters:
-        - { name: classCode, in: query, required: false, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Invite' } }
+  /v1/users/{id}/password:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
     post:
       tags: [accounts]
-      operationId: createInvite
-      summary: A one-time invite code, shown once. Admins invite any role; class teachers invite to their own class only.
+      operationId: adminPassword
+      summary: >-
+        Help someone who cannot sign in. mode temporary sets a temporary password (returned once; their sessions end);
+        mode email sends a reset link (503 when mail cannot be sent). Admins only.
       requestBody:
         required: true
         content:
@@ -973,31 +937,14 @@ paths:
             schema:
               type: object
               properties:
-                role: { $ref: '#/components/schemas/Role' }
-                classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
-                classRole: { $ref: '#/components/schemas/ClassRole' }
-                expiresInHours: { type: integer, minimum: 1, maximum: 336, default: 72 }
+                mode: { type: string, enum: [temporary, email], default: temporary }
       responses:
-        '201':
-          description: Created
+        '200':
+          description: OK
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/Invite' }
-                  - type: object
-                    required: [code]
-                    properties:
-                      code: { type: string }
-        '403': { $ref: '#/components/responses/Problem' }
-  /v1/invites/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    delete:
-      tags: [accounts]
-      operationId: revokeInvite
-      responses:
-        '204': { description: Revoked }
+              schema: { $ref: '#/components/schemas/AdminPasswordResult' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -1019,39 +966,6 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
-    SignedIn:
-      description: Signed in. Sets the alp_studio_session cookie.
-      headers:
-        Set-Cookie: { schema: { type: string } }
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [user]
-            properties:
-              user: { $ref: '#/components/schemas/User' }
-    WebAuthnOptions:
-      description: Options to pass to navigator.credentials (via @simplewebauthn/browser), and the id of the stored challenge.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [challengeId, options]
-            properties:
-              challengeId: { type: string }
-              options: { type: object, description: PublicKeyCredentialCreationOptionsJSON or PublicKeyCredentialRequestOptionsJSON. }
-  requestBodies:
-    WebAuthnResponse:
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [challengeId, response]
-            properties:
-              challengeId: { type: string }
-              response: { type: object, description: RegistrationResponseJSON or AuthenticationResponseJSON. }
-              label: { type: string, maxLength: 60, description: Name for a new passkey. }
   schemas:
     CreateClass:
       type: object
@@ -1080,7 +994,7 @@ components:
       properties:
         holder: { type: string }
         expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        holderName: { type: string, description: The account holding the lock. Absent with the shared token. }
+        holderName: { type: string, description: The account holding the lock. }
     Baseline:
       type: object
       required: [revision, sentences]
@@ -1100,29 +1014,82 @@ components:
       properties:
         ai: { $ref: '#/components/schemas/Baseline' }
         published: { $ref: '#/components/schemas/Baseline' }
-    Role: { type: string, enum: [admin, teacher, reviewer] }
-    ClassRole: { type: string, enum: [teacher, reviewer], description: teacher changes the class; reviewer reads it and signs off as second reviewer. }
+    Role: { type: string, enum: [admin, teacher, reviewer, student] }
+    ClassRole: { type: string, enum: [teacher, reviewer, student], description: teacher changes the class; reviewer reads it and signs off as second reviewer; student uses it in the learner app. }
+    AuthConfig:
+      type: object
+      required: [production, emailEnabled, passwordMinLength]
+      properties:
+        production: { type: boolean }
+        emailEnabled: { type: boolean, description: Reset links can be emailed (production needs SMTP settings; local mode prints them to the console). }
+        passwordMinLength: { type: integer, minimum: 8 }
+    SignedInUser:
+      type: object
+      required: [id, name, email, role, mustChangePassword]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        mustChangePassword: { type: boolean }
+    LoginResponse:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/SignedInUser' }
+        token: { type: string, description: Session token for Authorization Bearer. Absent for the studio page (it gets the cookie). }
+        expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+    ForgotAccepted:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
     User:
       type: object
-      required: [id, name, role, disabled, createdAt, hasPassphrase, passkeys]
+      required: [id, name, email, role, disabled, mustChangePassword, createdAt]
       properties:
         id: { type: string }
         name: { type: string }
+        email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         disabled: { type: boolean }
+        mustChangePassword: { type: boolean }
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        hasPassphrase: { type: boolean }
-        passkeys: { type: integer, minimum: 0 }
+    UserListItem:
+      allOf:
+        - { $ref: '#/components/schemas/User' }
+        - type: object
+          required: [classes]
+          properties:
+            lastSignInAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+            classes:
+              type: array
+              items:
+                type: object
+                required: [classCode, role]
+                properties:
+                  classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                  role: { $ref: '#/components/schemas/ClassRole' }
+    CreatedUser:
+      type: object
+      required: [user, temporaryPassword]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        temporaryPassword: { type: string, description: Shown once. The person must choose their own password at first sign-in. }
+    AdminPasswordResult:
+      type: object
+      properties:
+        temporaryPassword: { type: string }
+        email: { type: string, enum: [sent, printed], description: printed = local mode without SMTP; the link is on the studio console. }
     Me:
       type: object
-      required: [id, name, role, via, hasPassphrase, passkeys, classes]
+      required: [id, name, email, role, mustChangePassword, classes]
       properties:
         id: { type: string }
         name: { type: string }
+        email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
-        via: { type: string, enum: [shared, session, token] }
-        hasPassphrase: { type: boolean }
-        passkeys: { type: integer, minimum: 0 }
+        mustChangePassword: { type: boolean }
         classes:
           type: array
           items:
@@ -1131,43 +1098,30 @@ components:
             properties:
               classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
               role: { $ref: '#/components/schemas/ClassRole' }
+    MyClass:
+      type: object
+      required: [classCode, name, language, role]
+      properties:
+        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+        name: { type: string }
+        language: { type: string }
+        role: { $ref: '#/components/schemas/ClassRole' }
     Member:
       type: object
-      required: [userId, name, role, disabled, addedAt]
+      required: [userId, name, email, role, disabled, addedAt]
       properties:
         userId: { type: string }
         name: { type: string }
+        email: { type: string, format: email }
         role: { $ref: '#/components/schemas/ClassRole' }
         disabled: { type: boolean }
         addedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-    Invite:
+    AddedMember:
       type: object
-      required: [id, role, createdAt, expiresAt, used]
+      required: [member]
       properties:
-        id: { type: string }
-        role: { $ref: '#/components/schemas/Role' }
-        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
-        classRole: { $ref: '#/components/schemas/ClassRole' }
-        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        expiresAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        used: { type: boolean }
-    Passkey:
-      type: object
-      required: [id, label, createdAt, backedUp]
-      properties:
-        id: { type: string }
-        label: { type: string }
-        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        lastUsedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        backedUp: { type: boolean }
-    ApiToken:
-      type: object
-      required: [id, label, createdAt]
-      properties:
-        id: { type: string }
-        label: { type: string }
-        createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-        lastUsedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        member: { $ref: '#/components/schemas/Member' }
+        temporaryPassword: { type: string, description: Only when a new student account was made; shown once. }
     AuditEntry:
       type: object
       required: [at, userName, action, detail]
@@ -1177,8 +1131,8 @@ components:
         action:
           type: string
           description: >-
-            sign_in, sign_out, invite_created, invite_redeemed, invite_revoked, passkey_added, passkey_removed,
-            passphrase_changed, token_created, token_revoked, user_updated, member_added, member_removed, class_created,
+            sign_in, sign_out, password_changed, password_reset_requested, password_reset, user_created, user_updated,
+            member_added, member_removed, class_created,
             chapter_created, source_uploaded, draft_generated, draft_saved, approved, second_review, build_started,
             published, reply_sent. New values may be added.
         classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }

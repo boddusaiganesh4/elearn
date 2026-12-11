@@ -79,6 +79,8 @@ and raises the finish, the daily-use loop, and the teacher's confidence.
   teacher or school as the data fiduciary in the docs and get legal sign-off before any pilot with real children.
 
 ### 2.6 Teacher authentication: passkeys first, magic link as fallback
+> **Changed 2026-12-11 (owner decision):** replaced by plain email and password for everyone, teachers and students, with an
+> admin console, temporary passwords and emailed reset links (see `contracts/CHANGELOG.md` 2.0.0). The research below is kept for history.
 - WebAuthn passkeys are practical to self-host with SimpleWebAuthn, and sources recommend a magic-link fallback for people without a
   passkey-capable device, binding the link to the requesting device because magic links are more phishable
   ([SuperTokens comparison](https://supertokens.com/blog/passkeys-vs-passwords-vs-magic-links),

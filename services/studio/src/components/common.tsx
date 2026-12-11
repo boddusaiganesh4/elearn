@@ -97,5 +97,5 @@ export function Field({ id, label, error, children }: { id: string; label: strin
 }
 
 export const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "later");
-/** Date and time, for things that last days (invites, passkeys, the activity log). */
+/** Date and time, for things that last days (the activity log, account dates). */
 export const fmtWhen = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");

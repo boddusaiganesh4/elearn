@@ -23,7 +23,10 @@ import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 PIPELINE, STUDIO, REGISTRY, TUTOR = (f"http://localhost:{p}" for p in (8101, 8102, 8103, 8104))
-TEACHER = {"Authorization": f"Bearer {os.environ.get('STUDIO_TOKEN', 'dev-studio-token')}"}
+# Sign in as the studio admin (the local default unless ADMIN_EMAIL / ADMIN_PASSWORD are set); filled in by sign_in().
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@elearn.local")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "elearn-admin")
+TEACHER: dict[str, str] = {}
 CHAPTER = "how-plants-make-food"  # the same id in every run: registry layout v2 stores packs per class (plan 6.12)
 LEARNER = "a1b2c3d4e5f60718"
 http = httpx.Client(timeout=60)
@@ -89,8 +92,16 @@ def edit_one_sentence(code: str, suffix: str) -> int:
     return put.json()["revision"]
 
 
+def sign_in() -> str:
+    r = http.post(f"{STUDIO}/v1/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+    if r.status_code != 200:
+        return f"{r.status_code} {r.text[:160]}"
+    TEACHER["Authorization"] = f"Bearer {r.json()['token']}"
+    return "" if not r.json()["user"]["mustChangePassword"] else "the admin must choose a new password first; sign in once in the studio"
+
+
 def approve_and_build(code: str) -> None:
-    a = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/approve", headers=TEACHER, json={"approvedBy": "Mrs. Lakshmi", "secondReviewer": "Mr. Rao"})
+    a = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/approve", headers=TEACHER, json={})
     assert a.status_code == 200, a.text
     b = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/build", headers=TEACHER)
     assert b.status_code == 202, b.text
@@ -103,6 +114,8 @@ def main() -> None:
     for name, url in (("pipeline", PIPELINE), ("studio-api", STUDIO), ("registry", REGISTRY), ("tutor-gateway", TUTOR)):
         r = http.get(f"{url}/v1/health")
         step(f"1 health {name}", r.status_code == 200 and r.json().get("status") == "ok")
+    problem = sign_in()
+    step("1 studio admin signs in with email and password", not problem, problem or ADMIN_EMAIL)
 
     # 2 ---------------------------------------------------------------- create class
     r = http.post(f"{STUDIO}/v1/classes", headers=TEACHER, json={"name": "Class 7 Science", "subject": "Science", "grade": 7, "language": "hi", "teacherName": "Mrs. Lakshmi"})

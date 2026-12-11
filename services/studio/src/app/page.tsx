@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading } from "@/components/common";
 import { get, post } from "@/lib/web/api";
 import type { ClassView } from "@/lib/types";
-import { isAccount, useMe } from "@/lib/web/me";
+import { useMe } from "@/lib/web/me";
 
 export const LANGUAGES: [string, string][] = [
   ["hi", "Hindi"], ["kn", "Kannada"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["bn", "Bengali"],
@@ -66,7 +66,7 @@ export default function Classes() {
               {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </Field>
-          {!isAccount(me) && <Field id="ct" label={t("teacherName")}><input id="ct" value={form.teacherName} onChange={(e) => setForm({ ...form, teacherName: e.target.value })} /></Field>}
+          
           <button className="primary" disabled={busy}>{t("create")}</button>
         </form>}
       </div>

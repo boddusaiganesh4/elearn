@@ -1,0 +1,87 @@
+import { EVENTS_URL } from "./config";
+import { problemFrom, request } from "./http";
+
+/**
+ * Sign-in for the learner app, against the studio (the same server that takes learner events).
+ * The session token is kept in IndexedDB so the app keeps working offline after the first sign-in.
+ */
+export interface Account {
+  token: string;
+  expiresAt: string;
+  userId: string;
+  email: string;
+  name: string;
+  role: string;
+  mustChangePassword: boolean;
+}
+export interface MyClass {
+  classCode: string;
+  name: string;
+  language: string;
+  role: string;
+}
+
+const json = (body: unknown, token?: string): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(body),
+});
+
+/** Problem detail from the studio, for showing to the person (it is written for people). */
+export class AccountError extends Error {
+  constructor(readonly status: number, message: string, readonly fields: Record<string, string> = {}) {
+    super(message);
+  }
+}
+
+async function fail(res: Response): Promise<AccountError> {
+  let body: { detail?: string; title?: string; errors?: { path: string; message: string }[] } = {};
+  try {
+    body = (await res.clone().json()) as typeof body;
+  } catch {
+    await problemFrom(res);
+  }
+  const fields = Object.fromEntries((body.errors ?? []).map((e) => [e.path.replace(/^\//, ""), e.message]));
+  return new AccountError(res.status, body.detail ?? body.title ?? `HTTP ${res.status}`, fields);
+}
+
+export async function login(email: string, password: string): Promise<Account> {
+  const res = await request(`${EVENTS_URL}/v1/auth/login`, json({ email, password }));
+  if (!res.ok) throw await fail(res);
+  const body = (await res.json()) as { token: string; expiresAt: string; user: { id: string; email: string; name: string; role: string; mustChangePassword: boolean } };
+  return { token: body.token, expiresAt: body.expiresAt, userId: body.user.id, email: body.user.email, name: body.user.name, role: body.user.role, mustChangePassword: body.user.mustChangePassword };
+}
+
+export async function myClasses(token: string): Promise<MyClass[]> {
+  const res = await request(`${EVENTS_URL}/v1/me/classes`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw await fail(res);
+  return (await res.json()) as MyClass[];
+}
+
+export async function changePassword(token: string, current: string, password: string): Promise<void> {
+  const res = await request(`${EVENTS_URL}/v1/me/password`, { ...json({ current, password }, token), method: "PUT" });
+  if (!res.ok) throw await fail(res);
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  const res = await request(`${EVENTS_URL}/v1/auth/forgot`, json({ email }));
+  if (!res.ok) throw await fail(res);
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+  const res = await request(`${EVENTS_URL}/v1/auth/reset`, json({ token, password }));
+  if (!res.ok) throw await fail(res);
+}
+
+export async function logout(token: string): Promise<void> {
+  await request(`${EVENTS_URL}/v1/auth/logout`, json({}, token)).catch(() => undefined);
+}
+
+export async function passwordMinLength(): Promise<number> {
+  try {
+    const res = await request(`${EVENTS_URL}/v1/auth/config`, { timeoutMs: 5000 });
+    return res.ok ? ((await res.json()) as { passwordMinLength: number }).passwordMinLength : 8;
+  } catch {
+    return 8;
+  }
+}

@@ -30,7 +30,6 @@ const S = (p) => path.join(ROOT, "services", p);
 
 const common = {
   LLM_PROVIDER: process.env.LLM_PROVIDER ?? "fake",
-  STUDIO_TOKEN: process.env.STUDIO_TOKEN ?? "dev-studio-token",
   REGISTRY_ADMIN_TOKEN: process.env.REGISTRY_ADMIN_TOKEN ?? "dev-registry-admin",
   SERVICE_TOKEN: process.env.SERVICE_TOKEN ?? "dev-service-token",
   CORS_ORIGINS: "http://localhost:5102,http://localhost:5105,http://127.0.0.1:5105",
@@ -124,7 +123,8 @@ async function runHere(names) {
   if (pending.size) console.log(`\nStill not answering after 2 minutes: ${[...pending].join(", ")}.`);
   else {
     const links = names.filter((n) => services[n].url).map((n) => `  ${n.padEnd(8)} ${services[n].url}`);
-    console.log(`\nReady: ${names.join(", ")}.${links.length ? "\n" + links.join("\n") : ""}\nPress Ctrl+C to stop.\n`);
+    const signIn = names.includes("studio") ? `\nStudio sign-in: ${process.env.ADMIN_EMAIL ?? "admin@elearn.local"} (password: ADMIN_PASSWORD, or elearn-admin locally)` : "";
+    console.log(`\nReady: ${names.join(", ")}.${links.length ? "\n" + links.join("\n") : ""}${signIn}\nPress Ctrl+C to stop.\n`);
   }
 }
 

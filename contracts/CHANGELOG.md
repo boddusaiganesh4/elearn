@@ -2,6 +2,25 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## 2.0.0 (2026-12-11), sign-in with email and password only (studio-api.yaml)
+
+**Breaking for studio clients.** Everyone, teachers and students, signs in with an email address and a password.
+
+- Removed: the shared `STUDIO_TOKEN`, passkeys, passphrases, invite codes, personal API tokens and the
+  `POST .../second-review` typed-name path. Routes gone: `/v1/auth/invites/redeem`, `/v1/auth/passphrase`,
+  `/v1/auth/passkey/options`, `/v1/auth/passkey`, `/v1/me/passphrase`, `/v1/me/passkeys`, `/v1/me/tokens`, `/v1/invites`.
+- New routes: `POST /v1/auth/login` (the web client gets the `alp_studio_session` cookie; other clients get a `token` for
+  `Authorization: Bearer`), `POST /v1/auth/forgot` (always `202`, never says whether the account exists),
+  `POST /v1/auth/reset` (single-use token from the email, valid `PASSWORD_RESET_MINUTES`; signs out every device),
+  `PUT /v1/me/password`, `GET /v1/me/classes`, `POST /v1/users/{id}/password` (admin: temporary password or reset email).
+- `User` gains `email` and `mustChangePassword`; `Role` and `ClassRole` gain `student`. While `mustChangePassword` is true
+  only `/v1/me`, `/v1/me/password` and `/v1/auth/logout` answer; everything else is `403` with `passwordChangeRequired: true`.
+- `POST /v1/classes/{classCode}/members` takes `{email, role, name?, password?}` and creates a student account when the email
+  is new; the answer is `{member, temporaryPassword?}`.
+- `approve`: the body is `{}` and `approvedBy` is always the signed-in person; a typed `secondReviewer` is refused (`422`).
+- Learners no longer join with a class code: they sign in and get their classes from `GET /v1/me/classes`. Old
+  `#/join?code=` links open the sign-in screen.
+
 ## 1.2.0 (2026-12-10), teacher power: mind-map editor, Insights v2, class page (plan Phase 3)
 
 - **event.schema.json `quiz_attempted.payload.tutorUsedFirst`** (optional boolean): the learner asked the tutor in this

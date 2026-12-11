@@ -138,7 +138,8 @@ Local origins for CORS: `http://localhost:5102` and `http://localhost:5105`.
 | `PORT` | all services | service port above | listen port |
 | `DATA_DIR` | pipeline, studio-api, registry | `./data/<service>` | persistent files |
 | `CORS_ORIGINS` | studio-api, registry, tutor-gateway | `http://localhost:5102,http://localhost:5105` | comma-separated |
-| `STUDIO_TOKEN` | studio-api | `dev-studio-token` | teacher bearer token; studio-web sends it |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | studio-api | `admin@elearn.local` / `elearn-admin` (local only) | first admin account; required with `STUDIO_MODE=production` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | studio-api | unset (emails printed locally) | password-reset email (Gmail: App Password) |
 | `REGISTRY_URL` | studio-api, tutor-gateway | `http://localhost:8103` | |
 | `REGISTRY_ADMIN_TOKEN` | registry, studio-api | `dev-registry-admin` | bearer for registry writes |
 | `SERVICE_TOKEN` | registry, tutor-gateway | `dev-service-token` | `X-Service-Token` for `/internal/...` |
@@ -159,7 +160,6 @@ Local origins for CORS: `http://localhost:5102` and `http://localhost:5105`.
 | `TUTOR_RATE_IP_PER_MIN` | tutor-gateway | `30` | per client IP |
 | `FAKE_QUOTA_AFTER` | pipeline, tutor-gateway (fake provider only) | unset | request n+1 raises `QuotaExhausted`; for tests |
 | `VITE_STUDIO_API_URL` | studio-web | `http://localhost:8102` | build-time |
-| `VITE_STUDIO_TOKEN` | studio-web | `dev-studio-token` | dev only; the login screen overrides it |
 | `VITE_REGISTRY_URL` | learner-pwa | `http://localhost:8103` | build-time |
 | `VITE_TUTOR_URL` | learner-pwa | `http://localhost:8104` | build-time |
 | `VITE_EVENTS_URL` | learner-pwa | `http://localhost:8102` | studio-api origin for `/v1/events` |
@@ -192,7 +192,7 @@ artifacts/{jobId}.zip
 
 ## 7. Security model (v1, honest)
 
-- Teacher auth is one shared bearer token (`STUDIO_TOKEN`) per deployment. It is fine for a local demo and wrong for production; real auth is future work.
+- Everyone (admins, teachers, reviewers, students) signs in with an email address and a password. Sessions are random tokens stored hashed: an HttpOnly cookie for studio-web, a bearer token for the learner app. Admins create accounts at `/admin`.
 - Registry public reads need no auth. **Packs are public by URL**, so never put licensed (non-redistributable) content on a publicly reachable registry. Demo such packs on `localhost` only.
 - Uploads: enforce `MAX_UPLOAD_MB`; reject zip entries containing `..` or absolute paths; reject files not listed in the manifest; never execute uploaded content; serve SVG with `Content-Security-Policy: sandbox`.
 - Rate limits: tutor-gateway per `classCode` and per IP; studio-api `/v1/events` per IP.
@@ -272,7 +272,8 @@ Machine checks: `python3 tools/validate_contracts.py` (the contracts are valid),
 
 | Caller → provider | Credential |
 |---|---|
-| studio-web → studio-api (teacher routes) | `Authorization: Bearer $STUDIO_TOKEN` |
+| studio-web → studio-api (teacher routes) | `alp_studio_session` cookie from `POST /v1/auth/login` (writes send `X-Studio-Client: web`) |
+| learner-pwa → studio-api `/v1/me/...` | `Authorization: Bearer <token>` from `POST /v1/auth/login` (student account) |
 | learner-pwa → studio-api `/v1/events`, replies | none (scoped by `classCode`; rate limited) |
 | studio-api → registry (writes) | `Authorization: Bearer $REGISTRY_ADMIN_TOKEN` |
 | tutor-gateway → registry `/internal/...` | `X-Service-Token: $SERVICE_TOKEN` |

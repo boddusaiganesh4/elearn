@@ -7,7 +7,7 @@ import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
 import { Home } from "./routes/Home";
-import { Join } from "./routes/Join";
+import { ChoosePassword, Login, NoClass, Reset } from "./routes/Login";
 import { Privacy } from "./routes/Privacy";
 import { Progress } from "./routes/Progress";
 import { Review } from "./routes/Review";
@@ -30,7 +30,9 @@ function Shell() {
   const route = useRoute();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
-  const joined = !!app.profile.activeClassCode;
+  const account = app.profile.account;
+  const signedIn = !!account && !app.profile.sessionExpired;
+  const joined = signedIn && !account.mustChangePassword && !!app.profile.activeClassCode;
 
   useEffect(() => {
     applyPrefs(app.profile);
@@ -45,9 +47,15 @@ function Shell() {
     mainRef.current?.focus();
   }, [route.name, route.chapterId]);
 
-  const needsJoin = !joined && route.name !== "privacy" && route.name !== "settings";
-  const view = needsJoin || route.name === "join" ? (
-    <Join initialCode={route.code} />
+  const open = route.name === "privacy" || route.name === "reset";
+  const view = route.name === "reset" ? (
+    <Reset token={route.token} />
+  ) : !signedIn && !open ? (
+    <Login />
+  ) : signedIn && account.mustChangePassword && !open ? (
+    <ChoosePassword />
+  ) : !joined && !open && route.name !== "settings" ? (
+    <NoClass />
   ) : route.name === "chapter" && route.chapterId ? (
     <ChapterRoute key={route.chapterId} route={route} />
   ) : route.name === "settings" ? (
@@ -73,7 +81,7 @@ function Shell() {
         <nav aria-label={t("nav.label")} className="topnav">
           {joined && <button type="button" className="nav-link" aria-current={route.name === "home" ? "page" : undefined} onClick={() => go("/")}>{t("nav.home")}</button>}
           {joined && <button type="button" className="nav-link" aria-current={route.name === "progress" ? "page" : undefined} onClick={() => go("/progress")}>{t("nav.progress")}</button>}
-          <button type="button" className="nav-link" aria-current={route.name === "settings" ? "page" : undefined} onClick={() => go("/settings")}>{t("nav.settings")}</button>
+          {signedIn && <button type="button" className="nav-link" aria-current={route.name === "settings" ? "page" : undefined} onClick={() => go("/settings")}>{t("nav.settings")}</button>}
           <button type="button" className="nav-link" aria-current={route.name === "privacy" ? "page" : undefined} onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
         </nav>
         <span className={`net ${app.online ? "on" : "off"}`} role="status">

@@ -73,7 +73,7 @@ export async function acquireLock(classCode: string, chapterId: string, holder: 
     throw fail.validation("holder must be a short id for this browser tab.", [{ path: "/holder", message: "is required" }]);
   }
   const now = new Date();
-  const who = actor && (actor.via === "session" || actor.via === "token") ? { userId: actor.userId, userName: actor.name } : { userId: null, userName: null };
+  const who = actor && actor.via === "session" ? { userId: actor.userId, userName: actor.name } : { userId: null, userName: null };
   const [lock] = await db
     .insert(locks)
     .values({ classCode, chapterId, holder, ...who, expiresAt: new Date(now.getTime() + LEASE_MS) })
@@ -216,27 +216,21 @@ export async function quickEdit(classCode: string, chapterId: string, body: unkn
 
 // ---------------------------------------------------------------- approve
 
-const isAccount = (actor?: Actor): actor is Actor => !!actor && (actor.via === "session" || actor.via === "token");
+const isAccount = (actor?: Actor): actor is Actor => !!actor && actor.via === "session";
 
 /**
- * Shared-token mode: approvedBy and an optional secondReviewer are typed names (the old behaviour).
- * Signed-in accounts: approvedBy is the signed-in person; a second reviewer signs off later with their own account
- * (POST .../second-review), so a typed secondReviewer is refused.
+ * The signed-in person approves. A second reviewer signs off later with their own account (POST .../second-review),
+ * so a typed secondReviewer is refused.
  */
 export async function approve(classCode: string, chapterId: string, body: unknown, actor?: Actor): Promise<Draft> {
+  if (!isAccount(actor)) throw new ApiError(403, "forbidden", "Sign in with your own account to approve.");
   const row = await getChapterRow(classCode, chapterId);
   if (row.status !== "in_review" && row.status !== "draft_ready") throw fail.conflict(`Only a draft in review can be approved, and this chapter is ${row.status}.`);
-  const b = (body ?? {}) as { approvedBy?: unknown; secondReviewer?: unknown };
-  if (isAccount(actor) && b.secondReviewer !== undefined && b.secondReviewer !== "") {
-    throw fail.validation("The second reviewer signs off with their own account after you approve.", [{ path: "/secondReviewer", message: "is not accepted when signed in" }]);
+  const b = (body ?? {}) as { secondReviewer?: unknown };
+  if (b.secondReviewer !== undefined && b.secondReviewer !== "") {
+    throw fail.validation("The second reviewer signs off with their own account after you approve.", [{ path: "/secondReviewer", message: "is not accepted; the second reviewer signs off separately" }]);
   }
-  const approvedBy = isAccount(actor) ? actor.name : typeof b.approvedBy === "string" ? b.approvedBy.trim() : "";
-  if (!approvedBy) throw fail.validation("Say who is approving.", [{ path: "/approvedBy", message: "is required" }]);
-  const second = typeof b.secondReviewer === "string" ? b.secondReviewer.trim() : "";
-  if (b.secondReviewer !== undefined && typeof b.secondReviewer !== "string") throw fail.validation("secondReviewer must be text.", [{ path: "/secondReviewer", message: "must be text" }]);
-  if (second && second.toLowerCase() === approvedBy.toLowerCase()) {
-    throw fail.validation("The second reviewer must be a different person.", [{ path: "/secondReviewer", message: "must differ from approvedBy" }]);
-  }
+  const approvedBy = actor.name;
   const current = await readDraft(classCode, chapterId);
   const blockers = approvalBlockers(current);
   if (blockers.length) throw fail.validation("Fix or resolve the flagged items before approving.", blockers);
@@ -252,12 +246,12 @@ export async function approve(classCode: string, chapterId: string, body: unknow
     const approved: Draft = {
       ...markVerified(current),
       revision,
-      review: { status: "approved", approvedBy, approvedAt: new Date().toISOString(), ...(second ? { secondReviewer: second } : {}) },
+      review: { status: "approved", approvedBy, approvedAt: new Date().toISOString() },
     };
     await tx.insert(drafts).values({ classCode, chapterId, revision, body: approved as unknown as Record<string, unknown> });
     await tx
       .update(chapters)
-      .set({ status: "approved", draftRevision: revision, approval: isAccount(actor) ? { revision, approvedByUserId: actor.userId } : null, updatedAt: new Date() })
+      .set({ status: "approved", draftRevision: revision, approval: { revision, approvedByUserId: actor.userId }, updatedAt: new Date() })
       .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
     return approved;
   });

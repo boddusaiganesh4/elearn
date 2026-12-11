@@ -69,13 +69,22 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Production notes
 
-- Teacher sign-in. Locally the studio accepts the shared bearer token (`STUDIO_TOKEN`). For a school, set `STUDIO_MODE=production`
-  and `STUDIO_ORIGIN` (the https address teachers open; passkeys are tied to it). The shared token then stops working and teachers
-  use accounts: passkeys first, an optional passphrase of 15 or more characters, and one-time invite codes. On first start with no
-  accounts the studio writes a first admin invite to `DATA_DIR/first-admin-invite.txt` (it is never logged). Admins invite people
-  and set roles under Settings, People; class teachers invite reviewers and teachers on the class Members page, which also shows the
-  activity log (CSV download). Scripts use personal API tokens from Settings. Serve the studio over HTTPS and bind the pipeline to
-  localhost. Failed sign-ins are throttled (10 a minute per address). Packs are public by URL: never publish licensed text on a public registry.
+- Sign-in. Teachers, reviewers, admins and students all sign in with an email address and a password (studio at `/login`,
+  learner app on its first screen). Locally the studio creates `admin@elearn.local` / `elearn-admin` on first start and prints it.
+  For a school set, in `services/studio/.env`: `STUDIO_MODE=production`, `STUDIO_ORIGIN` (the https address of the studio),
+  `LEARNER_ORIGIN`, and `ADMIN_EMAIL` + `ADMIN_PASSWORD` for the first admin (who must choose a new password at first sign-in).
+  Admins manage people at `/admin` (add one, or import a CSV; each person gets a temporary password and must change it at first
+  sign-in). Class teachers add students on the class's "Students and staff" page.
+- Password rules follow NIST SP 800-63B: at least `PASSWORD_MIN_LENGTH` (8) characters, up to 128, any characters, common
+  passwords refused, no forced complexity or expiry. Passwords are stored with scrypt; sessions are random tokens stored hashed
+  (web: HttpOnly cookie, `STUDIO_SESSION_HOURS`, default 12; learner app: `APP_SESSION_DAYS`, default 30). Failed sign-ins are
+  throttled (10 a minute per address). A password change or reset signs out other devices.
+- "Forgot password" emails a single-use link (valid `PASSWORD_RESET_MINUTES`, default 30). To send it through Gmail: turn on
+  2-Step Verification for the sending Google account, create an App Password at https://myaccount.google.com/apppasswords, and set
+  `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<the address>`, `SMTP_PASS=<the 16-letter app password>` and
+  `MAIL_FROM` in `services/studio/.env` only (never commit it). Without SMTP, local mode prints the email in the studio's output;
+  an admin can always give someone a temporary password instead.
+- Serve the studio over HTTPS and bind the pipeline to localhost. Packs are public by URL: never publish licensed text on a public registry.
 - The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
   chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
 - `node scripts/backup.mjs` copies `data/` (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
@@ -85,7 +94,7 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 ## Honest status
 
 Verified in this repository on Windows: contract and golden-pack validators; pipeline 66 tests, registry 32, tutor-gateway 65,
-eval 7, studio 79, learner 55 unit and 25 Playwright (including axe light and dark); the 12-step scenario against the real services.
+eval 7, studio 84, learner 55 unit and 27 Playwright (including axe light and dark); the 12-step scenario against the real services.
 Phase 3 (accounts, review canvas, mind-map editor, Insights v2 with a privacy floor, class page) is described with its checks in
 `REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
 

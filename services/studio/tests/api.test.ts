@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chapters, classes, drafts, events, locks, replies } from "@/db/schema";
 import {
-  ctx, goldenDraft, goldenEvents, openapiErrors, read, request, startPipelineDouble, startRegistryDouble, validateProblem,
+  TOKEN, ctx, goldenDraft, goldenEvents, openapiErrors, read, request, startPipelineDouble, startRegistryDouble, validateProblem,
   type PipelineDouble, type RegistryDouble,
 } from "./helpers";
 import * as classesRoute from "@/app/v1/classes/route";
@@ -79,7 +79,7 @@ class Chapter {
   upload = (text = "chapter text") => {
     const form = new FormData();
     form.append("file", new File([text], "pasted.txt", { type: "text/plain" }));
-    return call(sourcesRoute.POST, new Request(`http://studio.test${this.base()}/sources`, { method: "POST", headers: { Authorization: "Bearer dev-studio-token" }, body: form }), this.p());
+    return call(sourcesRoute.POST, new Request(`http://studio.test${this.base()}/sources`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` }, body: form }), this.p());
   };
   generate = (body: unknown = {}) => call(generateRoute.POST, request("POST", `${this.base()}/draft/generate`, body), this.p());
   draft = () => call(draftRoute.GET, request("GET", `${this.base()}/draft`), this.p());
@@ -237,9 +237,9 @@ describe("teacher journey", () => {
     // the AI baseline keeps the AI text after the teacher edits
     expect((await c.baselines()).body.ai.sentences["p002.s01"].simple).toBe(aiText);
 
-    const approved = await c.approve({ approvedBy: "Mrs. Lakshmi", secondReviewer: "Mr. Rao" });
+    const approved = await c.approve();
     expect(approved.status).toBe(200);
-    expect(approved.body.review).toMatchObject({ status: "approved", approvedBy: "Mrs. Lakshmi", secondReviewer: "Mr. Rao" });
+    expect(approved.body.review).toMatchObject({ status: "approved", approvedBy: "Test Admin" });
     expect(approved.body.content.paragraphs.flatMap((p: { sentences: { status: string }[] }) => p.sentences).every((s: { status: string }) => s.status === "verified")).toBe(true);
 
     const build = await c.build();
@@ -509,12 +509,13 @@ describe("approve gate", () => {
     expect((await c.approve()).status).toBe(200);
   });
 
-  it("second reviewer must differ from the approver; approvedBy is required", async () => {
+  it("the signed-in person approves; a typed second reviewer is refused (they sign off with their own account)", async () => {
     const c = new Chapter(await newClass());
     await c.toDraftReady();
-    expect((await c.approve({ approvedBy: "Mrs. Lakshmi", secondReviewer: "mrs. lakshmi" })).status).toBe(422);
-    expect((await c.approve({})).status).toBe(422);
-    expect((await c.approve({ approvedBy: "Mrs. Lakshmi" })).status).toBe(200);
+    expect((await c.approve({ secondReviewer: "Mr. Rao" })).status).toBe(422);
+    const ok = await c.approve({ approvedBy: "Someone Else" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.review.approvedBy).toBe("Test Admin");
   });
 });
 
@@ -897,7 +898,7 @@ describe("auth throttle", () => {
     expect(blocked.headers.get("retry-after")).toBeTruthy();
     expect(((await blocked.json()) as { code: string }).code).toBe("quota_exhausted");
     resetAuthThrottle();
-    const ok = await GET(new Request("http://x/v1/classes", { headers: { authorization: "Bearer dev-studio-token", "x-forwarded-for": "9.9.9.9" } }));
+    const ok = await GET(new Request("http://x/v1/classes", { headers: { authorization: `Bearer ${TOKEN}`, "x-forwarded-for": "9.9.9.9" } }));
     expect(ok.status).toBe(200);
   });
 });

@@ -28,6 +28,10 @@ export interface Profile {
   sharePrompted: boolean;
   consentSendToTeacher: boolean;
   activeClassCode?: string;
+  /** The signed-in student (email and password sign-in). Kept so the app works offline after the first sign-in. */
+  account?: import("../api/account").Account;
+  /** Set when the server said the session ended; the person signs in again but keeps what is on the phone. */
+  sessionExpired?: boolean;
 }
 export interface ClassRow {
   classCode: string;

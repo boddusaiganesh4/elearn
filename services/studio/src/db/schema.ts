@@ -1,5 +1,4 @@
 import {
-  bigint,
   boolean,
   index,
   integer,
@@ -25,8 +24,9 @@ export type ChapterError = { title: string; detail?: string; code?: string };
 
 export type ChapterApproval = { revision: number; approvedByUserId: string; secondReviewerUserId?: string };
 
-export type Role = "admin" | "teacher" | "reviewer";
-export type ClassRole = "teacher" | "reviewer";
+/** admin: runs the school's accounts. teacher/reviewer: staff in the studio. student: uses the learner app only. */
+export type Role = "admin" | "teacher" | "reviewer" | "student";
+export type ClassRole = "teacher" | "reviewer" | "student";
 
 export const classes = pgTable("studio_classes", {
   classCode: text("class_code").primaryKey(),
@@ -121,29 +121,15 @@ export const replies = pgTable("studio_replies", {
 export const users = pgTable("studio_users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  /** Lower-cased name, unique: people sign in with their name and a passphrase or a passkey. */
-  nameKey: text("name_key").notNull().unique(),
+  /** Lower-cased, unique: people sign in with their email address and a password. */
+  email: text("email").notNull().unique(),
   role: text("role").$type<Role>().notNull(),
-  passphraseHash: text("passphrase_hash"),
+  passwordHash: text("password_hash"),
+  /** Set when an admin or teacher chose the password: the person must pick their own at next sign-in. */
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   disabledAt: timestamp("disabled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
-
-export const credentials = pgTable(
-  "studio_credentials",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    publicKey: text("public_key").notNull(),
-    counter: bigint("counter", { mode: "number" }).notNull().default(0),
-    transports: jsonb("transports").$type<string[]>().notNull().default([]),
-    label: text("label").notNull(),
-    backedUp: boolean("backed_up").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-  },
-  (t) => [index("studio_credentials_user_idx").on(t.userId)],
-);
 
 export const sessions = pgTable("studio_sessions", {
   idHash: text("id_hash").primaryKey(),
@@ -152,27 +138,18 @@ export const sessions = pgTable("studio_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
-export const apiTokens = pgTable("studio_api_tokens", {
-  tokenHash: text("token_hash").primaryKey(),
-  id: text("id").notNull().unique(),
-  userId: text("user_id").notNull(),
-  label: text("label").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-});
-
-export const invites = pgTable("studio_invites", {
-  codeHash: text("code_hash").primaryKey(),
-  id: text("id").notNull().unique(),
-  role: text("role").$type<Role>().notNull(),
-  classCode: text("class_code"),
-  classRole: text("class_role").$type<ClassRole>(),
-  createdBy: text("created_by").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  usedBy: text("used_by"),
-  usedAt: timestamp("used_at", { withTimezone: true }),
-});
+/** Forgot-password links (OWASP): random, single use, short-lived; only the SHA-256 of the token is stored. */
+export const passwordResets = pgTable(
+  "studio_password_resets",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("studio_password_resets_user_idx").on(t.userId)],
+);
 
 export const classMembers = pgTable(
   "studio_class_members",
@@ -184,14 +161,6 @@ export const classMembers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.classCode, t.userId] }), index("studio_class_members_user_idx").on(t.userId)],
 );
-
-export const challenges = pgTable("studio_challenges", {
-  id: text("id").primaryKey(),
-  challenge: text("challenge").notNull(),
-  userId: text("user_id"),
-  purpose: text("purpose").$type<"register" | "login">().notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-});
 
 export const audit = pgTable(
   "studio_audit",

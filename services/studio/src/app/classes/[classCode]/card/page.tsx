@@ -16,7 +16,7 @@ export default function ClassCard({ params }: { params: Promise<{ classCode: str
   const [cls, setCls] = useState<ClassView | null>(null);
   const [qr, setQr] = useState("");
   const [error, setError] = useState<unknown>(null);
-  const url = `${LEARNER_ORIGIN}/join?code=${classCode}`;
+  const url = LEARNER_ORIGIN;
   useEffect(() => { get<ClassView>(`/v1/classes/${classCode}`).then(setCls).catch(setError); }, [classCode]);
   useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 480 }).then(setQr).catch(() => setQr("")); }, [url]);
   if (!cls) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
@@ -37,7 +37,7 @@ export default function ClassCard({ params }: { params: Promise<{ classCode: str
             <p className="code-big" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</p>
             <ol>
               <li>{t("cardStep1")}</li>
-              <li>{t("cardStep2", { code: cls.classCode })}</li>
+              <li>{t("cardStep2")}</li>
               <li>{t("cardStep3")}</li>
             </ol>
             <p className="fine muted">{url}</p>

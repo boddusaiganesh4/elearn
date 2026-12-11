@@ -6,6 +6,7 @@ import { formatBytes } from "../lib/crypto";
 import type { ReadingLevel } from "../lib/types";
 import { useApp } from "../state/app";
 import { chapterPath, go, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
+import { NewPasswordForm } from "./Login";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
 import { exportProgress, importProgress } from "../state/reviews";
 
@@ -69,6 +70,8 @@ export function Settings({ section = "reading" }: { section?: SettingsSection })
           </button>
         ))}
       </nav>
+
+      {section === "account" && <AccountSection />}
 
       {section === "reading" && (
       <div className="comfort-grid">
@@ -225,3 +228,36 @@ export function Settings({ section = "reading" }: { section?: SettingsSection })
     </div>
   );
 }
+
+function AccountSection() {
+  const app = useApp();
+  const [saved, setSaved] = useState("");
+  const [confirmOut, setConfirmOut] = useState(false);
+  const account = app.profile.account;
+  if (!account) return null;
+  return (
+    <>
+      <section className="card" aria-labelledby="acc-h">
+        <h2 id="acc-h">{t("settings.account")}</h2>
+        <p><strong>{account.name}</strong></p>
+        <p className="muted">{account.email}</p>
+        {app.classes.length > 0 && <p className="muted small">{t("settings.account_classes", { names: app.classes.map((c) => c.name).join(", ") })}</p>}
+        {confirmOut ? (
+          <div role="group" aria-label={t("login.sign_out")}>
+            <p>{t("settings.sign_out_help")}</p>
+            <button type="button" className="btn" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>{" "}
+            <button type="button" className="btn ghost" onClick={() => setConfirmOut(false)}>{t("common.cancel")}</button>
+          </div>
+        ) : (
+          <button type="button" className="btn ghost" onClick={() => setConfirmOut(true)}>{t("login.sign_out")}</button>
+        )}
+      </section>
+      <section aria-labelledby="pw-h">
+        <h2 id="pw-h">{t("settings.change_password")}</h2>
+        {saved && <p role="status" className="notice-text">{saved}</p>}
+        <NewPasswordForm askCurrent submitLabel={t("login.save")} onSubmit={async (current, password) => { setSaved(""); await app.setPassword(current, password); setSaved(t("settings.password_saved")); }} />
+      </section>
+    </>
+  );
+}
+

@@ -59,14 +59,14 @@ export async function createClass(input: CreateInput, actor?: Actor): Promise<Cl
   } catch (e) {
     asUnavailable(e, "registry");
   }
-  const teacherName = input.teacherName ?? (actor && actor.via !== "shared" ? actor.name : null);
+  const teacherName = input.teacherName ?? (actor?.via === "session" ? actor.name : null);
   const [row] = await db.insert(classes).values({ classCode: code, ...input, teacherName }).returning();
-  // The person who creates a class teaches it. The shared token is not an account, so it gets no membership row.
-  if (actor && actor.via !== "shared" && actor.via !== "public") await db.insert(classMembers).values({ classCode: code, userId: actor.userId, role: "teacher" });
+  // The person who creates a class teaches it.
+  if (actor?.via === "session") await db.insert(classMembers).values({ classCode: code, userId: actor.userId, role: "teacher" });
   return toView(row);
 }
 
-/** Admins (and the shared token) see every class; everyone else sees the classes they are a member of. */
+/** Admins see every class; teachers and reviewers see the classes they are staff of. */
 export async function listClasses(actor?: Actor): Promise<ClassView[]> {
   if (!actor || actor.role === "admin") return (await db.select().from(classes).orderBy(desc(classes.createdAt))).map(toView);
   const mine = (await db.select({ c: classMembers.classCode }).from(classMembers).where(eq(classMembers.userId, actor.userId))).map((r) => r.c);

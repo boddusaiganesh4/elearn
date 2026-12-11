@@ -1,39 +1,34 @@
-import fs from "node:fs";
-import path from "node:path";
-import { and, asc, count, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
-import {
-  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
-  type AuthenticationResponseJSON, type RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import { isoBase64URL, isoUint8Array } from "@simplewebauthn/server/helpers";
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
-import {
-  apiTokens, audit, challenges, classes, classMembers, credentials, invites, sessions, users, type ClassRole, type Role,
-} from "@/db/schema";
+import { audit, classes, classMembers, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
 import {
-  checkThrottle, clearFailures, hashPassphrase, LOCAL_ACTOR, nameKey, nameProblems, newId, newInviteCode, normalizeInviteCode,
-  noteFailure, passphraseProblems, randomSecret, readCookie, SESSION_COOKIE, sha256, verifyPassphrase, type Actor,
+  checkThrottle, cleanName, clearFailures, dummyHash, emailProblems, hashPassword, nameProblems, needsRehash, newId, normalizeEmail, noteFailure,
+  passwordProblems, randomSecret, record, sessionSecretOf, sha256, verifyPassword, type Actor,
 } from "@/lib/auth/core";
 import { log } from "@/lib/log";
+import { mailConfigured, sendMail } from "@/lib/mail";
+import type { FieldError } from "@/lib/schemas";
 
-const ROLES: Role[] = ["admin", "teacher", "reviewer"];
-const CLASS_ROLES: ClassRole[] = ["teacher", "reviewer"];
-const CHALLENGE_MS = 5 * 60_000;
+const ROLES: Role[] = ["admin", "teacher", "reviewer", "student"];
+const STAFF_CLASS_ROLES: ClassRole[] = ["teacher", "reviewer"];
+const CLASS_ROLES: ClassRole[] = [...STAFF_CLASS_ROLES, "student"];
 
-export type UserView = { id: string; name: string; role: Role; disabled: boolean; createdAt: string; hasPassphrase: boolean; passkeys: number };
+/** Built-in first admin for local mode only. Production mode needs ADMIN_EMAIL and ADMIN_PASSWORD. */
+export const LOCAL_ADMIN = { email: "admin@elearn.local", password: "elearn-admin" };
+
+export type UserView = { id: string; name: string; email: string; role: Role; disabled: boolean; mustChangePassword: boolean; createdAt: string };
 export type MeView = {
-  id: string; name: string; role: Role; via: Actor["via"]; hasPassphrase: boolean; passkeys: number;
+  id: string; name: string; email: string; role: Role; mustChangePassword: boolean;
   classes: { classCode: string; role: ClassRole }[];
 };
+export type MyClassView = { classCode: string; name: string; language: string; role: ClassRole };
 
-// ---------------------------------------------------------------- reading people
-
-async function passkeyCount(userId: string) {
-  const [r] = await db.select({ n: count() }).from(credentials).where(eq(credentials.userId, userId));
-  return Number(r?.n ?? 0);
-}
+const toUserView = (u: typeof users.$inferSelect): UserView => ({
+  id: u.id, name: u.name, email: u.email, role: u.role, disabled: !!u.disabledAt, mustChangePassword: u.mustChangePassword,
+  createdAt: u.createdAt.toISOString(),
+});
 
 async function userRow(id: string) {
   const [u] = await db.select().from(users).where(eq(users.id, id));
@@ -41,292 +36,186 @@ async function userRow(id: string) {
   return u;
 }
 
-async function toUserView(u: typeof users.$inferSelect): Promise<UserView> {
-  return {
-    id: u.id, name: u.name, role: u.role, disabled: !!u.disabledAt, createdAt: u.createdAt.toISOString(),
-    hasPassphrase: !!u.passphraseHash, passkeys: await passkeyCount(u.id),
-  };
+const userByEmail = async (email: string) => (await db.select().from(users).where(eq(users.email, normalizeEmail(email))))[0];
+
+function check(errors: FieldError[], detail = "Check the highlighted fields.") {
+  if (errors.length) throw fail.validation(detail, errors);
 }
+
+/** A temporary password: 12 characters without look-alikes, shown once to the admin or teacher who made it. */
+export function temporaryPassword(): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = Buffer.from(randomSecret(24), "base64url");
+  const chars = Array.from(bytes.subarray(0, 12), (b) => alphabet[b % alphabet.length]).join("");
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+
+// ---------------------------------------------------------------- reading people
 
 export async function me(actor: Actor): Promise<MeView> {
-  if (actor.via === "shared") return { id: actor.userId, name: actor.name, role: actor.role, via: actor.via, hasPassphrase: false, passkeys: 0, classes: [] };
   const u = await userRow(actor.userId);
   const cls = await db.select({ classCode: classMembers.classCode, role: classMembers.role }).from(classMembers).where(eq(classMembers.userId, u.id));
-  return { id: u.id, name: u.name, role: u.role, via: actor.via, hasPassphrase: !!u.passphraseHash, passkeys: await passkeyCount(u.id), classes: cls };
+  return { id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: u.mustChangePassword, classes: cls };
 }
 
-export const userCount = async () => Number((await db.select({ n: count() }).from(users))[0]?.n ?? 0);
+/** The classes a person belongs to, with their names: the learner app installs these after sign-in. */
+export async function myClasses(actor: Actor): Promise<MyClassView[]> {
+  const rows = await db
+    .select({ classCode: classes.classCode, name: classes.name, language: classes.language, role: classMembers.role })
+    .from(classMembers)
+    .innerJoin(classes, eq(classes.classCode, classMembers.classCode))
+    .where(eq(classMembers.userId, actor.userId))
+    .orderBy(asc(classes.name));
+  return rows;
+}
 
 export async function authConfig() {
-  return { sharedToken: !env().production, production: env().production, needsFirstAdmin: env().production && (await userCount()) === 0 };
+  return { production: env().production, emailEnabled: mailConfigured() || !env().production, passwordMinLength: env().passwordMin };
 }
 
-function asAccount(actor: Actor) {
-  if (actor.via === "shared") throw new ApiError(409, "conflict", "The shared token is not an account. Sign in with your own account to change security settings.");
+// ---------------------------------------------------------------- sign-in
+
+/** Email and password. The same answer and similar time whether the email is unknown or the password is wrong. */
+export async function login(req: Request, body: unknown): Promise<typeof users.$inferSelect> {
+  const b = (body ?? {}) as { email?: unknown; password?: unknown };
+  const account = typeof b.email === "string" && b.email.trim() ? normalizeEmail(b.email) : undefined;
+  checkThrottle(req, account);
+  if (typeof b.email !== "string" || typeof b.password !== "string" || !b.email.trim() || !b.password) {
+    throw fail.validation("Enter your email address and password.", [
+      ...(typeof b.email === "string" && b.email.trim() ? [] : [{ path: "/email", message: "is required" }]),
+      ...(typeof b.password === "string" && b.password ? [] : [{ path: "/password", message: "is required" }]),
+    ]);
+  }
+  const u = await userByEmail(b.email);
+  const active = u && !u.disabledAt ? u : undefined;
+  const ok = await verifyPassword(b.password, active?.passwordHash ?? (await dummyHash()));
+  if (!active || !ok) {
+    noteFailure(req, account);
+    throw new ApiError(401, "unauthorized", "That email address and password do not match.");
+  }
+  clearFailures(req, account);
+  // Hashes made with older, cheaper parameters are upgraded at sign-in.
+  if (needsRehash(active.passwordHash)) await db.update(users).set({ passwordHash: await hashPassword(b.password) }).where(eq(users.id, active.id));
+  return active;
 }
 
-// ---------------------------------------------------------------- invites
+// ---------------------------------------------------------------- forgot / reset password (OWASP Forgot Password Cheat Sheet)
 
-export type InviteView = { id: string; role: Role; classCode?: string; classRole?: ClassRole; createdAt: string; expiresAt: string; used: boolean };
-const toInviteView = (i: typeof invites.$inferSelect): InviteView => ({
-  id: i.id, role: i.role, ...(i.classCode ? { classCode: i.classCode } : {}), ...(i.classRole ? { classRole: i.classRole } : {}),
-  createdAt: i.createdAt.toISOString(), expiresAt: i.expiresAt.toISOString(), used: !!i.usedAt,
-});
+const RESET_LIMIT = 5;
+const RESET_WINDOW_MS = 15 * 60_000;
+const resetRequests = new Map<string, number[]>();
+export const resetResetLimits = () => resetRequests.clear();
+
+function underLimit(key: string, limit: number): boolean {
+  const now = Date.now();
+  const recent = (resetRequests.get(key) ?? []).filter((t) => now - t < RESET_WINDOW_MS);
+  if (recent.length >= limit) {
+    resetRequests.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  resetRequests.set(key, recent);
+  return true;
+}
+
+export function resetLink(token: string, role: Role): string {
+  return role === "student" ? `${env().learnerOrigin}/#/reset?token=${token}` : `${env().origin}/reset#token=${token}`;
+}
+
+/** Makes a single-use reset token for a person and emails them the link. Returns how the email went. */
+export async function sendResetEmail(u: typeof users.$inferSelect, reason: "forgot" | "admin") {
+  const token = randomSecret(32);
+  const minutes = env().resetMinutes;
+  await db.insert(passwordResets).values({ tokenHash: sha256(token), userId: u.id, expiresAt: new Date(Date.now() + minutes * 60_000) });
+  const intro = reason === "forgot"
+    ? "Someone asked to reset the password for this email address. If it was not you, ignore this email; your password stays the same."
+    : "Your school admin sent you a link to choose a new password.";
+  return sendMail({
+    to: u.email,
+    subject: "Reset your eLearn password",
+    text: `Hello ${u.name},\n\n${intro}\n\nChoose a new password here (the link works once, for ${minutes} minutes):\n${resetLink(token, u.role)}\n`,
+  });
+}
 
 /**
- * Admins invite anyone with any role. A class teacher may invite teachers or reviewers to their own class only.
- * The code is shown once; only its hash is stored.
+ * Always answers the same way: the caller never learns whether the email has an account. The email is sent in the
+ * background so the response time does not tell either. Limited per address and per email.
  */
-export async function createInvite(actor: Actor, body: unknown): Promise<InviteView & { code: string }> {
-  const b = (body ?? {}) as { role?: unknown; classCode?: unknown; classRole?: unknown; expiresInHours?: unknown };
-  const classCode = typeof b.classCode === "string" && b.classCode ? b.classCode : null;
-  const classRole = classCode ? (b.classRole ?? "teacher") : null;
-  if (classRole !== null && !CLASS_ROLES.includes(classRole as ClassRole)) throw fail.validation("classRole must be teacher or reviewer.", [{ path: "/classRole", message: "must be teacher or reviewer" }]);
-  let role = (b.role ?? classRole ?? "teacher") as Role;
-  if (!ROLES.includes(role)) throw fail.validation("role must be admin, teacher or reviewer.", [{ path: "/role", message: "must be admin, teacher or reviewer" }]);
-  const hours = b.expiresInHours === undefined ? 72 : Number(b.expiresInHours);
-  if (!Number.isFinite(hours) || hours < 1 || hours > 24 * 14) throw fail.validation("expiresInHours must be 1 to 336.", [{ path: "/expiresInHours", message: "must be 1 to 336" }]);
-  if (classCode) {
-    const [c] = await db.select().from(classes).where(eq(classes.classCode, classCode));
-    if (!c) throw fail.notFound(`There is no class with code ${classCode}.`);
+export async function requestPasswordReset(req: Request, body: unknown): Promise<void> {
+  const b = (body ?? {}) as { email?: unknown };
+  check(emailProblems(b.email), "Enter your email address.");
+  const email = normalizeEmail(b.email as string);
+  if (!underLimit(`ip:${req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local"}`, RESET_LIMIT * 2)) {
+    throw new ApiError(429, "quota_exhausted", "Too many reset requests. Wait a few minutes and try again.", { retryAfterSeconds: 900 });
   }
-  if (actor.role !== "admin") {
-    if (!classCode) throw new ApiError(403, "forbidden", "Only a school admin can invite people without a class.");
-    const [m] = await db.select().from(classMembers).where(and(eq(classMembers.classCode, classCode), eq(classMembers.userId, actor.userId)));
-    if (m?.role !== "teacher") throw fail.notFound(`There is no class with code ${classCode}.`);
-    role = classRole as Role; // teachers cannot hand out admin
-  }
-  const code = newInviteCode();
-  const [row] = await db.insert(invites).values({
-    codeHash: sha256(code), id: newId(), role, classCode, classRole: classRole as ClassRole | null, createdBy: actor.userId,
-    expiresAt: new Date(Date.now() + hours * 3_600_000),
-  }).returning();
-  return { ...toInviteView(row), code };
+  if (!underLimit(`email:${email}`, RESET_LIMIT)) return; // silently: do not reveal anything about the address
+  const u = await userByEmail(email);
+  if (!u || u.disabledAt) return;
+  void (async () => {
+    await record({ userId: u.id, name: u.name }, "password_reset_requested");
+    await sendResetEmail(u, "forgot");
+  })().catch((e) => log("error", "password reset email failed", undefined, { error: e instanceof Error ? e.message : "unknown" }));
 }
 
-export async function listInvites(actor: Actor, classCode?: string): Promise<InviteView[]> {
-  const rows = await db.select().from(invites).where(classCode ? eq(invites.classCode, classCode) : undefined).orderBy(desc(invites.createdAt));
-  return rows.filter((r) => actor.role === "admin" || r.classCode === classCode).map(toInviteView);
-}
-
-export async function revokeInvite(actor: Actor, id: string) {
-  const [row] = await db.select().from(invites).where(eq(invites.id, id));
-  if (!row) throw fail.notFound("There is no such invite.");
-  if (actor.role !== "admin") {
-    const [m] = row.classCode ? await db.select().from(classMembers).where(and(eq(classMembers.classCode, row.classCode), eq(classMembers.userId, actor.userId))) : [];
-    if (m?.role !== "teacher") throw fail.notFound("There is no such invite.");
-  }
-  await db.delete(invites).where(eq(invites.id, id));
-  return row;
-}
-
-/** Turns an invite code into a new account, signed in. A passphrase is optional here: a passkey can be added next. */
-export async function redeemInvite(req: Request, body: unknown): Promise<{ user: UserView; classCode?: string }> {
+/** Sets a new password from a reset link. The token works once; every session of the person ends. */
+export async function resetPassword(req: Request, body: unknown): Promise<typeof users.$inferSelect> {
   checkThrottle(req);
-  const b = (body ?? {}) as { code?: unknown; name?: unknown; passphrase?: unknown };
-  const errors = [...nameProblems(b.name), ...(typeof b.code === "string" && b.code.trim() ? [] : [{ path: "/code", message: "is required" }])];
-  const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
-  if (b.passphrase !== undefined && b.passphrase !== "") errors.push(...passphraseProblems(b.passphrase, name));
-  if (errors.length) throw fail.validation("Check the highlighted fields.", errors);
-  const code = normalizeInviteCode(b.code as string);
-  const [invite] = await db.select().from(invites).where(and(eq(invites.codeHash, sha256(code)), isNull(invites.usedAt), gt(invites.expiresAt, new Date())));
-  if (!invite) {
+  const b = (body ?? {}) as { token?: unknown; password?: unknown };
+  const invalid = () => {
     noteFailure(req);
-    throw fail.validation("That invite code is wrong, used or expired. Ask for a new one.", [{ path: "/code", message: "is not valid" }]);
-  }
-  const [taken] = await db.select().from(users).where(eq(users.nameKey, nameKey(name)));
-  if (taken) throw fail.validation("Someone already uses that name here. Add a surname or initial.", [{ path: "/name", message: "is taken" }]);
-  const passphraseHash = typeof b.passphrase === "string" && b.passphrase ? await hashPassphrase(b.passphrase) : null;
-  const id = newId();
-  await db.transaction(async (tx) => {
-    const claimed = await tx.update(invites).set({ usedBy: id, usedAt: new Date() }).where(and(eq(invites.codeHash, invite.codeHash), isNull(invites.usedAt))).returning();
-    if (!claimed.length) throw fail.conflict("That invite was just used. Ask for a new one.");
-    await tx.insert(users).values({ id, name, nameKey: nameKey(name), role: invite.role, passphraseHash });
-    if (invite.classCode && invite.classRole) await tx.insert(classMembers).values({ classCode: invite.classCode, userId: id, role: invite.classRole });
-  });
-  clearFailures(req);
-  return { user: await toUserView(await userRow(id)), ...(invite.classCode ? { classCode: invite.classCode } : {}) };
-}
-
-// ---------------------------------------------------------------- passphrase
-
-export async function signInWithPassphrase(req: Request, body: unknown): Promise<UserView> {
-  checkThrottle(req);
-  const b = (body ?? {}) as { name?: unknown; passphrase?: unknown };
-  if (typeof b.name !== "string" || typeof b.passphrase !== "string" || !b.name.trim() || !b.passphrase) {
-    throw fail.validation("Enter your name and passphrase.", [{ path: "/name", message: "is required" }, { path: "/passphrase", message: "is required" }]);
-  }
-  const [u] = await db.select().from(users).where(and(eq(users.nameKey, nameKey(b.name)), isNull(users.disabledAt)));
-  // Same work and the same answer whether or not the name exists.
-  const ok = await verifyPassphrase(b.passphrase, u?.passphraseHash ?? "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
-  if (!u || !ok) {
-    noteFailure(req);
-    throw new ApiError(401, "unauthorized", "That name and passphrase do not match.");
-  }
-  clearFailures(req);
-  return toUserView(u);
-}
-
-export async function changePassphrase(actor: Actor, body: unknown, keepSessionOf?: Request) {
-  asAccount(actor);
-  const u = await userRow(actor.userId);
-  const b = (body ?? {}) as { current?: unknown; passphrase?: unknown };
-  if (u.passphraseHash && !(typeof b.current === "string" && (await verifyPassphrase(b.current, u.passphraseHash)))) {
-    throw fail.validation("Your current passphrase is not right.", [{ path: "/current", message: "does not match" }]);
-  }
-  if (b.passphrase === null) {
-    if ((await passkeyCount(u.id)) === 0) throw fail.conflict("Add a passkey before removing your passphrase, or you could not sign in.");
-    await db.update(users).set({ passphraseHash: null }).where(eq(users.id, u.id));
-    return;
-  }
-  const errors = passphraseProblems(b.passphrase, u.name);
-  if (errors.length) throw fail.validation("Choose a longer passphrase.", errors);
-  await db.update(users).set({ passphraseHash: await hashPassphrase(b.passphrase as string) }).where(eq(users.id, u.id));
-  // Other sessions of this person end (a changed passphrase often means a lost or shared one); this one stays.
-  const current = keepSessionOf ? readCookie(keepSessionOf, SESSION_COOKIE) : null;
-  await db.delete(sessions).where(and(eq(sessions.userId, u.id), current ? ne(sessions.idHash, sha256(current)) : undefined));
-}
-
-// ---------------------------------------------------------------- passkeys (SimpleWebAuthn 14)
-
-async function saveChallenge(challenge: string, purpose: "register" | "login", userId: string | null) {
-  await db.delete(challenges).where(lt(challenges.expiresAt, new Date()));
-  const id = newId();
-  await db.insert(challenges).values({ id, challenge, purpose, userId, expiresAt: new Date(Date.now() + CHALLENGE_MS) });
-  return id;
-}
-
-async function takeChallenge(id: unknown, purpose: "register" | "login", userId: string | null) {
-  if (typeof id !== "string") throw fail.validation("challengeId is required.", [{ path: "/challengeId", message: "is required" }]);
-  const [row] = await db.delete(challenges).where(eq(challenges.id, id)).returning();
-  if (!row || row.purpose !== purpose || row.expiresAt < new Date() || (userId !== null && row.userId !== userId)) {
-    throw fail.validation("This passkey request expired. Try again.", [{ path: "/challengeId", message: "is expired or unknown" }]);
-  }
-  return row.challenge;
-}
-
-export async function passkeyRegistrationOptions(actor: Actor) {
-  asAccount(actor);
-  const u = await userRow(actor.userId);
-  const existing = await db.select().from(credentials).where(eq(credentials.userId, u.id));
-  const options = await generateRegistrationOptions({
-    rpName: env().rpName,
-    rpID: env().rpId,
-    userName: u.name,
-    userDisplayName: u.name,
-    userID: isoUint8Array.fromUTF8String(u.id),
-    attestationType: "none",
-    excludeCredentials: existing.map((c) => ({ id: c.id, transports: c.transports as never })),
-    authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
-  });
-  return { challengeId: await saveChallenge(options.challenge, "register", u.id), options };
-}
-
-export type PasskeyView = { id: string; label: string; createdAt: string; lastUsedAt?: string; backedUp: boolean };
-const toPasskeyView = (c: typeof credentials.$inferSelect): PasskeyView => ({
-  id: c.id, label: c.label, createdAt: c.createdAt.toISOString(), ...(c.lastUsedAt ? { lastUsedAt: c.lastUsedAt.toISOString() } : {}), backedUp: c.backedUp,
-});
-
-export async function registerPasskey(actor: Actor, body: unknown): Promise<PasskeyView> {
-  asAccount(actor);
-  const b = (body ?? {}) as { challengeId?: unknown; response?: unknown; label?: unknown };
-  const expectedChallenge = await takeChallenge(b.challengeId, "register", actor.userId);
-  let verification;
-  try {
-    verification = await verifyRegistrationResponse({
-      response: b.response as RegistrationResponseJSON, expectedChallenge, expectedOrigin: env().origin, expectedRPID: env().rpId,
-      requireUserVerification: false,
-    });
-  } catch (e) {
-    log("info", "passkey registration refused", undefined, { reason: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
-    throw fail.validation("The passkey could not be verified. Try again.", [{ path: "/response", message: "did not verify" }]);
-  }
-  if (!verification.verified || !verification.registrationInfo) throw fail.validation("The passkey could not be verified. Try again.", [{ path: "/response", message: "did not verify" }]);
-  const { credential, credentialBackedUp } = verification.registrationInfo;
-  const label = typeof b.label === "string" && b.label.trim() ? b.label.trim().slice(0, 60) : "Passkey";
-  const [row] = await db.insert(credentials).values({
-    id: credential.id, userId: actor.userId, publicKey: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter,
-    transports: (credential.transports ?? []) as string[], label, backedUp: credentialBackedUp,
-  }).returning();
-  return toPasskeyView(row);
-}
-
-/** Discoverable credentials: the browser offers the person's passkeys, so no name is typed first. */
-export async function passkeyLoginOptions() {
-  const options = await generateAuthenticationOptions({ rpID: env().rpId, allowCredentials: [], userVerification: "preferred" });
-  return { challengeId: await saveChallenge(options.challenge, "login", null), options };
-}
-
-export async function signInWithPasskey(req: Request, body: unknown): Promise<UserView> {
-  checkThrottle(req);
-  const b = (body ?? {}) as { challengeId?: unknown; response?: AuthenticationResponseJSON };
-  const expectedChallenge = await takeChallenge(b.challengeId, "login", null);
-  const credId = typeof b.response?.id === "string" ? b.response.id : "";
-  const [cred] = credId ? await db.select().from(credentials).where(eq(credentials.id, credId)) : [];
-  const refuse = () => {
-    noteFailure(req);
-    return new ApiError(401, "unauthorized", "This passkey is not registered here. Sign in another way and add it in Settings.");
+    return fail.validation("This reset link is wrong, used or expired. Ask for a new one.", [{ path: "/token", message: "is not valid" }]);
   };
-  if (!cred) throw refuse();
-  let verification;
-  try {
-    verification = await verifyAuthenticationResponse({
-      response: b.response as AuthenticationResponseJSON, expectedChallenge, expectedOrigin: env().origin, expectedRPID: env().rpId,
-      credential: { id: cred.id, publicKey: isoBase64URL.toBuffer(cred.publicKey), counter: cred.counter, transports: cred.transports as never },
-      requireUserVerification: false,
-    });
-  } catch {
-    throw refuse();
-  }
-  if (!verification.verified) throw refuse();
-  const [u] = await db.select().from(users).where(and(eq(users.id, cred.userId), isNull(users.disabledAt)));
-  if (!u) throw refuse();
-  await db.update(credentials).set({ counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() }).where(eq(credentials.id, cred.id));
+  if (typeof b.token !== "string" || !b.token) throw invalid();
+  const [row] = await db.select().from(passwordResets)
+    .where(and(eq(passwordResets.tokenHash, sha256(b.token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())));
+  const u = row ? (await db.select().from(users).where(and(eq(users.id, row.userId), isNull(users.disabledAt))))[0] : undefined;
+  if (!row || !u) throw invalid();
+  check(passwordProblems(b.password, u.email), "Choose a different password.");
+  const passwordHash = await hashPassword(b.password as string);
+  await db.transaction(async (tx) => {
+    const claimed = await tx.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.tokenHash, row.tokenHash), isNull(passwordResets.usedAt))).returning();
+    if (!claimed.length) throw fail.conflict("This reset link was just used. Ask for a new one.");
+    await tx.update(users).set({ passwordHash, mustChangePassword: false }).where(eq(users.id, u.id));
+    await tx.delete(passwordResets).where(and(eq(passwordResets.userId, u.id), isNull(passwordResets.usedAt)));
+    await tx.delete(sessions).where(eq(sessions.userId, u.id));
+  });
   clearFailures(req);
-  return toUserView(u);
+  return u;
 }
 
-export async function listPasskeys(actor: Actor): Promise<PasskeyView[]> {
-  if (actor.via === "shared") return [];
-  return (await db.select().from(credentials).where(eq(credentials.userId, actor.userId)).orderBy(asc(credentials.createdAt))).map(toPasskeyView);
-}
-
-export async function removePasskey(actor: Actor, id: string) {
-  asAccount(actor);
+/** A signed-in person changes their password. Their other sessions end; this one stays. */
+export async function changePassword(actor: Actor, body: unknown, req: Request) {
   const u = await userRow(actor.userId);
-  const [cred] = await db.select().from(credentials).where(and(eq(credentials.id, id), eq(credentials.userId, u.id)));
-  if (!cred) throw fail.notFound("There is no such passkey.");
-  if (!u.passphraseHash && (await passkeyCount(u.id)) <= 1) throw fail.conflict("This is your only way to sign in. Add a passphrase or another passkey first.");
-  await db.delete(credentials).where(eq(credentials.id, id));
+  const b = (body ?? {}) as { current?: unknown; password?: unknown };
+  checkThrottle(req, u.email);
+  if (!(typeof b.current === "string" && (await verifyPassword(b.current, u.passwordHash)))) {
+    noteFailure(req, u.email);
+    throw fail.validation("Your current password is not right.", [{ path: "/current", message: "does not match" }]);
+  }
+  check(passwordProblems(b.password, u.email), "Choose a different password.");
+  if (b.password === b.current) throw fail.validation("Choose a password different from the current one.", [{ path: "/password", message: "is the same as the current password" }]);
+  await db.update(users).set({ passwordHash: await hashPassword(b.password as string), mustChangePassword: false }).where(eq(users.id, u.id));
+  const current = sessionSecretOf(req);
+  await db.delete(sessions).where(and(eq(sessions.userId, u.id), current ? ne(sessions.idHash, sha256(current)) : undefined));
+  await db.delete(passwordResets).where(eq(passwordResets.userId, u.id));
 }
 
-// ---------------------------------------------------------------- API tokens (for scripts)
+// ---------------------------------------------------------------- people (admin page)
 
-export type TokenView = { id: string; label: string; createdAt: string; lastUsedAt?: string };
-const toTokenView = (t: typeof apiTokens.$inferSelect): TokenView => ({
-  id: t.id, label: t.label, createdAt: t.createdAt.toISOString(), ...(t.lastUsedAt ? { lastUsedAt: t.lastUsedAt.toISOString() } : {}),
-});
+export type UserListItem = UserView & { lastSignInAt?: string; classes: { classCode: string; role: ClassRole }[] };
 
-export async function createToken(actor: Actor, body: unknown): Promise<TokenView & { token: string }> {
-  asAccount(actor);
-  const label = typeof (body as { label?: unknown })?.label === "string" ? ((body as { label: string }).label.trim().slice(0, 60) || "Script") : "Script";
-  const token = `alp_${randomSecret()}`;
-  const [row] = await db.insert(apiTokens).values({ tokenHash: sha256(token), id: newId(), userId: actor.userId, label }).returning();
-  return { ...toTokenView(row), token };
-}
-export async function listTokens(actor: Actor): Promise<TokenView[]> {
-  if (actor.via === "shared") return [];
-  return (await db.select().from(apiTokens).where(eq(apiTokens.userId, actor.userId)).orderBy(desc(apiTokens.createdAt))).map(toTokenView);
-}
-export async function revokeToken(actor: Actor, id: string) {
-  const gone = await db.delete(apiTokens).where(and(eq(apiTokens.id, id), eq(apiTokens.userId, actor.userId))).returning();
-  if (!gone.length) throw fail.notFound("There is no such token.");
-}
-
-// ---------------------------------------------------------------- people (admin)
-
-export async function listUsers(): Promise<UserView[]> {
-  return Promise.all((await db.select().from(users).orderBy(asc(users.nameKey))).map(toUserView));
+/** Everyone, with their classes and when they last signed in (from the activity log), for the admin page. */
+export async function listUsers(): Promise<UserListItem[]> {
+  const rows = await db.select().from(users).orderBy(asc(users.name));
+  const signIns = await db.select({ userId: audit.userId, at: max(audit.at) }).from(audit).where(eq(audit.action, "sign_in")).groupBy(audit.userId);
+  const last = new Map(signIns.map((r) => [r.userId, r.at]));
+  const memberships = await db.select({ userId: classMembers.userId, classCode: classMembers.classCode, role: classMembers.role }).from(classMembers);
+  const byUser = new Map<string, { classCode: string; role: ClassRole }[]>();
+  for (const m of memberships) byUser.set(m.userId, [...(byUser.get(m.userId) ?? []), { classCode: m.classCode, role: m.role }]);
+  return rows.map((u) => {
+    const at = last.get(u.id);
+    return { ...toUserView(u), ...(at ? { lastSignInAt: new Date(at).toISOString() } : {}), classes: byUser.get(u.id) ?? [] };
+  });
 }
 
 async function activeAdmins(exceptId?: string) {
@@ -334,53 +223,133 @@ async function activeAdmins(exceptId?: string) {
   return Number(r?.n ?? 0);
 }
 
+async function insertUser(input: { email: string; name: string; role: Role; password?: string }) {
+  const password = input.password || temporaryPassword();
+  const [row] = await db.insert(users).values({
+    id: newId(), email: normalizeEmail(input.email), name: cleanName(input.name), role: input.role,
+    passwordHash: await hashPassword(password), mustChangePassword: true,
+  }).returning();
+  return { user: row, temporaryPassword: password };
+}
+
+/**
+ * An admin makes an account. The password is either typed by the admin or generated; either way it is temporary:
+ * the person must choose their own at first sign-in. Returned once, never stored in clear.
+ */
+export async function createUser(body: unknown): Promise<{ user: UserView; temporaryPassword: string }> {
+  const b = (body ?? {}) as { email?: unknown; name?: unknown; role?: unknown; password?: unknown };
+  const role = (b.role ?? "teacher") as Role;
+  const errors = [...emailProblems(b.email), ...nameProblems(b.name)];
+  if (!ROLES.includes(role)) errors.push({ path: "/role", message: "must be admin, teacher, reviewer or student" });
+  if (b.password !== undefined && b.password !== "") errors.push(...passwordProblems(b.password, typeof b.email === "string" ? b.email : ""));
+  check(errors);
+  if (await userByEmail(b.email as string)) throw fail.validation("Someone already has an account with that email address.", [{ path: "/email", message: "is taken" }]);
+  const made = await insertUser({ email: b.email as string, name: b.name as string, role, password: typeof b.password === "string" ? b.password : undefined });
+  return { user: toUserView(made.user), temporaryPassword: made.temporaryPassword };
+}
+
 export async function updateUser(actor: Actor, id: string, body: unknown): Promise<UserView> {
   const u = await userRow(id);
-  const b = (body ?? {}) as { role?: unknown; disabled?: unknown };
+  const b = (body ?? {}) as { role?: unknown; disabled?: unknown; name?: unknown; email?: unknown };
   const set: Partial<typeof users.$inferInsert> = {};
+  const errors: FieldError[] = [];
   if (b.role !== undefined) {
-    if (!ROLES.includes(b.role as Role)) throw fail.validation("role must be admin, teacher or reviewer.", [{ path: "/role", message: "must be admin, teacher or reviewer" }]);
-    set.role = b.role as Role;
+    if (!ROLES.includes(b.role as Role)) errors.push({ path: "/role", message: "must be admin, teacher, reviewer or student" });
+    else set.role = b.role as Role;
+  }
+  if (b.name !== undefined) {
+    errors.push(...nameProblems(b.name));
+    if (typeof b.name === "string") set.name = cleanName(b.name);
+  }
+  if (b.email !== undefined) {
+    errors.push(...emailProblems(b.email));
+    if (typeof b.email === "string" && !emailProblems(b.email).length) {
+      const other = await userByEmail(b.email);
+      if (other && other.id !== id) errors.push({ path: "/email", message: "is taken" });
+      set.email = normalizeEmail(b.email);
+    }
   }
   if (b.disabled !== undefined) {
-    if (typeof b.disabled !== "boolean") throw fail.validation("disabled must be true or false.", [{ path: "/disabled", message: "must be a boolean" }]);
-    if (b.disabled && id === actor.userId) throw fail.conflict("You cannot disable your own account.");
-    set.disabledAt = b.disabled ? new Date() : null;
+    if (typeof b.disabled !== "boolean") errors.push({ path: "/disabled", message: "must be a boolean" });
+    else {
+      if (b.disabled && id === actor.userId) throw fail.conflict("You cannot disable your own account.");
+      set.disabledAt = b.disabled ? new Date() : null;
+    }
   }
+  check(errors);
   const losesAdmin = u.role === "admin" && ((set.role && set.role !== "admin") || set.disabledAt);
-  if (losesAdmin && (await activeAdmins(u.id)) === 0 && env().production) throw fail.conflict("Keep at least one active admin.");
+  if (losesAdmin && (await activeAdmins(u.id)) === 0) throw fail.conflict("Keep at least one active admin.");
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, id));
-  if (set.disabledAt) {
-    await db.delete(sessions).where(eq(sessions.userId, id));
-    await db.delete(apiTokens).where(eq(apiTokens.userId, id));
-  }
+  // A new role or a disabled account takes effect at once: sign the person out everywhere.
+  if (set.disabledAt || (set.role && set.role !== u.role)) await db.delete(sessions).where(eq(sessions.userId, id));
+  if (set.role === "student") await db.update(classMembers).set({ role: "student" }).where(eq(classMembers.userId, id));
+  if (set.role && set.role !== "student" && u.role === "student") await db.delete(classMembers).where(and(eq(classMembers.userId, id), eq(classMembers.role, "student")));
   return toUserView(await userRow(id));
+}
+
+/**
+ * An admin helps someone who cannot sign in: "temporary" sets a new temporary password (shown once);
+ * "email" sends a reset link. Both end the person's sessions only when the password actually changes.
+ */
+export async function adminPassword(id: string, body: unknown): Promise<{ temporaryPassword?: string; email?: string }> {
+  const u = await userRow(id);
+  const mode = (body as { mode?: unknown } | null)?.mode ?? "temporary";
+  if (mode === "email") {
+    const how = await sendResetEmail(u, "admin");
+    if (how === "skipped" || how === "failed") throw fail.upstream("The email could not be sent. Check the mail settings, or set a temporary password instead.");
+    return { email: how };
+  }
+  if (mode !== "temporary") throw fail.validation("mode must be temporary or email.", [{ path: "/mode", message: "must be temporary or email" }]);
+  const password = temporaryPassword();
+  await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: true }).where(eq(users.id, id));
+  await db.delete(sessions).where(eq(sessions.userId, id));
+  return { temporaryPassword: password };
 }
 
 // ---------------------------------------------------------------- class members
 
-export type MemberView = { userId: string; name: string; role: ClassRole; disabled: boolean; addedAt: string };
+export type MemberView = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
 
 export async function listMembers(classCode: string): Promise<MemberView[]> {
   const rows = await db
-    .select({ userId: users.id, name: users.name, role: classMembers.role, disabledAt: users.disabledAt, addedAt: classMembers.addedAt })
+    .select({ userId: users.id, name: users.name, email: users.email, role: classMembers.role, disabledAt: users.disabledAt, addedAt: classMembers.addedAt })
     .from(classMembers)
     .innerJoin(users, eq(users.id, classMembers.userId))
     .where(eq(classMembers.classCode, classCode))
-    .orderBy(asc(users.nameKey));
-  return rows.map((r) => ({ userId: r.userId, name: r.name, role: r.role, disabled: !!r.disabledAt, addedAt: r.addedAt.toISOString() }));
+    .orderBy(asc(classMembers.role), asc(users.name));
+  return rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, role: r.role, disabled: !!r.disabledAt, addedAt: r.addedAt.toISOString() }));
 }
 
-/** Adds someone who already has an account, by name. New people join with an invite instead. */
-export async function addMember(classCode: string, body: unknown): Promise<MemberView> {
-  const b = (body ?? {}) as { name?: unknown; role?: unknown };
-  const role = (b.role ?? "teacher") as ClassRole;
-  if (!CLASS_ROLES.includes(role)) throw fail.validation("role must be teacher or reviewer.", [{ path: "/role", message: "must be teacher or reviewer" }]);
-  if (typeof b.name !== "string" || !b.name.trim()) throw fail.validation("Enter the person's name.", [{ path: "/name", message: "is required" }]);
-  const [u] = await db.select().from(users).where(eq(users.nameKey, nameKey(b.name)));
-  if (!u) throw fail.validation("Nobody with that name has an account yet. Send them an invite instead.", [{ path: "/name", message: "has no account" }]);
+/**
+ * Adds someone to a class by email address. A teacher may create a student account here (a temporary password is
+ * returned once); staff accounts are made by an admin. A student account can only be a student of a class.
+ */
+export async function addMember(actor: Actor, classCode: string, body: unknown): Promise<{ member: MemberView; temporaryPassword?: string }> {
+  const b = (body ?? {}) as { email?: unknown; role?: unknown; name?: unknown; password?: unknown };
+  const role = (b.role ?? "student") as ClassRole;
+  const errors = emailProblems(b.email);
+  if (!CLASS_ROLES.includes(role)) errors.push({ path: "/role", message: "must be teacher, reviewer or student" });
+  check(errors);
+  let u = await userByEmail(b.email as string);
+  let temp: string | undefined;
+  if (!u) {
+    if (role !== "student" && actor.role !== "admin") {
+      throw fail.validation("Nobody has an account with that email yet. Ask your school admin to create a staff account.", [{ path: "/email", message: "has no account" }]);
+    }
+    if (typeof b.name !== "string" || !b.name.trim()) {
+      throw fail.validation("Nobody has an account with that email yet. Enter their name to create one.", [{ path: "/name", message: "is required for a new account" }]);
+    }
+    check([...nameProblems(b.name), ...(b.password ? passwordProblems(b.password, b.email as string) : [])]);
+    const made = await insertUser({ email: b.email as string, name: b.name, role: role === "student" ? "student" : role, password: typeof b.password === "string" ? b.password : undefined });
+    u = made.user;
+    temp = made.temporaryPassword;
+    await record(actor, "user_created", { classCode }, { email: u.email, role: u.role });
+  }
+  if (u.role === "student" && role !== "student") throw fail.validation("This is a student account. Add it as a student, or ask an admin to change its role.", [{ path: "/role", message: "must be student for a student account" }]);
+  if (u.role !== "student" && role === "student") throw fail.validation("This is a staff account. Add it as a teacher or reviewer.", [{ path: "/role", message: "must be teacher or reviewer for a staff account" }]);
   await db.insert(classMembers).values({ classCode, userId: u.id, role }).onConflictDoUpdate({ target: [classMembers.classCode, classMembers.userId], set: { role } });
-  return (await listMembers(classCode)).find((m) => m.userId === u.id)!;
+  const member = (await listMembers(classCode)).find((m) => m.userId === u.id)!;
+  return { member, ...(temp ? { temporaryPassword: temp } : {}) };
 }
 
 export async function removeMember(classCode: string, userId: string) {
@@ -415,26 +384,39 @@ export function auditCsv(rows: AuditView[]): string {
   return [head.join(","), ...rows.map((r) => [r.at, r.userName, r.action, r.classCode, r.chapterId, r.detail].map(csvCell).join(","))].join("\r\n") + "\r\n";
 }
 
-// ---------------------------------------------------------------- first admin (production)
+// ---------------------------------------------------------------- first admin
 
 /**
- * In production mode with no accounts yet, write a one-time admin invite to DATA_DIR/first-admin-invite.txt
- * (never to the log). The file is removed once the invite is used.
+ * When there is no active admin, create one from ADMIN_EMAIL and ADMIN_PASSWORD. Local mode falls back to the
+ * built-in admin@elearn.local / elearn-admin; production mode refuses that and weak passwords, and the admin must
+ * choose a new password at first sign-in.
  */
-export async function ensureFirstAdminInvite(): Promise<string | null> {
-  if (!env().production) return null;
-  const file = path.resolve(env().dataDir, "first-admin-invite.txt");
-  if ((await userCount()) > 0) {
-    fs.rmSync(file, { force: true });
-    return null;
+/** Migration 0003 gave accounts without an email this suffix; an admin can correct it in the console. */
+const PLACEHOLDER_EMAIL = "@change-me.invalid";
+
+export async function ensureAdmin(): Promise<{ created: boolean; email?: string; problem?: string }> {
+  // Admins carried over from the passkey version may have no password or only a placeholder email; they cannot sign in.
+  const [usable] = await db.select({ n: count() }).from(users).where(and(
+    eq(users.role, "admin"), isNull(users.disabledAt), isNotNull(users.passwordHash), notLike(users.email, `%${PLACEHOLDER_EMAIL}`),
+  ));
+  if (Number(usable?.n ?? 0) > 0) return { created: false };
+  const production = env().production;
+  const email = env().adminEmail || (production ? "" : LOCAL_ADMIN.email);
+  const password = env().adminPassword || (production ? "" : LOCAL_ADMIN.password);
+  let problem = "";
+  if (!email || !password) problem = "Set ADMIN_EMAIL and ADMIN_PASSWORD to create the first admin.";
+  else if (emailProblems(email).length) problem = "ADMIN_EMAIL is not a valid email address.";
+  else if (production && password === LOCAL_ADMIN.password) problem = "ADMIN_PASSWORD must not be the local default in production.";
+  else if (production && passwordProblems(password, email).length) problem = `ADMIN_PASSWORD is too weak: it ${passwordProblems(password, email)[0].message}.`;
+  else if (await userByEmail(email)) problem = "An account with ADMIN_EMAIL exists but is not an active admin. Fix it in the database or choose another ADMIN_EMAIL.";
+  if (problem) {
+    log("error", `no admin account: ${problem}`);
+    return { created: false, problem };
   }
-  const open = await db.select().from(invites).where(and(eq(invites.role, "admin"), isNull(invites.usedAt), gt(invites.expiresAt, new Date()), eq(invites.createdBy, LOCAL_ACTOR.userId)));
-  if (open.length && fs.existsSync(file)) return file;
-  await db.delete(invites).where(and(eq(invites.createdBy, LOCAL_ACTOR.userId), isNull(invites.usedAt)));
-  const code = newInviteCode();
-  await db.insert(invites).values({ codeHash: sha256(code), id: newId(), role: "admin", createdBy: LOCAL_ACTOR.userId, expiresAt: new Date(Date.now() + 14 * 86_400_000) });
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `First admin invite for eLearn Studio (valid 14 days, works once):\n${code}\n\nOpen the studio, choose "I have an invite", and enter it.\n`, { mode: 0o600 });
-  log("info", "no accounts yet: first admin invite written to file", undefined, { file });
-  return file;
+  await db.insert(users).values({
+    id: newId(), email: normalizeEmail(email), name: "School admin", role: "admin", passwordHash: await hashPassword(password), mustChangePassword: production,
+  });
+  log("info", "first admin account created", undefined, { email: normalizeEmail(email) });
+  if (!production && !env().adminPassword) process.stdout.write(`\nStudio admin sign-in (local mode): ${LOCAL_ADMIN.email} / ${LOCAL_ADMIN.password}\n\n`);
+  return { created: true, email: normalizeEmail(email) };
 }

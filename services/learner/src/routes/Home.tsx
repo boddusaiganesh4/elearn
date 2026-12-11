@@ -242,6 +242,14 @@ export function Home() {
   return (
     <div className="home pad">
       <header className="class-head">
+        {app.classes.length > 1 && (
+          <div className="class-switch">
+            <label htmlFor="class-pick" className="muted small">{t("home.switch_class")}</label>
+            <select id="class-pick" value={row.classCode} onChange={(e) => void app.switchClass(e.target.value)}>
+              {app.classes.map((c) => <option key={c.classCode} value={c.classCode} lang={c.language}>{c.name}</option>)}
+            </select>
+          </div>
+        )}
         <h1 lang={row.language}>{row.name}</h1>
         <p className="muted">
           {row.index.subject} · {t("home.grade", { n: row.index.grade })}

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 
-const CODE = "K7M2QX";
+const STUDENT = { email: "asha@school.example", password: "green leaves cook sunlight" };
 const ALLOWED = ["localhost:8103", "localhost:8104", "localhost:8102", "localhost:5105"];
 
 function track(page: Page): Request[] {
@@ -13,10 +13,15 @@ function track(page: Page): Request[] {
   return log;
 }
 
+async function signIn(page: Page, email = STUDENT.email, password = STUDENT.password): Promise<void> {
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
 async function join(page: Page, share = false): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Class code").fill(CODE);
-  await page.getByRole("button", { name: "Join class" }).click();
+  await signIn(page);
   await page.getByRole("button", { name: share ? "Yes, share" : "No, keep it on my phone" }).click();
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
 }
@@ -433,9 +438,8 @@ for (const scheme of ["light", "dark"] as const) {
       expect(bad.map((v) => `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     };
     await page.goto("/");
-    await scan("join");
-    await page.getByLabel("Class code").fill(CODE);
-    await page.getByRole("button", { name: "Join class" }).click();
+    await scan("sign in");
+    await signIn(page);
     await scan("share prompt");
     await page.getByRole("button", { name: "No, keep it on my phone" }).click();
     await install(page);
@@ -505,6 +509,47 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await expect(page.locator("html")).toHaveAttribute("data-line", "2");
   await page.getByLabel("Calm mode").click();
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
+});
+
+test("sign-in: a wrong password is refused, a temporary password must be replaced, no class says so", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, STUDENT.email, "not my password at all");
+  await expect(page.getByRole("alert")).toHaveText("That email address and password do not match.");
+
+  await signIn(page, "lonely@school.example", "green leaves cook sunlight");
+  await expect(page.getByRole("heading", { name: "You are not in a class yet" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await signIn(page, "new@school.example", "temp-pass-1234");
+  await expect(page.getByRole("heading", { name: "Choose your own password" })).toBeVisible();
+  await page.getByLabel("Temporary or current password").fill("temp-pass-1234");
+  await page.getByLabel("New password", { exact: true }).fill("my own long password");
+  await page.getByLabel("New password again").fill("my own long passwrd");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("alert")).toHaveText("The two new passwords are not the same.");
+  await page.getByLabel("New password again").fill("my own long password");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("button", { name: "No, keep it on my phone" })).toBeVisible();
+});
+
+test("forgot password: the request never says whether the account exists, and the emailed link sets a new password", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Forgot your password?" }).click();
+  await page.getByLabel("Email address").fill("forgot@school.example");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText(/If an account uses that email address/)).toBeVisible();
+
+  await page.goto("/#/reset?token=short");
+  await expect(page.getByRole("alert")).toContainText("This reset link is not complete");
+
+  await page.goto("/#/reset?token=stub-reset-token-0123456789");
+  await page.getByLabel("New password", { exact: true }).fill("a brand new password");
+  await page.getByLabel("New password again").fill("a brand new password");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("Your password is changed. Sign in with it now.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, "forgot@school.example", "a brand new password");
+  await expect(page.getByRole("button", { name: "No, keep it on my phone" })).toBeVisible();
 });
 
 test("brand name comes from brand.json", async ({ page }) => {

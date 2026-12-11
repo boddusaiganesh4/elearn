@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { db, updateProfile, type ClassRow, type PackRow, type Profile } from "../db/db";
 import { setLang, t } from "../i18n";
 import type { ClassChapter } from "../lib/types";
-import { joinClass, refreshClass } from "../sync/classes";
+import { AccountError, changePassword, login, logout, myClasses } from "../api/account";
+import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
 import { syncNow } from "../sync/outbox";
 import { useLive, useOnline } from "./hooks";
@@ -27,7 +28,15 @@ interface AppCtx {
   swWaiting: boolean;
   say: (message: string) => void;
   patchProfile: (patch: Partial<Profile>) => Promise<void>;
-  join: (code: string) => Promise<void>;
+  /** Email and password sign-in; then the student's classes are installed. */
+  signIn: (email: string, password: string) => Promise<void>;
+  /** Replaces a temporary password (or changes the password from Settings). */
+  setPassword: (current: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  /** Fetches the class list again (new classes from the teacher). */
+  syncClasses: () => Promise<void>;
+  switchClass: (code: string) => Promise<void>;
+  classes: ClassRow[];
   install: (chapter: ClassChapter) => Promise<void>;
   downloadAudio: (chapterId: string) => Promise<void>;
   checkUpdates: () => Promise<void>;
@@ -161,9 +170,55 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     }
   }, []);
 
-  const join = useCallback(async (code: string) => {
-    await joinClass(code);
+  const classes = useLive(() => db.classes.toArray(), [], [] as ClassRow[]);
+
+  const syncClasses = useCallback(async () => {
+    const account = (await db.profile.get(1))?.account;
+    if (!account || account.mustChangePassword) return;
+    try {
+      const mine = await myClasses(account.token);
+      await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
+    } catch (e) {
+      // The session ended on the server (expired, password changed, account disabled): sign in again.
+      if (e instanceof AccountError && e.status === 401) await updateProfile({ sessionExpired: true });
+    }
   }, []);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const account = await login(email, password);
+    const before = (await db.profile.get(1))?.account;
+    // Another student on this phone: their classes are not this student's.
+    if (before && before.userId !== account.userId) {
+      await db.classes.clear();
+      await updateProfile({ activeClassCode: undefined });
+    }
+    await updateProfile({ account, sessionExpired: false });
+    await syncClasses();
+  }, [syncClasses]);
+
+  const setPassword = useCallback(async (current: string, password: string) => {
+    const account = (await db.profile.get(1))?.account;
+    if (!account) return;
+    await changePassword(account.token, current, password);
+    await updateProfile({ account: { ...account, mustChangePassword: false } });
+    await syncClasses();
+  }, [syncClasses]);
+
+  const signOut = useCallback(async () => {
+    const account = (await db.profile.get(1))?.account;
+    if (account) void logout(account.token);
+    await db.classes.clear();
+    await updateProfile({ account: undefined, activeClassCode: undefined, sessionExpired: false });
+  }, []);
+
+  const switchClass = useCallback(async (code: string) => {
+    await updateProfile({ activeClassCode: code });
+  }, []);
+
+  // Pick up classes the teacher added since last time, whenever the app opens or comes back online.
+  useEffect(() => {
+    if (online && profile.account && !profile.sessionExpired) void syncClasses();
+  }, [online, profile.account?.userId, profile.account?.mustChangePassword, profile.sessionExpired, syncClasses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchProfile = useCallback(async (patch: Partial<Profile>) => {
     await updateProfile(patch);
@@ -184,7 +239,12 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       swWaiting,
       say: setStatus,
       patchProfile,
-      join,
+      signIn,
+      setPassword,
+      signOut,
+      syncClasses,
+      switchClass,
+      classes,
       install,
       downloadAudio,
       checkUpdates,
@@ -193,7 +253,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, join, install, downloadAudio, checkUpdates],
+    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, setPassword, signOut, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
