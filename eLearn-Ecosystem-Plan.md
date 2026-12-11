@@ -124,7 +124,7 @@ Serious systems author online, review, publish a versioned package, and let devi
 ## 6. Learner journey and pack delivery
 
 ### Delivery paths (any one works)
-- **Online:** open the link or enter the class code; the PWA downloads the pack in the background on Wi-Fi.
+- **Online:** open the link and sign in (email and password since 2026-12-11; originally a class code); the PWA downloads the pack in the background on Wi-Fi.
 - **Peer share:** export the pack as a file and pass it by pen drive, WhatsApp or the Android share sheet; import it in the app. *Unverified:* test share-sheet behaviour for your pack size.
 - **QR in the textbook:** the class QR can follow the same habit as DIKSHA's energised textbooks.
 
@@ -163,7 +163,8 @@ New-chapter badge, continue where you left off, offline-ready status, daily reca
 - Queue events locally; retry on reconnect, on app open and on visibility change.
 
 ### Privacy defaults
-- No accounts required; join with a class code and a pseudonymous ID.
+- No accounts required; join with a class code and a pseudonymous ID. *(Changed 2026-12-11: students now sign in with an email
+  address and password created by their school, so they see only their own classes; event learner ids stay pseudonymous.)*
 - Keep student data on the device by default; send only aggregate or consented events.
 - Do not send student data to free-tier AI APIs (free-tier content may be used to improve provider products). Check India's DPDP Act rules for children's data with a qualified person.
 

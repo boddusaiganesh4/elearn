@@ -2,7 +2,7 @@
 
 A teacher uploads a textbook chapter. The pipeline translates and simplifies it into the learner's language, builds a mind map,
 flashcards, quiz, glossary and per-sentence audio, and the teacher reviews it. The approved chapter is published as a versioned,
-hash-checked **pack**. A learner joins with a class code, installs the pack on a cheap phone and studies it offline: three reading
+hash-checked **pack**. A learner signs in with an email address and password, installs the pack on a cheap phone and studies it offline: three reading
 levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter.
 
 Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md). Integration rules: [AI-5_integrator_GUIDE.md](AI-5_integrator_GUIDE.md).
@@ -37,7 +37,8 @@ node scripts/dev.mjs backend      # registry, tutor-gateway, pipeline (Python)
 node scripts/dev.mjs frontend     # studio, learner
 ```
 
-Open the teacher studio at <http://localhost:8102> (token `dev-studio-token`) and the learner app at <http://localhost:5105>.
+Open the teacher studio at <http://localhost:8102> and the learner app at <http://localhost:5105>. Sign in to the studio as
+`admin@elearn.local` / `elearn-admin` (local mode only), then add teachers and students at <http://localhost:8102/admin>.
 `node scripts/dev.mjs all` runs all five in one terminal. For scripts and CI there is a background mode:
 `node scripts/dev.mjs start`, `status`, `logs <service>` and `stop` (logs in `.run/logs/`).
 

@@ -309,7 +309,10 @@ Every non-2xx body is `Problem` with `type`, `title`, `status`, and `code`. Clie
 
 ## 8. Things deliberately not in the contract (so nobody invents them)
 
-No pagination, no websockets or server-sent events, no GraphQL, no multi-tenant auth, no per-learner accounts, no server-side speech recognition endpoint, no endpoint that sends student data to an AI provider, no endpoint that lists all packs (learners discover chapters only through a class code).
+No pagination, no websockets or server-sent events, no GraphQL, no multi-tenant auth, no server-side speech recognition endpoint, no endpoint that sends student data to an AI provider, no endpoint that lists all packs (learners discover chapters only through the classes they are members of).
+
+Since contracts 2.0.0 (2026-12-11) students do have accounts: email and password, created by an admin or teacher, so a learner
+sees exactly the classes they belong to (`GET /v1/me/classes`). Learner ids in events stay pseudonymous.
 
 
 
@@ -468,7 +471,7 @@ Run with all services up and `LLM_PROVIDER=fake`. A script `e2e.sh` (on the inte
 5. Approve with `approvedBy: "Mrs. Lakshmi"` and a different `secondReviewer`. Build. Poll until `built`.
 6. Publish. Registry class index lists `how-plants-make-food` version 1; manifest and files fetchable; a role=server file is 404 publicly.
 7. `python tools/validate_pack.py` on the downloaded pack → 0 errors.
-8. Learner (Playwright): join with `C`, install, go offline, read all three levels, answer a quiz question, ask a stored question (answer from `qa.json`), ask an out-of-chapter question offline (shows closest paragraphs and "save for later").
+8. Learner (Playwright): sign in as a student who is a member of `C`, install, go offline, read all three levels, answer a quiz question, ask a stored question (answer from `qa.json`), ask an out-of-chapter question offline (shows closest paragraphs and "save for later").
 9. Turn on "Share progress with teacher", go online: events arrive in studio (insights shows one attempt, no learner id); "save for later" question is asked to the tutor and answered (fake) with citations.
 10. Escalate a question with consent; teacher replies in studio; learner sees the reply after polling.
 11. Teacher edits one sentence, approves, builds v2, publishes. Learner updates: network log shows exactly `manifest.json` and `content.json` downloaded.
@@ -701,7 +704,7 @@ Run after all lanes are merged and CI is green. Record date, commit hash and act
 
 ## Security and privacy
 - [ ] `grep -rn GEMINI_API_KEY services/` shows only server-side config
-- [ ] No `VITE_` variable holds a secret other than the dev-only studio token default
+- [ ] No `VITE_` or `NEXT_PUBLIC_` variable holds a secret (there is no shared studio token any more)
 - [ ] No third-party requests in the learner network log
 - [ ] Studio insights contain no per-child data
 

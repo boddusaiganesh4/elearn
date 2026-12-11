@@ -99,7 +99,7 @@ See CHANGE-REQUESTS.md (CR-1 to CR-5): Class schema cannot validate strictly; ad
 ## Known limitations
 - No Playwright journey, no axe scan, no screenshots, no keyboard or screen-reader run (see checklist).
 - Not tested against the real pipeline or registry (neither exists yet); only against doubles and `tools/stubs.py`.
-- Teacher auth is one shared token. Lock leases are renewed every minute by an open tab; a crashed tab frees the lock after 10 minutes.
+- Sign-in is by email and password (accounts, roles and the `/admin` console; see the 2026-12-11 note above). Lock leases are renewed every minute by an open tab; a crashed tab frees the lock after 10 minutes.
 - Source replacement after a draft exists is not offered (use Regenerate draft, which uses the latest source). Only one source is used per draft (latest).
 - Dictation uses the browser SpeechRecognition where available and was not exercised in a real browser.
 - Hindi sample strings in the Commons preview are AI-written and unreviewed (Ref 10).
@@ -108,7 +108,7 @@ See CHANGE-REQUESTS.md (CR-1 to CR-5): Class schema cannot validate strictly; ad
 ## Things the integrator must verify manually
 - Real pipeline draft and build jobs end to end (polling, `paused_quota`, artifact download and registry upload with real hashes).
 - Browser behaviour: keyboard run, 200% zoom, light/dark axe, layout at 1280/900/390 px, screenshots.
-- Class QR opens the learner app at `<NEXT_PUBLIC_LEARNER_ORIGIN>/join?code=XXXXXX`.
+- Class QR opens the learner app at `<LEARNER_ORIGIN>`, where students sign in; teachers add students on the class Members page.
 
 ## Files created (top level)
 - `src/app/v1/**` (API routes), `src/app/**/page.tsx` + `layout.tsx` + `globals.css` (web), `src/components/*`, `src/lib/**`, `src/i18n/en.json`, `src/db/schema.ts`, `src/instrumentation.ts`

@@ -4,6 +4,9 @@
 Lane AI-4, service learner-pwa, port 5105 (preview/dev). Date (UTC): 2026-12-06.
 Location: the host project root (`src/`, `e2e/`, `fixtures/`), not `services/learner/` and not on branch `ai-4-learner`, because the sandbox build is fixed to the project root (see Deviations). The files can be moved to `services/learner/` unchanged.
 
+> **2026-12-11:** joining by class code was replaced by email and password sign-in (see `contracts/CHANGELOG.md` 2.0.0 and
+> `README.md`). Test output below that mentions "join" is from the original build.
+
 ## How to run
 ```
 npm install
