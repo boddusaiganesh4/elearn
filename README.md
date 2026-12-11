@@ -20,20 +20,26 @@ Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md)
 | `services/platform/tutor-gateway` | Python, FastAPI: grounded tutor answers, holds the Gemini key | 8104 |
 | `services/platform/eval` | chrF++, WER, tutor grounding and report scripts | |
 | `services/learner` | Vite + React PWA, IndexedDB, service worker | 5105 |
-| `scripts/` | `setup.mjs`, `dev.mjs` (start, stop, status), `e2e.py`, `backup.mjs`, `gemini_smoke.py` | |
+| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `e2e.py`, `backup.mjs`, `gemini_smoke.py` | |
 
 ## Run it (Windows, macOS or Linux)
 
 Needs Python 3.11+, Node 20+ (22 recommended) and `ffmpeg` on PATH (Opus encoding).
 
 ```bash
-node scripts/setup.mjs            # venv, dependencies, builds (a few minutes the first time)
-node scripts/dev.mjs start        # registry, tutor-gateway, pipeline, studio, learner; fake LLM, no key needed
-node scripts/dev.mjs status
+node scripts/setup.mjs            # venv, dependencies, builds (a few minutes the first time; again after code changes)
+```
+
+Every day, in two terminals (each runs in the terminal you start it from; Ctrl+C stops it; fake LLM, no key needed):
+
+```bash
+node scripts/dev.mjs backend      # registry, tutor-gateway, pipeline (Python)
+node scripts/dev.mjs frontend     # studio, learner
 ```
 
 Open the teacher studio at <http://localhost:8102> (token `dev-studio-token`) and the learner app at <http://localhost:5105>.
-Logs are in `.run/logs/`. Stop with `node scripts/dev.mjs stop`.
+`node scripts/dev.mjs all` runs all five in one terminal. For scripts and CI there is a background mode:
+`node scripts/dev.mjs start`, `status`, `logs <service>` and `stop` (logs in `.run/logs/`).
 
 ## Prove it works
 

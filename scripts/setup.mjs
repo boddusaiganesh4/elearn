@@ -40,4 +40,4 @@ if (!process.argv.includes("--skip-build")) {
   run(npm, ["run", "build"], path.join(ROOT, "services", "studio"));
   run(npm, ["run", "build"], path.join(ROOT, "services", "learner"));
 }
-console.log("\nSetup complete.\n  start everything:  node scripts/dev.mjs start\n  check it works:    .venv/" + (win ? "Scripts/python" : "bin/python") + " scripts/e2e.py\n  stop:              node scripts/dev.mjs stop");
+console.log("\nSetup complete.\n  run (two terminals): node scripts/dev.mjs backend   and   node scripts/dev.mjs frontend\n  or in the background: node scripts/dev.mjs start\n  check it works:    .venv/" + (win ? "Scripts/python" : "bin/python") + " scripts/e2e.py\n  stop:              node scripts/dev.mjs stop");
