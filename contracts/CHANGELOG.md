@@ -2,6 +2,26 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.3.0 (2026-12-12), restart a chapter (studio-api.yaml)
+
+Additive.
+
+- `POST /v1/classes/{classCode}/chapters/{chapterId}/restart`: back to `sources_added`, keeping the sources. The next draft is a new pipeline job.
+
+## Studio API 2.2.0 (2026-12-12), studio overview (studio-api.yaml)
+
+Additive.
+
+- `GET /v1/overview`: the person's classes, chapters, waiting questions and recent activity in one call.
+- `Class.counts` gains `drafting`, `review` and `failed`.
+
+## Pipeline API 1.3.0 (2026-12-12), class code on draft jobs (pipeline.yaml)
+
+Additive.
+
+- `DraftJobRequest` takes an optional `classCode`, used only to pick a prepared test draft.
+- Upgrade the pipeline before the studio: an older pipeline rejects unknown request fields.
+
 ## Pipeline API 1.2.0 (2026-12-12), the teacher's chapter title (pipeline.yaml)
 
 Additive.

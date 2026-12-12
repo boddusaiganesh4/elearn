@@ -1,4 +1,6 @@
 import { t } from "@/i18n";
+import { Icon } from "@/components/icons";
+import { Breadcrumb } from "@/components/ui";
 
 const SAMPLES = [
   { id: "photosynthesis", en: "photosynthesis", hi: "प्रकाश संश्लेषण", who: "Sample teacher A" },
@@ -9,15 +11,24 @@ const SAMPLES = [
 /** Mockup tier: bundled sample data, no network request, nothing leaves the studio. */
 export default function Commons() {
   return (
-    <div className="page page-narrow">
-      <h1>{t("commonsTitle")}</h1>
-      <p><span className="chip warn">{t("commonsBadge")}</span></p>
-      <p className="muted">{t("commonsHelp")}</p>
-      <ul style={{ listStyle: "none", padding: 0 }}>
+    <div className="page">
+      <Breadcrumb items={[{ label: t("navCommons") }]} />
+      <header className="page-head">
+        <div>
+          <h1>{t("commonsTitle")}</h1>
+          <p className="muted">{t("commonsHelp")}</p>
+        </div>
+        <span className="chip warn">{t("commonsBadge")}</span>
+      </header>
+      <ul className="term-cards">
         {SAMPLES.map((s) => (
           <li className="card" key={s.id}>
-            <strong>{s.en}</strong> · <span lang="hi">{s.hi}</span>
-            <p className="muted" style={{ margin: 0 }}>{t("attribution", { who: s.who })}</p>
+            <span className="stat-icon" aria-hidden="true"><Icon name="translate" size={22} /></span>
+            <span>
+              <strong>{s.en}</strong>
+              <span className="term-hi" lang="hi">{s.hi}</span>
+              <span className="muted fine">{t("attribution", { who: s.who })}</span>
+            </span>
           </li>
         ))}
       </ul>

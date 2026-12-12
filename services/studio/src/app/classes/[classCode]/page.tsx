@@ -4,12 +4,16 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { t, type Key } from "@/i18n";
+import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
 import { Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
 import { get, messageOf, post } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
+import { Icon } from "@/components/icons";
+import { classTone, subjectIcon } from "@/lib/web/classTheme";
 import type { ChapterProject, ChapterStatus, ClassView } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
+import { setQuery } from "@/lib/web/urlState";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
@@ -32,7 +36,7 @@ function stageOf(c: ChapterProject): Stage {
   return c.job?.kind === "build" ? "built" : c.draftRevision ? "review" : "drafting"; // failed: where it failed
 }
 
-function ChapterCard({ classCode, c }: { classCode: string; c: ChapterProject }) {
+function ChapterCard({ classCode, c, onRestarted }: { classCode: string; c: ChapterProject; onRestarted?: () => Promise<void> }) {
   const job = c.job;
   return (
     <li className="board-card">
@@ -42,6 +46,7 @@ function ChapterCard({ classCode, c }: { classCode: string; c: ChapterProject })
       {job?.status === "paused_quota" && <p className="fine chip warn">{t("jobPaused", { when: fmtWhen(job.resumesAt) })}</p>}
       {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
       {c.publishedVersion ? <Link className="fine" href={`/classes/${classCode}/chapters/${c.chapterId}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
+      {onRestarted && canRestart(c) && <p><RestartChapter classCode={classCode} chapter={c} className="small" onRestarted={onRestarted} /></p>}
     </li>
   );
 }
@@ -50,12 +55,12 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 /** A long column shows its first few chapters and a button for the rest, so the board stays one screen tall. */
 const COLUMN_LIMIT = 5;
 
-function BoardColumn({ classCode, stage, list }: { classCode: string; stage: Stage; list: ChapterProject[] }) {
+function BoardColumn({ classCode, stage, list, onRestarted }: { classCode: string; stage: Stage; list: ChapterProject[]; onRestarted?: () => Promise<void> }) {
   const [all, setAll] = useState(false);
   return (
     <section className={`board-col ${list.length ? "" : "is-empty"}`} aria-labelledby={`st-${stage}`}>
       <h3 id={`st-${stage}`}>{t(STAGE_LABEL[stage])} <span className="count">{list.length}</span></h3>
-      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <ChapterCard key={c.chapterId} classCode={classCode} c={c} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
+      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <ChapterCard key={c.chapterId} classCode={classCode} c={c} onRestarted={onRestarted} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
       {list.length > COLUMN_LIMIT && (
         <button type="button" className="small ghost board-more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? t("showFewer") : t("showAllN", { n: list.length })}<span className="sr-only"> {t(STAGE_LABEL[stage])}</span>
@@ -161,6 +166,13 @@ function ClassHome({ classCode }: { classCode: string }) {
   const [quota, setQuota] = useState<Quota | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
+  // "Add chapter" on the classes list lands here with ?add=1.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("add")) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
+    setAdding(true);
+    setQuery({ add: null });
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -184,7 +196,8 @@ function ClassHome({ classCode }: { classCode: string }) {
   return (
     <div className="page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: cls.name }]} />
-      <header className="page-head">
+      <header className={`page-head class-head tone-${classTone(cls.grade)}`}>
+        <span className="class-head-icon" aria-hidden="true"><Icon name={subjectIcon(cls.subject)} size={30} /></span>
         <div>
           <h1>{cls.name}</h1>
           <p className="row fine">
@@ -199,13 +212,13 @@ function ClassHome({ classCode }: { classCode: string }) {
 
       <ul className="nav-cards">
         <li><Link className="tile" href={`/classes/${classCode}/members`}>
-          <span className="stat-n">{students ?? "–"}</span><strong>{t("membersTitle")}</strong><span className="muted">{t("membersTileDesc")}</span>
+          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="people" size={22} /></span><span className="stat-n">{students ?? "–"}</span></span><strong>{t("membersTitle")}</strong><span className="muted">{t("membersTileDesc")}</span>
         </Link></li>
         <li><Link className="tile" href={`/classes/${classCode}/insights`}>
-          <span className="stat-n">{waiting ?? "–"}</span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
+          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="analytics" size={22} /></span><span className="stat-n">{waiting ?? "–"}</span></span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
         </Link></li>
         <li><Link className="tile" href="/commons">
-          <span className="chip warn">{t("commonsDesc")}</span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
+          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="glossary" size={22} /></span><span className="chip warn">{t("commonsDesc")}</span></span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
         </Link></li>
       </ul>
 
@@ -222,7 +235,7 @@ function ClassHome({ classCode }: { classCode: string }) {
               </p>
             )}
             <div className="board">
-              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} stage={s} list={chapters.filter((c) => stageOf(c) === s)} />)}
+              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} stage={s} list={chapters.filter((c) => stageOf(c) === s)} onRestarted={canChange ? load : undefined} />)}
             </div>
           </>
         )}

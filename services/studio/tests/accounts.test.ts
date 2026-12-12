@@ -20,6 +20,7 @@ import * as memberRoute from "@/app/v1/classes/[classCode]/members/[userId]/rout
 import * as classAudit from "@/app/v1/classes/[classCode]/audit/route";
 import * as allAudit from "@/app/v1/audit/route";
 import * as classesRoute from "@/app/v1/classes/route";
+import * as overviewRoute from "@/app/v1/overview/route";
 import * as classRoute from "@/app/v1/classes/[classCode]/route";
 import * as chaptersRoute from "@/app/v1/classes/[classCode]/chapters/route";
 import * as sourcesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/route";
@@ -28,6 +29,7 @@ import * as draftRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/d
 import * as lockRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/lock/route";
 import * as approveRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/approve/route";
 import * as secondReviewRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/second-review/route";
+import * as restartRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/restart/route";
 import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/route";
 import { resetAuthThrottle } from "@/lib/http";
 import { hashPassword, newId } from "@/lib/auth/core";
@@ -330,6 +332,37 @@ describe("roles and classes", () => {
     expect((await call(membersRoute.POST, as(rao.cookie, "POST", `/v1/classes/${code}/members`, { email: "x@school.example", role: "student", name: "Xavier" }), { classCode: code })).status).toBe(404);
   });
 
+  it("the overview holds only a person's own classes, counts each student once, and is closed to students", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const rao = await teacher("Mr. Rao", "rao@school.example");
+    const science = await newClassAs(lakshmi.cookie);
+    const second = await newClassAs(lakshmi.cookie);
+    await newClassAs(rao.cookie);
+    await approvedChapterAs(lakshmi.cookie, science);
+    const kid = await makeUser("Kid One", "kid@school.example", "student");
+    for (const code of [science, second]) {
+      expect((await call(membersRoute.POST, as(lakshmi.cookie, "POST", `/v1/classes/${code}/members`, { email: kid.email, role: "student" }), { classCode: code })).status).toBe(201);
+    }
+    expect((await call(membersRoute.POST, as(lakshmi.cookie, "POST", `/v1/classes/${science}/members`, { email: rao.email, role: "reviewer" }), { classCode: science })).status).toBe(201);
+
+    const mine = await call(overviewRoute.GET, as(lakshmi.cookie, "GET", "/v1/overview"));
+    expect(mine.status).toBe(200);
+    expect(openapiErrors("Overview", mine.body)).toEqual([]);
+    expect(mine.body.classes.map((c: { classCode: string }) => c.classCode).sort()).toEqual([science, second].sort());
+    expect(mine.body).toMatchObject({ students: 1, collaborators: 1 });
+    expect(mine.body.chapters).toEqual([expect.objectContaining({ classCode: science, chapterId: CH, status: "in_review" })]);
+    expect(mine.body.classes.find((c: { classCode: string }) => c.classCode === science).counts).toMatchObject({ chapters: 1, review: 1, published: 0 });
+    expect(mine.body.activity.length).toBeGreaterThan(0);
+
+    // A reviewer sees the class and its chapters, but not its activity log.
+    const reviewing = await call(overviewRoute.GET, as(rao.cookie, "GET", "/v1/overview"));
+    expect(reviewing.body.chapters).toHaveLength(1);
+    expect(reviewing.body.activity.every((a: { classCode?: string }) => a.classCode !== science)).toBe(true);
+
+    const token = await appLogin(kid.email);
+    expect((await call(overviewRoute.GET, bearer(token, "GET", "/v1/overview"))).status).toBe(403);
+  });
+
   it("members: add by email; teachers create students but not staff; account and class roles must match; a class keeps a teacher", async () => {
     const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
     const rao = await makeUser("Mr. Rao", "rao@school.example", "teacher");
@@ -456,6 +489,37 @@ describe("locks, approval and the second reviewer", () => {
     expect(signed.status).toBe(200);
     expect(signed.body.review).toMatchObject({ approvedBy: "Mrs. Lakshmi", secondReviewer: "Asha Reviewer" });
     expect((await call(secondReviewRoute.POST, as(rao.cookie, "POST", `${base}/second-review`), p)).status).toBe(409);
+  });
+
+  it("restart goes back to the Sources step, then drafts again as a new job; not for reviewers or past another editor", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const code = await newClassAs(lakshmi.cookie);
+    const rao = await teacher("Mr. Rao", "rao@school.example");
+    const asha = await makeUser("Asha Reviewer", "asha.r@school.example", "reviewer");
+    for (const [email, role] of [[rao.email, "teacher"], [asha.email, "reviewer"]]) {
+      expect((await call(membersRoute.POST, as(lakshmi.cookie, "POST", `/v1/classes/${code}/members`, { email, role }), { classCode: code })).status).toBe(201);
+    }
+    const ashaCookie = await webLogin(asha.email);
+    const { p, base } = await approvedChapterAs(lakshmi.cookie, code);
+    const before = (await call(chapterRoute.GET, as(lakshmi.cookie, "GET", base), p)).body;
+    const restart = (cookie: string) => call(restartRoute.POST, as(cookie, "POST", `${base}/restart`), p);
+
+    expect((await restart(ashaCookie)).status).toBe(403);
+    expect((await restart(rao.cookie)).status).toBe(423);
+
+    const restarted = await restart(lakshmi.cookie);
+    expect(restarted.status, JSON.stringify(restarted.body)).toBe(200);
+    expect(openapiErrors("ChapterProject", restarted.body)).toEqual([]);
+    expect(restarted.body).toMatchObject({ status: "sources_added", sourceIds: before.sourceIds });
+    expect(restarted.body.job).toBeUndefined();
+    expect(restarted.body.lock).toBeUndefined();
+    expect((await restart(lakshmi.cookie)).status).toBe(409);
+
+    expect((await call(generateRoute.POST, as(lakshmi.cookie, "POST", `${base}/draft/generate`, {}), p)).status).toBe(202);
+    const after = (await call(chapterRoute.GET, as(lakshmi.cookie, "GET", base), p)).body;
+    expect(after.status).toBe("draft_ready");
+    expect(after.job.jobId).not.toBe(before.job.jobId);
+    expect(after.draftRevision).toBe(before.draftRevision + 1);
   });
 
   it("the activity log records who did what, filters by class, and exports safe CSV", async () => {

@@ -29,6 +29,11 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  // Callers that unmount the dialog to close it: close() first (before the node leaves), so focus returns to the opener.
+  useLayoutEffect(() => {
+    const d = ref.current;
+    return () => d?.close();
+  }, []);
   return (
     <dialog
       ref={ref}
@@ -63,7 +68,7 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
  * Action menu per the APG menu button pattern: Enter, Space or Down opens on the first item, Up on the last;
  * arrows, Home and End move; Escape closes and returns focus; Tab closes. Positioned fixed so table scrolling cannot clip it.
  */
-export function MenuButton({ label, items, children }: { label: string; items: MenuItem[]; children?: React.ReactNode }) {
+export function MenuButton({ label, items, children, className = "icon-btn" }: { label: string; items: MenuItem[]; children?: React.ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -132,7 +137,7 @@ export function MenuButton({ label, items, children }: { label: string; items: M
       <button
         ref={btn}
         type="button"
-        className="icon-btn"
+        className={className}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -352,7 +357,9 @@ export function usePaged<T>(items: T[], pageSize: number, resetKey = "") {
 // ---------------------------------------------------------------- breadcrumb
 
 /** Where this page sits. The last item is the current page and is not a link. */
-export function Breadcrumb({ items }: { items: { href?: string; label: string }[] }) {
+export function Breadcrumb({ items: path }: { items: { href?: string; label: string }[] }) {
+  // Every page sits under the dashboard.
+  const items = [{ href: "/dashboard", label: t("navDashboard") }, ...path];
   return (
     <nav aria-label={t("breadcrumb")} className="breadcrumb no-print">
       <ol>

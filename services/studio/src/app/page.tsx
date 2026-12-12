@@ -1,11 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading } from "@/components/common";
-import { Modal, Pagination } from "@/components/ui";
+import { Breadcrumb, Modal, Pagination, ToastProvider } from "@/components/ui";
+import { ClassCard } from "@/components/ClassCard";
+import { Icon } from "@/components/icons";
+import { StatCards } from "@/components/StatCards";
+import { useModKey } from "@/components/TopbarTools";
+import { useOverview } from "@/lib/web/overview";
 import { get, messageOf, post } from "@/lib/web/api";
 import { LANGUAGES, languageName } from "@/lib/languages";
 import type { ClassView } from "@/lib/types";
@@ -18,7 +22,7 @@ type Sort = (typeof SORTS)[number];
 
 export default function ClassesPage() {
   // Search, filters and the page live in the URL (useSearchParams), which needs a Suspense boundary.
-  return <Suspense fallback={<div className="page"><Loading /></div>}><Classes /></Suspense>;
+  return <Suspense fallback={<div className="page"><Loading /></div>}><ToastProvider><Classes /></ToastProvider></Suspense>;
 }
 
 function Classes() {
@@ -30,6 +34,20 @@ function Classes() {
 
   const load = useCallback(() => get<ClassView[]>("/v1/classes").then((l) => { setList(l); setError(null); }).catch(setError), []);
   useEffect(() => { void load(); }, [load]);
+  const overview = useOverview().data;
+  const mod = useModKey();
+  const search = useRef<HTMLInputElement>(null);
+  // Ctrl+F finds a class. Pressed again while in the box, the browser's own find opens as usual.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && search.current && document.activeElement !== search.current) {
+        e.preventDefault();
+        search.current.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const q = params.get("q") ?? "";
   const lang = params.get("lang") ?? "";
@@ -53,19 +71,33 @@ function Classes() {
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
   const languages = [...new Set((list ?? []).map((c) => c.language))].sort((a, b) => languageName(a).localeCompare(languageName(b)));
   const grades = [...new Set((list ?? []).map((c) => c.grade))].sort((a, b) => a - b);
-  const students = (list ?? []).reduce((n, c) => n + (c.counts?.students ?? 0), 0);
+  const published = (list ?? []).reduce((n, c) => n + (c.counts?.published ?? 0), 0);
+  const chapters = (list ?? []).reduce((n, c) => n + (c.counts?.chapters ?? 0), 0);
+  const places = (list ?? []).reduce((n, c) => n + (c.counts?.students ?? 0), 0);
   const canCreate = !!me && me.role !== "reviewer" && me.role !== "student";
+  const view = params.get("view") === "list" ? "list" : "grid";
 
-  const newButton = <button type="button" className="primary" onClick={() => setCreating(true)}><span aria-hidden="true">＋</span> {t("newClass")}</button>;
+  const newButton = <button type="button" className="primary create" onClick={() => setCreating(true)}><Icon name="plus" size={18} />{t("newClass")}</button>;
 
   return (
     <div className="page">
-      <header className="page-head">
+      <Breadcrumb items={[{ label: t("navClasses") }]} />
+      <header className="page-head hero">
         <div>
           <h1>{t("classesTitle")}</h1>
-          <p className="muted">{list ? t("classesSummary", { classes: list.length, students }) : ""}</p>
+          <p className="muted">{list ? t("classesSummary", { classes: list.length, students: places }) : ""}</p>
         </div>
-        {canCreate && newButton}
+        <div className="hero-side">
+          {list && list.length > 0 && (
+            <StatCards label={t("summary")} stats={[
+              { icon: "classes", value: list.length, label: t("statClasses") },
+              { icon: "people", value: overview?.students ?? "–", label: t("studentsTitle") },
+              { icon: "people", value: overview?.collaborators ?? "–", label: t("statCollaborators") },
+              { ring: chapters ? published / chapters : 0, value: `${published} / ${chapters}`, label: t("statUnits") },
+            ]} />
+          )}
+          {canCreate && newButton}
+        </div>
       </header>
       <ErrorAlert error={error} />
 
@@ -77,30 +109,44 @@ function Classes() {
         </section>
       ) : (
         <>
-          <div className="list-toolbar" role="search">
+          <div className="list-toolbar classes-toolbar" role="search">
             <div className="search">
               <label htmlFor="cq" className="sr-only">{t("findClass")}</label>
-              <svg className="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-              <input id="cq" type="search" placeholder={t("findClassPlaceholder")} value={q} onChange={(e) => set({ q: e.target.value || null })} />
+              <Icon name="search" size={18} className="search-icon" />
+              <input ref={search} id="cq" type="search" aria-keyshortcuts="Control+F Meta+F" placeholder={t("findClassPlaceholder")} value={q} onChange={(e) => set({ q: e.target.value || null })} />
+              <kbd aria-hidden="true">{mod}F</kbd>
             </div>
             <div className="filters">
-              <label className="sr-only" htmlFor="cf-lang">{t("language")}</label>
-              <select id="cf-lang" value={lang} onChange={(e) => set({ lang: e.target.value || null })}>
-                <option value="">{t("allLanguages")}</option>
-                {languages.map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
-              </select>
-              <label className="sr-only" htmlFor="cf-grade">{t("grade")}</label>
-              <select id="cf-grade" value={grade} onChange={(e) => set({ grade: e.target.value || null })}>
-                <option value="">{t("allGrades")}</option>
-                {grades.map((g) => <option key={g} value={g}>{t("gradeN", { n: g })}</option>)}
-              </select>
-              <label className="sr-only" htmlFor="cf-sort">{t("sortBy")}</label>
-              <select id="cf-sort" value={sort} onChange={(e) => set({ sort: e.target.value === "new" ? null : e.target.value })}>
-                {SORTS.map((s) => <option key={s} value={s}>{t(`classSort_${s}`)}</option>)}
-              </select>
+              <span className="pick"><Icon name="globe" size={18} />
+                <label className="sr-only" htmlFor="cf-lang">{t("language")}</label>
+                <select id="cf-lang" value={lang} onChange={(e) => set({ lang: e.target.value || null })}>
+                  <option value="">{t("allLanguages")}</option>
+                  {languages.map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
+                </select>
+                <Icon name="chevron" size={16} />
+              </span>
+              <span className="pick"><Icon name="cap" size={18} />
+                <label className="sr-only" htmlFor="cf-grade">{t("grade")}</label>
+                <select id="cf-grade" value={grade} onChange={(e) => set({ grade: e.target.value || null })}>
+                  <option value="">{t("allGrades")}</option>
+                  {grades.map((g) => <option key={g} value={g}>{t("gradeN", { n: g })}</option>)}
+                </select>
+                <Icon name="chevron" size={16} />
+              </span>
+              <span className="pick"><Icon name="sort" size={18} />
+                <label className="sr-only" htmlFor="cf-sort">{t("sortBy")}</label>
+                <select id="cf-sort" value={sort} onChange={(e) => set({ sort: e.target.value === "new" ? null : e.target.value })}>
+                  {SORTS.map((s) => <option key={s} value={s}>{t(`classSort_${s}`)}</option>)}
+                </select>
+                <Icon name="chevron" size={16} />
+              </span>
               {filtersOn && <button type="button" className="small ghost" onClick={clear}>{t("clearFilters")}</button>}
             </div>
             <p className="result-count" role="status">{t("classResultCount", { n: filtered.length, total: list.length })}</p>
+            <div className="view-toggle" role="group" aria-label={t("viewAs")}>
+              <button type="button" aria-pressed={view === "grid"} aria-label={t("viewGrid")} title={t("viewGrid")} onClick={() => setQuery({ view: null })}><Icon name="grid" /></button>
+              <button type="button" aria-pressed={view === "list"} aria-label={t("viewList")} title={t("viewList")} onClick={() => setQuery({ view: "list" })}><Icon name="list" /></button>
+            </div>
           </div>
 
           {filtered.length === 0 ? (
@@ -110,8 +156,16 @@ function Classes() {
               <button type="button" onClick={clear}>{t("clearFilters")}</button>
             </section>
           ) : (
-            <ul className="class-grid">
+            <ul className={`class-grid ${view === "list" ? "as-list" : ""}`}>
               {visible.map((c) => <ClassCard key={c.classCode} c={c} />)}
+              {canCreate && page === pages && (
+                <li className="add-tile">
+                  <button type="button" onClick={() => setCreating(true)}>
+                    <strong><Icon name="plus" />{t("addClassTile")}</strong>
+                    <span>{t("addClassTileHelp")}</span>
+                  </button>
+                </li>
+              )}
             </ul>
           )}
           <Pagination label={t("pagination")} page={page} pageSize={pageSize} total={filtered.length} sizes={PAGE_SIZES}
@@ -122,32 +176,6 @@ function Classes() {
 
       {creating && <NewClassDialog onClose={() => setCreating(false)} />}
     </div>
-  );
-}
-
-function ClassCard({ c }: { c: ClassView }) {
-  const id = `class-${c.classCode}`;
-  return (
-    <li className="card dash-card">
-      <div className="dash-head">
-        <span className="dash-badge" aria-hidden="true" style={{ "--av": `var(--accent-${(c.grade % 6) + 1})` } as CSSProperties}>{c.grade}</span>
-        <div>
-          <h2><Link href={`/classes/${c.classCode}`} className="stretched" aria-describedby={id}>{c.name}</Link></h2>
-          <p className="muted">{c.subject} · {t("gradeN", { n: c.grade })}</p>
-        </div>
-      </div>
-      <p className="row fine" id={id}>
-        <span className="chip">{languageName(c.language)}</span>
-        <span className="chip mono"><span className="sr-only">{t("classCode")} </span>{c.classCode}</span>
-      </p>
-      {c.counts && (
-        <dl className="dash-stats">
-          <div><dt>{t("studentsTitle")}</dt><dd>{c.counts.students}</dd></div>
-          <div><dt>{t("staffShort")}</dt><dd>{c.counts.staff}</dd></div>
-          <div><dt>{t("publishedChapters")}</dt><dd>{c.counts.published}<span className="muted">/{c.counts.chapters}</span></dd></div>
-        </dl>
-      )}
-    </li>
   );
 }
 

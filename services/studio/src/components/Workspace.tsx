@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Breadcrumb } from "@/components/ui";
 import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field, Loading, StatusChip, fmtTime, DictateNote } from "@/components/common";
 import { type ReviewView, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
 import { Preview } from "@/components/Preview";
+import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
@@ -210,6 +212,23 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     await post(`${base}/approve`, {});
     await loadChapter(); await loadDraft(); setEditing(false);
   });
+  const stopAutosave = async () => {
+    clearTimeout(timer.current);
+    while (saving.current) await new Promise((r) => setTimeout(r, 100));
+    dirty.current = 0;
+  };
+  const restarted = async () => {
+    draftRef.current = null;
+    revRef.current = 0;
+    setDraft(null);
+    setSave("saved");
+    setEditing(false);
+    setShowSources(false);
+    setEdited(new Set());
+    setLock({ mine: false });
+    setQuery({ tab: null, panel: null, sentence: null, paragraph: null });
+    await loadChapter();
+  };
   const secondReview = () => run(async () => { await post(`${base}/second-review`); await loadChapter(); await loadDraft(); });
   const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); });
   const publish = () => run(async () => { setPublished(await post(`${base}/publish`, { changelog: form.changelog })); await loadChapter(); });
@@ -285,6 +304,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       <SourcesStep basePath={base} count={chapter.sourceIds.length} language={lang}
         canAdd={["created", "sources_added", "failed"].includes(chapter.status)}
         canGenerate={["sources_added", "failed"].includes(chapter.status)} regenerate={showSources && (reviewable)}
+        restarted={chapter.status === "sources_added" && chapter.draftRevision > 0}
         onChanged={() => void loadChapter()} onGenerate={(c) => generate(c)} />
     );
   } else if (chapter.status === "drafting") {
@@ -359,16 +379,13 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   );
   return (
     <div className="page">
-      <nav aria-label={t("breadcrumb")} className="breadcrumb">
-        <ol>
-          <li><Link href="/">{t("navClasses")}</Link></li>
-          <li><Link href={`/classes/${classCode}`}>{cls?.name ?? classCode}</Link></li>
-          <li aria-current="page">{chapter.title}</li>
-        </ol>
-      </nav>
+      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>{chapter.title}</h1>
-        <StatusChip status={chapter.status} />
+        <div className="row">
+          <StatusChip status={chapter.status} />
+          {!isReviewer && canRestart(chapter) && <RestartChapter classCode={classCode} chapter={chapter} before={stopAutosave} onRestarted={restarted} />}
+        </div>
       </div>
       <ol className="steps" aria-label={t("workflow")}>
         {STEP_ORDER.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined}>{i + 1}. {t(s)}{i < step ? " ✓" : ""}</li>)}

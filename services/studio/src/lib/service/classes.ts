@@ -7,7 +7,7 @@ import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
 import { upsertClass } from "@/lib/clients/registry";
 import { asUnavailable } from "@/lib/upstream";
-import type { ClassView } from "@/lib/types";
+import type { ClassCounts, ClassView } from "@/lib/types";
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -73,11 +73,18 @@ async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassV
   const members = await db.select({ classCode: classMembers.classCode, role: classMembers.role, n: count() })
     .from(classMembers).where(inArray(classMembers.classCode, codes)).groupBy(classMembers.classCode, classMembers.role);
   // count(column) skips nulls, so `published` counts the chapters that have a live version.
-  const work = await db.select({ classCode: chapters.classCode, n: count(), published: count(chapters.publishedVersion) })
-    .from(chapters).where(inArray(chapters.classCode, codes)).groupBy(chapters.classCode);
-  const byClass = new Map(codes.map((c) => [c, { students: 0, staff: 0, chapters: 0, published: 0 }]));
+  const work = await db.select({ classCode: chapters.classCode, status: chapters.status, n: count(), published: count(chapters.publishedVersion) })
+    .from(chapters).where(inArray(chapters.classCode, codes)).groupBy(chapters.classCode, chapters.status);
+  const byClass = new Map<string, ClassCounts>(codes.map((c) => [c, { students: 0, staff: 0, chapters: 0, published: 0, drafting: 0, review: 0, failed: 0 }]));
   for (const m of members) byClass.get(m.classCode)![m.role === "student" ? "students" : "staff"] += m.n;
-  for (const w of work) Object.assign(byClass.get(w.classCode)!, { chapters: w.n, published: w.published });
+  for (const w of work) {
+    const c = byClass.get(w.classCode)!;
+    c.chapters += w.n;
+    c.published += w.published;
+    if (w.status === "drafting") c.drafting += w.n;
+    else if (w.status === "draft_ready" || w.status === "in_review") c.review += w.n;
+    else if (w.status === "failed") c.failed += w.n;
+  }
   return rows.map((r) => ({ ...toView(r), counts: byClass.get(r.classCode) }));
 }
 

@@ -1,13 +1,14 @@
 import crypto from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, drafts, type JobMirror } from "@/db/schema";
+import { chapters, drafts, locks, type JobMirror } from "@/db/schema";
 import { fail } from "@/lib/http";
 import { log } from "@/lib/log";
+import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
 import { createJob, getDraft, getJob, type PipelineJob } from "@/lib/clients/pipeline";
 import { getClassRow } from "@/lib/service/classes";
-import { getChapterRow, setChapter, toProject, upstreamToApi } from "@/lib/service/chapters";
+import { activeLock, getChapterRow, setChapter, toProject, upstreamToApi } from "@/lib/service/chapters";
 import { latestDraft } from "@/lib/service/draft";
 import type { ChapterProject, ChapterStatus, Draft } from "@/lib/types";
 
@@ -63,12 +64,35 @@ export async function generateDraft(classCode: string, chapterId: string, body: 
       sourceId,
       targetLanguage: cls.language,
       title: row.title.slice(0, 200),
+      classCode,
       lockedTerms: await lockedTermsForClass(classCode, chapterId),
     });
   } catch (e) {
     upstreamToApi(e);
   }
   return toProject(await setChapter(classCode, chapterId, { status: "drafting", job: mirror(job), error: null, nonce }));
+}
+
+const RESTARTABLE: ChapterStatus[] = ["draft_ready", "in_review", "approved", "built", "published"];
+
+/**
+ * Start a chapter again: back to the Sources step, keeping the uploaded files. The nonce moves on, so generating from the
+ * same file is a new pipeline job and not the finished one again. A published version stays with learners.
+ */
+export async function restartChapter(classCode: string, chapterId: string, actor: Actor): Promise<ChapterProject> {
+  const row = await getChapterRow(classCode, chapterId);
+  const status = row.status as ChapterStatus;
+  if (!row.draftRevision || !RESTARTABLE.includes(status)) {
+    throw fail.conflict(`Only a chapter with a finished draft can be restarted, and this chapter is ${status}.`);
+  }
+  const lock = await activeLock(classCode, chapterId);
+  if (lock && !(actor.via === "session" && lock.userId === actor.userId)) {
+    throw fail.locked(`${lock.userName ?? "Someone"} has this chapter open in the editor. Restart it after they close it.`, {
+      holder: lock.holder, expiresAt: lock.expiresAt.toISOString(), ...(lock.userName ? { holderName: lock.userName } : {}),
+    });
+  }
+  await db.delete(locks).where(and(eq(locks.classCode, classCode), eq(locks.chapterId, chapterId)));
+  return toProject(await setChapter(classCode, chapterId, { status: "sources_added", job: null, error: null, approval: null, nonce: row.nonce + 1 }));
 }
 
 export async function buildPack(classCode: string, chapterId: string): Promise<ChapterProject> {

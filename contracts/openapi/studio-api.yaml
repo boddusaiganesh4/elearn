@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.1.0
+  version: 2.3.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     Everyone signs in with an email address and a password (POST /v1/auth/login). Signed-in routes need one of:
@@ -82,6 +82,20 @@ paths:
               schema: { $ref: '#/components/schemas/Class' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/overview:
+    get:
+      tags: [classes]
+      operationId: getOverview
+      summary: Classes, chapters, waiting questions and recent activity for the studio frame and dashboard.
+      description: >-
+        Limited to the classes the person is staff of (admins see every class). `activity` only comes from classes they may
+        change, without sign-ins.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Overview' }
   /v1/classes/{classCode}:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -451,6 +465,25 @@ paths:
             application/json:
               schema: { $ref: '../schemas/draft.schema.json' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/restart:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+    post:
+      tags: [review]
+      operationId: restartChapter
+      summary: >-
+        Start the chapter again from the Sources step (status sources_added). The sources are kept; the draft and approval
+        are set aside and a published version stays with learners. The next draft is always a new pipeline job.
+      responses:
+        '200':
+          description: The chapter, back at sources_added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterProject' }
+        '409': { description: 'There is no finished draft to set aside (no draft yet, or the chapter is drafting, building or failed)' }
+        '423': { description: Another person has the chapter open in the editor }
+
   /v1/classes/{classCode}/chapters/{chapterId}/build:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -996,13 +1029,49 @@ components:
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
         counts:
           type: object
-          description: Sent by `GET /v1/classes` only. `published` counts chapters that have a live version.
+          description: >-
+            Sent by `GET /v1/classes` and `GET /v1/overview` only. `published` counts chapters that have a live version;
+            `drafting`, `review` and `failed` count chapters in those states now (`review`: draft_ready or in_review).
           required: [students, staff, chapters, published]
           properties:
             students: { type: integer, minimum: 0 }
             staff: { type: integer, minimum: 0 }
             chapters: { type: integer, minimum: 0 }
             published: { type: integer, minimum: 0 }
+            drafting: { type: integer, minimum: 0 }
+            review: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+    Overview:
+      type: object
+      required: [classes, students, collaborators, chapters, waitingQuestions, activity]
+      properties:
+        classes: { type: array, items: { $ref: '#/components/schemas/Class' } }
+        students: { type: integer, minimum: 0, description: Distinct students across those classes. }
+        collaborators: { type: integer, minimum: 0, description: Distinct other teachers and reviewers in those classes. }
+        chapters:
+          type: array
+          description: Newest change first.
+          items:
+            type: object
+            required: [classCode, chapterId, title, status, updatedAt]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              title: { type: string }
+              status: { type: string }
+              publishedVersion: { $ref: '../schemas/common.schema.json#/$defs/Version' }
+              updatedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        waitingQuestions:
+          type: array
+          items:
+            type: object
+            required: [classCode, count]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              count: { type: integer, minimum: 1 }
+        activity:
+          type: array
+          items: { $ref: '#/components/schemas/AuditEntry' }
     Lock:
       type: object
       required: [holder, expiresAt]

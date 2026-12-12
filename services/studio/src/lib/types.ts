@@ -46,8 +46,34 @@ export type ClassView = {
   language: string;
   teacherName?: string;
   createdAt: string;
-  /** Sent by the classes list only. */
-  counts?: { students: number; staff: number; chapters: number; published: number };
+  /** Sent by the classes list and the overview only. */
+  counts?: ClassCounts;
+};
+
+/** `drafting`: the AI is working. `review`: a draft waits for the teacher. `failed`: the last job failed. */
+export type ClassCounts = { students: number; staff: number; chapters: number; published: number; drafting: number; review: number; failed: number };
+
+export type OverviewChapter = {
+  classCode: string;
+  chapterId: string;
+  title: string;
+  status: ChapterStatus;
+  publishedVersion?: number;
+  updatedAt: string;
+};
+
+/** Everything the studio frame and dashboard need, in one call, limited to the classes the person teaches or reviews. */
+export type Overview = {
+  classes: ClassView[];
+  /** Distinct people with the student role across those classes. */
+  students: number;
+  /** Distinct teachers and reviewers in those classes, not counting the person asking. */
+  collaborators: number;
+  chapters: OverviewChapter[];
+  /** Escalated questions with no reply yet, per class (only classes that have some). */
+  waitingQuestions: { classCode: string; count: number }[];
+  /** Newest first, only from classes the person may change. */
+  activity: { at: string; userName: string; action: string; detail: Record<string, unknown>; classCode?: string; chapterId?: string }[];
 };
 
 /** Sentence texts of one earlier draft revision (the AI draft or the last published one), for the review canvas diff. */

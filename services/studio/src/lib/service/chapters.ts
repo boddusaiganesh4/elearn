@@ -18,12 +18,12 @@ export const TRANSITIONS: Record<ChapterStatus, ChapterStatus[]> = {
   created: ["sources_added"],
   sources_added: ["sources_added", "drafting"],
   drafting: ["draft_ready", "failed"],
-  draft_ready: ["in_review", "approved", "drafting"],
-  in_review: ["in_review", "approved", "drafting"],
-  approved: ["building", "in_review"],
+  draft_ready: ["in_review", "approved", "drafting", "sources_added"],
+  in_review: ["in_review", "approved", "drafting", "sources_added"],
+  approved: ["building", "in_review", "sources_added"],
   building: ["built", "failed"],
-  built: ["published", "approved", "in_review"],
-  published: ["in_review", "building"],
+  built: ["published", "approved", "in_review", "sources_added"],
+  published: ["in_review", "building", "sources_added"],
   failed: ["drafting", "building", "sources_added", "approved"],
 };
 

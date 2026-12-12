@@ -23,7 +23,7 @@ function openEmbedded() {
   return { client, db: drizzlePglite(client) };
 }
 
-const globalForDb = globalThis as typeof globalThis & { __alpStudioDb?: unknown };
+const globalForDb = globalThis as typeof globalThis & { __alpStudioDb?: ReturnType<typeof init> };
 
 async function init() {
   if (databaseUrl) {
@@ -37,8 +37,9 @@ async function init() {
   return { db, close: () => client.close() };
 }
 
-const opened = ((globalForDb.__alpStudioDb as Awaited<ReturnType<typeof init>> | undefined) ?? (await init()));
-if (process.env.NODE_ENV !== "production") globalForDb.__alpStudioDb = opened;
+// One per process, in production too: Next bundles the start-up hook (the job poller) apart from the routes, and two
+// embedded databases on one folder do not see each other's writes and can damage it.
+const opened = await (globalForDb.__alpStudioDb ??= init());
 
 export const db = opened.db;
 export const closeDb = opened.close;

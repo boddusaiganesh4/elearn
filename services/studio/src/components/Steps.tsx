@@ -28,8 +28,10 @@ function upload(url: string, file: File, onProgress: (pct: number) => void): Pro
   });
 }
 
-export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, language, onChanged, onGenerate }: {
+export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, restarted, language, onChanged, onGenerate }: {
   basePath: string; count: number; canAdd: boolean; canGenerate: boolean; regenerate: boolean; language: string;
+  /** The chapter had a draft and was restarted: offer drafting from the file it already has, before the upload fields. */
+  restarted: boolean;
   onChanged: () => void; onGenerate: (confirm: boolean) => Promise<void>;
 }) {
   const [pct, setPct] = useState<number | null>(null);
@@ -38,6 +40,10 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
   const [paste, setPaste] = useState("");
   const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+
+  const generate = canGenerate && count > 0 && !regenerate
+    ? <button className="primary" onClick={() => void onGenerate(false).catch(setError)}>{t("generate")}</button>
+    : null;
 
   async function send(file: File) {
     setError(null);
@@ -58,6 +64,12 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
       <h2>{t("sourcesTitle")}</h2>
       <p className="muted">{t("sourcesHelp")}</p>
       <ErrorAlert error={error} />
+      {restarted && generate && (
+        <div className="info">
+          <p>{t("restartedHelp")}</p>
+          {generate}
+        </div>
+      )}
       {canAdd && (
         <>
           <div className="field">
@@ -80,7 +92,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
         </>
       )}
       <p role="status">{note || (count ? t("sourceStatus", { n: count }) : t("sourceNone"))}</p>
-      {canGenerate && count > 0 && !regenerate && <button className="primary" onClick={() => void onGenerate(false).catch(setError)}>{t("generate")}</button>}
+      {!restarted && generate}
       {regenerate && (
         <div>
           <p className="notice" role="note">{t("regenerateWarn")}</p>

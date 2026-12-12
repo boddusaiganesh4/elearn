@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { Tabs } from "@/components/ui";
+import { Breadcrumb, Tabs } from "@/components/ui";
 import { t } from "@/i18n";
 import { Loading, fmtTime } from "@/components/common";
 import { PasswordForm } from "@/components/password";
@@ -22,6 +22,7 @@ function Settings() {
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "account");
   return (
     <div className="page page-narrow">
+      <Breadcrumb items={[{ label: t("navSettings") }]} />
       <h1>{t("settingsTitle")}</h1>
       <Tabs label={t("settingsTitle")} idBase="st" value={tab} onChange={setTab} tabs={TABS.map((x) => ({ id: x, label: t(`settingsTab_${x}`) }))} />
       <div role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${tab}`}>
