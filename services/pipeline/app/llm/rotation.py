@@ -62,8 +62,7 @@ class Rotator:
         self._resting: dict[tuple[str, int], datetime] = {}
         self._lock = threading.Lock()
 
-    def _free_at(self, model: str, key: int) -> datetime:
-        now = self.clock()
+    def _free_at(self, model: str, key: int, now: datetime) -> datetime:
         return max(self._resting.get((model, key), now), self._resting.get((ANY, key), now))
 
     def pick(self, models: list[str], start: int = 0, skip: set[tuple[str, int]] = frozenset()) -> tuple[str, int] | None:
@@ -73,7 +72,7 @@ class Rotator:
             for model in models:
                 for offset in range(len(self.keys)):
                     key = (start + offset) % len(self.keys)
-                    if (model, key) not in skip and self._free_at(model, key) <= now:
+                    if (model, key) not in skip and self._free_at(model, key, now) <= now:
                         return model, key
         return None
 
@@ -84,7 +83,8 @@ class Rotator:
     def soonest(self, models: list[str], skip: set[tuple[str, int]] = frozenset()) -> datetime | None:
         """The first moment one of these is usable; None when every one of them is skipped."""
         with self._lock:
-            return min((self._free_at(m, k) for m in models for k in range(len(self.keys)) if (m, k) not in skip),
+            now = self.clock()  # one reading: a second one is already later
+            return min((self._free_at(m, k, now) for m in models for k in range(len(self.keys)) if (m, k) not in skip),
                        default=None)
 
     def wake(self, until: datetime) -> None:

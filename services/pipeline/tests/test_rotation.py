@@ -8,7 +8,7 @@ import pytest
 
 from app.llm.adapter import QuotaExhausted, UpstreamUnavailable
 from app.llm.gemini import GeminiProvider
-from app.llm.rotation import load_models, parse_keys, quota_free_at, thinks_by_level
+from app.llm.rotation import Rotator, load_models, parse_keys, quota_free_at, thinks_by_level
 from app.llm.schemas import OcrOut
 from tests.conftest import ROOT, make_settings
 
@@ -114,3 +114,10 @@ def test_the_tutor_gateway_has_the_same_rotation_code():
     ours = ROOT / "services/pipeline/app/llm/rotation.py"
     theirs = ROOT / "services/platform/tutor-gateway/app/rotation.py"
     assert Path(ours).read_text(encoding="utf-8") == theirs.read_text(encoding="utf-8")
+
+
+def test_a_free_model_is_picked_with_a_clock_that_never_stands_still():
+    """Linux clocks move between two reads; a coarse Windows clock often hides that."""
+    ticks = iter(range(1000))
+    rotator = Rotator(("a",), clock=lambda: NOW + timedelta(microseconds=next(ticks)))
+    assert rotator.pick(["m"]) == ("m", 0)
