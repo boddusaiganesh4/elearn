@@ -1,7 +1,9 @@
 """Environment configuration (variable names from Ref 02 section 5)."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from app.llm.rotation import load_models, parse_keys
 
 PIPELINE_VERSION = "1.0.0"
 LANGUAGE_NAMES = {
@@ -41,6 +43,8 @@ class Settings:
     local_translate_model: str
     local_llm_gguf: str
     local_embed_model: str
+    gemini_api_keys: tuple[str, ...] = ()
+    gemini_models: dict[str, list[str]] = field(default_factory=dict)  # role -> models, best first
 
     @property
     def max_upload_bytes(self) -> int:
@@ -54,11 +58,21 @@ class Settings:
         if provider not in {"fake", "gemini", "local"}:
             raise ValueError(f"LLM_PROVIDER must be gemini, local or fake (got {provider!r})")
         quota_after = os.environ.get("FAKE_QUOTA_AFTER", "").strip()
+        keys = parse_keys(os.environ.get("GEMINI_API_KEYS", ""), os.environ.get("GEMINI_API_KEY", ""))
+        models_file = os.environ.get("GEMINI_MODELS_FILE", "")
+        models = {
+            role: load_models(models_file, role, os.environ.get(env) or default, pinned=bool(os.environ.get(env)))
+            for role, env, default in (("bulk", "GEMINI_MODEL_BULK", "gemini-3.1-flash-lite"),
+                                       ("hard", "GEMINI_MODEL_HARD", "gemini-3.5-flash"),
+                                       ("tts", "GEMINI_MODEL_TTS", "gemini-3.8-flash-lite-tts"))
+        }
         return cls(
             port=_int("PORT", 8101),
             data_dir=Path(os.environ.get("DATA_DIR") or "./data/pipeline").resolve(),
             provider=provider,
-            gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
+            gemini_api_key=keys[0] if keys else "",
+            gemini_api_keys=keys,
+            gemini_models=models,
             model_bulk=os.environ.get("GEMINI_MODEL_BULK") or "gemini-3.1-flash-lite",
             model_hard=os.environ.get("GEMINI_MODEL_HARD") or "gemini-3.5-flash",
             model_tts=os.environ.get("GEMINI_MODEL_TTS") or "gemini-3.8-flash-lite-tts",

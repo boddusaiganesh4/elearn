@@ -139,6 +139,9 @@ class BaseProvider:
         self._paused_until = retry_at
         return QuotaExhausted(retry_at)
 
+    def _note_model(self, model: str) -> None:
+        self._models.add(model)
+
     def release_pause(self) -> None:
         with self._lock:
             self._paused_until = None
@@ -170,7 +173,7 @@ class BaseProvider:
                       schema: type[BaseModel], images: list[bytes] = (), thinking: Literal["low", "high"] = "low",
                       check: Callable[[BaseModel], None] | None = None) -> BaseModel:
         images = list(images)
-        self._models.add(self.model_for(tier))
+        self._note_model(self.model_for(tier))
         cache_dir = _CACHE_DIR.get()
         key = self._cache_key(task, tier, system, prompt, schema, images, thinking)
         cache_file = cache_dir / f"{key}.json" if cache_dir else None
@@ -218,12 +221,12 @@ class BaseProvider:
             raise InvalidOutput(f"{task}: {str(second)[:400]}") from second
 
     def embed(self, texts: list[str], *, kind: Literal["document", "query"]) -> list[list[float]]:
-        self._models.add(self.embed_model())
+        self._note_model(self.embed_model())
         self._spend()
         return self._embed(texts, kind)
 
     def tts(self, text: str, *, language: str) -> bytes:
-        self._models.add(self.tts_model())
+        self._note_model(self.tts_model())
         self._spend()
         return self._tts(text, language)
 

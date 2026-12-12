@@ -12,7 +12,7 @@
 //   node scripts/dev.mjs status
 //   node scripts/dev.mjs logs <service>
 //
-// Services start with LLM_PROVIDER=fake unless the environment says otherwise.
+// Services start with LLM_PROVIDER=fake unless the environment or the root .env says otherwise.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,10 +26,20 @@ const PIDS = path.join(RUN, "pids.json");
 const win = process.platform === "win32";
 const py = path.join(ROOT, ".venv", win ? "Scripts/python.exe" : "bin/python");
 const node = process.execPath;
+// Root .env (gitignored): Gemini keys and other local settings. A variable already in the environment wins.
+const ENV_FILE = path.join(ROOT, ".env");
+if (fs.existsSync(ENV_FILE)) {
+  for (const line of fs.readFileSync(ENV_FILE, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (m && m[2]) process.env[m[1]] ??= m[2];
+  }
+}
 const S = (p) => path.join(ROOT, "services", p);
 
 const common = {
   LLM_PROVIDER: process.env.LLM_PROVIDER ?? "fake",
+  // written by scripts/gemini_models.py: the models that answer for your keys, best first
+  GEMINI_MODELS_FILE: process.env.GEMINI_MODELS_FILE ?? path.join(ROOT, "data", "gemini-models.json"),
   REGISTRY_ADMIN_TOKEN: process.env.REGISTRY_ADMIN_TOKEN ?? "dev-registry-admin",
   SERVICE_TOKEN: process.env.SERVICE_TOKEN ?? "dev-service-token",
   CORS_ORIGINS: "http://localhost:5102,http://localhost:5105,http://127.0.0.1:5105",

@@ -60,10 +60,24 @@ python tools/validate_contracts.py && python tools/validate_pack.py contracts/fi
 
 ## Using real Gemini
 
-1. Create a free key in Google AI Studio. Do not link billing. Keep it server-side only.
-2. `GEMINI_API_KEY=... .venv/Scripts/python scripts/gemini_smoke.py` checks the model ids, structured output, 768-dim embeddings and TTS.
-3. Put the key in `services/pipeline/.env` and `services/platform/tutor-gateway/.env` with `LLM_PROVIDER=gemini`, then restart.
-   Model ids are env vars (`GEMINI_MODEL_BULK`, `_HARD`, `_TTS`, `_EMBED`, `_TUTOR`); copy the exact ids from AI Studio.
+1. Create a free key in Google AI Studio. Do not link billing. Keys stay server-side.
+2. Put them in `.env` at the repo root (gitignored), then find the models that answer for them:
+
+   ```bash
+   # .env
+   LLM_PROVIDER=gemini
+   GEMINI_API_KEYS=first-key,second-key
+   ```
+   ```bash
+   .venv/Scripts/python scripts/gemini_models.py   # writes data/gemini-models.json, newest models first
+   ```
+3. Restart with `node scripts/dev.mjs stop` and `start`. For tests with the fake model, start with `LLM_PROVIDER=fake`.
+
+When a model or key reaches a limit, the pipeline and the tutor move to the next one; a job pauses only when all of them are
+used up. Embeddings always use one model (`GEMINI_MODEL_EMBED`), because vectors from two models cannot be compared, so only
+the keys rotate there. Google counts limits per project, so two keys from one project share one limit. On the free tier Google
+may use what you send to improve its products: do not send students' personal data.
+Run the script again when a model is retired or a new one appears.
 
 The pipeline caches every LLM answer per job, keeps finished audio clips by content hash (a rebuild spends no TTS quota and a
 learner's update downloads only the sentences you changed), pauses on quota (`paused_quota`) and resumes by itself.

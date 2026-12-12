@@ -161,7 +161,7 @@ def test_gemini_embed_uses_query_prefix_768_dims_and_normalises() -> None:
     (vector,) = provider.embed(["क्लोरोफिल क्या है?"], kind="query")
     assert vector[0] == pytest.approx(1.0) and len(vector) == 768
     sent = models.kwargs[0]
-    assert sent["contents"][0].startswith("task: search result | query: ")
+    assert len(sent["contents"]) == 1 and sent["contents"][0].parts[0].text.startswith("task: search result | query: ")
     assert sent["config"].output_dimensionality == 768 and sent["model"] == "gemini-embedding-2"
 
 

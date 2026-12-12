@@ -18,7 +18,7 @@ try:
 except ImportError:
     sys.exit("google-genai is not installed: pip install google-genai")
 
-KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+KEY = (os.environ.get("GEMINI_API_KEYS") or os.environ.get("GEMINI_API_KEY", "")).split(",")[0].strip()
 if not KEY:
     sys.exit("Set GEMINI_API_KEY first (server-side only; never put it in a browser variable).")
 M = {
@@ -27,7 +27,7 @@ M = {
     "tts": os.environ.get("GEMINI_MODEL_TTS") or "gemini-3.8-flash-lite-tts",
     "embed": os.environ.get("GEMINI_MODEL_EMBED") or "gemini-embedding-2",
 }
-client = genai.Client(api_key=KEY)
+client = genai.Client(api_key=KEY, http_options=types.HttpOptions(api_version="v1beta"))
 failed = 0
 
 

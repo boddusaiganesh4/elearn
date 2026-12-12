@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from .rotation import load_models, parse_keys
+
 DEFAULT_ORIGINS = "http://localhost:5102,http://localhost:5105"
 
 
@@ -48,6 +50,8 @@ class Settings:
     fake_quota_after: int | None = None
     ask_timeout_seconds: float = 20.0
     repo_root: Path | None = None
+    gemini_api_keys: tuple[str, ...] = ()
+    tutor_models: tuple[str, ...] = ()  # best first; empty means just gemini_model_tutor
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -55,9 +59,9 @@ class Settings:
         provider = env.get("LLM_PROVIDER", "fake").strip().lower()
         if provider not in {"fake", "gemini"}:
             raise RuntimeError("LLM_PROVIDER must be 'fake' or 'gemini'")
-        key = env.get("GEMINI_API_KEY", "")
-        if provider == "gemini" and not key:
-            raise RuntimeError("LLM_PROVIDER=gemini needs GEMINI_API_KEY (server-side environment only)")
+        keys = parse_keys(env.get("GEMINI_API_KEYS", ""), env.get("GEMINI_API_KEY", ""))
+        if provider == "gemini" and not keys:
+            raise RuntimeError("LLM_PROVIDER=gemini needs GEMINI_API_KEYS or GEMINI_API_KEY (server-side environment only)")
         quota = env.get("FAKE_QUOTA_AFTER", "").strip()
         origins = env.get("CORS_ORIGINS", DEFAULT_ORIGINS)
         return cls(
@@ -66,7 +70,11 @@ class Settings:
             registry_url=env.get("REGISTRY_URL", "http://localhost:8103").rstrip("/"),
             service_token=env.get("SERVICE_TOKEN", "dev-service-token"),
             llm_provider=provider,
-            gemini_api_key=key,
+            gemini_api_key=keys[0] if keys else "",
+            gemini_api_keys=keys,
+            tutor_models=tuple(load_models(env.get("GEMINI_MODELS_FILE", ""), "tutor",
+                                           env.get("GEMINI_MODEL_TUTOR") or "gemini-3.1-flash-lite",
+                                           pinned=bool(env.get("GEMINI_MODEL_TUTOR")))),
             gemini_model_tutor=env.get("GEMINI_MODEL_TUTOR", "gemini-3.1-flash-lite"),
             gemini_model_embed=env.get("GEMINI_MODEL_EMBED", "gemini-embedding-2"),
             daily_request_budget=int(env.get("DAILY_REQUEST_BUDGET", "300")),

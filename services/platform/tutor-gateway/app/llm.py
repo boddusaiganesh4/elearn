@@ -22,6 +22,7 @@ from .config import Settings
 from .errors import InvalidOutput, QuotaExhausted, UpstreamUnavailable
 from .limits import DailyBudget, next_pacific_midnight
 from .obs import log
+from .rotation import ANY, Rotator, quota_free_at, thinks_by_level
 
 __all__ = ["FakeProvider", "GeminiProvider", "InvalidOutput", "LlmProvider", "QuotaExhausted", "TutorModelOutput",
            "UpstreamUnavailable", "build_provider"]
@@ -29,7 +30,8 @@ __all__ = ["FakeProvider", "GeminiProvider", "InvalidOutput", "LlmProvider", "Qu
 DIMENSIONS = 768
 RETRY_DELAYS = (0.5, 1.0, 2.0)
 RETRY_DEADLINE_SECONDS = 15.0
-DEFAULT_RETRY_AFTER = timedelta(seconds=60)
+DEFAULT_RETRY_AFTER = 60.0  # seconds, when a 429 does not say
+REFUSED_FOR = timedelta(hours=1)  # a key that was refused, or a model this key cannot use
 SENTENCE_END = re.compile(r"(?<=[.?!\u0964])\s+")
 
 
@@ -121,48 +123,77 @@ class GeminiProvider:
 
     def __init__(self, settings: Settings, budget: DailyBudget, client: Any = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
-        from google import genai
         from google.genai import types
 
         self._types = types
         self._settings, self._budget, self._sleep = settings, budget, sleep
-        self._client = client or genai.Client(api_key=settings.gemini_api_key,
-                                              http_options=types.HttpOptions(timeout=int(settings.ask_timeout_seconds * 1000)))
+        self._client = client  # tests inject one stub for every key
+        self._clients: dict[int, Any] = {}
+        self.rotator = Rotator(settings.gemini_api_keys or (settings.gemini_api_key,))
         self.requests = 0
+
+    def client_for(self, key: int) -> Any:
+        if self._client is not None:
+            return self._client
+        if key not in self._clients:
+            from google import genai
+
+            # v1beta: the SDK's default version has none of the newer models
+            self._clients[key] = genai.Client(
+                api_key=self.rotator.keys[key],
+                http_options=self._types.HttpOptions(api_version="v1beta",
+                                                     timeout=int(self._settings.ask_timeout_seconds * 1000)))
+        return self._clients[key]
 
     def usage(self) -> dict[str, Any]:
         return {"requestsToday": self._budget.count, "paused": False, "resumesAt": None}
 
-    def _classify(self, exc: Exception) -> Exception | None:
-        """QuotaExhausted for 429, None for retryable failures, UpstreamUnavailable for everything else."""
+    def _request(self, models: list[str], call: Callable[[str, Any], Any]) -> Any:
+        """Rotate over (model, key). A limit moves on at once: a learner is waiting, so never sleep for quota."""
         from google.genai import errors
 
-        if isinstance(exc, errors.APIError):
-            if exc.code == 429:
-                daily = "per day" in str(exc).lower() or "perday" in str(exc).lower()
-                now = datetime.now(UTC)
-                return QuotaExhausted(next_pacific_midnight(now) if daily else now + DEFAULT_RETRY_AFTER)
-            if exc.code >= 500 or exc.code == 408:
-                return None
-            return UpstreamUnavailable(f"model request rejected ({exc.code})")
-        return None  # network and timeout errors are retryable
-
-    def _request(self, call: Callable[[], Any]) -> Any:
         began = time.monotonic()
-        last = "unknown"
-        for attempt in range(len(RETRY_DELAYS) + 1):
+        keys = range(len(self.rotator.keys))
+        refused: set[tuple[str, int]] = set()  # cannot serve this request
+        flaky: set[tuple[str, int]] = set()  # failed just now; try others first
+        failures, status, last = 0, None, "unknown"
+        while True:
+            slot = self.rotator.pick(models, 0, refused | flaky)
+            if slot is None and flaky:
+                flaky.clear()
+                continue
+            if slot is None:
+                free_at = self.rotator.soonest(models, refused)
+                if free_at is None:
+                    raise UpstreamUnavailable(f"model request rejected ({status})")
+                raise QuotaExhausted(free_at)
+            model, key = slot
             self._budget.consume()
             try:
-                return call()
-            except Exception as exc:  # noqa: BLE001 - classified below, never leaked to clients
-                verdict = self._classify(exc)
-                if verdict is not None:
-                    raise verdict from exc
-                last = type(exc).__name__
-            if attempt == len(RETRY_DELAYS) or time.monotonic() - began > RETRY_DEADLINE_SECONDS:
-                break
-            delay = RETRY_DELAYS[attempt]
-            self._sleep(delay + random.uniform(0, delay / 4))
+                return call(model, self.client_for(key))
+            except Exception as exc:  # noqa: BLE001 - classified here, never leaked to clients
+                status = exc.code if isinstance(exc, errors.APIError) else None
+                now = datetime.now(UTC)
+                if status == 429:
+                    log(logging.WARNING, "model limit reached", model=model, key=key + 1)
+                    self.rotator.rest(model, key, quota_free_at(str(exc), now, default=DEFAULT_RETRY_AFTER))
+                elif status in (401, 403) or (status == 400 and "api key" in str(exc).lower()):
+                    log(logging.WARNING, "API key refused", model=model, key=key + 1)
+                    self.rotator.rest(ANY if status != 403 else model, key, now + REFUSED_FOR)
+                    refused.update((m, key) for m in (models if status != 403 else [model]))
+                elif status == 404:
+                    self.rotator.rest(model, key, now + REFUSED_FOR)
+                    refused.add(slot)
+                elif status is not None and status < 500 and status != 408:
+                    refused.update((model, k) for k in keys)
+                else:  # server, network and timeout errors
+                    last = type(exc).__name__
+                    if failures >= len(RETRY_DELAYS) or time.monotonic() - began > RETRY_DEADLINE_SECONDS:
+                        break
+                    delay = RETRY_DELAYS[failures]
+                    failures += 1
+                    flaky.add(slot)
+                    self._sleep(delay + random.uniform(0, delay / 4))
         log(logging.WARNING, "model unavailable", error=last)
         raise UpstreamUnavailable("the model could not be reached")
 
@@ -170,21 +201,24 @@ class GeminiProvider:
                       schema: type[BaseModel], images: tuple[bytes, ...] = (),
                       thinking: Literal["low", "high"] = "low") -> BaseModel:
         types = self._types
-        config = types.GenerateContentConfig(
-            system_instruction=system, response_mime_type="application/json",
-            response_json_schema=schema.model_json_schema(by_alias=True), temperature=0.2,
-            thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.HIGH if thinking == "high"
-                                                 else types.ThinkingLevel.LOW))
+        level = types.ThinkingLevel.HIGH if thinking == "high" else types.ThinkingLevel.LOW
+        models = list(self._settings.tutor_models) or [self._settings.gemini_model_tutor]
+
+        def call(model: str, client: Any, contents: str) -> tuple[str, str]:
+            config = types.GenerateContentConfig(
+                system_instruction=system, response_mime_type="application/json",
+                response_json_schema=schema.model_json_schema(by_alias=True), temperature=0.2,
+                thinking_config=types.ThinkingConfig(thinking_level=level) if thinks_by_level(model) else None)
+            return model, client.models.generate_content(model=model, contents=contents, config=config).text or ""
+
         text = prompt
         problem = ""
         for _ in range(2):  # one call, then one repair attempt
             began = time.monotonic()
-            response = self._request(lambda contents=text: self._client.models.generate_content(
-                model=self._settings.gemini_model_tutor, contents=contents, config=config))
-            log(logging.INFO, "model call", task=task, model=self._settings.gemini_model_tutor,
-                ms=round((time.monotonic() - began) * 1000))
+            model, reply = self._request(models, lambda m, c, contents=text: call(m, c, contents))
+            log(logging.INFO, "model call", task=task, model=model, ms=round((time.monotonic() - began) * 1000))
             try:
-                return schema.model_validate_json(response.text or "")
+                return schema.model_validate_json(reply)
             except ValidationError as exc:
                 problem = str(exc)[:300]
                 text = f"{prompt}\n\nYour previous output was invalid ({problem}). Return corrected JSON only."
@@ -193,8 +227,11 @@ class GeminiProvider:
     def embed(self, texts: list[str], *, kind: Literal["document", "query"]) -> list[list[float]]:
         prefix = "task: search result | query: " if kind == "query" else "title: none | text: "
         types = self._types
-        response = self._request(lambda: self._client.models.embed_content(
-            model=self._settings.gemini_model_embed, contents=[prefix + t for t in texts],
+        # one model only (the pack's vectors were made with it); the keys rotate
+        # one Content per text: plain strings are merged into a single vector by gemini-embedding-2
+        contents = [types.Content(parts=[types.Part(text=prefix + t)]) for t in texts]
+        response = self._request([self._settings.gemini_model_embed], lambda model, client: client.models.embed_content(
+            model=model, contents=contents,
             config=types.EmbedContentConfig(output_dimensionality=DIMENSIONS)))
         vectors = [np.asarray(e.values, dtype=np.float64) for e in response.embeddings or []]
         if len(vectors) != len(texts) or any(v.shape[0] != DIMENSIONS for v in vectors):

@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -238,7 +239,7 @@ def test_gemini_429_waits_then_raises_quota_exhausted(tmp_path):
     p = gemini(tmp_path, [ApiError(429)])
     with pytest.raises(QuotaExhausted) as info:
         ask(p)
-    assert p.sleeps == [20.0, 20.0] and info.value.retry_at.hour in (7, 8)  # midnight Pacific is 07:00/08:00 UTC
+    assert p.sleeps == [20.0, 20.0] and info.value.retry_at > datetime.now(UTC)
     assert p.usage()["paused"] is True and p.usage()["resumesAt"]
     p.release_pause()
     assert p.usage()["paused"] is False
