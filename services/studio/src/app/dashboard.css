@@ -1,0 +1,76 @@
+/* The dashboard: what is waiting, what is published, what happened. */
+.stat-cards .stat-sub { font-size: 0.75rem; }
+.stat-cards .stat-sub.warn { padding: 0 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-text); justify-self: start; align-self: flex-start; }
+.stat-cards li.tone-warn .stat-icon { background: var(--warn-bg); color: var(--warn-text); }
+.stat-cards li.tone-warn strong { color: var(--warn-text); }
+.wave { display: inline-block; transform-origin: 70% 80%; }
+
+.dash-columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; margin-bottom: 20px; }
+.dash-columns > .card { margin: 0; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card-head button.link { min-height: 32px; align-self: center; }
+.card-head select { width: auto; min-height: 36px; padding: 4px 10px; border-radius: 10px; }
+.card-sub { margin: 0 0 12px; }
+
+.needs { list-style: none; margin: 8px 0 0; padding: 0; }
+.needs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.needs li:last-child { border-bottom: 0; }
+.needs li > div { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.needs strong { font-weight: 600; overflow-wrap: anywhere; }
+.needs small { color: var(--text-2); overflow-wrap: anywhere; }
+.needs .btn { flex: none; text-decoration: none; }
+
+.tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: var(--subtle); color: var(--text); }
+.tag-questions, .tag-failed { background: color-mix(in srgb, var(--error) 14%, var(--surface)); color: color-mix(in srgb, var(--error) 80%, var(--text)); }
+.tag-approved { background: color-mix(in srgb, var(--success) 16%, var(--surface)); color: color-mix(in srgb, var(--success) 75%, var(--text)); }
+.tag-accounts { background: var(--warn-bg); color: var(--warn-text); }
+.tag-built, .tag-working { background: var(--primary-container); color: var(--on-primary-container); }
+
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.bars li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px 10px; align-items: center; }
+.bars-head { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; align-items: center; min-width: 0; }
+.bars-head a { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
+.bars-head a:hover { text-decoration: underline; }
+.bars-track { display: block; height: 9px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
+.bars-track > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--tone-ink)); }
+.bars li.full .bars-track > span { background: var(--success); }
+.bars-pct { text-align: right; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bars small { color: var(--text-2); grid-column: 1 / -1; }
+
+.timeline { list-style: none; margin: 12px 0 0; padding: 0; max-height: 440px; overflow-y: auto; }
+.timeline li { position: relative; display: grid; gap: 2px; padding: 0 0 16px 24px; }
+.timeline li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 10px; height: 10px; border-radius: 999px; background: var(--primary); }
+.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 20px; bottom: 0; width: 2px; background: var(--border); }
+.timeline small { color: var(--text-2); overflow-wrap: anywhere; }
+.quota-card { max-width: 520px; }
+
+/* sidebar extras and the dashboard's place in the top bar */
+.side-nav .side-count { margin-left: auto; padding: 1px 9px; border-radius: 999px; background: var(--subtle); color: var(--text-2); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.sidebar { display: flex; flex-direction: column; }
+.side-foot { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border); }
+.side-foot button { width: 100%; justify-content: flex-start; gap: 14px; min-height: 48px; border-color: transparent; background: transparent; font-weight: 500; }
+.side-foot button:hover:not(:disabled) { background: var(--subtle); }
+.topbar .breadcrumb { margin: 0; }
+.topbar .breadcrumb ol { margin: 0; }
+@media (min-width: 900px) and (max-width: 1199.98px) {
+  .sidebar .side-nav .side-count, .sidebar .side-foot button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar .side-foot { padding: 12px; }
+  .sidebar .side-foot button { justify-content: center; }
+}
+@media (max-width: 899.98px) { .sidebar { display: none; } .topbar .breadcrumb { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stat-cards li, .dash-columns > .card, .class-tile { animation: rise 420ms var(--ease-enter, ease-out) both; }
+  .stat-cards li:nth-child(2), .dash-columns > .card:nth-child(2), .class-grid > li:nth-child(2) .class-tile { animation-delay: 70ms; }
+  .stat-cards li:nth-child(3), .dash-columns > .card:nth-child(3), .class-grid > li:nth-child(3) .class-tile { animation-delay: 140ms; }
+  .stat-cards li:nth-child(4), .class-grid > li:nth-child(n+4) .class-tile { animation-delay: 210ms; }
+  .needs li, .timeline li { animation: rise 360ms var(--ease-enter, ease-out) both; animation-delay: calc(var(--i) * 60ms + 120ms); }
+  .bars-track > span, .meter > span { animation: grow 900ms var(--ease-enter, ease-out) both; animation-delay: calc(var(--i, 0) * 90ms + 200ms); }
+  .stat-cards svg circle + circle { animation: ring 1s var(--ease-enter, ease-out) both; }
+  .wave { animation: wave 1.6s ease-in-out 0.4s 2; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes grow { from { width: 0; } }
+  @keyframes ring { from { stroke-dasharray: 0 100; } }
+  @keyframes wave { 0%, 100% { rotate: 0deg; } 20%, 60% { rotate: 18deg; } 40%, 80% { rotate: -8deg; } }
+}

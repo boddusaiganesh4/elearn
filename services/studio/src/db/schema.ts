@@ -127,6 +127,12 @@ export const users = pgTable("studio_users", {
   passwordHash: text("password_hash"),
   /** Set when an admin or teacher chose the password: the person must pick their own at next sign-in. */
   mustChangePassword: boolean("must_change_password").notNull().default(false),
+  /** False for someone who signed up themselves, until the school admin verifies them: they cannot create or join a class. */
+  approved: boolean("approved").notNull().default(true),
+  /** False when nobody has proved they own the address (signed up by typing it). */
+  emailVerified: boolean("email_verified").notNull().default(true),
+  /** The school they named when signing up. */
+  school: text("school"),
   disabledAt: timestamp("disabled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -176,3 +182,27 @@ export const audit = pgTable(
   },
   (t) => [index("studio_audit_class_idx").on(t.classCode, t.at), index("studio_audit_at_idx").on(t.at)],
 );
+
+/** Google or Microsoft accounts that may sign in as a person. `subject` is the provider's own id for them, never the email. */
+export const identities = pgTable(
+  "studio_identities",
+  {
+    provider: text("provider").$type<"google" | "microsoft">().notNull(),
+    subject: text("subject").notNull(),
+    userId: text("user_id").notNull(),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] }), index("studio_identities_user_idx").on(t.userId)],
+);
+
+/**
+ * Short-lived state of a Google or Microsoft sign-in: "flow" while the person is at the provider, "signup" while a new
+ * person fills in the rest of the form. Only the SHA-256 of the secret in their cookie is stored.
+ */
+export const authFlows = pgTable("studio_auth_flows", {
+  idHash: text("id_hash").primaryKey(),
+  kind: text("kind").$type<"flow" | "signup">().notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});

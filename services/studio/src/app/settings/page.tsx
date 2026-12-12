@@ -3,9 +3,10 @@
 import { Suspense, useEffect, useState } from "react";
 import { Breadcrumb, Tabs } from "@/components/ui";
 import { t } from "@/i18n";
-import { Loading, fmtTime } from "@/components/common";
+import { ErrorAlert, Loading, fmtTime } from "@/components/common";
 import { PasswordForm } from "@/components/password";
-import { get, put } from "@/lib/web/api";
+import { PROVIDER_NAMES, ProviderMark, useAuthConfig, type Provider } from "@/components/AuthParts";
+import { del, get, post, put } from "@/lib/web/api";
 import { useMe } from "@/lib/web/me";
 import { useUrlParam } from "@/lib/web/urlState";
 
@@ -49,13 +50,69 @@ function Account() {
       <section className="card stack" aria-labelledby="pw-h">
         <h2 id="pw-h">{t("changePasswordTitle")}</h2>
         {notice && <p className="notice ok" role="status">{notice}</p>}
-        <PasswordForm current submitLabel={t("savePassword")} onSubmit={async (v) => {
-          setNotice("");
-          await put("/v1/me/password", v);
-          setNotice(t("passwordSaved"));
-        }} />
+        {me.hasPassword ? (
+          <PasswordForm current submitLabel={t("savePassword")} onSubmit={async (v) => {
+            setNotice("");
+            await put("/v1/me/password", v);
+            setNotice(t("passwordSaved"));
+          }} />
+        ) : (
+          <>
+            <p>{t("noPasswordHelp")}</p>
+            <button type="button" onClick={() => void post("/v1/auth/forgot", { email: me.email }).then(() => setNotice(t("forgotSent"))).catch(() => setNotice(t("errorTitle")))}>{t("emailSetLink")}</button>
+          </>
+        )}
       </section>
+      <ConnectedAccounts />
     </div>
+  );
+}
+
+/** Google and Microsoft accounts that can sign in as you. Connecting goes to the provider and comes back here. */
+function ConnectedAccounts() {
+  const me = useMe();
+  const config = useAuthConfig();
+  const [gone, setGone] = useState<Provider[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const [came, setCame] = useState("");
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const linked = query.get("linked") as Provider | null;
+    const failed = query.get("error");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
+    if (linked && PROVIDER_NAMES[linked]) setCame(t("linkedNotice", { name: PROVIDER_NAMES[linked] }));
+    else if (failed === "in_use") setCame(t("oauth_in_use", { name: "" }));
+    else if (failed === "cancelled") setCame(t("oauth_cancelled"));
+    else if (failed) setCame(t("oauth_failed", { name: "Google / Microsoft" }));
+  }, []);
+  if (!me) return null;
+
+  return (
+    <section className="card stack" aria-labelledby="link-h">
+      <h2 id="link-h">{t("connectedTitle")}</h2>
+      <p className="muted">{t("connectedHelp")}</p>
+      {came && <p className={`notice${new URLSearchParams(window.location.search).get("linked") ? " ok" : ""}`} role="status">{came}</p>}
+      <ErrorAlert error={error} />
+      <ul className="connect-list">
+        {(["google", "microsoft"] as const).map((p) => {
+          const linked = me.providers.includes(p) && !gone.includes(p);
+          const name = PROVIDER_NAMES[p];
+          return (
+            <li key={p}>
+              <ProviderMark provider={p} />
+              <strong>{name}</strong>
+              {linked && <span className="chip ok">{t("connected")}</span>}
+              <span className="spacer" />
+              {linked
+                ? <button type="button" className="small" onClick={() => { setError(null); void del(`/v1/me/identities/${p}`).then(() => setGone((g) => [...g, p])).catch(setError); }}>{t("disconnectName", { name })}</button>
+                : config?.providers[p]
+                  ? <a className="btn small" href={`/v1/auth/oauth/${p}/start?intent=link`}>{t("connectName", { name })}</a>
+                  : <span className="muted fine">{t("providerOffShort")}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

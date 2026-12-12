@@ -30,6 +30,8 @@ import * as lockRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/lo
 import * as approveRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/approve/route";
 import * as secondReviewRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/second-review/route";
 import * as restartRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/restart/route";
+import * as pageRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/route";
+import * as layoutRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/layout/route";
 import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/route";
 import { resetAuthThrottle } from "@/lib/http";
 import { hashPassword, newId } from "@/lib/auth/core";
@@ -349,7 +351,7 @@ describe("roles and classes", () => {
     expect(mine.status).toBe(200);
     expect(openapiErrors("Overview", mine.body)).toEqual([]);
     expect(mine.body.classes.map((c: { classCode: string }) => c.classCode).sort()).toEqual([science, second].sort());
-    expect(mine.body).toMatchObject({ students: 1, collaborators: 1 });
+    expect(mine.body).toMatchObject({ students: 1, newStudents: 1, collaborators: 1 });
     expect(mine.body.chapters).toEqual([expect.objectContaining({ classCode: science, chapterId: CH, status: "in_review" })]);
     expect(mine.body.classes.find((c: { classCode: string }) => c.classCode === science).counts).toMatchObject({ chapters: 1, review: 1, published: 0 });
     expect(mine.body.activity.length).toBeGreaterThan(0);
@@ -520,6 +522,31 @@ describe("locks, approval and the second reviewer", () => {
     expect(after.status).toBe("draft_ready");
     expect(after.job.jobId).not.toBe(before.job.jobId);
     expect(after.draftRevision).toBe(before.draftRevision + 1);
+  });
+
+  it("uploaded files and their pages: only for members of that class, only that chapter's files", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const rao = await teacher("Mr. Rao", "rao@school.example");
+    const code = await newClassAs(lakshmi.cookie);
+    const { p, base } = await approvedChapterAs(lakshmi.cookie, code);
+    const list = await call(sourcesRoute.GET, as(lakshmi.cookie, "GET", `${base}/sources`), p);
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual([expect.objectContaining({ latest: true, filename: "chapter.pdf", pages: 3, kind: "pdf" })]);
+    expect(openapiErrors("SourceView", list.body[0])).toEqual([]);
+
+    const sourceId = list.body[0].sourceId as string;
+    const at = (page: string, id = sourceId) => ({ ...p, sourceId: id, page });
+    const picture = await pageRoute.GET(as(lakshmi.cookie, "GET", `${base}/sources/${sourceId}/pages/1`), ctx(at("1")) as never);
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("content-type")).toBe("image/jpeg");
+    const layout = await call(layoutRoute.GET, as(lakshmi.cookie, "GET", `${base}/x`), at("2"));
+    expect(layout.body).toMatchObject({ page: 2, blocks: [{ kind: "text" }] });
+
+    expect((await call(layoutRoute.GET, as(lakshmi.cookie, "GET", `${base}/x`), at("9"))).status).toBe(404);
+    expect((await call(layoutRoute.GET, as(lakshmi.cookie, "GET", `${base}/x`), at("0"))).status).toBe(404);
+    expect((await call(layoutRoute.GET, as(lakshmi.cookie, "GET", `${base}/x`), at("1", "src-999"))).status).toBe(404);
+    expect((await call(sourcesRoute.GET, as(rao.cookie, "GET", `${base}/sources`), p)).status).toBe(404);
+    expect((await call(layoutRoute.GET, as(rao.cookie, "GET", `${base}/x`), at("1"))).status).toBe(404);
   });
 
   it("the activity log records who did what, filters by class, and exports safe CSV", async () => {

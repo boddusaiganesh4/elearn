@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@/components/icons";
 
-export type Stat = { label: string; value: string | number; icon?: IconName; ring?: number };
+export type Stat = { label: string; value: string | number; icon?: IconName; ring?: number; sub?: string; tone?: "warn" };
 
 /** A small progress ring; the value next to it says the same in words. */
 function Ring({ share }: { share: number }) {
@@ -18,9 +18,9 @@ export function StatCards({ stats, label }: { stats: Stat[]; label: string }) {
   return (
     <ul className="stat-cards" aria-label={label}>
       {stats.map((s) => (
-        <li key={s.label}>
+        <li key={s.label} className={s.tone ? `tone-${s.tone}` : undefined}>
           <span className={`stat-icon${s.ring === undefined ? "" : " plain-ring"}`}>{s.ring === undefined ? <Icon name={s.icon ?? "classes"} size={22} /> : <Ring share={s.ring} />}</span>
-          <span><strong>{s.value}</strong><span>{s.label}</span></span>
+          <span><strong>{s.value}</strong><span>{s.label}</span>{s.sub && <span className={`stat-sub${s.tone ? ` ${s.tone}` : ""}`}>{s.sub}</span>}</span>
         </li>
       ))}
     </ul>

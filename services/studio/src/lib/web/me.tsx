@@ -10,6 +10,10 @@ export type Me = {
   email: string;
   role: Role;
   mustChangePassword: boolean;
+  /** False until the school admin verifies an account the person made themselves. */
+  approved: boolean;
+  hasPassword: boolean;
+  providers: ("google" | "microsoft")[];
   classes: { classCode: string; role: ClassRole }[];
 };
 

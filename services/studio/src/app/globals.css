@@ -330,7 +330,13 @@ kbd { font: 600 0.75rem ui-monospace, monospace; padding: 1px 6px; border: 1px s
 .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; white-space: nowrap; }
 .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .status-active { color: var(--success); }
-.status-pending { color: var(--warn-text); }
+.status-pending, .status-waiting { color: var(--warn-text); }
+.person-signup { display: block; color: var(--warn-text); font-size: 0.8125rem; overflow-wrap: anywhere; }
+button.small.verify { display: block; margin-top: 6px; }
+.notice.unverified { margin: 16px 24px 0; }
+.connect-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.connect-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.connect-list .btn { text-decoration: none; }
 .status-disabled { color: var(--error); }
 .status-pill { font-weight: 500; }
 
@@ -538,10 +544,6 @@ button.sign-out { min-height: 44px; white-space: nowrap; }
 .drawer-close { position: absolute; top: 12px; right: 12px; }
 
 /* signed out: the brand above a narrow form */
-.signed-out { max-width: 480px; margin: 0 auto; padding: 48px 16px; }
-.signed-out .side-brand { text-align: center; border: 0; padding: 0; }
-.signed-out .page { padding: 24px 0; }
-.signed-out .card button.primary + button.link { margin-inline-start: 16px; }
 
 /* ------------------------------------------------------------------ notifications and search */
 .notif { position: relative; display: inline-flex; }

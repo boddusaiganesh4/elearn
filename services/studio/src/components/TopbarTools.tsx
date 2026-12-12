@@ -180,13 +180,16 @@ export function Notifications() {
 
 // ---------------------------------------------------------------- help
 
-export function Help() {
+/** The same help from the top bar (a round button) and from the foot of the sidebar (a labelled one). */
+export function Help({ side = false }: { side?: boolean }) {
   const [open, setOpen] = useState(false);
   const mod = useModKey();
   const keys: [string, string][] = [[`${mod}K`, t("searchAcross")], [`${mod}F`, t("helpFindClass")], ["J / K", t("helpNextItem")], ["E", t("helpEdit")], ["V", t("helpVerified")], ["F", t("helpFlag")]];
   return (
     <>
-      <button type="button" className="round-btn" aria-label={t("help")} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="help" size={22} /></button>
+      {side
+        ? <button type="button" aria-haspopup="dialog" title={t("helpSupport")} onClick={() => setOpen(true)}><Icon name="lifebuoy" size={22} /><span>{t("helpSupport")}</span></button>
+        : <button type="button" className="round-btn" aria-label={t("help")} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="help" size={22} /></button>}
       {open && (
         <Modal open size="md" title={t("help")} onClose={() => setOpen(false)}
           footer={<><Link className="btn" href="/resources" onClick={() => setOpen(false)}>{t("navResources")}</Link><button type="button" className="primary" onClick={() => setOpen(false)}>{t("done")}</button></>}>

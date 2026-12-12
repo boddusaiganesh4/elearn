@@ -1,11 +1,12 @@
-import { and, count, countDistinct, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, inArray, isNull, min, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, chapters, classMembers, events, replies } from "@/db/schema";
+import { audit, chapters, classMembers, events, replies, users } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { listClasses } from "@/lib/service/classes";
 import type { ChapterStatus, Overview } from "@/lib/types";
 
-const ACTIVITY_LIMIT = 8;
+const ACTIVITY_LIMIT = 20;
+const WEEK_MS = 7 * 24 * 3600 * 1000;
 /** Sign-ins are noise on a dashboard; the class activity log still has them. */
 const QUIET_ACTIONS = ["sign_in", "sign_out"];
 
@@ -13,10 +14,18 @@ const QUIET_ACTIONS = ["sign_in", "sign_out"];
 export async function overview(actor: Actor): Promise<Overview> {
   const list = await listClasses(actor);
   const codes = list.map((c) => c.classCode);
-  if (!codes.length) return { classes: list, students: 0, collaborators: 0, chapters: [], waitingQuestions: [], activity: [] };
+  // People who signed up themselves wait for the admin: show the admin how many.
+  const [unverified] = actor.role === "admin"
+    ? await db.select({ n: count() }).from(users).where(and(eq(users.approved, false), isNull(users.disabledAt))) : [];
+  const pendingAccounts = unverified?.n ? { pendingAccounts: unverified.n } : {};
+  if (!codes.length) return { classes: list, students: 0, newStudents: 0, collaborators: 0, chapters: [], waitingQuestions: [], activity: [], ...pendingAccounts };
 
   const [students] = await db.select({ n: countDistinct(classMembers.userId) }).from(classMembers)
     .where(and(inArray(classMembers.classCode, codes), eq(classMembers.role, "student")));
+  // New this week: the first time the person joined any of these classes was within the last seven days.
+  const joined = await db.select({ first: min(classMembers.addedAt) }).from(classMembers)
+    .where(and(inArray(classMembers.classCode, codes), eq(classMembers.role, "student"))).groupBy(classMembers.userId);
+  const newStudents = joined.filter((j) => j.first && Date.now() - new Date(j.first).getTime() < WEEK_MS).length;
   const [staff] = await db.select({ n: countDistinct(classMembers.userId) }).from(classMembers)
     .where(and(inArray(classMembers.classCode, codes), ne(classMembers.role, "student"), ne(classMembers.userId, actor.userId)));
 
@@ -37,8 +46,10 @@ export async function overview(actor: Actor): Promise<Overview> {
     .orderBy(desc(audit.at)).limit(ACTIVITY_LIMIT * 4) : [];
 
   return {
+    ...pendingAccounts,
     classes: list,
     students: students.n,
+    newStudents,
     collaborators: staff.n,
     chapters: work.map((c) => ({
       classCode: c.classCode, chapterId: c.chapterId, title: c.title, status: c.status as ChapterStatus,

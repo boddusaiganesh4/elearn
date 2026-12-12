@@ -12,6 +12,21 @@ export type ChapterStatus =
   | "published"
   | "failed";
 
+/** One uploaded file of a chapter. Only the latest one is used for the next draft. */
+export type SourceView = {
+  sourceId: string;
+  latest: boolean;
+  /** Absent when the pipeline no longer has the file. */
+  filename?: string;
+  pages?: number;
+  bytes?: number;
+  kind?: "pdf" | "png" | "jpg" | "txt";
+};
+
+/** What extraction sees on one page: boxes are x, y, width, height as fractions of the page. */
+export type PageBlock = { kind: "text" | "heading" | "equation" | "figure"; box: [number, number, number, number]; text?: string };
+export type PageLayout = { page: number; width: number; height: number; scanned: boolean; blocks: PageBlock[] };
+
 export type JobView = {
   jobId?: string;
   kind?: "draft" | "build";
@@ -67,6 +82,10 @@ export type Overview = {
   classes: ClassView[];
   /** Distinct people with the student role across those classes. */
   students: number;
+  /** Admins only: people who signed up themselves and wait to be verified. */
+  pendingAccounts?: number;
+  /** Students who joined these classes in the last seven days. */
+  newStudents: number;
   /** Distinct teachers and reviewers in those classes, not counting the person asking. */
   collaborators: number;
   chapters: OverviewChapter[];

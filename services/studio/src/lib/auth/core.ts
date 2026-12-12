@@ -13,7 +13,7 @@ import type { FieldError } from "@/lib/schemas";
  *   session token they got from POST /v1/auth/login as `Authorization: Bearer <token>`.
  * - `public`: routes that need no sign-in (learner events, health, sign-in itself).
  */
-export type Actor = { userId: string; name: string; email: string; role: Role; via: "session" | "public"; mustChangePassword?: boolean };
+export type Actor = { userId: string; name: string; email: string; role: Role; via: "session" | "public"; mustChangePassword?: boolean; approved?: boolean };
 
 export const PUBLIC_ACTOR: Actor = { userId: "public", name: "", email: "", role: "reviewer", via: "public" };
 
@@ -199,7 +199,7 @@ export async function authenticate(req: Request): Promise<Actor> {
   const secret = bearer || readCookie(req, SESSION_COOKIE);
   if (secret) {
     const [row] = await db
-      .select({ id: users.id, name: users.name, email: users.email, role: users.role, mustChangePassword: users.mustChangePassword })
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role, mustChangePassword: users.mustChangePassword, approved: users.approved })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(and(eq(sessions.idHash, sha256(secret)), gt(sessions.expiresAt, new Date()), isNull(users.disabledAt)));
@@ -208,7 +208,7 @@ export async function authenticate(req: Request): Promise<Actor> {
         throw new ApiError(403, "forbidden", "Requests from the studio page must send the X-Studio-Client header.");
       }
       if (bearer) clearFailures(req);
-      return { userId: row.id, name: row.name, email: row.email, role: row.role, via: "session", mustChangePassword: row.mustChangePassword };
+      return { userId: row.id, name: row.name, email: row.email, role: row.role, via: "session", mustChangePassword: row.mustChangePassword, approved: row.approved };
     }
     if (bearer) noteFailure(req);
   }
@@ -237,6 +237,11 @@ export async function requireClassRole(actor: Actor, classCode: string, need: Ne
 
 export function requireNotReviewer(actor: Actor) {
   if (actor.role === "reviewer") throw new ApiError(403, "forbidden", "Reviewers cannot create classes. Ask a teacher or the school admin.");
+}
+
+/** Someone who signed up themselves waits for the school admin before they can make or run classes. */
+export function requireApproved(actor: Actor) {
+  if (actor.approved === false) throw new ApiError(403, "forbidden", "Your school admin has not verified your account yet. You can create classes once they have.");
 }
 
 export function requireAdmin(actor: Actor) {

@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.3.0
+  version: 2.5.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
-    Everyone signs in with an email address and a password (POST /v1/auth/login). Signed-in routes need one of:
+    People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
+    (/v1/auth/oauth/{provider}/start). Teachers and reviewers may make their own account (POST /v1/auth/register); until
+    the school admin verifies it (approved) it cannot create or join classes. Signed-in routes need one of:
       - the alp_studio_session cookie (HttpOnly, SameSite=Lax) set for the studio page. Requests other than GET with the
         cookie must send the header X-Studio-Client: web, or they get 403;
       - Authorization Bearer <token>, the session token POST /v1/auth/login returns to the learner app and scripts.
@@ -53,6 +55,15 @@ paths:
                 required: [status]
                 properties:
                   status: { type: string, enum: [ok] }
+                  services:
+                    type: object
+                    description: Only with ?services=1
+                    required: [pipeline, registry]
+                    properties:
+                      pipeline: { type: string, enum: [ok, down] }
+                      registry: { type: string, enum: [ok, down] }
+      parameters:
+        - { name: services, in: query, required: false, schema: { type: string } }
   /v1/classes:
     get:
       tags: [classes]
@@ -169,6 +180,19 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
       - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [chapters]
+      operationId: listSources
+      summary: The uploaded files, oldest first. The latest one is used for the next draft.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SourceView' }
+        '503': { $ref: '#/components/responses/Problem' }
     post:
       tags: [chapters]
       operationId: addSource
@@ -190,6 +214,40 @@ paths:
               schema: { $ref: '#/components/schemas/ChapterProject' }
         '413': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/sources/{sourceId}/pages/{page}:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+      - { name: sourceId, in: path, required: true, schema: { type: string } }
+      - { name: page, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [chapters]
+      operationId: getChapterSourcePage
+      summary: A picture of one page of an uploaded file
+      responses:
+        '200':
+          description: The page
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/sources/{sourceId}/pages/{page}/layout:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { $ref: '#/components/parameters/chapterId' }
+      - { name: sourceId, in: path, required: true, schema: { type: string } }
+      - { name: page, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [chapters]
+      operationId: getChapterSourcePageLayout
+      summary: Where the text blocks and pictures are on one page (pipeline PageLayout)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: './pipeline.yaml#/components/schemas/PageLayout' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters/{chapterId}/draft/generate:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -807,6 +865,100 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /v1/auth/register:
+    post:
+      tags: [accounts]
+      operationId: register
+      security: []
+      summary: >-
+        A teacher or reviewer makes their own account and is signed in (cookie). Needs X-Studio-Client: web. With
+        useProvider the email comes from the Google or Microsoft sign-in just made and there is no password.
+        SELF_SIGNUP=off answers 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role, school, acceptTerms]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                email: { type: string, format: email }
+                role: { type: string, enum: [teacher, reviewer] }
+                school: { type: string, minLength: 2, maxLength: 100 }
+                password: { type: string }
+                acceptTerms: { type: boolean, enum: [true] }
+                useProvider: { type: boolean }
+      responses:
+        '201':
+          description: Created and signed in.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/auth/oauth/{provider}/start:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
+      - { name: intent, in: query, required: false, schema: { type: string, enum: [signin, link] } }
+    get:
+      tags: [accounts]
+      operationId: startOAuth
+      security: []
+      summary: >-
+        A page load, not an API call: redirects to the provider (OpenID Connect code flow with PKCE, state and nonce).
+        intent=link connects the account to the signed-in person. A provider without keys redirects back with ?error=provider_off.
+      responses:
+        '302': { description: 'To the provider, or back with an error' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/auth/oauth/{provider}/callback:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
+      - { name: code, in: query, required: false, schema: { type: string } }
+      - { name: state, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [accounts]
+      operationId: finishOAuth
+      security: []
+      summary: >-
+        Where the provider returns. Redirects to / (signed in), /register?finish=1 (new person), /settings (linking) or
+        /login?error=expired|cancelled|failed|link_first|disabled|student|no_account. An existing account is matched by
+        email only when the provider is authoritative for it (Gmail or Google Workspace; Microsoft with xms_edov).
+      responses:
+        '302': { description: To a studio page }
+  /v1/auth/oauth/pending:
+    get:
+      tags: [accounts]
+      operationId: pendingSignup
+      security: []
+      summary: Who is half way through signing up with a provider (from the alp_signup cookie).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, name, email]
+                properties:
+                  provider: { type: string, enum: [google, microsoft] }
+                  name: { type: string }
+                  email: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/me/identities/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
+    delete:
+      tags: [accounts]
+      operationId: disconnectIdentity
+      summary: Disconnects Google or Microsoft from your account. 409 if it is the only way you can sign in.
+      responses:
+        '204': { description: Disconnected }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /v1/auth/forgot:
     post:
       tags: [accounts]
@@ -953,6 +1105,7 @@ paths:
                 email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/Role' }
                 disabled: { type: boolean }
+                approved: { type: boolean, enum: [true], description: Verifies an account the person made themselves. }
       responses:
         '200':
           description: OK
@@ -1041,12 +1194,24 @@ components:
             drafting: { type: integer, minimum: 0 }
             review: { type: integer, minimum: 0 }
             failed: { type: integer, minimum: 0 }
+    SourceView:
+      type: object
+      required: [sourceId, latest]
+      properties:
+        sourceId: { type: string }
+        latest: { type: boolean }
+        filename: { type: string, description: Absent when the pipeline no longer has the file. }
+        pages: { type: integer, minimum: 1 }
+        bytes: { type: integer, minimum: 0 }
+        kind: { type: string, enum: [pdf, png, jpg, txt] }
     Overview:
       type: object
-      required: [classes, students, collaborators, chapters, waitingQuestions, activity]
+      required: [classes, students, newStudents, collaborators, chapters, waitingQuestions, activity]
       properties:
         classes: { type: array, items: { $ref: '#/components/schemas/Class' } }
         students: { type: integer, minimum: 0, description: Distinct students across those classes. }
+        newStudents: { type: integer, minimum: 0, description: Students who first joined one of them in the last seven days. }
+        pendingAccounts: { type: integer, minimum: 1, description: Admins only. Self-made accounts waiting to be verified. }
         collaborators: { type: integer, minimum: 0, description: Distinct other teachers and reviewers in those classes. }
         chapters:
           type: array
@@ -1107,6 +1272,13 @@ components:
         production: { type: boolean }
         emailEnabled: { type: boolean, description: Reset links can be emailed (production needs SMTP settings; local mode prints them to the console). }
         passwordMinLength: { type: integer, minimum: 8 }
+        selfSignup: { type: boolean, description: Teachers and reviewers may make their own account. }
+        providers:
+          type: object
+          description: Which sign-in providers this server has keys for.
+          properties:
+            google: { type: boolean }
+            microsoft: { type: boolean }
     SignedInUser:
       type: object
       required: [id, name, email, role, mustChangePassword]
@@ -1139,6 +1311,9 @@ components:
         disabled: { type: boolean }
         mustChangePassword: { type: boolean }
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        approved: { type: boolean, description: False until the school admin verifies a self-made account. }
+        emailVerified: { type: boolean }
+        school: { type: string }
     UserListItem:
       allOf:
         - { $ref: '#/components/schemas/User' }
@@ -1174,6 +1349,9 @@ components:
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         mustChangePassword: { type: boolean }
+        approved: { type: boolean }
+        hasPassword: { type: boolean }
+        providers: { type: array, items: { type: string, enum: [google, microsoft] } }
         classes:
           type: array
           items:

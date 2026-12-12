@@ -28,6 +28,24 @@ export async function uploadSource(file: Blob, filename: string): Promise<Pipeli
   return res.json();
 }
 
+export type PipelineSourceInfo = PipelineSource & { kind: "pdf" | "png" | "jpg" | "txt"; bytes: number };
+
+export async function getSourceInfo(sourceId: string): Promise<PipelineSourceInfo> {
+  const res = await ensureOk(await call(url(`/v1/sources/${encodeURIComponent(sourceId)}`), { idempotent: true }));
+  return res.json();
+}
+
+/** A picture of one page, as the pipeline drew it. */
+export async function getSourcePage(sourceId: string, page: number): Promise<{ type: string; data: ArrayBuffer }> {
+  const res = await ensureOk(await call(url(`/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}`), { idempotent: true, timeoutMs: 30_000 }));
+  return { type: res.headers.get("content-type") ?? "image/jpeg", data: await res.arrayBuffer() };
+}
+
+export async function getSourceLayout(sourceId: string, page: number): Promise<Record<string, unknown>> {
+  const res = await ensureOk(await call(url(`/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}/layout`), { idempotent: true, timeoutMs: 30_000 }));
+  return res.json();
+}
+
 /** Job creation is idempotent on idempotencyKey, so it is safe to retry. */
 export async function createJob(body: Record<string, unknown>): Promise<PipelineJob> {
   const res = await ensureOk(await call(url("/v1/jobs"), { ...jsonInit(body), idempotent: true, timeoutMs: 30_000 }));

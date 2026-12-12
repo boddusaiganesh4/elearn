@@ -74,7 +74,7 @@ function Classes() {
   const published = (list ?? []).reduce((n, c) => n + (c.counts?.published ?? 0), 0);
   const chapters = (list ?? []).reduce((n, c) => n + (c.counts?.chapters ?? 0), 0);
   const places = (list ?? []).reduce((n, c) => n + (c.counts?.students ?? 0), 0);
-  const canCreate = !!me && me.role !== "reviewer" && me.role !== "student";
+  const canCreate = !!me && me.role !== "reviewer" && me.role !== "student" && me.approved !== false;
   const view = params.get("view") === "list" ? "list" : "grid";
 
   const newButton = <button type="button" className="primary create" onClick={() => setCreating(true)}><Icon name="plus" size={18} />{t("newClass")}</button>;

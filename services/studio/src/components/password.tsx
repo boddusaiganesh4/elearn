@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { t } from "@/i18n";
 import { ErrorAlert, Field } from "@/components/common";
 import { get } from "@/lib/web/api";
+import { useT } from "@/lib/web/locale";
 
 let minLength: Promise<number> | null = null;
 /** The server's minimum password length, for the hint text. */
@@ -26,6 +26,7 @@ export function PasswordForm({ current, submitLabel, onSubmit, idPrefix = "pw" }
   onSubmit: (v: { current: string; password: string }) => Promise<void>;
   idPrefix?: string;
 }) {
+  const t = useT();
   const min = usePasswordMin();
   const [v, setV] = useState({ current: "", password: "", again: "" });
   const [show, setShow] = useState(false);

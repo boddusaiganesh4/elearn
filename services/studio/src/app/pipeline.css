@@ -1,0 +1,129 @@
+/* The draft pipeline view. The stage is dark in both themes, so its colours are its own. */
+.pipe { container-type: inline-size; min-width: 0; }
+.pipe-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.pipe-head > div:first-child { flex: 1 1 260px; min-width: 0; }
+.pipe-head h2 { margin: 0 0 4px; }
+.pipe-head p { margin: 0; }
+.pipe-stage {
+  --p-bg: #111a33; --p-card: #1b2545; --p-line: #33406b; --p-text: #eef1ff; --p-dim: #aab4d8;
+  --p-blue: #5ea0ff; --p-violet: #a78bfa; --p-teal: #3dd6c6; --p-amber: #fbbf4d; --p-green: #4ade80;
+  background: radial-gradient(120% 90% at 0% 0%, #1d2b5a, var(--p-bg) 60%); color: var(--p-text);
+  border-radius: 16px; padding: 14px; display: grid; gap: 14px; min-width: 0;
+}
+.pipe-stage h3 { margin: 0 0 8px; font-size: 0.875rem; color: var(--p-text); }
+.pipe-stage :focus-visible { outline: 3px solid var(--p-teal); outline-offset: 2px; }
+
+/* stages, joined by a line that flows towards the one at work */
+.pipe-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pipe-flow li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; font-size: 0.75rem; line-height: 1.35; color: var(--p-dim); }
+.pipe-flow li:not(:first-child)::before { content: ""; position: absolute; top: 21px; height: 2px; left: calc(-50% - 6px + 26px); right: calc(50% + 26px); background: var(--p-line); }
+.pipe-flow li.done:not(:first-child)::before { background: var(--p-teal); }
+.pipe-flow li.active:not(:first-child)::before { background: repeating-linear-gradient(90deg, var(--p-violet) 0 8px, transparent 8px 14px); background-size: 14px 100%; }
+.pipe-node { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--p-card); border: 1.5px solid var(--p-line); }
+.pipe-flow li.done .pipe-node { border-color: var(--p-teal); color: var(--p-teal); }
+.pipe-flow li.done { color: var(--p-text); }
+.pipe-flow li.active { color: #fff; font-weight: 600; }
+.pipe-flow li.active .pipe-node { border-color: var(--p-violet); color: var(--p-violet); box-shadow: 0 0 0 4px rgb(167 139 250 / 0.2), 0 0 22px rgb(167 139 250 / 0.55); }
+
+.pipe-progress .row { justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 0.875rem; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.pipe-bar { height: 10px; border-radius: 999px; background: #27325a; overflow: hidden; }
+.pipe-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--p-blue), var(--p-violet), var(--p-blue)); background-size: 200% 100%; transition: width 800ms ease; }
+
+.pipe-body { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@container (min-width: 560px) { .pipe-body { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); } }
+
+/* the page being read */
+.pipe-viewer { margin: 0; min-width: 0; }
+.pipe-viewer figcaption { text-align: center; font-size: 0.8125rem; color: var(--p-dim); margin-top: 6px; }
+.pipe-sheet { position: relative; width: 100%; max-width: 420px; margin: 0 auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 16px 36px rgb(0 0 0 / 0.45); }
+.pipe-sheet img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.pipe-boxes { position: absolute; inset: 0; counter-reset: pipe; }
+.pipe-box { position: absolute; border: 2px solid #2563eb; background: rgb(37 99 235 / 0.1); border-radius: 3px; }
+.pipe-box.heading { border-color: #7c3aed; background: rgb(124 58 237 / 0.14); }
+.pipe-box.figure { border-color: #d97706; background: rgb(217 119 6 / 0.12); }
+.pipe-box.equation { border-color: #0d9488; background: rgb(13 148 136 / 0.14); }
+.look-ids .pipe-box::after, .look-verify .pipe-box::after { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 999px; background: #1d4ed8; color: #fff; font: 700 0.625rem/1 system-ui, sans-serif; }
+.look-ids .pipe-box::after { content: attr(data-n); }
+.look-verify .pipe-box::after { content: "✓"; background: #15803d; }
+.look-verify .pipe-box { border-color: #15803d; background: rgb(21 128 61 / 0.1); }
+.look-translate .pipe-box.text, .look-translate .pipe-box.heading { background: linear-gradient(90deg, rgb(124 58 237 / 0.05), rgb(124 58 237 / 0.34), rgb(124 58 237 / 0.05)); background-size: 250% 100%; }
+.look-done .pipe-box { display: none; }
+.pipe-scan { position: absolute; left: 0; right: 0; top: 45%; height: 3px; background: #14b8a6; box-shadow: 0 0 18px 8px rgb(45 212 191 / 0.45); }
+.pipe-textfile { display: grid; justify-items: center; gap: 10px; padding: 32px 12px; border: 1px dashed var(--p-line); border-radius: 12px; overflow-wrap: anywhere; }
+
+.pipe-side { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.pipe-card { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.pipe-figures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.pipe-figures li { container-type: size; display: flex; align-items: center; justify-content: center; height: 60px; background: #fff; border-radius: 8px; overflow: hidden; }
+/* as large as fits the tile without changing the picture's shape */
+.pipe-figures span { display: block; flex: none; width: min(100cqw - 4px, (100cqh - 4px) * var(--ar)); background-repeat: no-repeat; }
+.pipe-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.8125rem; color: var(--p-dim); overflow-wrap: anywhere; }
+.pipe-log li::before { content: "›"; color: var(--p-teal); font-weight: 700; margin-right: 6px; }
+.pipe-log li:last-child { color: var(--p-text); }
+.pipe-translate { display: grid; gap: 4px; justify-items: center; text-align: center; font-size: 0.8125rem; }
+.pipe-translate p { margin: 0; overflow-wrap: anywhere; }
+.pipe-ghost { display: grid; gap: 5px; width: 100%; justify-items: center; }
+.pipe-ghost span { display: block; height: 8px; width: 90%; border-radius: 999px; background: linear-gradient(90deg, #3b4575, var(--p-violet), #3b4575); background-size: 250% 100%; }
+.pipe-ghost span + span { width: 62%; }
+.pipe-ghost small { color: var(--p-violet); font-weight: 600; }
+.pipe-outputs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pipe-outputs li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 0.8125rem; background: var(--p-card); border: 1px solid var(--p-violet); }
+
+/* every page of the file */
+.pipe-strip { position: relative; list-style: none; margin: 0; padding: 4px 2px 8px; display: flex; gap: 8px; overflow-x: auto; scrollbar-color: var(--p-line) transparent; }
+.pipe-strip li { position: relative; flex: none; width: 54px; display: grid; justify-items: center; gap: 2px; font-size: 0.6875rem; color: var(--p-dim); }
+.pipe-strip img { width: 54px; height: 72px; object-fit: cover; object-position: top; border-radius: 6px; background: #fff; border: 2px solid transparent; opacity: 0.4; transition: opacity 300ms ease, transform 300ms ease; }
+.pipe-strip li.read img { opacity: 1; border-color: var(--p-teal); }
+.pipe-strip li.now img { border-color: var(--p-violet); transform: translateY(-3px); box-shadow: 0 0 14px rgb(167 139 250 / 0.7); }
+.pipe-strip i { position: absolute; top: -2px; right: -2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: var(--p-teal); color: #06231f; }
+
+/* Motion. Every base style above is the finished look, so with reduced motion nothing is hidden. */
+@media (prefers-reduced-motion: no-preference) {
+  .pipe-sheet img { animation: pipe-page 420ms var(--ease-enter, ease-out); }
+  .pipe-box { animation: pipe-pop 320ms var(--ease-enter, ease-out) both; animation-delay: calc(var(--i) * 45ms); }
+  .pipe-scan { animation: pipe-scan 2.2s ease-in-out infinite; }
+  .look-translate .pipe-box.text, .look-translate .pipe-box.heading, .pipe-ghost span { animation: pipe-sweep 1.8s linear infinite; }
+  .look-translate .pipe-box.text, .look-translate .pipe-box.heading { animation-delay: calc(var(--i) * 120ms); }
+  .pipe-bar > span { animation: pipe-sweep 2.4s linear infinite; }
+  .pipe-flow li.active:not(:first-child)::before { animation: pipe-flow 600ms linear infinite; }
+  .pipe-flow li.active .pipe-node { animation: pipe-glow 1.6s ease-in-out infinite; }
+  .pipe-figures li, .pipe-log li:last-child { animation: pipe-pop 360ms var(--ease-enter, ease-out) both; }
+  .pipe-outputs li { animation: pipe-pop 420ms var(--ease-enter, ease-out) both, pipe-glow 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 140ms), calc(var(--i) * 300ms); }
+  .pipe.is-paused * , .pipe.is-paused *::before { animation-play-state: paused !important; }
+  @keyframes pipe-page { from { opacity: 0; transform: translateX(14px) scale(0.985); } }
+  @keyframes pipe-pop { from { opacity: 0; transform: scale(0.9); } }
+  @keyframes pipe-scan { 0% { top: 0; } 50% { top: calc(100% - 3px); } 100% { top: 0; } }
+  @keyframes pipe-sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @keyframes pipe-flow { to { background-position: 14px 0; } }
+  @keyframes pipe-glow { 50% { box-shadow: 0 0 0 7px rgb(167 139 250 / 0.12), 0 0 30px rgb(167 139 250 / 0.75); } }
+}
+@container (max-width: 420px) {
+  .pipe-flow { grid-template-columns: minmax(0, 1fr); }
+  .pipe-flow li { grid-template-columns: 44px 1fr; justify-items: start; align-items: center; text-align: left; }
+  .pipe-flow li:not(:first-child)::before { display: none; }
+}
+
+/* the chapter's uploaded files, in the sources panel */
+.source-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.source-list li { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
+.source-list li.used { border-color: var(--primary); }
+.source-list li > svg { flex: none; color: var(--text-2); margin-top: 2px; }
+.source-list span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; justify-items: start; }
+.source-list small { color: var(--text-2); }
+.source-list .chip { white-space: normal; }
+.source-list { container-type: inline-size; }
+@container (max-width: 180px) { .source-list li > svg { display: none; } }
+
+/* the workflow steps, joined up */
+.steps.flow { gap: 0; row-gap: 8px; }
+.steps.flow li { display: inline-flex; align-items: center; position: relative; margin-right: 18px; }
+.steps.flow li:not(:last-child)::after { content: ""; position: absolute; left: 100%; width: 18px; height: 2px; background: var(--border); }
+.steps.flow li.done { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
+.steps.flow li.done:not(:last-child)::after { background: color-mix(in srgb, var(--success) 45%, var(--border)); }
+@media (prefers-reduced-motion: no-preference) {
+  .steps.flow li.working { animation: step-glow 1.8s ease-in-out infinite; }
+  .checklist li.working .mark { animation: step-turn 1.6s ease-in-out infinite; }
+  @keyframes step-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent); } }
+  @keyframes step-turn { 50% { transform: rotate(180deg); } }
+}
+.checklist li.working .mark { color: var(--primary); display: inline-block; }

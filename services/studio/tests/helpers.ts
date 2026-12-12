@@ -120,6 +120,14 @@ export async function startPipelineDouble() {
       state.sourceCount++;
       return send(res, 201, { sourceId: `src-${state.sourceCount}`, filename: "chapter.pdf", pages: 3, needsOcr: false });
     }
+    const src = /^\/v1\/sources\/(src-\d+)(?:\/pages\/(\d+)(\/layout)?)?$/.exec(url.pathname);
+    if (src && req.method === "GET") {
+      const [, sourceId, page, layout] = src;
+      if (!page) return send(res, 200, { sourceId, filename: "chapter.pdf", pages: 3, needsOcr: false, kind: "pdf", bytes: 2048 });
+      if (Number(page) > 3) return problem(res, 404, "not_found");
+      if (layout) return send(res, 200, { page: Number(page), width: 600, height: 800, scanned: false, blocks: [{ kind: "text", box: [0.1, 0.1, 0.8, 0.1], text: "Magnets have poles." }] });
+      return send(res, 200, Buffer.from([0xff, 0xd8, 0xff, 0xd9]), "image/jpeg");
+    }
     if (req.method === "POST" && url.pathname === "/v1/jobs") {
       const key = json.idempotencyKey as string;
       const existing = state.jobs.get(key);

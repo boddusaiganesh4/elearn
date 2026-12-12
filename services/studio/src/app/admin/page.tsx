@@ -17,8 +17,9 @@ import type { ClassView } from "@/lib/types";
 type Person = {
   id: string; name: string; email: string; role: Role; disabled: boolean; mustChangePassword: boolean; createdAt: string;
   lastSignInAt?: string; classes: { classCode: string; role: ClassRole }[];
+  approved: boolean; emailVerified: boolean; school?: string;
 };
-type Status = "active" | "pending" | "disabled";
+type Status = "active" | "pending" | "waiting" | "disabled";
 type Sort = "name" | "role" | "last" | "created";
 
 const ROLES: Role[] = ["admin", "teacher", "reviewer", "student"];
@@ -26,12 +27,12 @@ const ROLES: Role[] = ["admin", "teacher", "reviewer", "student"];
 const TABS = ["all", "staff", "students"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_ROLES: Record<Tab, readonly Role[]> = { all: ROLES, staff: ["admin", "teacher", "reviewer"], students: ["student"] };
-const STATUS_FILTERS = ["all", "active", "pending", "disabled"] as const;
+const STATUS_FILTERS = ["all", "active", "waiting", "pending", "disabled"] as const;
 const SORTS: Sort[] = ["name", "role", "last", "created"];
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
-const statusOf = (p: Person): Status => (p.disabled ? "disabled" : p.mustChangePassword ? "pending" : "active");
+const statusOf = (p: Person): Status => (p.disabled ? "disabled" : !p.approved ? "waiting" : p.mustChangePassword ? "pending" : "active");
 const classRoleFor = (role: Role): ClassRole | null => (role === "admin" ? null : role);
 const signInUrl = (role: Role) => (role === "student" ? LEARNER_ORIGIN : `${window.location.origin}/login`);
 
@@ -180,6 +181,7 @@ function Accounts() {
   const counts = {
     total: inTab.length,
     active: inTab.filter((p) => statusOf(p) === "active").length,
+    waiting: inTab.filter((p) => statusOf(p) === "waiting").length,
     pending: inTab.filter((p) => statusOf(p) === "pending").length,
     disabled: inTab.filter((p) => p.disabled).length,
   };
@@ -238,9 +240,18 @@ function Accounts() {
     );
   }
 
+  const verify = async (p: Person) => {
+    try {
+      await patch(`/v1/users/${p.id}`, { approved: true });
+      toast(t("verifiedPerson", { name: p.name }));
+      await load();
+    } catch (e) { toast(messageOf(e), "error"); }
+  };
+
   const rowActions = (p: Person) => {
     const self = p.id === me?.id;
     return [
+      ...(!p.approved && !p.disabled ? [{ label: t("verifyAccount"), onSelect: () => void verify(p) }] : []),
       { label: t("editDetails"), onSelect: () => setDialog({ kind: "edit", person: p }) },
       { label: t("setTempPassword"), onSelect: () => setDialog({ kind: "confirm", action: "temporary", people: [p] }), disabled: self },
       ...(emailEnabled ? [{ label: t("sendResetEmail"), onSelect: () => setDialog({ kind: "confirm", action: "email" as const, people: [p] }), disabled: p.disabled }] : []),
@@ -288,7 +299,7 @@ function Accounts() {
 
           <div role="tabpanel" id="people-panel" aria-labelledby={`people-tab-${tab}`}>
           <ul className="stat-row" aria-label={t("summary")}>
-            {(["total", "active", "pending", "disabled"] as const).map((key) => {
+            {(["total", "active", "waiting", "pending", "disabled"] as const).filter((key) => key !== "waiting" || counts.waiting > 0 || status === "waiting").map((key) => {
               const value = key === "total" ? "all" : key;
               const on = status === value;
               return (
@@ -409,6 +420,7 @@ function Accounts() {
                                 {p.id === me?.id && <span className="you-tag">{t("you")}</span>}
                               </span>
                               <span className="person-email">{p.email}</span>
+                              {!p.approved && <span className="person-signup">{t("selfSignedSchool", { school: p.school ?? "?" })}{p.emailVerified ? "" : ` · ${t("emailUnconfirmed")}`}</span>}
                             </div>
                           </div>
                         </th>
@@ -421,7 +433,10 @@ function Accounts() {
                             </span>
                           )}
                         </td>
-                        <td data-label={t("status")}><span className={`status-pill status-${st}`}><span className="dot" aria-hidden="true" />{t(`status_${st}`)}</span></td>
+                        <td data-label={t("status")}>
+                          <span className={`status-pill status-${st}`}><span className="dot" aria-hidden="true" />{t(`status_${st}`)}</span>
+                          {st === "waiting" && <button type="button" className="small verify" onClick={() => void verify(p)}>{t("verifyAccount")}<span className="sr-only">: {p.name}</span></button>}
+                        </td>
                         <td data-label={t("colLastSignIn")} className="col-hide-md">
                           {p.lastSignInAt ? <time dateTime={p.lastSignInAt} title={fullDate(p.lastSignInAt)}>{relativeTime(p.lastSignInAt)}</time> : <span className="muted">{t("never")}</span>}
                         </td>

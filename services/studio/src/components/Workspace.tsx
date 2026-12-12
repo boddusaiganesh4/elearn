@@ -9,6 +9,8 @@ import { type ReviewView, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEdit
 import { Preview } from "@/components/Preview";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
+import { PipelineView } from "@/components/PipelineView";
+import { SourceList } from "@/components/SourceList";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
 import { flagSentence, stepQueue, triageQueue, verifySentence } from "@/lib/web/review";
@@ -18,7 +20,7 @@ import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
 import { useSizeClass } from "@/lib/web/sizeClass";
 import { classRoleOf, useMe } from "@/lib/web/me";
-import type { Baselines, ChapterProject, ClassView, Draft } from "@/lib/types";
+import type { Baselines, ChapterProject, ClassView, Draft, SourceView } from "@/lib/types";
 
 const TABS = ["text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
 type Tab = (typeof TABS)[number];
@@ -77,6 +79,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ changelog: "" });
   const [published, setPublished] = useState<{ version: number } | null>(null);
+  const [sources, setSources] = useState<SourceView[]>([]);
+  // True from the moment drafting is seen until the teacher opens the draft, so the pipeline view can finish its pages.
+  const [watching, setWatching] = useState(false);
 
   const draftRef = useRef<Draft | null>(null);
   const revRef = useRef(0);
@@ -88,6 +93,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   tabRef.current = tab;
 
   const status = chapter?.status;
+  if (status === "drafting" && !watching) setWatching(true);
+  if (watching && status && !["drafting", "draft_ready", "in_review"].includes(status)) setWatching(false);
+  const processing = status === "drafting" || (watching && (status === "draft_ready" || status === "in_review"));
   const reviewable = status === "draft_ready" || status === "in_review";
   const canEdit = (reviewable || editing) && !isReviewer;
   const readOnly = !canEdit || !lock.mine;
@@ -119,6 +127,12 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       return () => clearInterval(id);
     }
   }, [status, loadChapter]);
+
+  const sourceCount = chapter?.sourceIds.length ?? 0;
+  useEffect(() => {
+    if (!sourceCount) return;
+    get<SourceView[]>(`${base}/sources`).then(setSources).catch(() => setSources([]));
+  }, [base, sourceCount]);
 
   const revision = chapter?.draftRevision ?? 0;
   const hasDraftNow = !!status && !["created", "sources_added", "drafting", "failed"].includes(status);
@@ -247,14 +261,14 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const rows = draft ? flagRows(draft) : [];
   const blockers = openBlockers(rows);
   const counts = flagCountByParagraph(rows);
-  const step = currentStep(chapter.status);
+  const step = processing ? 1 : currentStep(chapter.status);
   const lang = cls?.language ?? draft?.content.targetLanguage ?? "hi";
   const saveText = save === "saved" ? t("saved") : save === "saving" ? t("saving") : save === "unsaved" ? t("unsaved") : save === "conflict" ? t("conflictMsg") : save === "blocked" ? "Not saved yet: fix the mind map items first." : t("saveFailed", { msg: save.error });
 
   const queue = draft ? triageQueue(draft) : [];
   const currentSentence = target && draft?.content.paragraphs.some((p) => p.sentences.some((x) => x.id === target)) ? target : undefined;
   keysRef.current = (e: KeyboardEvent) => {
-    if (tab !== "text" || !draft || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (tab !== "text" || !draft || processing || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
     const el = e.target as HTMLElement | null;
     if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
     const k = e.key.toLowerCase();
@@ -299,7 +313,12 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   // centre content
   let centre: React.ReactNode;
   const sourceStep = step === 0 || showSources;
-  if (sourceStep) {
+  if (processing) {
+    centre = (
+      <PipelineView basePath={base} job={chapter.job} running={chapter.status === "drafting"} source={sources.find((s) => s.latest)}
+        language={lang} onOpen={() => setWatching(false)} />
+    );
+  } else if (sourceStep) {
     centre = (
       <SourcesStep basePath={base} count={chapter.sourceIds.length} language={lang}
         canAdd={["created", "sources_added", "failed"].includes(chapter.status)}
@@ -307,8 +326,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         restarted={chapter.status === "sources_added" && chapter.draftRevision > 0}
         onChanged={() => void loadChapter()} onGenerate={(c) => generate(c)} />
     );
-  } else if (chapter.status === "drafting") {
-    centre = <JobProgress job={chapter.job} title={t("draftingTitle")} help={t("draftingHelp")} />;
   } else if (!draft) {
     centre = <Loading />;
   } else {
@@ -357,13 +374,13 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     );
   }
 
-  const hasDraft = !!draft && !sourceStep && chapter.status !== "drafting";
+  const hasDraft = !!draft && !sourceStep && !processing;
   const st = chapter.status;
   const after = (states: ChapterProject["status"][]) => states.includes(st);
   const mapProblems = draft ? outlineProblems(draft.mindmap.nodes).length : 0;
   const checklist: CheckItem[] = [
     { key: "source", ok: chapter.sourceIds.length > 0, label: t("checkSource") },
-    { key: "draft", ok: !!draft, label: t("checkDraft") },
+    { key: "draft", ok: !!draft && !processing, working: chapter.status === "drafting", label: t("checkDraft") },
     { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft && blockers ? t("checkLeft", { n: blockers }) : undefined },
     { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
     { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
@@ -383,12 +400,16 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>{chapter.title}</h1>
         <div className="row">
-          <StatusChip status={chapter.status} />
+          {chapter.status === "drafting" ? <span className="chip sel">{t("statusDrafting")}</span> : <StatusChip status={chapter.status} />}
           {!isReviewer && canRestart(chapter) && <RestartChapter classCode={classCode} chapter={chapter} before={stopAutosave} onRestarted={restarted} />}
         </div>
       </div>
-      <ol className="steps" aria-label={t("workflow")}>
-        {STEP_ORDER.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined}>{i + 1}. {t(s)}{i < step ? " ✓" : ""}</li>)}
+      <ol className="steps flow" aria-label={t("workflow")}>
+        {STEP_ORDER.map((s, i) => (
+          <li key={s} aria-current={i === step ? "step" : undefined} className={i < step ? "done" : i === step && chapter.status === "drafting" ? "working" : undefined}>
+            {i + 1}. {t(s)}{i < step ? " ✓" : ""}{i === step && chapter.status === "drafting" ? ` (${chapter.job?.percent ?? 0}%)` : ""}
+          </li>
+        ))}
       </ol>
       <ErrorAlert error={error} />
       {chapter.status === "failed" && chapter.error && <div className="alert" role="alert"><strong>{t("failedTitle")}:</strong> {chapter.error.title}. {chapter.error.detail}</div>}
@@ -409,6 +430,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
           <div className="card" style={{ background: "var(--subtle)" }}>
             <strong>{t("sourceCard")}</strong>
             <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
+            {chapter.sourceIds.length > 0 && sources.length > 0 && <SourceList sources={sources} />}
             {chapter.sourceIds.length > 0 && <button className="small" disabled={!["created", "sources_added", "failed"].includes(chapter.status) && !reviewable} onClick={() => setShowSources(!showSources)}>{t("replaceSource")}</button>}
             {chapter.sourceIds.length > 0 && !["created", "sources_added", "failed"].includes(chapter.status) && !reviewable && <p className="hint">{t("replaceDisabled")}</p>}
           </div>
@@ -560,7 +582,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   );
 }
 
-type CheckItem = { key: string; ok: boolean; label: string; detail?: string; optional?: boolean };
+type CheckItem = { key: string; ok: boolean; label: string; detail?: string; optional?: boolean; working?: boolean };
 
 /** Sticky publish checklist (plan 5.2): what is done and what still blocks publishing, in plain words. */
 function PublishChecklist({ items }: { items: CheckItem[] }) {
@@ -573,8 +595,8 @@ function PublishChecklist({ items }: { items: CheckItem[] }) {
       </div>
       <ul>
         {items.map((i) => (
-          <li key={i.key} className={i.ok ? "ok" : i.optional ? "optional" : "todo"}>
-            <span aria-hidden="true" className="mark">{i.ok ? "✓" : i.optional ? "○" : "•"}</span>
+          <li key={i.key} className={i.ok ? "ok" : i.working ? "working" : i.optional ? "optional" : "todo"}>
+            <span aria-hidden="true" className="mark">{i.ok ? "✓" : i.working ? "⧗" : i.optional ? "○" : "•"}</span>
             <span>
               {i.label}
               <span className="sr-only">: {i.ok ? t("checkDone") : i.optional ? t("checkOptional") : t("checkTodo")}</span>

@@ -44,6 +44,11 @@ export function env() {
       pass: (process.env.SMTP_PASS ?? "").replace(/\s+/g, ""),
       from: process.env.MAIL_FROM ?? process.env.SMTP_USER ?? "",
     },
+    /** Teachers and reviewers may create their own account; the school admin then verifies them. "off" turns it off. */
+    selfSignup: (process.env.SELF_SIGNUP ?? "on") !== "off",
+    /** "Continue with Google / Microsoft": each is offered once its client id and secret are set (see .env.example). */
+    google: { clientId: process.env.GOOGLE_CLIENT_ID ?? "", clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "" },
+    microsoft: { clientId: process.env.MICROSOFT_CLIENT_ID ?? "", clientSecret: process.env.MICROSOFT_CLIENT_SECRET ?? "", tenant: process.env.MICROSOFT_TENANT || "common" },
     dataDir: process.env.DATA_DIR ?? "./data/studio",
   };
 }

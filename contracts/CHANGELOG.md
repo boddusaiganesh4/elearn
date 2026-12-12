@@ -2,6 +2,28 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.5.0 (2026-12-12), sign-up and Google or Microsoft sign-in (studio-api.yaml)
+
+Additive.
+
+- `POST /v1/auth/register`: teachers and reviewers make their own account; `User.approved` stays false until an admin sets it.
+- `/v1/auth/oauth/{provider}/start|callback|pending` and `DELETE /v1/me/identities/{provider}`.
+- `AuthConfig.selfSignup`, `AuthConfig.providers`, `Me.approved|hasPassword|providers`, `Overview.pendingAccounts`.
+
+## Studio API 2.4.0 (2026-12-12), uploaded files and their pages (studio-api.yaml)
+
+Additive.
+
+- `GET .../chapters/{chapterId}/sources`: the uploaded files. `.../sources/{sourceId}/pages/{page}` and `.../layout`: one page's picture and blocks.
+- `Overview.newStudents`; `GET /v1/health?services=1` also reports the pipeline and registry.
+- Upgrade the pipeline (1.4.0) first: the new routes call it.
+
+## Pipeline API 1.4.0 (2026-12-12), page previews (pipeline.yaml)
+
+Additive.
+
+- `GET /v1/sources/{sourceId}`, `.../pages/{page}` (picture) and `.../pages/{page}/layout` (text blocks and pictures found).
+
 ## Studio API 2.3.0 (2026-12-12), restart a chapter (studio-api.yaml)
 
 Additive.

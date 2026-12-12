@@ -9,16 +9,17 @@ import { MeContext, type Me } from "@/lib/web/me";
 import { OverviewContext } from "@/lib/web/overview";
 import type { Overview } from "@/lib/types";
 import { PasswordForm } from "@/components/password";
+import { AuthLayout } from "@/components/AuthLayout";
 import { clearAllUndo } from "@/lib/web/review";
 import { BrandMark, Icon, type IconName } from "@/components/icons";
 import { GlobalSearch, Help, Notifications } from "@/components/TopbarTools";
 import { Avatar } from "@/components/ui";
 
-const OPEN_PATHS = ["/login", "/reset"];
+const OPEN_PATHS = ["/login", "/register", "/reset"];
 
 type Brand = { name: string; tagline: string };
 
-function NavLinks({ admin, onGo }: { admin: boolean; onGo?: () => void }) {
+function NavLinks({ admin, classes, onGo }: { admin: boolean; classes?: number; onGo?: () => void }) {
   const path = usePathname();
   const items: [string, string, IconName, boolean][] = [
     ["/dashboard", t("navDashboard"), "home", path.startsWith("/dashboard")],
@@ -36,6 +37,7 @@ function NavLinks({ admin, onGo }: { admin: boolean; onGo?: () => void }) {
           <Link href={href} aria-current={current ? "page" : undefined} title={label} onClick={onGo}>
             <Icon name={icon} size={22} />
             <span>{label}</span>
+            {href === "/" && !!classes && <small className="side-count">{t("classesN", { n: classes })}</small>}
           </Link>
         </li>
       ))}
@@ -101,7 +103,12 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
         }} />
       </section>
     </div>
-  ) : children;
+  ) : (
+    <>
+      {!open && me.approved === false && <p className="notice unverified" role="status">{t("unverifiedBanner")}</p>}
+      {children}
+    </>
+  );
 
   const admin = me?.role === "admin";
 
@@ -109,23 +116,19 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
     <MeContext.Provider value={me}>
       <OverviewContext.Provider value={{ data: overview, reload }}>
         <a className="skip" href="#main">{t("skip")}</a>
-        {open ? (
-          <div className="signed-out">
-            <BrandBlock brand={brand} />
-            <main id="main" tabIndex={-1}>{content}</main>
-          </div>
-        ) : (
+        {open ? <AuthLayout brand={brand}>{content}</AuthLayout> : (
           <div className="app">
             <aside className="sidebar">
               <BrandBlock brand={brand} />
-              <nav aria-label="Main"><NavLinks admin={admin} /></nav>
+              <nav aria-label="Main"><NavLinks admin={admin} classes={overview?.classes.length} /></nav>
+              <div className="side-foot"><Help side /></div>
             </aside>
             <dialog ref={drawer} className="drawer" aria-label={t("menu")} onClose={() => setDrawerOpen(false)} onClick={(e) => { if (e.target === drawer.current) setDrawerOpen(false); }}>
               {drawerOpen && (
                 <div className="drawer-body">
                   <button type="button" className="icon-btn drawer-close" aria-label={t("close")} onClick={() => setDrawerOpen(false)}><Icon name="close" /></button>
                   <BrandBlock brand={brand} onGo={() => setDrawerOpen(false)} />
-                  <nav aria-label="Main"><NavLinks admin={admin} onGo={() => setDrawerOpen(false)} /></nav>
+                  <nav aria-label="Main"><NavLinks admin={admin} classes={overview?.classes.length} onGo={() => setDrawerOpen(false)} /></nav>
                 </div>
               )}
             </dialog>
@@ -133,6 +136,11 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
               <header className="topbar">
                 <button type="button" className="icon-btn menu-toggle" aria-label={t("menu")} aria-haspopup="dialog" onClick={() => setDrawerOpen(true)}><Icon name="menu" size={24} /></button>
                 <Link href="/" className="brand topbar-brand" aria-label={brand.name}><BrandMark size={32} /></Link>
+                {path === "/dashboard" && (
+                  <nav className="breadcrumb" aria-label={t("breadcrumb")}>
+                    <ol><li><Link href="/dashboard">{t("navDashboard")}</Link></li><li aria-current="page">{t("overview")}</li></ol>
+                  </nav>
+                )}
                 <div className="topbar-tools">
                   <GlobalSearch admin={admin} />
                   <Notifications />

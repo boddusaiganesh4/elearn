@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, classes, classMembers, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
+import { audit, classes, classMembers, identities, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
+import { configured, PROVIDERS, type Provider } from "@/lib/auth/oauth";
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
 import {
@@ -18,16 +19,21 @@ const CLASS_ROLES: ClassRole[] = [...STAFF_CLASS_ROLES, "student"];
 /** Built-in first admin for local mode only. Production mode needs ADMIN_EMAIL and ADMIN_PASSWORD. */
 export const LOCAL_ADMIN = { email: "admin@elearn.local", password: "elearn-admin" };
 
-export type UserView = { id: string; name: string; email: string; role: Role; disabled: boolean; mustChangePassword: boolean; createdAt: string };
+export type UserView = {
+  id: string; name: string; email: string; role: Role; disabled: boolean; mustChangePassword: boolean; createdAt: string;
+  /** False until the school admin verifies someone who signed up themselves. */
+  approved: boolean; emailVerified: boolean; school?: string;
+};
 export type MeView = {
   id: string; name: string; email: string; role: Role; mustChangePassword: boolean;
+  approved: boolean; hasPassword: boolean; providers: Provider[];
   classes: { classCode: string; role: ClassRole }[];
 };
 export type MyClassView = { classCode: string; name: string; language: string; role: ClassRole };
 
 const toUserView = (u: typeof users.$inferSelect): UserView => ({
   id: u.id, name: u.name, email: u.email, role: u.role, disabled: !!u.disabledAt, mustChangePassword: u.mustChangePassword,
-  createdAt: u.createdAt.toISOString(),
+  createdAt: u.createdAt.toISOString(), approved: u.approved, emailVerified: u.emailVerified, ...(u.school ? { school: u.school } : {}),
 });
 
 async function userRow(id: string) {
@@ -55,7 +61,11 @@ export function temporaryPassword(): string {
 export async function me(actor: Actor): Promise<MeView> {
   const u = await userRow(actor.userId);
   const cls = await db.select({ classCode: classMembers.classCode, role: classMembers.role }).from(classMembers).where(eq(classMembers.userId, u.id));
-  return { id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: u.mustChangePassword, classes: cls };
+  const linked = await db.select({ provider: identities.provider }).from(identities).where(eq(identities.userId, u.id));
+  return {
+    id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: u.mustChangePassword, classes: cls,
+    approved: u.approved, hasPassword: !!u.passwordHash, providers: linked.map((i) => i.provider),
+  };
 }
 
 /** The classes a person belongs to, with their names: the learner app installs these after sign-in. */
@@ -70,7 +80,10 @@ export async function myClasses(actor: Actor): Promise<MyClassView[]> {
 }
 
 export async function authConfig() {
-  return { production: env().production, emailEnabled: mailConfigured() || !env().production, passwordMinLength: env().passwordMin };
+  return {
+    production: env().production, emailEnabled: mailConfigured() || !env().production, passwordMinLength: env().passwordMin,
+    selfSignup: env().selfSignup, providers: Object.fromEntries(PROVIDERS.map((p) => [p, configured(p)])) as Record<Provider, boolean>,
+  };
 }
 
 // ---------------------------------------------------------------- sign-in
@@ -106,7 +119,7 @@ const RESET_WINDOW_MS = 15 * 60_000;
 const resetRequests = new Map<string, number[]>();
 export const resetResetLimits = () => resetRequests.clear();
 
-function underLimit(key: string, limit: number): boolean {
+export function underLimit(key: string, limit: number): boolean {
   const now = Date.now();
   const recent = (resetRequests.get(key) ?? []).filter((t) => now - t < RESET_WINDOW_MS);
   if (recent.length >= limit) {
@@ -175,7 +188,7 @@ export async function resetPassword(req: Request, body: unknown): Promise<typeof
   await db.transaction(async (tx) => {
     const claimed = await tx.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.tokenHash, row.tokenHash), isNull(passwordResets.usedAt))).returning();
     if (!claimed.length) throw fail.conflict("This reset link was just used. Ask for a new one.");
-    await tx.update(users).set({ passwordHash, mustChangePassword: false }).where(eq(users.id, u.id));
+    await tx.update(users).set({ passwordHash, mustChangePassword: false, emailVerified: true }).where(eq(users.id, u.id)); // the link proves the address is theirs
     await tx.delete(passwordResets).where(and(eq(passwordResets.userId, u.id), isNull(passwordResets.usedAt)));
     await tx.delete(sessions).where(eq(sessions.userId, u.id));
   });
@@ -250,7 +263,7 @@ export async function createUser(body: unknown): Promise<{ user: UserView; tempo
 
 export async function updateUser(actor: Actor, id: string, body: unknown): Promise<UserView> {
   const u = await userRow(id);
-  const b = (body ?? {}) as { role?: unknown; disabled?: unknown; name?: unknown; email?: unknown };
+  const b = (body ?? {}) as { role?: unknown; disabled?: unknown; name?: unknown; email?: unknown; approved?: unknown };
   const set: Partial<typeof users.$inferInsert> = {};
   const errors: FieldError[] = [];
   if (b.role !== undefined) {
@@ -275,6 +288,10 @@ export async function updateUser(actor: Actor, id: string, body: unknown): Promi
       if (b.disabled && id === actor.userId) throw fail.conflict("You cannot disable your own account.");
       set.disabledAt = b.disabled ? new Date() : null;
     }
+  }
+  if (b.approved !== undefined) {
+    if (b.approved !== true) errors.push({ path: "/approved", message: "can only be set to true; disable the account to refuse it" });
+    else set.approved = true;
   }
   check(errors);
   const losesAdmin = u.role === "admin" && ((set.role && set.role !== "admin") || set.disabledAt);
@@ -345,6 +362,7 @@ export async function addMember(actor: Actor, classCode: string, body: unknown):
     temp = made.temporaryPassword;
     await record(actor, "user_created", { classCode }, { email: u.email, role: u.role });
   }
+  if (!u.approved) throw fail.validation("This person signed up themselves and the school admin has not verified them yet.", [{ path: "/email", message: "is waiting to be verified" }]);
   if (u.role === "student" && role !== "student") throw fail.validation("This is a student account. Add it as a student, or ask an admin to change its role.", [{ path: "/role", message: "must be student for a student account" }]);
   if (u.role !== "student" && role === "student") throw fail.validation("This is a staff account. Add it as a teacher or reviewer.", [{ path: "/role", message: "must be teacher or reviewer for a staff account" }]);
   await db.insert(classMembers).values({ classCode, userId: u.id, role }).onConflictDoUpdate({ target: [classMembers.classCode, classMembers.userId], set: { role } });
