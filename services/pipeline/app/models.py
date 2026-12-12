@@ -35,6 +35,7 @@ class DraftJobRequest(Camel):
     source_id: str
     target_language: TargetLanguage
     title: str | None = Field(default=None, max_length=200)
+    class_code: str | None = Field(default=None, max_length=12)
     locked_terms: list[LockedTerm] = Field(default_factory=list)
 
 

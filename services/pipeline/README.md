@@ -64,3 +64,10 @@ cancel, negative cases, the Gemini adapter against a stub client, and the local 
   draft was generated (same `draftId`). Otherwise the build is refused with 422 (see CHANGE-REQUESTS.md).
 - Equation detection is a heuristic (math symbols, few ordinary words); the hard model describes whatever it flags.
 - v1 is built for English to Indic languages with Latin-script term matching and substring matching for Indic scripts.
+
+## Prepared drafts (testing without AI)
+
+`DATA_DIR/prepared/<name>/` may hold `prepared.json` (`sha256` of one PDF, `classCodes`, `targetLanguage`, `pages`,
+`seconds`), `draft.json` and `media/`. When a listed class drafts exactly that file, the pipeline shows the usual stages
+and returns the prepared draft without calling a model; building it records no audio and no search data. `data/` is
+gitignored, so this exists only on the machine where you put it. Delete the folder to use the model again.

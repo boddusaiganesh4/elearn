@@ -1,4 +1,5 @@
 """Build job: audio -> embed -> package -> done. Never re-translates, re-numbers or re-orders approved text."""
+from app.jobs import prepared
 from app.jobs.context import JobContext
 from app.jobs.store import read_json, write_json
 from app.llm.local import LocalModelMissing
@@ -22,6 +23,12 @@ def run_build(ctx: JobContext) -> None:
     provider.reset_models_used()
     warnings: list[str] = []
 
+    ready_made = draft["draftId"].startswith(prepared.DRAFT_PREFIX)
+    if ready_made:  # a test draft: show the stages, record no audio and no search data, call no model
+        prepared.walk(ctx, "audio", 1, 69, 9)
+        prepared.walk(ctx, "embed", 70, 84, 3)
+        options = {"audio": False, "embeddings": False}
+        _remember_models(ctx, [prepared.MODEL_NAME])
     ctx.progress("audio", 1)
     if options.get("audio", True) and not (pack_dir / "audio.json").is_file():
         try:

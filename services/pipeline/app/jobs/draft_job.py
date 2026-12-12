@@ -1,6 +1,7 @@
 """Draft job: extract -> ids -> translate -> verify -> generate."""
 import shutil
 
+from app.jobs import prepared
 from app.jobs.context import JobContext, JobFailure
 from app.jobs.store import read_json, write_json
 from app.stages.assemble import assemble_content
@@ -20,6 +21,10 @@ def _humanise(chapter_id: str) -> str:
 
 
 def run_draft(ctx: JobContext) -> None:
+    folder = prepared.find(ctx)
+    if folder:
+        prepared.run_prepared_draft(ctx, folder)
+        return
     req, store, provider = ctx.request, ctx.store, ctx.provider
     language, chapter_id = req["targetLanguage"], req["chapterId"]
     meta = read_json(store.source_dir(req["sourceId"]) / "meta.json")
