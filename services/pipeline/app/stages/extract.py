@@ -11,6 +11,7 @@ from app.llm import prompts
 from app.llm.adapter import LlmProvider
 from app.llm.schemas import OcrOut, PageOut
 from app.util.nfc import clean_extracted, nfc
+from app.util.pdf import PDF_LOCK
 
 MIN_CHARS_PER_PAGE = 40
 MATH_OPS = set("=→⇌∑∫√≈≤≥×÷±")
@@ -38,7 +39,7 @@ def sniff_kind(data: bytes, filename: str, content_type: str | None) -> str | No
 
 def inspect_pdf(path: Path) -> tuple[int, int, int]:
     """Return (pages, extracted characters, suspicious characters)."""
-    with pymupdf.open(path) as doc:
+    with PDF_LOCK, pymupdf.open(path) as doc:
         text = "".join(page.get_text() for page in doc)
         suspicious = sum(1 for c in text if c == "\ufffd" or "\ue000" <= c <= "\uf8ff")
         return doc.page_count, len("".join(text.split())), suspicious
@@ -120,23 +121,34 @@ def extract(provider: LlmProvider, src_dir: Path, meta: dict, language: str, med
     blocks: list[dict] = []
     equations: list[dict] = []
     figures: list[dict] = []
-    with pymupdf.open(src_dir / "original.pdf") as doc:
-        for index, page in enumerate(doc, start=1):
+    with PDF_LOCK:
+        doc = pymupdf.open(src_dir / "original.pdf")
+    try:
+        for index in range(1, doc.page_count + 1):
             tick(index / doc.page_count)
+            with PDF_LOCK:
+                page = doc[index - 1]
             page_eq, page_fig = _extract_page(page, index, blocks, equations, figures, media_dir, provider)
             if page_eq or page_fig:
-                png = page.get_pixmap(dpi=110).tobytes("png")
+                with PDF_LOCK:
+                    png = page.get_pixmap(dpi=110).tobytes("png")
                 _apply_description(_describe_page(provider, language, png, page_eq, page_fig), page_eq, page_fig)
+    finally:
+        with PDF_LOCK:
+            doc.close()
     return {"blocks": blocks, "equations": equations, "figures": figures, "pages": meta["pages"]}
 
 
 def _extract_page(page, index: int, blocks: list, equations: list, figures: list, media_dir: Path, provider):
     page_eq: list[dict] = []
     page_fig: list[dict] = []
-    raw = page.get_text("dict")["blocks"]
+    with PDF_LOCK:
+        raw = page.get_text("dict")["blocks"]
     page_chars = sum(len(_block_text(b)[0]) for b in raw if b["type"] == 0)
     if page_chars < MIN_CHARS_PER_PAGE:  # scanned page: OCR the whole page image
-        blocks.extend(_blocks_from_plain(_ocr_text(page.get_pixmap(dpi=200).tobytes("png"), provider), index, True))
+        with PDF_LOCK:
+            scan = page.get_pixmap(dpi=200).tobytes("png")
+        blocks.extend(_blocks_from_plain(_ocr_text(scan, provider), index, True))
         return page_eq, page_fig
     for b in raw:
         if b["type"] == 1:
@@ -145,7 +157,8 @@ def _extract_page(page, index: int, blocks: list, equations: list, figures: list
                 continue
             ref = f"figure-{len(figures) + 1}"
             media_dir.mkdir(parents=True, exist_ok=True)
-            (media_dir / f"{ref}.png").write_bytes(page.get_pixmap(clip=rect, dpi=150).tobytes("png"))
+            with PDF_LOCK:
+                (media_dir / f"{ref}.png").write_bytes(page.get_pixmap(clip=rect, dpi=150).tobytes("png"))
             fig = {"ref": ref, "file": f"media/{ref}.png", "page": index, "caption": ""}
             figures.append(fig)
             page_fig.append(fig)
