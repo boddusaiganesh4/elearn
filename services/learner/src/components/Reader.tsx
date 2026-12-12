@@ -248,7 +248,7 @@ export function Reader() {
           {t("chapter.version", { v: data.pack.version })} · {t("chapter.licence", { name: license.name })}
           {license.redistributable ? "" : ` · ${t("chapter.no_share")}`}
         </p>
-        <div role="group" aria-label={t("level.label")} className="seg">
+        <div role="group" aria-label={t("level.label")} className="seg levels">
           {LEVELS.map((l) => (
             <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>
               {t(`level.${l}`)}

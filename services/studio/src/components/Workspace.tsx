@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
-import { ErrorAlert, Field, Loading, StatusChip, fmtTime } from "@/components/common";
+import { ErrorAlert, Field, Loading, StatusChip, fmtTime, DictateNote } from "@/components/common";
 import { type ReviewView, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
 import { Preview } from "@/components/Preview";
 import { JobProgress, SourcesStep } from "@/components/Steps";
@@ -319,6 +319,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
               <button className="small" aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
             </div>
             <p className="hint keys-hint">{t("reviewKeys")}</p>
+            {canEdit && <DictateNote />}
             <TextEditor {...common} level={level} target={target}
               review={{ baseline: compare === "off" ? undefined : baselines?.[compare], compare, lens: lensOn, changedOnly: changedOnly && compare !== "off" }} />
           </>
@@ -391,8 +392,8 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
           <div className="card" style={{ background: "var(--subtle)" }}>
             <strong>{t("sourceCard")}</strong>
             <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
-            <button className="small" disabled={!["created", "sources_added", "failed"].includes(chapter.status) && !reviewable} onClick={() => setShowSources(!showSources)}>{t("replaceSource")}</button>
-            {!["created", "sources_added", "failed"].includes(chapter.status) && !reviewable && <p className="hint">{t("replaceDisabled")}</p>}
+            {chapter.sourceIds.length > 0 && <button className="small" disabled={!["created", "sources_added", "failed"].includes(chapter.status) && !reviewable} onClick={() => setShowSources(!showSources)}>{t("replaceSource")}</button>}
+            {chapter.sourceIds.length > 0 && !["created", "sources_added", "failed"].includes(chapter.status) && !reviewable && <p className="hint">{t("replaceDisabled")}</p>}
           </div>
           {hasDraft && draft && (
             <>

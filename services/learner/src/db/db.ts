@@ -200,11 +200,14 @@ export async function getProfile(): Promise<Profile> {
   return fresh;
 }
 
+/** One transaction, so two saves at once cannot overwrite each other with a stale copy. */
 export async function updateProfile(patch: Partial<Profile>): Promise<Profile> {
-  const cur = await getProfile();
-  const next = { ...cur, ...patch, prefs: { ...cur.prefs, ...(patch.prefs ?? {}) } };
-  await db.profile.put(next);
-  return next;
+  return db.transaction("rw", db.profile, async () => {
+    const cur = await getProfile();
+    const next = { ...cur, ...patch, prefs: { ...cur.prefs, ...(patch.prefs ?? {}) } };
+    await db.profile.put(next);
+    return next;
+  });
 }
 
 export async function readyPack(chapterId: string): Promise<PackRow | undefined> {

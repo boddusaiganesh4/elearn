@@ -142,7 +142,7 @@ export function TextEditor({ draft, update, readOnly, level, target, review }: E
                       {!readOnly && <button className="small" aria-pressed={s.status === "flagged"} onClick={() => update((d) => flagSentence(d, s.id))}>{s.status === "flagged" ? t("unflag") : t("flagColleague")} <kbd>F</kbd></button>}
                       {!readOnly && was !== undefined && was !== s[level] && <button className="small" onClick={() => { remember(key, s[level]); setText(was); }}>{revertLabel}</button>}
                       {!readOnly && undoTo !== undefined && <button className="small" onClick={() => { setText(undoTo); setHistory((h) => ({ ...h, [key]: (h[key] ?? []).filter((x) => x !== undoTo) })); }}>{t("undoSentence")}</button>}
-                      {!readOnly && <Dictate lang={lang(draft)} onText={(x) => { remember(key, s[level]); setText(`${s[level]} ${x}`.trim()); }} />}
+                      {!readOnly && <Dictate compact lang={lang(draft)} onText={(x) => { remember(key, s[level]); setText(`${s[level]} ${x}`.trim()); }} />}
                     </div>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import { t } from "@/i18n";
 
 // ---------------------------------------------------------------- modal dialog
@@ -249,3 +250,114 @@ export function relativeTime(iso?: string): string {
   return rtf.format(n, unit);
 }
 export const fullDate = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
+
+// ---------------------------------------------------------------- tabs
+
+export type TabItem<T extends string> = { id: T; label: string; count?: number };
+
+/**
+ * Tabs following the W3C ARIA pattern: one tab stop, arrow keys, Home and End move and select. Give the content the
+ * id `${idBase}-panel` with role="tabpanel" and aria-labelledby={`${idBase}-tab-${value}`}.
+ */
+export function Tabs<T extends string>({ label, idBase, tabs, value, onChange }: {
+  label: string; idBase: string; tabs: readonly TabItem<T>[]; value: T; onChange: (v: T) => void;
+}) {
+  const refs = useRef(new Map<T, HTMLButtonElement>());
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const i = tabs.findIndex((x) => x.id === value);
+    const n = tabs.length;
+    const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    onChange(tabs[next].id);
+    refs.current.get(tabs[next].id)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={label} className="tabs" onKeyDown={onKeyDown}>
+      {tabs.map((x) => (
+        <button key={x.id} type="button" role="tab" id={`${idBase}-tab-${x.id}`} aria-selected={value === x.id} aria-controls={`${idBase}-panel`}
+          tabIndex={value === x.id ? 0 : -1} onClick={() => onChange(x.id)}
+          ref={(el) => { if (el) refs.current.set(x.id, el); else refs.current.delete(x.id); }}>
+          {x.label}
+          {x.count !== undefined && <span className="chip small-chip">{x.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- pagination
+
+/** 1 … 4 5 6 … 20: at most seven slots, always with the first and last page. 0 stands for an ellipsis. */
+export function pageSlots(page: number, pages: number): number[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, 0, pages];
+  if (page >= pages - 3) return [1, 0, pages - 4, pages - 3, pages - 2, pages - 1, pages];
+  return [1, 0, page - 1, page, page + 1, 0, pages];
+}
+
+/**
+ * "Showing 26–50 of 140", numbered pages and an optional page size. Renders nothing while everything fits on the
+ * smallest page.
+ */
+export function Pagination({ label, page, pageSize, total, onPage, sizes, onPageSize }: {
+  label: string; page: number; pageSize: number; total: number; onPage: (p: number) => void;
+  sizes?: readonly number[]; onPageSize?: (n: number) => void;
+}) {
+  const id = useId();
+  if (total <= (sizes ? Math.min(...sizes) : pageSize)) return null;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(Math.max(1, page), pages);
+  return (
+    <nav className="pager" aria-label={label}>
+      <p className="muted pager-range">{t("showingRange", { from: (current - 1) * pageSize + 1, to: Math.min(current * pageSize, total), total })}</p>
+      {sizes && onPageSize && (
+        <span className="pager-size">
+          <label htmlFor={id} className="muted">{t("perPage")}</label>
+          <select id={id} value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+            {sizes.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </span>
+      )}
+      {pages > 1 && (
+        <ul className="pager-pages">
+          <li><button type="button" className="small" disabled={current <= 1} onClick={() => onPage(current - 1)}>{t("previous")}</button></li>
+          {pageSlots(current, pages).map((n, i) => n === 0
+            ? <li key={`gap-${i}`} className="pager-gap" aria-hidden="true">…</li>
+            : (
+              <li key={n} className="pager-num">
+                <button type="button" className="small" aria-current={n === current ? "page" : undefined} aria-label={t("goToPage", { page: n })} onClick={() => onPage(n)}>{n}</button>
+              </li>
+            ))}
+          <li className="pager-compact muted">{t("pageOf", { page: current, pages })}</li>
+          <li><button type="button" className="small" disabled={current >= pages} onClick={() => onPage(current + 1)}>{t("next")}</button></li>
+        </ul>
+      )}
+    </nav>
+  );
+}
+
+/** Client-side paging of a list already in memory. The page resets when `resetKey` (a search, a filter) changes. */
+export function usePaged<T>(items: T[], pageSize: number, resetKey = "") {
+  const [state, setState] = useState({ page: 1, key: resetKey });
+  const pages = Math.max(1, Math.ceil(items.length / pageSize));
+  const page = state.key === resetKey ? Math.min(state.page, pages) : 1;
+  return {
+    visible: items.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    setPage: (p: number) => setState({ page: p, key: resetKey }),
+  };
+}
+
+// ---------------------------------------------------------------- breadcrumb
+
+/** Where this page sits. The last item is the current page and is not a link. */
+export function Breadcrumb({ items }: { items: { href?: string; label: string }[] }) {
+  return (
+    <nav aria-label={t("breadcrumb")} className="breadcrumb no-print">
+      <ol>
+        {items.map((x, i) => <li key={i} aria-current={i === items.length - 1 ? "page" : undefined}>{x.href ? <Link href={x.href}>{x.label}</Link> : x.label}</li>)}
+      </ol>
+    </nav>
+  );
+}

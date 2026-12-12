@@ -62,6 +62,7 @@ export async function generateDraft(classCode: string, chapterId: string, body: 
       chapterId,
       sourceId,
       targetLanguage: cls.language,
+      title: row.title.slice(0, 200),
       lockedTerms: await lockedTermsForClass(classCode, chapterId),
     });
   } catch (e) {

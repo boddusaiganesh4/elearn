@@ -2,6 +2,21 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Pipeline API 1.2.0 (2026-12-12), the teacher's chapter title (pipeline.yaml)
+
+Additive.
+
+- `DraftJobRequest` takes an optional `title` (up to 200 characters). It becomes `content.title`, so students see the
+  name the teacher gave the chapter instead of the first heading of the uploaded file.
+- Upgrade the pipeline before the studio: an older pipeline rejects unknown request fields.
+
+## 2.1.0 (2026-12-12), class counts and a paged activity log (studio-api.yaml)
+
+Additive.
+
+- `GET /v1/classes`: each `Class` gains `counts` `{students, staff, chapters, published}`.
+- `GET /v1/audit` and `GET /v1/classes/{classCode}/audit` take `offset`, and JSON answers carry `X-Total-Count`.
+
 ## 2.0.0 (2026-12-11), sign-in with email and password only (studio-api.yaml)
 
 **Breaking for studio clients.** Everyone, teachers and students, signs in with an email address and a password.

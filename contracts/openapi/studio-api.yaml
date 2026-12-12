@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.0.0
+  version: 2.1.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     Everyone signs in with an email address and a password (POST /v1/auth/login). Signed-in routes need one of:
@@ -702,9 +702,12 @@ paths:
       parameters:
         - { name: format, in: query, required: false, schema: { type: string, enum: [csv] }, description: csv downloads text/csv (cells starting with = + - @ are prefixed with a quote). }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 }, description: "Entries to skip, for paging." }
       responses:
         '200':
           description: OK
+          headers:
+            X-Total-Count: { schema: { type: integer }, description: Entries in the whole log (JSON answers only). }
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
@@ -718,9 +721,12 @@ paths:
       parameters:
         - { name: format, in: query, required: false, schema: { type: string, enum: [csv] } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 }, description: "Entries to skip, for paging." }
       responses:
         '200':
           description: OK
+          headers:
+            X-Total-Count: { schema: { type: integer }, description: Entries in the whole log (JSON answers only). }
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
@@ -988,6 +994,15 @@ components:
         language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
         teacherName: { type: string }
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        counts:
+          type: object
+          description: Sent by `GET /v1/classes` only. `published` counts chapters that have a live version.
+          required: [students, staff, chapters, published]
+          properties:
+            students: { type: integer, minimum: 0 }
+            staff: { type: integer, minimum: 0 }
+            chapters: { type: integer, minimum: 0 }
+            published: { type: integer, minimum: 0 }
     Lock:
       type: object
       required: [holder, expiresAt]

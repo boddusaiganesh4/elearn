@@ -27,6 +27,10 @@ export function Preview({ draft }: { draft: Draft }) {
   const eq = (id?: string) => draft.content.equations?.find((e) => e.id === id);
   const fig = (id?: string) => draft.content.figures?.find((f) => f.id === id);
   const textLang = level === "source" ? "en" : target;
+  const title = level === "source" ? draft.content.title.source : draft.content.title.target;
+  // Many chapters open with a heading that repeats the title; show it once.
+  const first = draft.content.paragraphs[0];
+  const titleRepeated = first?.kind === "heading" && plainText(first.sentences.map((s) => s[level]).join(" ")).trim() === title.trim();
 
   return (
     <div className="reader">
@@ -42,7 +46,7 @@ export function Preview({ draft }: { draft: Draft }) {
         ))}
       </div>
       {mode === "low" && <p className="hint" role="note">{t("previewNoImages")}</p>}
-      <h3 lang={level === "source" ? "en" : target}>{level === "source" ? draft.content.title.source : draft.content.title.target}</h3>
+      {!titleRepeated && <h3 lang={textLang}>{title}</h3>}
       {draft.content.paragraphs.map((p) => {
         const text = p.sentences.map((s) => s[level]).join(" ");
         if (p.kind === "heading") {

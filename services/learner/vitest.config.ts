@@ -3,8 +3,8 @@ import { defineConfig } from "vitest/config";
 
 const fromHere = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-// Run from a path with an upper-case drive letter on Windows (D:\...): with "d:\..." vitest can load itself twice
-// and fail with "failed to find the runner".
+// Use `npm test` (run-tests.mjs). Calling vitest directly from a lower-case Windows path ("d:\...") loads it twice and
+// fails with "failed to find the runner".
 export default defineConfig({
   test: {
     environment: "node",

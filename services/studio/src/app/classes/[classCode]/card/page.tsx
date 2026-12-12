@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { t } from "@/i18n";
 import { ErrorAlert, Loading } from "@/components/common";
 import { get } from "@/lib/web/api";
 import type { ClassView } from "@/lib/types";
+import { Breadcrumb } from "@/components/ui";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
@@ -22,13 +22,13 @@ export default function ClassCard({ params }: { params: Promise<{ classCode: str
   if (!cls) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
   return (
     <div className="page">
-      <p className="no-print row">
-        <Link href={`/classes/${classCode}`}>{t("backToClass")}</Link>
-        <button className="primary" onClick={() => window.print()}>{t("cardPrint")}</button>
+      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls.name }, { label: t("cardLink") }]} />
+      <p className="no-print row card-actions">
+        <button type="button" className="primary" onClick={() => window.print()}>{t("cardPrint")}</button>
       </p>
       <article className="class-card" aria-labelledby="cc-h">
         <h1 id="cc-h">{cls.name}</h1>
-        <p className="muted">{cls.subject}, grade {cls.grade}</p>
+        <p className="muted">{cls.subject} · {t("gradeN", { n: cls.grade })}</p>
         <div className="class-card-body">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {qr && <img src={qr} alt={t("qrAlt")} width={240} height={240} />}

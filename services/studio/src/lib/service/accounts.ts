@@ -365,13 +365,22 @@ export async function removeMember(classCode: string, userId: string) {
 
 export type AuditView = { at: string; userName: string; action: string; classCode?: string; chapterId?: string; detail: Record<string, unknown> };
 
-export async function readAudit(opts: { classCode?: string; limit?: number }): Promise<AuditView[]> {
-  const limit = Math.min(Math.max(Number(opts.limit) || 200, 1), 5000);
-  const rows = await db.select().from(audit).where(opts.classCode ? eq(audit.classCode, opts.classCode) : undefined).orderBy(desc(audit.at)).limit(limit);
+const auditWhere = (classCode?: string) => (classCode ? eq(audit.classCode, classCode) : undefined);
+
+/** Newest first. `offset` skips rows, for paging through a long log. */
+export async function readAudit(opts: { classCode?: string; limit?: number; offset?: number }): Promise<AuditView[]> {
+  const limit = Math.min(Math.max(Math.trunc(Number(opts.limit)) || 200, 1), 5000);
+  const offset = Math.max(Math.trunc(Number(opts.offset)) || 0, 0);
+  const rows = await db.select().from(audit).where(auditWhere(opts.classCode)).orderBy(desc(audit.at), desc(audit.id)).limit(limit).offset(offset);
   return rows.map((r) => ({
     at: r.at.toISOString(), userName: r.userName, action: r.action,
     ...(r.classCode ? { classCode: r.classCode } : {}), ...(r.chapterId ? { chapterId: r.chapterId } : {}), detail: r.detail,
   }));
+}
+
+export async function countAudit(classCode?: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(audit).where(auditWhere(classCode));
+  return row.n;
 }
 
 const csvCell = (v: unknown) => {

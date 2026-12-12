@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Breadcrumb, Pagination, Tabs, usePaged } from "@/components/ui";
+import { plainText } from "@/lib/web/markers";
 import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
 import { chapterPath, get, post } from "@/lib/web/api";
@@ -19,6 +21,8 @@ type Quiz = Insights["quizzes"][number];
 type Question = Insights["escalatedQuestions"][number];
 
 const pct = (x: number) => Math.round(x * 100);
+/** Insights lists are worked through from the top, so a short page keeps each one readable. */
+const PER_PAGE = 10;
 
 function useTeacher(classCode: string) {
   return classRoleOf(useMe(), classCode) === "teacher";
@@ -57,7 +61,7 @@ function QuizItem({ classCode, q, title, onSaved }: { classCode: string; q: Quiz
     <li className="card ins-item">
       <p className="muted fine">{title(q.chapterId)} · <code>{q.quizId}</code></p>
       <p><strong lang="und">{q.item?.stem ?? q.quizId}</strong></p>
-      <div className="bar" role="img" aria-label={`${t("correctRate", { pct: rate })}, ${t("attempts", { n: q.attempts })}`}><span style={{ width: `${rate}%` }} /></div>
+      <div className={`bar ${rate < 40 ? "low" : rate < 70 ? "mid" : ""}`} role="img" aria-label={`${t("correctRate", { pct: rate })}, ${t("attempts", { n: q.attempts })}`}><span style={{ width: `${rate}%` }} /></div>
       <p className="row fine">
         <span>{t("correctRate", { pct: rate })}</span>
         <span>{t("attempts", { n: q.attempts })}</span>
@@ -68,6 +72,8 @@ function QuizItem({ classCode, q, title, onSaved }: { classCode: string; q: Quiz
         <div className="ins-wrong">
           <p>{t("insWrongOption")} <strong>{wrong.id})</strong> <span lang="und">{wrong.text}</span></p>
           {teacher && q.chapterId ? (
+            <details className="ins-note">
+            <summary>{wrong.ifChosen ? t("insEditNote") : t("insAddNote")}</summary>
             <form onSubmit={save}>
               <ErrorAlert error={error} />
               <Field id={`note-${q.chapterId}-${q.quizId}`} label={t("insNoteLabel")}>
@@ -81,6 +87,7 @@ function QuizItem({ classCode, q, title, onSaved }: { classCode: string; q: Quiz
               </div>
               <p className="hint">{t("insEditHint")}</p>
             </form>
+            </details>
           ) : wrong.ifChosen ? <p className="muted">{t("insNoteLabel")}: <span lang="und">{wrong.ifChosen}</span></p> : null}
         </div>
       ) : <p className="muted">{t("commonWrong", { id: q.mostChosenWrongOptionId })}</p>)}
@@ -89,6 +96,8 @@ function QuizItem({ classCode, q, title, onSaved }: { classCode: string; q: Quiz
 }
 
 function HelpTab({ classCode, data, title, reload }: { classCode: string; data: Insights; title: (id?: string) => string; reload: () => void }) {
+  const groups = usePaged(data.needHelp, PER_PAGE);
+  const quizzes = usePaged([...data.quizzes].sort((a, b) => a.correctRate - b.correctRate), PER_PAGE);
   return (
     <>
       <section className="card" aria-labelledby="help-h">
@@ -96,26 +105,28 @@ function HelpTab({ classCode, data, title, reload }: { classCode: string; data: 
         <p className="hint">{t("insHelpHint")}</p>
         {data.needHelp.length === 0 ? <p>{t("insHelpNone", { n: data.minGroup })}</p> : (
           <ul className="ins-list">
-            {data.needHelp.map((g) => (
+            {groups.visible.map((g) => (
               <li key={`${g.kind}/${g.chapterId}/${g.itemId}`}>
                 <strong>{t(g.kind === "quiz" ? "insGroupQuiz" : "insGroupCard", { n: g.learners })}</strong>
-                <span lang="und"> {g.label ?? g.itemId}</span>
+                <span lang="und"> {plainText(g.label ?? g.itemId)}</span>
                 <span className="muted fine"> · {title(g.chapterId)} · </span>
                 <Link href={`/classes/${classCode}/chapters/${g.chapterId}?panel=review&tab=${g.kind === "quiz" ? "quiz" : "flashcards"}`}>{t("insOpenItem")}</Link>
               </li>
             ))}
           </ul>
         )}
+        <Pagination label={t("insHelpTitle")} page={groups.page} pageSize={PER_PAGE} total={data.needHelp.length} onPage={groups.setPage} />
       </section>
       <section aria-labelledby="qd">
         <h2 id="qd">{t("quizDifficulty")}</h2>
         {data.quizzes.length === 0 ? <div className="card"><p>{t("noQuizData")}</p></div> : (
           <ul className="plain">
-            {[...data.quizzes].sort((a, b) => a.correctRate - b.correctRate).map((q) => (
+            {quizzes.visible.map((q) => (
               <QuizItem key={`${q.chapterId}/${q.quizId}`} classCode={classCode} q={q} title={title} onSaved={reload} />
             ))}
           </ul>
         )}
+        <Pagination label={t("quizDifficulty")} page={quizzes.page} pageSize={PER_PAGE} total={data.quizzes.length} onPage={quizzes.setPage} />
       </section>
     </>
   );
@@ -125,17 +136,18 @@ function HelpTab({ classCode, data, title, reload }: { classCode: string; data: 
 
 function ConfusingTab({ classCode, data, title, lang }: { classCode: string; data: Insights; title: (id?: string) => string; lang: string }) {
   const max = Math.max(1, ...data.flaggedSentences.map((f) => f.learners ?? f.count));
+  const sentences = usePaged(data.flaggedSentences, PER_PAGE);
   return (
     <section className="card" aria-labelledby="conf-h">
       <h2 id="conf-h">{t("insConfusingTitle")}</h2>
       <p className="hint">{t("insConfusingHint")}</p>
       {data.flaggedSentences.length === 0 ? <p>{t("insConfusingNone", { n: data.minGroup })}</p> : (
-        <ol className="ins-heat">
-          {data.flaggedSentences.map((f) => {
+        <ol className="ins-heat" start={(sentences.page - 1) * PER_PAGE + 1}>
+          {sentences.visible.map((f) => {
             const n = f.learners ?? f.count;
             return (
               <li key={`${f.chapterId}/${f.sentenceId}`} style={{ ["--heat" as string]: String(n / max) }}>
-                <p lang={lang} className="ins-sentence">{f.text ?? <code>{f.sentenceId}</code>}</p>
+                <p lang={lang} className="ins-sentence">{f.text ? plainText(f.text) : <code>{f.sentenceId}</code>}</p>
                 <p className="row fine">
                   <span className="chip">{t("insFlaggedBy", { n })}</span>
                   <span className="muted">{title(f.chapterId)} · {f.sentenceId}</span>
@@ -146,6 +158,7 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
           })}
         </ol>
       )}
+      <Pagination label={t("insConfusingTitle")} page={sentences.page} pageSize={PER_PAGE} total={data.flaggedSentences.length} onPage={sentences.setPage} />
     </section>
   );
 }
@@ -161,6 +174,8 @@ function QuestionCard({ classCode, q, onDone }: { classCode: string; q: Question
   const [msg, setMsg] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [qaOpen, setQaOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const [alt, setAlt] = useState("");
   const [answer, setAnswer] = useState("");
   const altRef = useRef<HTMLInputElement>(null);
@@ -196,16 +211,22 @@ function QuestionCard({ classCode, q, onDone }: { classCode: string; q: Question
       <p className="row fine"><span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("waiting")}</span><span className="muted">{fmtWhen(q.occurredAt)}</span></p>
       {q.replyText && <p className="muted">{t("insYourReply")} <span lang="und">{q.replyText}</span></p>}
       <ErrorAlert error={error} />
-      {teacher && (
+      {teacher && !open && (
+        <button type="button" className="small" aria-expanded="false" onClick={() => { setOpen(true); setTimeout(() => replyRef.current?.focus(), 0); }}>
+          {q.replied ? t("replyAgain") : t("reply")}<span className="sr-only">: {q.questionText}</span>
+        </button>
+      )}
+      {teacher && open && (
         <form onSubmit={send}>
           <Field id={`r-${q.eventId}`} label={t("replyLabel")}>
-            <textarea id={`r-${q.eventId}`} maxLength={1000} required value={text} lang="und" onChange={(e) => { setText(e.target.value); setMsg(""); }} />
+            <textarea ref={replyRef} id={`r-${q.eventId}`} maxLength={1000} required value={text} lang="und" onChange={(e) => { setText(e.target.value); setMsg(""); }} />
           </Field>
           {fromAi && <p className="chip warn" role="note">{t("insAiDraft")}{cites.length ? ` · ${t("insCites", { ids: cites.join(", ") })}` : ""}</p>}
           <div className="row">
             {q.chapterId && <button type="button" className="small" disabled={busy} onClick={() => void suggest()}>{busy ? t("mapRegenBusy") : t("insSuggestReply")}</button>}
             <button className="primary small" disabled={busy || !text.trim()}>{t("sendReply")}</button>
             {q.chapterId && <button type="button" className="small" aria-expanded={qaOpen} onClick={() => { setQaOpen(!qaOpen); setAnswer((a) => a || text || q.replyText || ""); setTimeout(() => altRef.current?.focus(), 0); }}>{t("insAddQa")}</button>}
+            <button type="button" className="small ghost" onClick={() => { setOpen(false); setQaOpen(false); }}>{t("close")}</button>
             <span role="status" className="muted"> {msg}</span>
           </div>
         </form>
@@ -239,16 +260,18 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
     return [...m.entries()].sort(([, a], [, b]) => Number(b.items.some((q) => !q.replied)) - Number(a.items.some((q) => !q.replied)) || b.items.length - a.items.length);
   }, [data.escalatedQuestions, title]);
   const waiting = data.escalatedQuestions.filter((q) => !q.replied).length;
+  const paged = usePaged(groups, PER_PAGE);
   return (
     <section aria-labelledby="in">
       <h2 id="in">{t("insAskedTitle")}</h2>
       <p className="hint">{t("insAskedHint", { n: waiting })}</p>
-      {groups.length === 0 ? <div className="card"><p>{t("noQuestions")}</p></div> : groups.map(([key, g]) => (
+      {groups.length === 0 ? <div className="card"><p>{t("noQuestions")}</p></div> : paged.visible.map(([key, g]) => (
         <section key={key} aria-label={g.label} className="ins-group">
           <h3>{g.label} <span className="muted fine">({g.items.length})</span></h3>
           <ul className="plain">{g.items.map((q) => <QuestionCard key={q.eventId} classCode={classCode} q={q} onDone={reload} />)}</ul>
         </section>
       ))}
+      <Pagination label={t("insAskedTitle")} page={paged.page} pageSize={PER_PAGE} total={groups.length} onPage={paged.setPage} />
     </section>
   );
 }
@@ -266,11 +289,11 @@ function InsightsView({ classCode }: { classCode: string }) {
   const [error, setError] = useState<unknown>(null);
   const [chapters, setChapters] = useState<ChapterProject[]>([]);
   const [lang, setLang] = useState("und");
+  const [className, setClassName] = useState(classCode);
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "help");
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   useEffect(() => {
     get<ChapterProject[]>(`/v1/classes/${classCode}/chapters`).then(setChapters).catch(() => setChapters([]));
-    get<{ language: string }>(`/v1/classes/${classCode}`).then((c) => setLang(c.language)).catch(() => undefined);
+    get<{ language: string; name: string }>(`/v1/classes/${classCode}`).then((c) => { setLang(c.language); setClassName(c.name); }).catch(() => undefined);
   }, [classCode]);
   const load = useCallback(() => get<Insights>(`/v1/classes/${classCode}/insights`).then(setData).catch(setError), [classCode]);
   useEffect(() => { void load(); }, [load]);
@@ -282,18 +305,9 @@ function InsightsView({ classCode }: { classCode: string }) {
     questions: data?.escalatedQuestions.filter((q) => !q.replied).length ?? 0,
   };
   const label: Record<Tab, string> = { help: t("insTabHelp"), confusing: t("insTabConfusing"), questions: t("insTabQuestions") };
-  const onTabKey = (e: React.KeyboardEvent) => {
-    const i = TABS.indexOf(tab);
-    const next = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(i + TABS.length - 1) % TABS.length] : e.key === "Home" ? TABS[0] : e.key === "End" ? TABS[TABS.length - 1] : null;
-    if (!next) return;
-    e.preventDefault();
-    setTab(next);
-    tabRefs.current[next]?.focus();
-  };
-
   return (
     <div className="page">
-      <p><Link href={`/classes/${classCode}`}>{t("backToClass")}</Link></p>
+      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { label: t("insightsTitle") }]} />
       <h1>{t("insightsTitle")}</h1>
       <ErrorAlert error={error} />
       {!data ? <Loading /> : (
@@ -305,14 +319,9 @@ function InsightsView({ classCode }: { classCode: string }) {
               {data.hiddenBelowFloor > 0 && <> {t("insHidden", { n: data.hiddenBelowFloor })}</>}
             </p>
           </div>
-          <div role="tablist" aria-label={t("insightsTitle")} className="tabs" onKeyDown={onTabKey}>
-            {TABS.map((x) => (
-              <button key={x} ref={(el) => { tabRefs.current[x] = el; }} role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls={`panel-${x}`} tabIndex={tab === x ? 0 : -1} onClick={() => setTab(x)}>
-                {label[x]}{counts[x] > 0 && <span className="chip small-chip">{counts[x]}</span>}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          <Tabs label={t("insightsTitle")} idBase="ins" value={tab} onChange={setTab}
+            tabs={TABS.map((x) => ({ id: x, label: label[x], count: counts[x] || undefined }))} />
+          <div role="tabpanel" id="ins-panel" aria-labelledby={`ins-tab-${tab}`}>
             {tab === "help" && <HelpTab classCode={classCode} data={data} title={title} reload={load} />}
             {tab === "confusing" && <ConfusingTab classCode={classCode} data={data} title={title} lang={lang} />}
             {tab === "questions" && <QuestionsTab classCode={classCode} data={data} title={title} reload={load} />}

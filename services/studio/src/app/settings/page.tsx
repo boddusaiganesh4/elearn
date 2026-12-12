@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import { Tabs } from "@/components/ui";
 import { t } from "@/i18n";
 import { Loading, fmtTime } from "@/components/common";
 import { PasswordForm } from "@/components/password";
@@ -19,18 +20,13 @@ export default function SettingsPage() {
 
 function Settings() {
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "account");
-  const current = tab;
   return (
     <div className="page page-narrow">
       <h1>{t("settingsTitle")}</h1>
-      <div role="tablist" aria-label={t("settingsTitle")} className="tabs">
-        {TABS.map((x) => (
-          <button key={x} role="tab" id={`st-${x}`} aria-selected={current === x} aria-controls={`sp-${x}`} onClick={() => setTab(x)}>{t(`settingsTab_${x}`)}</button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`sp-${current}`} aria-labelledby={`st-${current}`}>
-        {current === "account" && <Account />}
-        {current === "service" && <Service />}
+      <Tabs label={t("settingsTitle")} idBase="st" value={tab} onChange={setTab} tabs={TABS.map((x) => ({ id: x, label: t(`settingsTab_${x}`) }))} />
+      <div role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${tab}`}>
+        {tab === "account" && <Account />}
+        {tab === "service" && <Service />}
       </div>
     </div>
   );

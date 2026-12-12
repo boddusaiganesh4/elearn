@@ -51,9 +51,8 @@ export function Loading() {
 type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> & { length: number } }) => void) | null; onend: (() => void) | null; start(): void; stop(): void };
 type RecognitionCtor = new () => Recognition;
 
-/** Dictate button using the browser's SpeechRecognition; hidden where unsupported. Typing always works. */
-export function Dictate({ onText, lang }: { onText: (text: string) => void; lang: string }) {
-  const supported = useSyncExternalStore(
+function useDictationSupported() {
+  return useSyncExternalStore(
     () => () => {},
     () => {
       const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
@@ -61,6 +60,16 @@ export function Dictate({ onText, lang }: { onText: (text: string) => void; lang
     },
     () => false,
   );
+}
+
+/** The privacy notice for compact Dictate buttons, shown once above a list of them. */
+export function DictateNote() {
+  return useDictationSupported() ? <p id="dictate-note" className="hint">{t("dictateNote")}</p> : null;
+}
+
+/** Dictate button using the browser's SpeechRecognition; hidden where unsupported. Typing always works. */
+export function Dictate({ onText, lang, compact = false }: { onText: (text: string) => void; lang: string; compact?: boolean }) {
+  const supported = useDictationSupported();
   const [on, setOn] = useState(false);
   const rec = useRef<Recognition | null>(null);
   if (!supported) return null;
@@ -80,8 +89,8 @@ export function Dictate({ onText, lang }: { onText: (text: string) => void; lang
   };
   return (
     <span>
-      <button type="button" className="small" aria-pressed={on} onClick={toggle}>{on ? t("dictateStop") : t("dictate")}</button>
-      <span className="hint"> {t("dictateNote")}</span>
+      <button type="button" className="small" aria-pressed={on} aria-describedby={compact ? "dictate-note" : undefined} onClick={toggle}>{on ? t("dictateStop") : t("dictate")}</button>
+      {!compact && <span className="hint"> {t("dictateNote")}</span>}
     </span>
   );
 }

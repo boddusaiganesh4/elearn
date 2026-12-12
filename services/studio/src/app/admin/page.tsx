@@ -6,7 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field } from "@/components/common";
 import { DownloadButton } from "@/components/people";
-import { Avatar, MenuButton, Modal, ToastProvider, fullDate, relativeTime, useToast } from "@/components/ui";
+import { Avatar, MenuButton, Modal, Pagination, Tabs, ToastProvider, fullDate, relativeTime, useToast } from "@/components/ui";
 import { ApiProblem, del, get, messageOf, patch, post } from "@/lib/web/api";
 import { useMe, type ClassRole, type Role } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
@@ -22,10 +22,13 @@ type Status = "active" | "pending" | "disabled";
 type Sort = "name" | "role" | "last" | "created";
 
 const ROLES: Role[] = ["admin", "teacher", "reviewer", "student"];
-const ROLE_FILTERS = ["all", ...ROLES] as const;
+/** One tab per kind of account: everyone, the adults who run classes, and the learners. */
+const TABS = ["all", "staff", "students"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_ROLES: Record<Tab, readonly Role[]> = { all: ROLES, staff: ["admin", "teacher", "reviewer"], students: ["student"] };
 const STATUS_FILTERS = ["all", "active", "pending", "disabled"] as const;
 const SORTS: Sort[] = ["name", "role", "last", "created"];
-const PAGE_SIZE = 25;
+const PAGE_SIZES = [10, 25, 50, 100] as const;
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
 const statusOf = (p: Person): Status => (p.disabled ? "disabled" : p.mustChangePassword ? "pending" : "active");
@@ -125,11 +128,14 @@ function Accounts() {
   const [search, setSearch] = useState(params.get("q") ?? "");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const role = pick(params.get("role"), ROLE_FILTERS, "all");
+  const tab = pick(params.get("tab"), TABS, "all");
+  const role = pick(params.get("role"), ["all", ...TAB_ROLES[tab]] as const, "all");
+  const classCode = params.get("class") ?? "";
   const status = pick(params.get("status"), STATUS_FILTERS, "all");
   const sort = pick(params.get("sort"), SORTS, "name");
   const dir = params.get("dir") === "desc" ? "desc" : "asc";
   const page = Math.max(1, Number(params.get("page")) || 1);
+  const pageSize = Number(pick(params.get("size"), PAGE_SIZES.map(String), "25"));
 
   const load = useCallback(async () => {
     try {
@@ -149,7 +155,11 @@ function Accounts() {
 
   // Search is kept in the address bar (debounced) so a filtered view can be reloaded or shared.
   useEffect(() => {
-    const timer = setTimeout(() => setQuery({ q: search.trim() || null, page: null }), 250);
+    const timer = setTimeout(() => {
+      // Only a new search goes back to page 1; a reload keeps the page in the address.
+      const next = search.trim() || null;
+      if (next !== new URL(window.location.href).searchParams.get("q")) setQuery({ q: next, page: null });
+    }, 250);
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -166,22 +176,20 @@ function Accounts() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const counts = useMemo(() => {
-    const all = people ?? [];
-    return {
-      total: all.length,
-      admin: all.filter((p) => p.role === "admin").length,
-      staff: all.filter((p) => p.role === "teacher" || p.role === "reviewer").length,
-      student: all.filter((p) => p.role === "student").length,
-      pending: all.filter((p) => statusOf(p) === "pending").length,
-      disabled: all.filter((p) => p.disabled).length,
-    };
-  }, [people]);
+  const inTab = useMemo(() => (people ?? []).filter((p) => TAB_ROLES[tab].includes(p.role)), [people, tab]);
+  const counts = {
+    total: inTab.length,
+    active: inTab.filter((p) => statusOf(p) === "active").length,
+    pending: inTab.filter((p) => statusOf(p) === "pending").length,
+    disabled: inTab.filter((p) => p.disabled).length,
+  };
+  const tabCount = (x: Tab) => (people ? people.filter((p) => TAB_ROLES[x].includes(p.role)).length : undefined);
 
   const q = (params.get("q") ?? "").toLowerCase();
   const filtered = useMemo(() => {
-    const rows = (people ?? []).filter((p) =>
+    const rows = inTab.filter((p) =>
       (role === "all" || p.role === role) && (status === "all" || statusOf(p) === status)
+      && (!classCode || p.classes.some((c) => c.classCode === classCode))
       && (!q || p.name.toLowerCase().includes(q) || p.email.includes(q) || p.classes.some((c) => c.classCode.toLowerCase() === q)));
     const key = (p: Person): string | number =>
       sort === "name" ? p.name.toLowerCase() : sort === "role" ? ROLES.indexOf(p.role) : sort === "last" ? (p.lastSignInAt ? Date.parse(p.lastSignInAt) : 0) : Date.parse(p.createdAt);
@@ -190,12 +198,12 @@ function Accounts() {
       const c = x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name);
       return dir === "asc" ? c : -c;
     });
-  }, [people, role, status, q, sort, dir]);
+  }, [inTab, role, status, classCode, q, sort, dir]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  const filtersOn = role !== "all" || status !== "all" || !!q;
+  const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
+  const filtersOn = role !== "all" || status !== "all" || !!classCode || !!q;
   const selectedPeople = (people ?? []).filter((p) => selected.has(p.id));
   const selectable = (p: Person) => p.id !== me?.id;
 
@@ -203,10 +211,11 @@ function Accounts() {
     setQuery({ ...values, page: null });
     setSelected(new Set());
   };
+  const setTab = (x: Tab) => setFilter({ tab: x === "all" ? null : x, role: null, sort: null, dir: null });
   const sortBy = (s: Sort) => setQuery({ sort: s === "name" ? null : s, dir: sort === s && dir === "asc" ? "desc" : null });
   const clearFilters = () => {
     setSearch("");
-    setFilter({ role: null, status: null, q: null });
+    setFilter({ role: null, status: null, class: null, q: null });
   };
 
   const toggle = (id: string) => setSelected((s) => {
@@ -261,7 +270,7 @@ function Accounts() {
           <DownloadButton path="/v1/audit?format=csv&limit=5000" filename="activity.csv" />
           <button type="button" onClick={() => setDialog({ kind: "import" })}>{t("importCsv")}</button>
           <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>
-            <span aria-hidden="true">＋</span> {t("addPerson")}
+            <span aria-hidden="true">＋</span> {t(`addPerson_${tab}`)}
           </button>
         </div>
       </header>
@@ -274,21 +283,19 @@ function Accounts() {
         </section>
       ) : (
         <>
+          <Tabs label={t("accountKinds")} idBase="people" value={tab} onChange={setTab}
+            tabs={TABS.map((x) => ({ id: x, label: t(`tab_${x}`), count: tabCount(x) }))} />
+
+          <div role="tabpanel" id="people-panel" aria-labelledby={`people-tab-${tab}`}>
           <ul className="stat-row" aria-label={t("summary")}>
-            {([
-              ["total", counts.total, { role: null, status: null }],
-              ["admins", counts.admin, { role: "admin", status: null }],
-              ["staff", counts.staff, { role: "teacher", status: null }],
-              ["students", counts.student, { role: "student", status: null }],
-              ["pending", counts.pending, { role: null, status: "pending" }],
-              ["disabledCount", counts.disabled, { role: null, status: "disabled" }],
-            ] as const).map(([key, n, f]) => {
-              const on = (f.role ?? "all") === role && (f.status ?? "all") === status;
+            {(["total", "active", "pending", "disabled"] as const).map((key) => {
+              const value = key === "total" ? "all" : key;
+              const on = status === value;
               return (
                 <li key={key}>
-                  <button type="button" className={`stat ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setFilter(f)}>
-                    <span className="stat-n">{people ? n : "–"}</span>
-                    <span className="stat-l">{t(`stat_${key}` as Key)}</span>
+                  <button type="button" className={`stat ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setFilter({ status: value === "all" ? null : value })}>
+                    <span className="stat-n">{people ? counts[key] : "–"}</span>
+                    <span className="stat-l">{t(`stat_${key}`)}</span>
                   </button>
                 </li>
               );
@@ -305,14 +312,24 @@ function Accounts() {
                 <kbd className="keys-hint" aria-hidden="true">/</kbd>
               </div>
               <div className="filters">
-                <label className="sr-only" htmlFor="fr">{t("filterRole")}</label>
-                <select id="fr" value={role} onChange={(e) => setFilter({ role: e.target.value === "all" ? null : e.target.value })}>
-                  {ROLE_FILTERS.map((r) => <option key={r} value={r}>{r === "all" ? t("allRoles") : t(`role_${r}`)}</option>)}
-                </select>
-                <label className="sr-only" htmlFor="fs">{t("filterStatus")}</label>
-                <select id="fs" value={status} onChange={(e) => setFilter({ status: e.target.value === "all" ? null : e.target.value })}>
-                  {STATUS_FILTERS.map((s) => <option key={s} value={s}>{s === "all" ? t("allStatuses") : t(`status_${s}`)}</option>)}
-                </select>
+                {tab !== "students" && (
+                  <>
+                    <label className="sr-only" htmlFor="fr">{t("filterRole")}</label>
+                    <select id="fr" value={role} onChange={(e) => setFilter({ role: e.target.value === "all" ? null : e.target.value })}>
+                      <option value="all">{t("allRoles")}</option>
+                      {TAB_ROLES[tab].map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+                    </select>
+                  </>
+                )}
+                {classes.length > 0 && (
+                  <>
+                    <label className="sr-only" htmlFor="fc">{t("filterClass")}</label>
+                    <select id="fc" value={classCode} onChange={(e) => setFilter({ class: e.target.value || null })}>
+                      <option value="">{t("allClassesFilter")}</option>
+                      {classes.map((c) => <option key={c.classCode} value={c.classCode}>{c.name} · {c.classCode}</option>)}
+                    </select>
+                  </>
+                )}
                 {filtersOn && <button type="button" className="small ghost" onClick={clearFilters}>{t("clearFilters")}</button>}
               </div>
               <p className="result-count" role="status">{people ? t("resultCount", { n: filtered.length, total: counts.total }) : ""}</p>
@@ -344,13 +361,13 @@ function Accounts() {
                   <>
                     <h3>{t("noPeopleTitle")}</h3>
                     <p className="muted">{t("noPeopleHelp")}</p>
-                    <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>{t("addPerson")}</button>
+                    <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>{t(`addPerson_${tab}`)}</button>
                   </>
                 )}
               </div>
             ) : (
               <table className="people-table">
-                <caption className="sr-only">{t("peopleCaption", { from: (current - 1) * PAGE_SIZE + 1, to: (current - 1) * PAGE_SIZE + visible.length, n: filtered.length })}</caption>
+                <caption className="sr-only">{t("peopleCaption", { from: (current - 1) * pageSize + 1, to: (current - 1) * pageSize + visible.length, n: filtered.length })}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="col-check">
@@ -367,7 +384,7 @@ function Accounts() {
                       />
                     </th>
                     {sortHeader("name", t("colPerson"))}
-                    {sortHeader("role", t("role"))}
+                    {tab !== "students" && sortHeader("role", t("role"))}
                     <th scope="col">{t("colClasses")}</th>
                     <th scope="col">{t("status")}</th>
                     {sortHeader("last", t("colLastSignIn"), "col-hide-md")}
@@ -395,11 +412,11 @@ function Accounts() {
                             </div>
                           </div>
                         </th>
-                        <td data-label={t("role")}><span className={`role-badge role-${p.role}`}>{t(`role_${p.role}`)}</span></td>
+                        {tab !== "students" && <td data-label={t("role")}><span className={`role-badge role-${p.role}`}>{t(`role_${p.role}`)}</span></td>}
                         <td data-label={t("colClasses")}>
                           {p.role === "admin" ? <span className="muted fine">{t("allClasses")}</span> : p.classes.length === 0 ? <span className="muted fine">{t("noClasses")}</span> : (
                             <span className="class-chips">
-                              {p.classes.slice(0, 2).map((c) => <Link key={c.classCode} className="chip" href={`/classes/${c.classCode}/members`}>{classes.find((x) => x.classCode === c.classCode)?.name ?? c.classCode}</Link>)}
+                              {p.classes.slice(0, 2).map((c) => <Link key={c.classCode} className="chip" href={`/classes/${c.classCode}/members`} title={classes.find((x) => x.classCode === c.classCode)?.name}>{classes.find((x) => x.classCode === c.classCode)?.name ?? c.classCode}</Link>)}
                               {p.classes.length > 2 && <span className="chip" title={p.classes.slice(2).map((c) => c.classCode).join(", ")}>{t("plusN", { n: p.classes.length - 2 })}</span>}
                             </span>
                           )}
@@ -419,20 +436,20 @@ function Accounts() {
               </table>
             )}
 
-            {people && filtered.length > PAGE_SIZE && (
-              <nav className="pager" aria-label={t("pagination")}>
-                <span className="muted">{t("pageOf", { page: current, pages })}</span>
-                <button type="button" className="small" disabled={current <= 1} onClick={() => setQuery({ page: current - 1 <= 1 ? null : String(current - 1) })}>{t("previous")}</button>
-                <button type="button" className="small" disabled={current >= pages} onClick={() => setQuery({ page: String(current + 1) })}>{t("next")}</button>
-              </nav>
+            {people && (
+              <Pagination label={t("pagination")} page={current} pageSize={pageSize} total={filtered.length} sizes={PAGE_SIZES}
+                onPage={(p) => setQuery({ page: p <= 1 ? null : String(p) })}
+                onPageSize={(n) => setQuery({ size: n === 25 ? null : String(n), page: null })} />
             )}
           </section>
+          </div>
         </>
       )}
 
       {dialog?.kind === "add" && (
         <PersonDialog
           classes={classes}
+          defaultRole={tab === "students" ? "student" : "teacher"}
           onClose={() => setDialog(null)}
           onCreated={(made) => {
             void load();
@@ -535,15 +552,16 @@ async function syncClasses(email: string, userId: string, role: Role, have: stri
 
 // ---------------------------------------------------------------- add / edit
 
-function PersonDialog({ person, self, classes, onClose, onCreated, onSaved }: {
+function PersonDialog({ person, self, classes, defaultRole = "teacher", onClose, onCreated, onSaved }: {
   person?: Person;
+  defaultRole?: Role;
   self?: boolean;
   classes: ClassView[];
   onClose: () => void;
   onCreated?: (made: { name: string; email: string; role: Role; password: string }) => void;
   onSaved?: () => void;
 }) {
-  const [v, setV] = useState({ email: person?.email ?? "", name: person?.name ?? "", role: person?.role ?? ("teacher" as Role), password: "" });
+  const [v, setV] = useState({ email: person?.email ?? "", name: person?.name ?? "", role: person?.role ?? defaultRole, password: "" });
   const [ownPassword, setOwnPassword] = useState(false);
   const [inClasses, setInClasses] = useState<Set<string>>(new Set(person?.classes.map((c) => c.classCode) ?? []));
   const [error, setError] = useState<unknown>(null);

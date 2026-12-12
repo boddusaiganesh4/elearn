@@ -109,3 +109,14 @@ def test_slug_and_ulid_helpers():
     assert [unique_slug("Cell", taken), unique_slug("cell", taken)] == ["cell", "cell-2"]
     import re
     assert re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", new_ulid())
+
+
+def test_teacher_title_wins_over_the_source_heading():
+    block = {"kind": "text", "page": 1, "text": "A heading", "size": 18, "heading": 1}
+    body = {"kind": "text", "page": 1, "text": "Plants make their own food in their leaves.", "size": 11}
+    extracted = {"blocks": [block, body], "figures": [], "equations": []}
+    renamed = build_ids(extracted, "Fallback", "  Light and leaves ")
+    assert renamed["title"] == "Light and leaves" and renamed["titleSentenceId"] is None
+    same = build_ids(extracted, "Fallback", "a HEADING")
+    assert same["title"] == "A heading" and same["titleSentenceId"] == "p001.s01"
+    assert build_ids(extracted, "Fallback")["title"] == "A heading"

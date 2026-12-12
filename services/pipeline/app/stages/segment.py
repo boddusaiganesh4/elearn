@@ -51,7 +51,7 @@ def _merge(blocks: list[dict], body: float, levels: list[float]) -> list[dict]:
     return merged
 
 
-def build_ids(extracted: dict, fallback_title: str) -> dict:
+def build_ids(extracted: dict, fallback_title: str, title: str | None = None) -> dict:
     """Mint ids once. The result is saved as stage-ids.json and reused on re-runs."""
     blocks = extracted["blocks"]
     body = _body_size(blocks)
@@ -77,8 +77,12 @@ def build_ids(extracted: dict, fallback_title: str) -> dict:
         for k, s in enumerate(p["sentences"], start=1):
             s["id"] = sentence_id(pid, k)
     heading = next((p for p in paragraphs if p["kind"] == "heading"), None)
-    return {"title": heading["sentences"][0]["source"] if heading else fallback_title,
-            "titleSentenceId": heading["sentences"][0]["id"] if heading else None, "paragraphs": paragraphs,
+    first = heading["sentences"][0] if heading else None
+    name = nfc((title or "").strip())
+    if name and (first is None or first["source"].strip().casefold() != name.casefold()):
+        first = None  # the teacher's title differs from the heading, so it gets its own translation
+    return {"title": first["source"] if first else name or fallback_title,
+            "titleSentenceId": first["id"] if first else None, "paragraphs": paragraphs,
             "equations": extracted["equations"], "figures": extracted["figures"]}
 
 

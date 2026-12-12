@@ -5,7 +5,9 @@ import { use, useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
-import { get, post } from "@/lib/web/api";
+import { Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
+import { get, messageOf, post } from "@/lib/web/api";
+import { languageName } from "@/lib/languages";
 import type { ChapterProject, ChapterStatus, ClassView } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 
@@ -35,7 +37,7 @@ function ChapterCard({ classCode, c }: { classCode: string; c: ChapterProject })
   return (
     <li className="board-card">
       <Link href={`/classes/${classCode}/chapters/${c.chapterId}`}><strong>{c.title}</strong></Link>
-      <p className="row fine"><StatusChip status={c.status} />{c.publishedVersion ? <span className="chip">{t("versionN", { v: c.publishedVersion })}</span> : null}</p>
+      <p className="row fine">{!["approved", "built", "published"].includes(c.status) && <StatusChip status={c.status} />}{c.publishedVersion ? <span className="chip">{t("versionN", { v: c.publishedVersion })}</span> : null}</p>
       {job?.status === "running" && <p className="fine">{t("jobRunning", { stage: job.stage ? t(`stage_${job.stage}` as Key) : "", pct: job.percent ?? 0 })}</p>}
       {job?.status === "paused_quota" && <p className="fine chip warn">{t("jobPaused", { when: fmtWhen(job.resumesAt) })}</p>}
       {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
@@ -45,17 +47,120 @@ function ChapterCard({ classCode, c }: { classCode: string; c: ChapterProject })
 }
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+/** A long column shows its first few chapters and a button for the rest, so the board stays one screen tall. */
+const COLUMN_LIMIT = 5;
+
+function BoardColumn({ classCode, stage, list }: { classCode: string; stage: Stage; list: ChapterProject[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className={`board-col ${list.length ? "" : "is-empty"}`} aria-labelledby={`st-${stage}`}>
+      <h3 id={`st-${stage}`}>{t(STAGE_LABEL[stage])} <span className="count">{list.length}</span></h3>
+      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <ChapterCard key={c.chapterId} classCode={classCode} c={c} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
+      {list.length > COLUMN_LIMIT && (
+        <button type="button" className="small ghost board-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? t("showFewer") : t("showAllN", { n: list.length })}<span className="sr-only"> {t(STAGE_LABEL[stage])}</span>
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ShareCard({ cls }: { cls: ClassView }) {
+  const toast = useToast();
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(LEARNER_ORIGIN, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(""));
+  }, []);
+  const copy = (text: string) => void navigator.clipboard?.writeText(text).then(() => toast(t("copied")));
+  return (
+    <section className="card share-card" aria-labelledby="code-h">
+      <div className="share-text">
+        <h2 id="code-h">{t("shareTitle")}</h2>
+        <p className="muted">{t("classCodeHelp")}</p>
+        <dl className="share-list">
+          <div>
+            <dt>{t("classCode")}</dt>
+            <dd><code className="share-code" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</code>
+              <button type="button" className="small" onClick={() => copy(cls.classCode)}>{t("copy")}<span className="sr-only"> {t("classCode")}</span></button></dd>
+          </div>
+          <div>
+            <dt>{t("learnerApp")}</dt>
+            <dd><a href={LEARNER_ORIGIN} target="_blank" rel="noreferrer">{LEARNER_ORIGIN.replace(/^https?:\/\//, "")}</a>
+              <button type="button" className="small" onClick={() => copy(LEARNER_ORIGIN)}>{t("copy")}<span className="sr-only"> {t("learnerApp")}</span></button></dd>
+          </div>
+        </dl>
+        <Link className="btn" href={`/classes/${cls.classCode}/card`}>{t("cardLink")}</Link>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {qr && <img className="qr" src={qr} alt={t("qrAlt")} />}
+    </section>
+  );
+}
+
+function AddChapterDialog({ classCode, onClose, onAdded }: { classCode: string; onClose: () => void; onAdded: (title: string) => void }) {
+  const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await post(`/v1/classes/${classCode}/chapters`, {
+        chapterId: form.chapterId,
+        title: form.title,
+        license: form.restricted ? { name: "NCERT or other restricted material", redistributable: false } : { name: "Teacher-authored", redistributable: true },
+      });
+      onAdded(form.title);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open size="md" busy={busy} onClose={onClose} title={t("addChapter")} description={t("addChapterHelp")}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={busy}>{t("cancel")}</button>
+          <button type="submit" form="add-chapter" className="primary" disabled={busy || !form.title.trim() || !form.chapterId}>{busy ? t("working") : t("addChapter")}</button>
+        </>
+      }>
+      <form id="add-chapter" className="stack" onSubmit={(e) => void add(e)}>
+        {error ? <p className="notice bad" role="alert">{messageOf(error)}</p> : null}
+        <Field id="tt" label={t("chapterTitle")}>
+          <input id="tt" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value, chapterId: slugify(e.target.value) })} />
+        </Field>
+        <Field id="ti" label={t("chapterId")}>
+          <input id="ti" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.chapterId} onChange={(e) => setForm({ ...form, chapterId: e.target.value })} />
+        </Field>
+        <fieldset className="field" style={{ border: 0, padding: 0 }}>
+          <legend><strong>{t("licence")}</strong></legend>
+          <label className="check"><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
+          <label className="check"><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
+        </fieldset>
+        {form.restricted && <p className="notice" role="note">{t("licenceWarning")}</p>}
+      </form>
+    </Modal>
+  );
+}
 
 export default function ClassPage({ params }: { params: Promise<{ classCode: string }> }) {
   const { classCode } = use(params);
+  return <ToastProvider><ClassHome classCode={classCode} /></ToastProvider>;
+}
+
+function ClassHome({ classCode }: { classCode: string }) {
+  const toast = useToast();
   const canChange = classRoleOf(useMe(), classCode) === "teacher";
   const [cls, setCls] = useState<ClassView | null>(null);
   const [chapters, setChapters] = useState<ChapterProject[] | null>(null);
-  const [qr, setQr] = useState("");
+  const [students, setStudents] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<number | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
 
   const load = useCallback(async () => {
     try {
@@ -67,74 +172,49 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (canChange) get<Quota>("/v1/quota").then(setQuota).catch(() => setQuota(null)); }, [canChange]);
   useEffect(() => {
-    QRCode.toDataURL(LEARNER_ORIGIN, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(""));
+    get<{ role: string }[]>(`/v1/classes/${classCode}/members`).then((m) => setStudents(m.filter((x) => x.role === "student").length)).catch(() => setStudents(null));
   }, [classCode]);
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    try {
-      await post(`/v1/classes/${classCode}/chapters`, {
-        chapterId: form.chapterId,
-        title: form.title,
-        license: form.restricted ? { name: "NCERT or other restricted material", redistributable: false } : { name: "Teacher-authored", redistributable: true },
-      });
-      setForm({ title: "", chapterId: "", restricted: false });
-      setAdding(false);
-      await load();
-    } catch (err) { setError(err); }
-  }
+  useEffect(() => {
+    get<{ escalatedQuestions: { replied?: boolean }[] }>(`/v1/classes/${classCode}/insights`).then((i) => setWaiting(i.escalatedQuestions.filter((q) => !q.replied).length)).catch(() => setWaiting(null));
+  }, [classCode]);
 
   if (!cls) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
+  const published = chapters?.filter((c) => c.publishedVersion).length ?? 0;
   return (
     <div className="page">
-      <p><Link href="/">{t("navClasses")}</Link></p>
-      <h1>{cls.name}</h1>
-      <p className="muted">{cls.subject}, grade {cls.grade}, <span lang={cls.language}>{cls.language}</span></p>
-      <ErrorAlert error={error} />
-      <section className="card row" aria-labelledby="code-h" style={{ gap: 24 }}>
+      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: cls.name }]} />
+      <header className="page-head">
         <div>
-          <h2 id="code-h">{t("classCode")}</h2>
-          <p className="code-big" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</p>
-          <p className="muted">{t("classCodeHelp")}</p>
-          <div className="row">
-            <Link className="btn" href={`/classes/${classCode}/members`}>{t("manageMembers")}</Link>
-            <Link className="btn" href={`/classes/${classCode}/card`}>{t("cardLink")}</Link>
-          </div>
+          <h1>{cls.name}</h1>
+          <p className="row fine">
+            <span className="chip">{cls.subject}</span>
+            <span className="chip">{t("gradeN", { n: cls.grade })}</span>
+            <span className="chip">{languageName(cls.language)}</span>
+            {cls.teacherName && <span className="muted">{cls.teacherName}</span>}
+          </p>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {qr && <img className="qr" src={qr} alt={t("qrAlt")} />}
-      </section>
+      </header>
+      <ErrorAlert error={error} />
 
-      <div className="grid" style={{ marginBottom: 16 }}>
-        <Link className="tile" href={`/classes/${classCode}/insights`}><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsDesc")}</span></Link>
-        <Link className="tile" href={`/classes/${classCode}/members`}><strong>{t("membersTitle")}</strong><span className="muted">{t("membersDesc")}</span></Link>
-        <Link className="tile" href="/commons"><strong>{t("commonsTile")}</strong><span className="chip warn">{t("commonsDesc")}</span></Link>
-      </div>
+      <ul className="nav-cards">
+        <li><Link className="tile" href={`/classes/${classCode}/members`}>
+          <span className="stat-n">{students ?? "–"}</span><strong>{t("membersTitle")}</strong><span className="muted">{t("membersTileDesc")}</span>
+        </Link></li>
+        <li><Link className="tile" href={`/classes/${classCode}/insights`}>
+          <span className="stat-n">{waiting ?? "–"}</span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
+        </Link></li>
+        <li><Link className="tile" href="/commons">
+          <span className="chip warn">{t("commonsDesc")}</span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
+        </Link></li>
+      </ul>
 
-      <section aria-labelledby="ch-h">
+      <section aria-labelledby="ch-h" className="chapters-section">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2 id="ch-h">{t("chapters")}</h2>
-          {canChange && <button className="primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>{t("addChapter")}</button>}
+          <h2 id="ch-h">{t("chapters")} {chapters && chapters.length > 0 && <span className="muted fine">{t("publishedOf", { n: published, total: chapters.length })}</span>}</h2>
+          {canChange && <button type="button" className="primary" onClick={() => setAdding(true)}><span aria-hidden="true">＋</span> {t("addChapter")}</button>}
         </div>
-        {adding && canChange && (
-          <form className="card" onSubmit={add}>
-            <Field id="tt" label={t("chapterTitle")}>
-              <input id="tt" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value, chapterId: slugify(e.target.value) })} />
-            </Field>
-            <Field id="ti" label={t("chapterId")}>
-              <input id="ti" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.chapterId} onChange={(e) => setForm({ ...form, chapterId: e.target.value })} />
-            </Field>
-            <fieldset className="field" style={{ border: 0, padding: 0 }}>
-              <legend><strong>{t("licence")}</strong></legend>
-              <label><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
-              <label><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
-            </fieldset>
-            {form.restricted && <p className="notice" role="note">{t("licenceWarning")}</p>}
-            <button className="primary">{t("addChapter")}</button>
-          </form>
-        )}
-        {chapters === null ? <Loading /> : chapters.length === 0 ? <div className="card"><p>{t("chaptersEmpty")}</p></div> : (
+        {chapters === null ? <Loading /> : chapters.length === 0 ? <div className="card empty-state"><p>{t("chaptersEmpty")}</p></div> : (
           <>
             {quota && (
               <p className={quota.paused ? "notice" : "hint"} role="note">
@@ -142,19 +222,17 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
               </p>
             )}
             <div className="board">
-              {STAGES.map((s) => {
-                const list = chapters.filter((c) => stageOf(c) === s);
-                return (
-                  <section key={s} className="board-col" aria-labelledby={`st-${s}`}>
-                    <h3 id={`st-${s}`}>{t(STAGE_LABEL[s])} <span className="muted">({list.length})</span></h3>
-                    {list.length ? <ul className="plain board-list">{list.map((c) => <ChapterCard key={c.chapterId} classCode={classCode} c={c} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
-                  </section>
-                );
-              })}
+              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} stage={s} list={chapters.filter((c) => stageOf(c) === s)} />)}
             </div>
           </>
         )}
       </section>
+
+      <ShareCard cls={cls} />
+
+      {adding && canChange && (
+        <AddChapterDialog classCode={classCode} onClose={() => setAdding(false)} onAdded={(title) => { setAdding(false); toast(t("chapterAdded", { title })); void load(); }} />
+      )}
     </div>
   );
 }

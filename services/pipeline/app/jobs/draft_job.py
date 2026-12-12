@@ -34,7 +34,7 @@ def run_draft(ctx: JobContext) -> None:
     if not any(b["text"].strip() or b["kind"] == "figure" for b in extracted["blocks"]):
         raise JobFailure("validation_failed", "No text could be read from the source. Try a clearer file or paste the text.")
     ctx.progress("ids", 15)
-    ids = ctx.stage("ids", lambda: build_ids(nfc_deep(extracted), _humanise(chapter_id)))
+    ids = ctx.stage("ids", lambda: build_ids(nfc_deep(extracted), _humanise(chapter_id), req.get("title")))
     ctx.progress("translate", 25)
     translated = ctx.stage("translate", lambda: _translate(ctx, ids, meta, language, chapter_id, locked))
     ctx.progress("verify", 60)

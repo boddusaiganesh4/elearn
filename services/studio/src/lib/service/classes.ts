@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
-import { desc, eq, inArray } from "drizzle-orm";
+import { count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { classes, classMembers } from "@/db/schema";
+import { chapters, classes, classMembers } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
@@ -66,12 +66,27 @@ export async function createClass(input: CreateInput, actor?: Actor): Promise<Cl
   return toView(row);
 }
 
+/** How many people and chapters each class holds, for the classes list. */
+async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassView[]> {
+  if (!rows.length) return [];
+  const codes = rows.map((r) => r.classCode);
+  const members = await db.select({ classCode: classMembers.classCode, role: classMembers.role, n: count() })
+    .from(classMembers).where(inArray(classMembers.classCode, codes)).groupBy(classMembers.classCode, classMembers.role);
+  // count(column) skips nulls, so `published` counts the chapters that have a live version.
+  const work = await db.select({ classCode: chapters.classCode, n: count(), published: count(chapters.publishedVersion) })
+    .from(chapters).where(inArray(chapters.classCode, codes)).groupBy(chapters.classCode);
+  const byClass = new Map(codes.map((c) => [c, { students: 0, staff: 0, chapters: 0, published: 0 }]));
+  for (const m of members) byClass.get(m.classCode)![m.role === "student" ? "students" : "staff"] += m.n;
+  for (const w of work) Object.assign(byClass.get(w.classCode)!, { chapters: w.n, published: w.published });
+  return rows.map((r) => ({ ...toView(r), counts: byClass.get(r.classCode) }));
+}
+
 /** Admins see every class; teachers and reviewers see the classes they are staff of. */
 export async function listClasses(actor?: Actor): Promise<ClassView[]> {
-  if (!actor || actor.role === "admin") return (await db.select().from(classes).orderBy(desc(classes.createdAt))).map(toView);
+  if (!actor || actor.role === "admin") return withCounts(await db.select().from(classes).orderBy(desc(classes.createdAt)));
   const mine = (await db.select({ c: classMembers.classCode }).from(classMembers).where(eq(classMembers.userId, actor.userId))).map((r) => r.c);
   if (!mine.length) return [];
-  return (await db.select().from(classes).where(inArray(classes.classCode, mine)).orderBy(desc(classes.createdAt))).map(toView);
+  return withCounts(await db.select().from(classes).where(inArray(classes.classCode, mine)).orderBy(desc(classes.createdAt)));
 }
 
 export async function getClassRow(classCode: string) {

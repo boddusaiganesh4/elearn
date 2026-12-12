@@ -46,6 +46,8 @@ export type ClassView = {
   language: string;
   teacherName?: string;
   createdAt: string;
+  /** Sent by the classes list only. */
+  counts?: { students: number; staff: number; chapters: number; published: number };
 };
 
 /** Sentence texts of one earlier draft revision (the AI draft or the last published one), for the review canvas diff. */
