@@ -12,6 +12,7 @@ import { useModKey } from "@/components/TopbarTools";
 import { useOverview } from "@/lib/web/overview";
 import { get, messageOf, post } from "@/lib/web/api";
 import { LANGUAGES, languageName } from "@/lib/languages";
+import { PendingNotice } from "@/components/PendingLesson";
 import type { ClassView } from "@/lib/types";
 import { useMe } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
@@ -99,6 +100,7 @@ function Classes() {
           {canCreate && newButton}
         </div>
       </header>
+      <PendingNotice text="pendingAfterSignIn" />
       <ErrorAlert error={error} />
 
       {list === null ? (error ? <button type="button" onClick={() => void load()}>{t("tryAgain")}</button> : <Loading />) : list.length === 0 ? (

@@ -553,9 +553,10 @@ test("forgot password: the request never says whether the account exists, and th
 });
 
 test("brand name comes from brand.json", async ({ page }) => {
-  const brand = JSON.parse(readFileSync("../../contracts/brand.json", "utf-8")) as { name: string };
+  const brand = JSON.parse(readFileSync("../../contracts/brand.json", "utf-8")) as { name: string; badge: string };
   await page.goto("/");
-  await expect(page.locator(".brand")).toHaveText(brand.name);
+  await expect(page.locator(".brand")).toHaveText(brand.name + brand.badge);
+  await expect(page.locator(".brand")).toHaveAccessibleName(brand.name);
 });
 
 test("daily review offline: flashcards, quiz with misconception notes, map memory test; no new network calls (plan 6.1)", async ({ page, context }) => {

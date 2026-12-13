@@ -11,7 +11,7 @@ export const OverviewContext = createContext<OverviewState>({ data: null, reload
 /** Loaded by the Shell and refreshed on every page change. */
 export const useOverview = () => useContext(OverviewContext);
 
-export type AttentionKind = "questions" | "failed" | "review" | "approved" | "built" | "working" | "accounts";
+export type AttentionKind = "questions" | "failed" | "review" | "approved" | "built" | "working" | "accounts" | "messages";
 export type Attention = { key: string; kind: AttentionKind; tone: "bad" | "todo" | "work"; title: string; detail: string; href: string };
 
 /** What is waiting for the person, most urgent first. The bell and the dashboard show the same list. */
@@ -32,6 +32,9 @@ export function attentionItems(data: Overview | null): Attention[] {
   }
   if (data.pendingAccounts) {
     out.push({ key: "accounts", rank: 1, kind: "accounts", tone: "todo", title: t("needAccounts", { n: data.pendingAccounts }), detail: t("needAccountsDetail"), href: "/admin?status=waiting" });
+  }
+  if (data.newMessages) {
+    out.push({ key: "messages", rank: 2, kind: "messages", tone: "todo", title: t("needMessages", { n: data.newMessages }), detail: t("needMessagesDetail"), href: "/admin/messages" });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }

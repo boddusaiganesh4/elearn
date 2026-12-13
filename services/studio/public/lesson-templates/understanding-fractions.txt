@@ -1,0 +1,19 @@
+# Understanding Fractions
+
+A fraction is a part of a whole. Cut a roti into four equal pieces and take one. You have one fourth of the roti, written as 1/4.
+
+## The two numbers
+
+The number below the line is the denominator. It tells how many equal parts the whole is cut into. The number above the line is the numerator. It tells how many of those parts we take. In 3/4 the whole has four parts and we take three.
+
+## Same amount, different names
+
+If you cut the roti into eight equal pieces and take two, you have the same amount as one piece out of four. So 2/8 is equal to 1/4. Fractions like these are called equivalent fractions. Multiply or divide the top and the bottom by the same number and the value stays the same.
+
+## Adding fractions
+
+When the denominators are the same, add the numerators. For example, 1/5 plus 2/5 is 3/5. When they are different, first change them to the same denominator. To add 1/2 and 1/4, write 1/2 as 2/4. Then 2/4 plus 1/4 is 3/4.
+
+## Try it yourself
+
+Fold a square of paper into halves, then quarters, then eighths. Colour three of the eighths. How much of the paper is not coloured?

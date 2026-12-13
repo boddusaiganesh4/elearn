@@ -1,6 +1,6 @@
 import { and, count, countDistinct, desc, eq, inArray, isNull, min, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, chapters, classMembers, events, replies, users } from "@/db/schema";
+import { audit, chapters, classMembers, events, inquiries, replies, users } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { listClasses } from "@/lib/service/classes";
 import type { ChapterStatus, Overview } from "@/lib/types";
@@ -17,7 +17,11 @@ export async function overview(actor: Actor): Promise<Overview> {
   // People who signed up themselves wait for the admin: show the admin how many.
   const [unverified] = actor.role === "admin"
     ? await db.select({ n: count() }).from(users).where(and(eq(users.approved, false), isNull(users.disabledAt))) : [];
-  const pendingAccounts = unverified?.n ? { pendingAccounts: unverified.n } : {};
+  const [unread] = actor.role === "admin" ? await db.select({ n: count() }).from(inquiries).where(isNull(inquiries.handledAt)) : [];
+  const pendingAccounts = {
+    ...(unverified?.n ? { pendingAccounts: unverified.n } : {}),
+    ...(unread?.n ? { newMessages: unread.n } : {}),
+  };
   if (!codes.length) return { classes: list, students: 0, newStudents: 0, collaborators: 0, chapters: [], waitingQuestions: [], activity: [], ...pendingAccounts };
 
   const [students] = await db.select({ n: countDistinct(classMembers.userId) }).from(classMembers)

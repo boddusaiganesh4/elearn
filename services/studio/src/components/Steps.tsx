@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
 import { Dictate, ErrorAlert, fmtTime } from "@/components/common";
+import { usePendingLesson } from "@/components/PendingLesson";
 import { ApiProblem } from "@/lib/web/api";
 import type { JobView, ProblemBody } from "@/lib/types";
 
@@ -40,6 +41,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
   const [paste, setPaste] = useState("");
   const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const { pending, discard } = usePendingLesson();
 
   const generate = canGenerate && count > 0 && !regenerate
     ? <button className="primary" onClick={() => void onGenerate(false).catch(setError)}>{t("generate")}</button>
@@ -52,6 +54,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
     try {
       setPct(0);
       await upload(`${basePath}/sources`, file, setPct);
+      if (file === pending?.file) discard();
       setNote(t("sourceAdded"));
       if (input.current) input.current.value = "";
       setPaste("");
@@ -72,6 +75,13 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
       )}
       {canAdd && (
         <>
+          {pending?.file && (
+            <div className="notice pending-lesson">
+              <span>{t("pendingFile", { name: pending.file.name })}</span>
+              <button type="button" className="primary small" disabled={pct !== null} onClick={() => void send(pending.file!)}>{t("pendingUpload")}</button>
+              <button type="button" className="small" onClick={discard}>{t("pendingDiscard")}</button>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="file">{t("uploadFile")}</label>
             <input id="file" ref={input} type="file" accept="application/pdf,.pdf,text/plain" aria-describedby="limit" />

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.5.0
+  version: 2.6.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -1137,6 +1137,78 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AdminPasswordResult' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/public/contact:
+    post:
+      tags: [accounts]
+      operationId: contact
+      security: []
+      summary: >-
+        The contact form of the public pages. Needs X-Studio-Client: web. Saved for the school admin (and emailed to them
+        when mail is set up). A filled `website` field (hidden from people) is accepted and thrown away.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, topic, message]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                school: { type: string, maxLength: 200 }
+                topic: { type: string, enum: [rollout, pricing, privacy, help, other] }
+                message: { type: string, minLength: 10, maxLength: 4000 }
+                website: { type: string }
+      responses:
+        '204': { description: Received }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/inquiries:
+    get:
+      tags: [accounts]
+      operationId: listInquiries
+      summary: Admins only. Contact-page messages, newest first (at most 500).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inquiries]
+                properties:
+                  inquiries: { type: array, items: { $ref: '#/components/schemas/Inquiry' } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/inquiries/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [accounts]
+      operationId: updateInquiry
+      summary: Admins only. Mark a message as handled or new again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [handled]
+              properties:
+                handled: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inquiry' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [accounts]
+      operationId: deleteInquiry
+      summary: Admins only. Delete a message for good.
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -1159,6 +1231,18 @@ components:
         application/problem+json:
           schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
   schemas:
+    Inquiry:
+      type: object
+      required: [id, name, email, topic, message, createdAt, handled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        school: { type: string }
+        topic: { type: string, enum: [rollout, pricing, privacy, help, other] }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        handled: { type: boolean }
     CreateClass:
       type: object
       required: [name, subject, grade, language]
@@ -1212,6 +1296,7 @@ components:
         students: { type: integer, minimum: 0, description: Distinct students across those classes. }
         newStudents: { type: integer, minimum: 0, description: Students who first joined one of them in the last seven days. }
         pendingAccounts: { type: integer, minimum: 1, description: Admins only. Self-made accounts waiting to be verified. }
+        newMessages: { type: integer, minimum: 1, description: Admins only. Contact-page messages not yet handled. }
         collaborators: { type: integer, minimum: 0, description: Distinct other teachers and reviewers in those classes. }
         chapters:
           type: array

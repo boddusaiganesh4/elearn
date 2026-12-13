@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type Key } from "@/i18n";
 import { AuthCard } from "@/components/AuthLayout";
+import { PendingNotice } from "@/components/PendingLesson";
 import { Divider, LegalDialog, PasswordInput, SocialButtons, StrengthMeter, useAuthConfig, type Provider } from "@/components/AuthParts";
 import { ErrorAlert, Field } from "@/components/common";
 import { Icon, type IconName } from "@/components/icons";
@@ -75,6 +76,7 @@ export default function Register() {
 
   return (
     <AuthCard strip={t("registerStrip")} badge={t("registerBadge")} title={t("registerHeading")} help={pending ? t("registerFinishSub") : t("registerSub")}>
+      <PendingNotice text="pendingBeforeSignIn" />
       <ErrorAlert error={error} />
       {!pending && (
         <>

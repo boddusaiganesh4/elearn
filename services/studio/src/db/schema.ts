@@ -206,3 +206,15 @@ export const authFlows = pgTable("studio_auth_flows", {
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+/** Messages sent from the public contact page. Admins read and clear them. */
+export const inquiries = pgTable("studio_inquiries", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  school: text("school"),
+  topic: text("topic").notNull(),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  handledAt: timestamp("handled_at", { withTimezone: true }),
+});

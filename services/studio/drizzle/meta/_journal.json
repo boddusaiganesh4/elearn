@@ -43,6 +43,13 @@
       "when": 1797073611290,
       "tag": "0005_self_signup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797076812224,
+      "tag": "0006_inquiries",
+      "breakpoints": true
     }
   ]
 }

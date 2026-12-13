@@ -178,7 +178,8 @@ fieldset.card > legend + * { clear: both; }
 .icon { flex: none; vertical-align: -0.2em; }
 .topbar { box-shadow: var(--elev-1); backdrop-filter: saturate(1.4) blur(10px); background: color-mix(in srgb, var(--surface) 92%, transparent); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); letter-spacing: -0.01em; }
-.brand-mark { border-radius: 9px; box-shadow: var(--elev-1); }
+.brand-mark { flex: none; }
+.ai-badge { padding: 0 0.4em; border-radius: 0.4em; background: linear-gradient(110deg, #3559d8, #8b4fd8); color: #fff; font-size: 0.62em; font-style: normal; line-height: 1.6; }
 .nav-link { min-height: 40px; min-width: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text2); font-weight: 600; cursor: pointer; }
 .nav-link:hover { background: var(--subtle); color: var(--text); }
 .net::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-inline-end: 8px; }

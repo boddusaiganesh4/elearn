@@ -2,6 +2,13 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.6.0 (2026-12-12), public pages and contact form (studio-api.yaml)
+
+Additive.
+
+- `POST /v1/public/contact`, `GET /v1/inquiries`, `PATCH|DELETE /v1/inquiries/{id}` (admins), `Overview.newMessages`.
+- `brand.json`: new `badge` ("AI") beside the name; the tagline is now "The AI Classroom Platform".
+
 ## Studio API 2.5.0 (2026-12-12), sign-up and Google or Microsoft sign-in (studio-api.yaml)
 
 Additive.

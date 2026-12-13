@@ -518,6 +518,7 @@ html::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 4px; bac
 .side-brand p { margin: 16px 0 0; color: var(--text-2); font-size: 0.875rem; line-height: 1.6; }
 .brand { display: inline-flex; align-items: center; gap: 14px; font-weight: 700; font-size: 1.4rem; text-decoration: none; color: var(--text); }
 .brand-mark { flex: none; }
+.ai-badge { display: inline-block; margin-left: 4px; padding: 0 0.45em; border-radius: 0.4em; background: linear-gradient(110deg, #3559d8, #8b4fd8); color: #fff; font-size: 0.68em; font-style: normal; font-weight: 700; line-height: 1.5; vertical-align: 0.1em; }
 .side-nav { list-style: none; margin: 0; padding: 16px; display: grid; gap: 6px; }
 .side-nav a { position: relative; display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 16px; border-radius: 10px; color: var(--text); text-decoration: none; font-weight: 500; }
 .side-nav a:hover { background: var(--subtle); }
@@ -746,3 +747,8 @@ button.primary.create:hover:not(:disabled) { background: linear-gradient(135deg,
   .bar-rows li { grid-template-columns: minmax(0, 1fr) auto; }
   .bar-rows .meter { grid-column: 1 / -1; grid-row: 2; }
 }
+.messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.messages h2 { margin: 0; font-size: 1.05rem; }
+.message-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pending-lesson { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pending-lesson > span { flex: 1; min-width: 200px; }

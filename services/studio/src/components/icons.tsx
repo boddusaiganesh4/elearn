@@ -60,13 +60,4 @@ export function Icon({ name, size = 20, className }: { name: IconName; size?: nu
 }
 
 /** The studio's mark: an open cube, in the brand's indigo. */
-export function BrandMark({ size = 40 }: { size?: number }) {
-  return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <path d="M20 2 36 11v18L20 38 4 29V11Z" fill="#3b45c9" />
-      <path d="M20 2 36 11 20 20 4 11Z" fill="#6c74e8" />
-      <path d="M20 20v18L4 29V11Z" fill="#4c55da" />
-      <path d="M13 16.500 25 23.500v5L13 21.500ZM25 14l4 2.300-9 5.200-4-2.300Z" fill="#fff" />
-    </svg>
-  );
-}
+export { LogoMark as BrandMark } from "@/components/Logo";

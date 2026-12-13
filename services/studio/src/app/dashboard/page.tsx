@@ -30,6 +30,7 @@ const NEEDS: Record<AttentionKind, { tag: Key; action: Key }> = {
   built: { tag: "tagBuilt", action: "actPublish" },
   working: { tag: "tagWorking", action: "actWatch" },
   accounts: { tag: "tagVerify", action: "actVerify" },
+  messages: { tag: "tagMessage", action: "actRead" },
 };
 
 const FILTERS = {

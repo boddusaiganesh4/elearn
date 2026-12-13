@@ -279,6 +279,7 @@ function Accounts() {
         </div>
         <div className="row">
           <DownloadButton path="/v1/audit?format=csv&limit=5000" filename="activity.csv" />
+          <Link className="btn" href="/admin/messages">{t("messagesLink")}</Link>
           <button type="button" onClick={() => setDialog({ kind: "import" })}>{t("importCsv")}</button>
           <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>
             <span aria-hidden="true">＋</span> {t(`addPerson_${tab}`)}

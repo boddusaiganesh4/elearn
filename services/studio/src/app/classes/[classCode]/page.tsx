@@ -10,6 +10,7 @@ import { Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
 import { get, messageOf, post } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { Icon } from "@/components/icons";
+import { clearPending, pendingTitle, readPending } from "@/lib/web/pendingLesson";
 import { classTone, subjectIcon } from "@/lib/web/classTheme";
 import type { ChapterProject, ChapterStatus, ClassView } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
@@ -106,6 +107,17 @@ function AddChapterDialog({ classCode, onClose, onAdded }: { classCode: string; 
   const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [fileWaiting, setFileWaiting] = useState(false);
+
+  // A lesson started on the home page fills in the title; its file is offered on the chapter's upload step.
+  useEffect(() => {
+    void readPending().then((p) => {
+      const title = p ? pendingTitle(p) : "";
+      if (!p || !title) return;
+      setFileWaiting(!!p.file);
+      setForm((f) => (f.title ? f : { ...f, title, chapterId: slugify(title) }));
+    });
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -117,6 +129,7 @@ function AddChapterDialog({ classCode, onClose, onAdded }: { classCode: string; 
         title: form.title,
         license: form.restricted ? { name: "NCERT or other restricted material", redistributable: false } : { name: "Teacher-authored", redistributable: true },
       });
+      if (!fileWaiting) void clearPending();
       onAdded(form.title);
     } catch (err) {
       setError(err);

@@ -17,7 +17,8 @@ export type Actor = { userId: string; name: string; email: string; role: Role; v
 
 export const PUBLIC_ACTOR: Actor = { userId: "public", name: "", email: "", role: "reviewer", via: "public" };
 
-export const SESSION_COOKIE = "alp_studio_session";
+import { SESSION_COOKIE } from "./cookie";
+export { SESSION_COOKIE };
 /** Cookie-authenticated writes must carry this header. Browsers cannot add it cross-site without a CORS preflight we never allow. */
 export const CLIENT_HEADER = "x-studio-client";
 

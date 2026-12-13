@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { HeroArt } from "@/components/HeroArt";
 import { BrandMark, Icon } from "@/components/icons";
@@ -54,16 +55,16 @@ function HelpCenter() {
   );
 }
 
-function Frame({ brand, children }: { brand: { name: string; tagline: string }; children: React.ReactNode }) {
+function Frame({ brand, children }: { brand: { name: string; badge: string; tagline: string }; children: React.ReactNode }) {
   const t = useT();
   const { locale } = useLocale();
   return (
     <div className="auth" lang={locale}>
       <header className="auth-top">
-        <span className="auth-brand">
+        <Link className="auth-brand" href="/welcome">
           <BrandMark size={44} />
-          <span><strong lang="en">{brand.name}</strong><small>{locale === "en" ? brand.tagline : t("authTagline")}</small></span>
-        </span>
+          <span><strong lang="en">{brand.name} <em className="ai-badge">{brand.badge}</em></strong><small>{locale === "en" ? brand.tagline : t("authTagline")}</small></span>
+        </Link>
         <span className="auth-tools">
           <LanguagePicker />
           <HelpCenter />
@@ -86,7 +87,7 @@ function Frame({ brand, children }: { brand: { name: string; tagline: string }; 
 }
 
 /** The frame of the signed-out pages: the form on the left, what eLearn does on the right. */
-export function AuthLayout(props: { brand: { name: string; tagline: string }; children: React.ReactNode }) {
+export function AuthLayout(props: { brand: { name: string; badge: string; tagline: string }; children: React.ReactNode }) {
   return <LocaleProvider><Frame {...props} /></LocaleProvider>;
 }
 

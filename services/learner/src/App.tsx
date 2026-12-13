@@ -77,7 +77,7 @@ function Shell() {
         {t("nav.skip")}
       </a>
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}</button>
+        <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></button>
         <nav aria-label={t("nav.label")} className="topnav">
           {joined && <button type="button" className="nav-link" aria-current={route.name === "home" ? "page" : undefined} onClick={() => go("/")}>{t("nav.home")}</button>}
           {joined && <button type="button" className="nav-link" aria-current={route.name === "progress" ? "page" : undefined} onClick={() => go("/progress")}>{t("nav.progress")}</button>}

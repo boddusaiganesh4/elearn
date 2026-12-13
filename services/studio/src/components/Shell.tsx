@@ -12,12 +12,13 @@ import { PasswordForm } from "@/components/password";
 import { AuthLayout } from "@/components/AuthLayout";
 import { clearAllUndo } from "@/lib/web/review";
 import { BrandMark, Icon, type IconName } from "@/components/icons";
+import { isSitePath } from "@/content/nav";
 import { GlobalSearch, Help, Notifications } from "@/components/TopbarTools";
 import { Avatar } from "@/components/ui";
 
 const OPEN_PATHS = ["/login", "/register", "/reset"];
 
-type Brand = { name: string; tagline: string };
+type Brand = { name: string; badge: string; tagline: string };
 
 function NavLinks({ admin, classes, onGo }: { admin: boolean; classes?: number; onGo?: () => void }) {
   const path = usePathname();
@@ -50,7 +51,7 @@ function BrandBlock({ brand, onGo }: { brand: Brand; onGo?: () => void }) {
     <div className="side-brand">
       <Link href="/" className="brand" onClick={onGo}>
         <BrandMark />
-        <span>{brand.name}</span>
+        <span>{brand.name} <em className="ai-badge">{brand.badge}</em></span>
       </Link>
       <p>{brand.tagline}</p>
     </div>
@@ -66,16 +67,17 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
   const drawer = useRef<HTMLDialogElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const open = OPEN_PATHS.includes(path);
+  const site = isSitePath(path); // the public pages have their own frame and ask nothing about who is signed in
   const ready = !!me && !me.mustChangePassword && me.role !== "student";
 
   useEffect(() => {
-    if (open) return;
+    if (open || site) return;
     // A 401 here sends the browser to /login (see api()).
     get<Me>("/v1/me").then(setMe).catch(() => undefined);
-  }, [open, path]);
+  }, [open, site, path]);
 
   const reload = useCallback(() => void get<Overview>("/v1/overview").then(setOverview).catch(() => undefined), []);
-  useEffect(() => { if (ready && !open) reload(); }, [ready, open, path, reload]);
+  useEffect(() => { if (ready && !open && !site) reload(); }, [ready, open, site, path, reload]);
 
   useEffect(() => {
     const d = drawer.current;
@@ -111,6 +113,8 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
   );
 
   const admin = me?.role === "admin";
+
+  if (site) return <>{children}</>;
 
   return (
     <MeContext.Provider value={me}>

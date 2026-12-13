@@ -84,6 +84,8 @@ export type Overview = {
   students: number;
   /** Admins only: people who signed up themselves and wait to be verified. */
   pendingAccounts?: number;
+  /** Admins only: contact-page messages not yet marked as handled. */
+  newMessages?: number;
   /** Students who joined these classes in the last seven days. */
   newStudents: number;
   /** Distinct teachers and reviewers in those classes, not counting the person asking. */

@@ -1,7 +1,7 @@
 /* Signed-out pages: the form on the left and the picture on the right, on one background that flows from light to dark. */
 .auth { min-height: 100dvh; display: flex; flex-direction: column; --auth-inset: clamp(16px, 12.5vw - 8px, 340px); --auth-accent: #4338ca; }
 .auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding: 12px var(--auth-inset); background: var(--surface); border-bottom: 1px solid var(--border); }
-.auth-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.auth-brand { display: flex; align-items: center; gap: 14px; min-width: 0; color: var(--text); text-decoration: none; }
 .auth-brand > span { display: grid; min-width: 0; }
 .auth-brand strong { font-size: 1.25rem; }
 .auth-brand small { color: var(--text-2); }
@@ -122,6 +122,42 @@ a.social-btn:hover { background: var(--subtle); }
   .auth-foot { margin-top: 8px; }
   .auth-switch { margin-top: 4px; }
 }
+
+/*
+ * Short windows (a laptop at 100% browser zoom leaves about 730px): the whole page fits without scrolling. The picture
+ * gives up height first, then the card is scaled down as a whole, so it keeps its design. The register card is the
+ * tallest, so it starts sooner.
+ */
+@media (min-width: 960px) and (max-height: 960px) {
+  .auth-top { padding-top: 8px; padding-bottom: 8px; }
+  .hero-art { padding-top: 10px; padding-bottom: 12px; gap: 10px; }
+  .hero-words h2 { margin-bottom: 4px; }
+  .hero-scene { max-height: max(220px, calc(100dvh - 330px)); }
+  .hero-stats { padding-top: 6px; padding-bottom: 6px; }
+  .hero-quote { padding-top: 8px; padding-bottom: 8px; }
+  .social { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .social-off { grid-column: 1 / -1; }
+  .social-btn { gap: 6px; padding-inline: 4px; font-size: 0.8125rem; white-space: nowrap; }
+}
+/* too short to leave room under the quote: the pause button moves to the top corner */
+@media (min-width: 960px) and (max-height: 700px) { .hero-pause { top: 8px; bottom: auto; } }
+@media (min-width: 960px) and (max-height: 800px) { .auth-card:has(.auth-agree) { zoom: 0.905; } }
+@media (min-width: 960px) and (max-height: 720px) {
+  .auth-card { zoom: 0.93; }
+  .auth-card:has(.auth-agree) { zoom: 0.86; }
+}
+@media (min-width: 960px) and (max-height: 670px) {
+  .auth-card { zoom: 0.87; }
+  .auth-card:has(.auth-agree) { zoom: 0.8; }
+}
+@media (min-width: 960px) and (max-height: 630px) {
+  .auth-card { zoom: 0.81; }
+  .auth-card:has(.auth-agree) { zoom: 0.74; }
+}
+
+/* Hindi runs longer. Below 670px it is left to scroll: scaling further would make the text too small to read. */
+@media (min-width: 960px) and (min-height: 671px) and (max-height: 800px) { .auth[lang="hi"] .auth-card:has(.auth-agree) { zoom: 0.865; } }
+@media (min-width: 960px) and (min-height: 671px) and (max-height: 720px) { .auth[lang="hi"] .auth-card:has(.auth-agree) { zoom: 0.82; } }
 
 /* Smaller laptops: less margin beside the card, so the header stays on one line and the card keeps its two columns. */
 @media (min-width: 960px) and (max-width: 1439px) {

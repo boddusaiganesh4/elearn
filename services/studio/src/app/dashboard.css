@@ -24,7 +24,7 @@
 .tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: var(--subtle); color: var(--text); }
 .tag-questions, .tag-failed { background: color-mix(in srgb, var(--error) 14%, var(--surface)); color: color-mix(in srgb, var(--error) 80%, var(--text)); }
 .tag-approved { background: color-mix(in srgb, var(--success) 16%, var(--surface)); color: color-mix(in srgb, var(--success) 75%, var(--text)); }
-.tag-accounts { background: var(--warn-bg); color: var(--warn-text); }
+.tag-accounts, .tag-messages { background: var(--warn-bg); color: var(--warn-text); }
 .tag-built, .tag-working { background: var(--primary-container); color: var(--on-primary-container); }
 
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }

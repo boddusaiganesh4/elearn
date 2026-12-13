@@ -45,12 +45,16 @@ export function Icon({ name, size = 20 }: { name: IconName | string; size?: numb
   );
 }
 
-export function BrandMark({ size = 28 }: { size?: number }) {
+/** The eLearn mark: a hexagon folded into an "e". */
+export function BrandMark({ size = 30 }: { size?: number }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" fill="var(--primary)" />
-      <path d="M9 21V11.5A2.5 2.5 0 0 1 11.5 9H23v12H11.5A2.5 2.5 0 0 0 9 23.5" fill="none" stroke="var(--on-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M13.5 15.5l2.2 2.2 4.3-4.6" fill="none" stroke="var(--on-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="brand-mark" width={size} height={size} viewBox="-3.9 -0.3 46 46" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="bm-a" gradientUnits="userSpaceOnUse" x1="3" y1="30" x2="37" y2="30"><stop offset="0" stopColor="#2449e0" /><stop offset="0.55" stopColor="#6a55ee" /><stop offset="1" stopColor="#ad66f2" /></linearGradient>
+        <linearGradient id="bm-b" gradientUnits="userSpaceOnUse" x1="5" y1="10" x2="33" y2="12"><stop offset="0" stopColor="#6fc6f8" /><stop offset="1" stopColor="#4a55dc" stopOpacity="0" /></linearGradient>
+      </defs>
+      <path d="M18.6 1 37.4 11.8v7L21.6 28.6c-2.4 1.500-5.4 0.8-6.700-1.500s-0.5-4.900 1.800-6.200L26.9 14.3 18.6 10.2 7.8 16v13.1l11.6 6.400 18-9.500v8.600L18.9 44.5 0.8 34V11.8Z" fill="url(#bm-a)" stroke="url(#bm-a)" strokeWidth="1.400" strokeLinejoin="round" />
+      <path d="M0.8 11.8 18.6 1l18.8 10.8-7.500 4.3L18.6 10.2 7.8 16Z" fill="url(#bm-b)" />
     </svg>
   );
 }
