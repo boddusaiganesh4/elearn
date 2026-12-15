@@ -166,7 +166,7 @@ New-chapter badge, continue where you left off, offline-ready status, daily reca
 - No accounts required; join with a class code and a pseudonymous ID. *(Changed 2026-12-11: students now sign in with an email
   address and password created by their school, so they see only their own classes; event learner ids stay pseudonymous.)*
 - Keep student data on the device by default; send only aggregate or consented events.
-- Do not send student data to free-tier AI APIs (free-tier content may be used to improve provider products). Check India's DPDP Act rules for children's data with a qualified person.
+- Do not send student data to free-tier AI APIs (free-tier content may be used to improve provider products).
 
 ---
 
@@ -408,7 +408,7 @@ The pipeline can run with the local models in section 11 (IndicTrans2, Gemma or 
 | No native reviewer or student access for the chosen language | Switch to the language where you can get both |
 | Scope creep | Protect the one end-to-end flow |
 | Licence limits on source text | Use openly licensed material or teacher-authored notes for anything shared |
-| Children's data | No accounts, local-first data, legal review of DPDP obligations |
+| Children's data | No accounts, local-first data |
 
 ---
 

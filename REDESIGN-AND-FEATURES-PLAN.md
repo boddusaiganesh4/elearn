@@ -50,7 +50,7 @@ and raises the finish, the daily-use loop, and the teacher's confidence.
   *Confidence: medium; several of these are small studies and I read summaries, not the full papers. Do not quote the Harvard "127%" figure; I could not verify it.*
 - **Change for us:** keep the tutor grounded and cited (our hard rule), but (a) show the answer after a short "try first" prompt only in
   hint mode and let the learner skip it, (b) end answers with a retrieval question ("say it in your own words"), (c) log "tutor used before
-  attempt" so teachers can see over-reliance, and (d) measure unaided quiz performance in the pilot, not satisfaction.
+  attempt" so teachers can see over-reliance, and (d) judge the tutor by unaided quiz performance, not by satisfaction.
 
 ### 2.4 Accessibility targets are concrete
 - WCAG 2.2 AA adds Focus Not Obscured (2.4.11), Dragging Movements (2.5.7) and Accessible Authentication (3.3.8), and, from my own knowledge,
@@ -74,9 +74,9 @@ and raises the finish, the daily-use loop, and the teacher's confidence.
   [Wikipedia: DPDP Rules 2025](https://en.wikipedia.org/wiki/Digital_Personal_Data_Protection_Rules,_2025)).
   *Confidence: medium-low. These are commentaries, they disagree on rule numbers, and none is the official gazette text. A qualified lawyer must confirm.*
 - **Change for us:** keep the current defaults (no accounts for learners, pseudonymous 16-hex id, sharing off by default, per-question
-  consent) and add: a one-page parent/teacher consent explainer in the class join flow, data export and delete by learner id, a
+  consent) and add: data export and delete by learner id, a
   retention setting for the studio (events are already purged on a schedule; make it visible), and a documented data map. Treat the
-  teacher or school as the data fiduciary in the docs and get legal sign-off before any pilot with real children.
+  teacher or school as the data fiduciary in the docs. *Decided 2026-12-15: the legal review and the consent explainer are not part of this plan.*
 
 ### 2.6 Teacher authentication: passkeys first, magic link as fallback
 > **Changed 2026-12-11 (owner decision):** replaced by plain email and password for everyone, teachers and students, with an
@@ -93,8 +93,7 @@ and raises the finish, the daily-use loop, and the teacher's confidence.
 - Yjs and Automerge exist for real-time co-editing, but practitioners warn they solve conflicts you may not have, and some teams moved away
   from them ([PowerSync](https://www.powersync.com/blog/why-cinapse-moved-away-from-crdts-for-sync)). Our design already avoids conflicts:
   content flows down only, student data flows up as append-only events, one teacher edits at a time via a lock.
-- **Change for us:** keep that. For device-to-device sharing build the simple thing first (Web Share of the pack file, already shipped),
-  then prototype LAN transfer over WebRTC as research. I found no evidence on how well that performs on low-end Android; **test, don't assume.**
+- **Change for us:** keep that. For device-to-device sharing build the simple thing first (Web Share of the pack file, already shipped). *Decided 2026-12-15: no phone-to-phone (WebRTC) transfer.*
 
 ### 2.8 Indic AI options and licences (important for the "local fallback")
 - **Bhashini** exposes translation, ASR and TTS for 22 languages through APIs; secondary sources say it is free for non-commercial use, but
@@ -104,7 +103,7 @@ and raises the finish, the daily-use loop, and the teacher's confidence.
   [TechCrunch](https://techcrunch.com/2026/02/18/indian-ai-lab-sarvams-new-models-are-a-major-bet-on-the-viability-of-open-source-ai/)).
 - **Licence trap:** the `facebook/mms-tts` models are CC-BY-NC-4.0, i.e. non-commercial only
   ([Hugging Face](https://huggingface.co/facebook/mms-tts/tree/main)). Our local fallback names MMS-TTS. Fine for a non-commercial
-  school pilot, **not** for a paid product. I did not confirm IndicTrans2 or Indic Parler-TTS licences; check their model cards.
+  school use, **not** for a paid product. I did not confirm IndicTrans2 or Indic Parler-TTS licences; check their model cards.
 - **Change for us:** make translation, TTS and ASR **pluggable per language** (a provider table, not one global `LLM_PROVIDER`), record
   the licence of each model in the pack manifest `generator`, and refuse a "redistributable" pack if a non-commercial model produced it.
 
@@ -189,7 +188,7 @@ listings ([xyflow](https://github.com/xyflow/xyflow), [markmap on npm](https://n
    share" figure per chapter). A learner can always see which sentences a teacher approved.
 4. **Phone first, offline always.** Design at 360 px first. Every feature declares its offline behaviour. No runtime network assets.
 5. **Accessibility is a feature set, not a checklist.** Reading comfort panel, tree-first mind map, captions for audio, keyboard everywhere,
-   real screen-reader sessions in the pilot.
+   screen-reader checks by hand.
 6. **Own the design tokens.** One shared token file (colour, type, spacing, elevation, motion) consumed by both apps; no third-party fonts or icons at runtime (already true).
 7. **Honest uncertainty.** AI-generated text shows its confidence and its source paragraph; "I don't know, ask your teacher" is a first-class answer.
 8. **Everything is connected.** Every object (paragraph, term, node, quiz item, question) has one address, and every mention of it is a link to it.
@@ -273,7 +272,7 @@ The redesign splits crowded screens into focused pages and tabs, gives each one 
 ### 3a.4 Core flows to design and test end to end
 1. **Learner daily loop:** Home > Today > resume reading at the sentence > tap a term > back > Study > Map > node > Ask about this > answer with citation > open
    the paragraph > Quiz on this branch > Today shows "done".
-2. **Learner first run:** QR join > consent explainer > install with progress > first chapter opens in Read at Standard level with a 3-step coach mark (skippable).
+2. **Learner first run:** QR join > install with progress > first chapter opens in Read at Standard level with a 3-step coach mark (skippable).
 3. **Teacher publish loop:** create class > upload PDF > draft job (progress, quota pause visible) > triage review > lock glossary > check map and quiz > request
    second reviewer > build > publish > share code or QR.
 4. **Teacher improve loop:** Insights > "6 learners confused here" > fix sentence > republish (delta size shown) > the learner sees "Updated: 1 paragraph".
@@ -492,7 +491,7 @@ dark theme parity, and an empty-state illustration per page.
 - Add `ts-fsrs`; store card state in IndexedDB (`progress.cards[cardId]`); four ratings; due queue across flashcards and quiz items; "Today" card on Home.
 - Offline-only, no server. Events stay append-only (`flashcard_reviewed` with rating and due interval, no card text).
 - Acceptance: due-card counts match the library on a fixed fixture; works with the device clock offline; export and import keeps state.
-- Risk: parameters tuned for adults; ship defaults, add a "shorter intervals" setting for children and measure in the pilot.
+- Risk: parameters tuned for adults; ship defaults, add a "shorter intervals" setting for children.
 
 ### 6.2 Real teacher accounts, roles and audit log (studio) - **high value, medium**
 > **Superseded 2026-12-11 (owner decision):** built first with passkeys and invite codes (Phase 3a), then replaced by email and
@@ -518,8 +517,7 @@ dark theme parity, and an empty-state illustration per page.
 
 ### 6.6 Pack sharing and classroom hub (learner + registry) - **medium value, medium to large**
 - Phase A (small): "Share this chapter" via the Web Share API with a file, import verifies hashes (already built); add a QR that points to the class join link.
-- Phase B (research): LAN transfer between two phones over WebRTC with a QR-based handshake. Prototype and measure; if flaky on target phones, drop it and
-  document USB/WhatsApp sharing instead. Static export of the registry (`export_static.py`) already supports a school Wi-Fi mini server.
+- Phone-to-phone transfer is not planned (decided 2026-12-15). Sharing stays as the Web Share file, USB or WhatsApp. Static export of the registry (`export_static.py`) already supports a school Wi-Fi mini server.
 
 ### 6.7 More languages with a quality gate (pipeline + eval) - **high value, large**
 - Enable `kn`, `ta`, `te` one at a time. A language is **off by default** until: a native reviewer has rated 50 sentences (adequacy and fluency), chrF++
@@ -558,7 +556,7 @@ dark theme parity, and an empty-state illustration per page.
 
 ### 6.14 Things deliberately **not** in this plan
 Learner accounts or phone numbers, leaderboards and streak mechanics, push notifications, a student-to-student chat, uploading learner voice to any AI
-service, ads, third-party analytics or fonts, and any claim of learning gains before the pilot measures them.
+service, ads, third-party analytics or fonts, and any claim of learning gains that has not been measured.
 
 ---
 
@@ -572,7 +570,6 @@ service, ads, third-party analytics or fonts, and any claim of learning gains be
 | **2. Learning value** (3 weeks) | Better studying | FSRS queue and recap (6.1); tutor answer styles and retrieval question (6.13); mind-map memory test feeding FSRS; flashcard and quiz review with misconception notes | Unit tests on scheduling; Playwright offline scenario for a full daily review; no new network calls |
 | **3. Teacher power** (3 to 4 weeks) | Confidence and control | Accounts and roles (6.2); triage review canvas; diff-aware editing; visual mind-map editor (6.3); Insights v2 (6.5); audit log | Two real users approve a chapter together; keyboard-only full review; privacy floor tested |
 | **4. Reach** (3 to 4 weeks) | More languages and sharing | Provider table, language quality gates, first non-Hindi language (6.7); word timings and voice choices (6.4); accessible export (6.8); sharing Phase A (6.6); operations pack (6.11) | Native reviewer sign-off with numbers; a Kannada or Tamil chapter built and read on a real phone |
-| **5. Pilot and evaluate** (4+ weeks) | Evidence | DPDP review with a lawyer; consent explainer; pre/post and one-week retention study; screen-reader sessions; device lab; fix list | Report with n and limitations printed; no result claimed that was not measured |
 
 Effort ranges are my estimates for one experienced developer per lane and are **unmeasured**.
 
@@ -583,7 +580,7 @@ Effort ranges are my estimates for one experienced developer per lane and are **
 | 0 | Registry layout v2 (6.12): packs stored per class, the same `chapterId` works in many classes, old `/packs` paths still served; learner and tutor follow `manifestUrl`; studio targets 40 px | Registry tests (39, including two classes with one chapter id, auth, path escapes, static export, move from v1); gateway tests; learner install tests; studio API tests 47/47; real-stack `scripts/e2e.py` 30/30 twice in a row with the same chapter id | GitHub Actions run (needs a push); Gemini smoke test (no key); Lighthouse and low-end phone baseline; Hindi review; tutor calibration |
 | 1 | Shared tokens and size classes (`design/`); learner hash router with deep links; adaptive shells and resizable panes in both apps; Today, Progress, Reading comfort, paragraph actions; studio breadcrumbs, URL-held panel and tab, collapsible columns, publish checklist | Learner unit and Playwright tests (overflow matrix at 10 sizes, deep links, reload, Back, axe light and dark); studio tests, `next build`, browser check at 390/700/1280/1700 px with axe; full real-stack `scripts/e2e.py` 29/29 | Manual WCAG 2.2 pass and screen-reader sessions; studio class dashboard redesign; studio Playwright suite (checked by a one-off script only) |
 | 1b | Full-screen mind map: measured layout, animated expand and fold with anchored node, zoom, pan, pinch, tree view, outline, node details as side pane or phone sheet, export, memory test | Playwright map tests on desktop and phone; axe | Timings on a real low-end phone (4.5 numbers) |
-| 2 | FSRS review queue across chapters (`#/review`, ts-fsrs, IndexedDB `reviews` table); four ratings with interval labels and keys 1 to 4; quiz answers and map memory test feed the schedule; misconception notes in review; Study settings (new items per day, shorter intervals); progress backup and restore file; tutor mode `check_understanding` and "Show me the answer" after a hint | Unit tests compare scheduling with ts-fsrs on a fixed history and fixed due counts, plus backup round trip; Playwright offline daily review with no new network calls; tutor-style Playwright test; gateway tests | Pilot measurement of intervals for children ("tutor used before attempt" is now logged, see 3d) |
+| 2 | FSRS review queue across chapters (`#/review`, ts-fsrs, IndexedDB `reviews` table); four ratings with interval labels and keys 1 to 4; quiz answers and map memory test feed the schedule; misconception notes in review; Study settings (new items per day, shorter intervals); progress backup and restore file; tutor mode `check_understanding` and "Show me the answer" after a hint | Unit tests compare scheduling with ts-fsrs on a fixed history and fixed due counts, plus backup round trip; Playwright offline daily review with no new network calls; tutor-style Playwright test; gateway tests | Whether the default intervals suit children (not measured; the "tutor used before attempt" event is logged, see 3d) |
 | 3a | Teacher accounts (6.2): passkeys (SimpleWebAuthn) and optional passphrases (scrypt), one-time invite codes, sessions in an HttpOnly cookie plus a client header for writes, personal API tokens, the shared token in local mode only; roles admin, teacher, reviewer and class membership (non-members get 404); lock shows the editor's name; approval by the signed-in person and a real second-reviewer sign-off from another account; activity log per class and studio with safe CSV; sign-in, welcome, Settings (account, people), class Members pages *Sign-in replaced on 2026-12-11 by email and password (contracts 2.0.0).* | Studio tests 64/64 (accounts 17, including a software passkey for registration, sign-in, replayed challenge, wrong origin and counter replay, and contract checks of every new response); `next build`; browser walk in production mode with a virtual authenticator: invite, add passkey, sign out, passkey sign-in, reviewer on a 390 px phone signing off in the workspace, no horizontal overflow | Magic-link fallback (no email service); real phone passkey on Android and iOS; axe run on the new pages; WCAG 3.3.8 manual check |
 | 3b | Review canvas core (5.2): "Items to check" as one queue per sentence ordered by risk (numbers and equations, missing citation, flagged for a colleague, low confidence, back-translation, terms, OCR); keys J/K next and previous, E edit, Esc back, V verified (settles that sentence's flags), F flag for a colleague; word-level diff against the AI draft or the last published version with "revert" and per-sentence undo; "only changed sentences" (what changed since last publish); confidence lens with icon and words; studio keeps the AI and published revisions (`draft/baselines`) | Unit tests for queue order, wrap-round, word diff (including Devanagari), lens and actions; API flow test checks baselines before and after edits and publish against the contract; browser walk with keyboard only through J, K, E, Esc, revert, undo, V, autosave, lens, changed-only; no overflow at 390 px; axe clean | Source anchoring with PDF page crops (needs the pipeline to render and store a thumbnail per paragraph; the English source sentence already sits next to each edit); screen-reader session on the canvas. Glossary chips and undo across visits are done in 3e |
 | 3c | Visual mind-map editor (5.4, 6.3): outline tree as the primary view with keys (arrows, Enter add, Tab add child, Shift+arrows reorder and change level, F2 rename, Delete with undo) and buttons for every action; map view drawn with the learner's own layout code (moved to `design/map-layout.ts` and shared), click to select, drag a node onto another to move it, never required; paragraph picker enforces citations; "Regenerate this branch" asks the pipeline (`POST /v1/mindmap/branch`) for a grounded subtree with fresh ids and shows now and proposed before anything changes | Pipeline tests (subtree with fresh ids, single card, validation, quota); studio API test (proposal not saved, root refused, quota 429 with retry, outage 503) and outline helper tests; learner unit and Playwright map tests after the layout move; browser walk: outline keys, delete and undo, autosave, drag to reparent, regenerate and accept with a new revision on the server, axe clean in both views, no overflow at 360 px | React Flow was not used (the shared layout already gives what learners see); drag on a real touch screen; screen-reader session |
@@ -622,7 +619,7 @@ and review screens into chunks that the service worker precaches is the likely f
 | Map animation janks on low-end phones | Transforms and opacity only, lazy-load the map code, cap staggered animation, instant mode as fallback; measure on the device lab phone |
 | Adaptive layouts multiply the test surface | One size-class source of truth, container queries for components, a fixed snapshot matrix in CI |
 | Mobile keyboard and viewport quirks differ by browser | `svh` shells, VisualViewport fallback, real-device checks on Android Chrome and iOS Safari before each release |
-| Legal exposure with children's data | Strict-reading defaults, lawyer sign-off before a pilot, no learner accounts, retention controls |
+| Legal exposure with children's data | Strict-reading defaults, no learner accounts, retention controls |
 | Scope creep | Phases have exit criteria; features not in section 6 need a change request |
 | Non-commercial model licences (MMS-TTS) | Record licence per model in the manifest; block "redistributable" packs from non-commercial models |
 
@@ -632,7 +629,6 @@ and review screens into chunks that the service worker precaches is the likely f
 2. **Accounts:** ~~accept the passkey + magic link + invite code design (6.2), or stay on a shared token for the demo?~~ Decided 2026-12-11: email and password for teachers and students, admin console, reset by email.
 3. **First extra language** after Hindi (Kannada, Tamil or Telugu), and whether a native reviewer is available now.
 4. **Commercial or non-commercial?** This decides whether MMS-TTS and some Bhashini terms are usable.
-5. **Pilot scope:** which school or class, and who can give consent, so the legal and consent work in Phase 5 can start early.
 
 ## 11. Sources
 
