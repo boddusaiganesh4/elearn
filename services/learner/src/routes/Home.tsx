@@ -98,7 +98,7 @@ function ChapterCard({ chapter, pack }: { chapter: ClassChapter; pack?: PackRow 
           {error} {error === t("install.quota") && <button type="button" className="link-btn" onClick={() => go("/settings")}>{t("install.free_space")}</button>}
         </p>
       )}
-      <div className="row">
+      <div className="actions">
         {!pack && (
           <button type="button" className="btn" disabled={!!prog || !app.online} onClick={() => void app.install(chapter)}>
             {installing ? t("install.resume") : t("install.download")}
@@ -110,21 +110,25 @@ function ChapterCard({ chapter, pack }: { chapter: ClassChapter; pack?: PackRow 
           </button>
         )}
         {pack && (
-          <button type="button" className="btn" onClick={() => go(`/chapter/${chapter.chapterId}`)}>
+          <button type="button" className={update ? "btn ghost" : "btn"} onClick={() => go(`/chapter/${chapter.chapterId}`)}>
             {t("chapter.open")}
           </button>
         )}
-        {pack && !pack.audioReady && audioSize > 0 && (
-          <button type="button" className="btn ghost" disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)}>
-            {t("audio.download", { size: formatBytes(audioSize) })}
-          </button>
-        )}
-        {pack && redistributable && (
-          <button type="button" className="btn ghost" onClick={() => void doShare()}>
-            {t("share.export")}
-          </button>
-        )}
       </div>
+      {pack && ((!pack.audioReady && audioSize > 0) || redistributable) && (
+        <div className="more-menu">
+          {!pack.audioReady && audioSize > 0 && (
+            <button type="button" className="btn ghost" disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)}>
+              {t("audio.download", { size: formatBytes(audioSize) })}
+            </button>
+          )}
+          {redistributable && (
+            <button type="button" className="link-btn" onClick={() => void doShare()}>
+              {t("share.export")}
+            </button>
+          )}
+        </div>
+      )}
       {pack && !redistributable && <p className="muted small">{t("share.blocked")}</p>}
       {!app.online && !pack && <p className="muted small">{t("install.need_online")}</p>}
       {msg && <p role="status" className="muted small">{msg}</p>}
@@ -257,7 +261,7 @@ export function Home() {
         </p>
       </header>
       <Today />
-      <h2>{t("home.chapters")}</h2>
+      <h2 className="section">{t("home.chapters")}</h2>
       {row.index.chapters.length === 0 && <p className="muted">{t("home.no_chapters")}</p>}
       <ul className="cards">
         {row.index.chapters.map((c) => (
@@ -266,7 +270,7 @@ export function Home() {
       </ul>
       {imported.length > 0 && (
         <section aria-labelledby="imp-h">
-          <h2 id="imp-h">{t("home.imported")}</h2>
+          <h2 id="imp-h" className="section">{t("home.imported")}</h2>
           <ul className="cards">
             {imported.map((p) => (
               <li key={p.chapterId} className="card">

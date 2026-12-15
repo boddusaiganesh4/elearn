@@ -4,6 +4,7 @@ import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
 import { getFileBytes, getProgress, updateProfile, updateProgress } from "../db/db";
 import { t } from "../i18n";
+import { shortId } from "../lib/shortId";
 import type { Equation, Figure, Paragraph, ReadingLevel } from "../lib/types";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { useApp } from "../state/app";
@@ -128,7 +129,7 @@ function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: Rea
       data-paragraph={p.id}
       data-highlight={highlight === p.id ? "true" : undefined}
       tabIndex={-1}
-      aria-label={t("para.label", { id: p.id })}
+      aria-label={t("para.label", { id: shortId(p.id) })}
     >
       {compare ? (
         <div className="compare">
@@ -155,15 +156,15 @@ function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: Rea
           <Icon name={verified ? "check" : "help"} size={14} />
           {verified ? t("para.verified") : t("para.unverified")}
         </span>
-        <button type="button" className="icon-btn ghost" onClick={() => { listen(); setTab("chapter"); }} aria-label={t("para.listen_label", { id: p.id })} title={t("para.listen")}>
+        <button type="button" className="icon-btn ghost" onClick={() => { listen(); setTab("chapter"); }} aria-label={t("para.listen_label", { id: shortId(p.id) })} title={t("para.listen")}>
           <Icon name="listen" size={18} />
         </button>
-        <button type="button" className="icon-btn ghost" aria-expanded={more} aria-controls={`more-${p.id}`} onClick={() => { setMore((v) => !v); setFlagging(false); }} aria-label={t("para.more", { id: p.id })} title={t("para.more_short")}>
+        <button type="button" className="icon-btn ghost" aria-expanded={more} aria-controls={`more-${p.id}`} onClick={() => { setMore((v) => !v); setFlagging(false); }} aria-label={t("para.more", { id: shortId(p.id) })} title={t("para.more_short")}>
           <span aria-hidden="true" className="more-dots">⋯</span>
         </button>
       </div>
       {more && (
-        <div className="para-more" id={`more-${p.id}`} role="group" aria-label={t("para.more", { id: p.id })}>
+        <div className="para-more" id={`more-${p.id}`} role="group" aria-label={t("para.more", { id: shortId(p.id) })}>
           <button type="button" className="mini-btn" aria-expanded={flagging} onClick={() => setFlagging((v) => !v)}>
             <Icon name="help" size={16} />{t("para.flag")}
           </button>

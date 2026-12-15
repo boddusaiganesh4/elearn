@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import { buildAskRequest } from "../api/tutor";
 import { t } from "../i18n";
+import { shortId } from "../lib/shortId";
 import { ulid } from "../lib/crypto";
 import type { TutorMode } from "../lib/types";
 import { useApp } from "../state/app";
@@ -213,7 +214,7 @@ export function Ask() {
       <div className="chips" role="group" aria-label={t("ask.suggestions")}>
         {suggestions.map((q) => (
           <button key={q} type="button" className="chip" lang={lang} onClick={() => void ask(q)}>
-            {q}
+            {shortId(q)}
           </button>
         ))}
       </div>

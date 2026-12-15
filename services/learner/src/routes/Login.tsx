@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import brand from "@brand";
+import { BrandMark } from "../components/Icon";
 import { AccountError, forgotPassword, passwordMinLength, resetPassword } from "../api/account";
 import { NetworkError } from "../api/http";
 import { t } from "../i18n";
@@ -77,15 +78,18 @@ export function Login() {
   }
 
   return (
-    <div className="join pad">
-      <h1>{t("login.title")}</h1>
-      <p className="muted">{brand.tagline}</p>
+    <div className="join auth pad">
+      <div className="auth-hero">
+        <span className="auth-logo" aria-hidden="true"><BrandMark /></span>
+        <h1>{brand.name}</h1>
+        <p className="muted">{brand.tagline}</p>
+      </div>
       {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
-      <form className="card" noValidate onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
+      <form className="card" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
         <label htmlFor="le">{t("login.email")}</label>
-        <input id="le" type="email" autoComplete="username" inputMode="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
         <label htmlFor="lp">{t("login.password")}</label>
-        <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
+        <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
         <label className="check">
           <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
           <span>{t("login.show")}</span>
@@ -95,7 +99,10 @@ export function Login() {
         <button type="submit" className="btn" disabled={busy || !email.trim() || !password}>{busy ? t("common.loading") : t("login.button")}</button>
         <button type="button" className="link-btn" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
       </form>
-      <LanguagePick />
+      <div className="auth-foot">
+        <LanguagePick />
+        <button type="button" className="link-btn" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+      </div>
     </div>
   );
 }

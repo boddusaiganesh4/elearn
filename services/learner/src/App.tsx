@@ -1,4 +1,4 @@
-import { BrandMark } from "./components/Icon";
+import { BrandMark, Icon } from "./components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
 import brand from "@brand";
@@ -36,8 +36,12 @@ function Shell() {
 
   useEffect(() => {
     applyPrefs(app.profile);
-    document.title = brand.name;
   }, [app.profile]);
+
+  const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : t(`nav.${route.name}`);
+  useEffect(() => {
+    document.title = route.name === "reset" || route.name === "login" ? `${t("login.title")} · ${brand.name}` : pageName ? `${pageName} · ${brand.name}` : brand.name;
+  }, [pageName, route.name, app.profile.uiLang]);
 
   useEffect(() => {
     if (first.current) {
@@ -77,6 +81,7 @@ function Shell() {
         {t("nav.skip")}
       </a>
       <header className="topbar">
+        {joined && route.name === "chapter" && !route.tool && <button type="button" className="icon-btn ghost back-btn" onClick={() => go("/")} aria-label={t("nav.home")}><Icon name="back" /></button>}
         <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></button>
         <nav aria-label={t("nav.label")} className="topnav">
           {joined && <button type="button" className="nav-link" aria-current={route.name === "home" ? "page" : undefined} onClick={() => go("/")}>{t("nav.home")}</button>}
@@ -97,6 +102,16 @@ function Shell() {
       <main id="main" ref={mainRef} tabIndex={-1} className="main">
         {view}
       </main>
+      {joined && route.name !== "chapter" && (
+        <nav aria-label={t("nav.label")} className="appnav">
+          {([["home", "/", "home"], ["progress", "/progress", "progress"], ["settings", "/settings", "settings"]] as const).map(([name, to, icon]) => (
+            <button key={name} type="button" className="appnav-item" aria-current={route.name === name ? "page" : undefined} onClick={() => go(to)}>
+              <Icon name={icon} size={22} />
+              <span>{t(`nav.${name}`)}</span>
+            </button>
+          ))}
+        </nav>
+      )}
       </div>
       <p className="sr-only" role="status" aria-live="polite">{app.status}</p>
       {joined && !app.profile.sharePrompted && (

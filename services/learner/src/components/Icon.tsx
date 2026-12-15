@@ -14,6 +14,7 @@ const PATHS: Record<string, string> = {
   soon: "M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7 M12 17h.01",
   home: "M4 11l8-7 8 7 M6 10v10h12V10",
+  back: "M15 5l-7 7 7 7",
   expand: "M15 4h5v5 M9 20H4v-5 M20 4l-6 6 M4 20l6-6",
   collapse: "M14 10h6 M14 10V4 M10 14H4 M10 14v6 M14 10l6-6 M10 14l-6 6",
   plus: "M12 5v14 M5 12h14",

@@ -225,11 +225,51 @@ fieldset.card > legend + * { clear: both; }
 @media (prefers-reduced-motion: no-preference) { .skeleton { animation: shimmer 1.4s linear infinite; } @keyframes shimmer { to { background-position: -200% 0; } } }
 
 /* Phones: calmer top bar */
-@media (max-width: 600px) {
-  .topbar { gap: 4px 8px; padding: 6px 10px; }
-  .topnav { order: 3; flex-basis: 100%; overflow-x: auto; }
+@media (max-width: 599.98px) {
+  .topbar { gap: 4px 8px; padding: 4px 10px; padding-top: calc(4px + var(--safe-top)); padding-inline: calc(10px + var(--safe-left)) calc(10px + var(--safe-right)); flex-wrap: nowrap; }
+  .topnav { display: none; }
+  .brand { flex: 1; text-align: start; font-size: 1.1rem; }
   .net { margin-inline-start: auto; }
+  .main { padding-bottom: calc(72px + var(--safe-bottom)); }
+  .main:has(.workspace), .main:has(.map-page) { padding-bottom: 0; }
 }
+/* App feel: no tap flash, no rubber-band reload, no accidental text selection on controls, room for notches */
+html { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
+button, .btn, .chip, .tab, .nav-link, .appnav-item { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.back-btn { margin-inline-end: -4px; }
+@media (min-width: 600px) { .back-btn { display: none; } .appnav { display: none !important; } }
+
+/* Bottom navigation (phones, outside a chapter) */
+.appnav { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-nav); display: flex; background: var(--surface); border-top: 1px solid var(--border); padding: 4px calc(8px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
+.appnav-item { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: transparent; color: var(--text2); font-size: 0.75rem; font-weight: 600; cursor: pointer; border-radius: 16px; position: relative; }
+.appnav-item svg { padding: 4px 18px; box-sizing: content-box; border-radius: 999px; width: 22px; height: 22px; transition: background-color var(--dur-2); }
+.appnav-item[aria-current="page"] { color: var(--on-primary-container); }
+.appnav-item[aria-current="page"] svg { background: var(--primary-container); }
+
+/* Sign-in: a welcoming first screen */
+.join.auth { min-height: calc(100svh - 56px); display: flex; flex-direction: column; justify-content: center; max-width: 440px; }
+.auth-hero { text-align: center; margin-bottom: var(--sp-4); }
+.auth-logo { display: inline-grid; place-items: center; width: 72px; height: 72px; border-radius: 22px; background: var(--primary-container); color: var(--primary); margin-bottom: var(--sp-3); }
+.auth-logo svg { width: 44px; height: 44px; }
+.auth-hero h1 { font-size: 1.7rem; margin-bottom: 4px; }
+.auth form.card { padding: var(--sp-4); display: grid; gap: var(--sp-2); }
+.auth form.card .btn { width: 100%; margin-top: var(--sp-2); }
+.auth-foot { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
+.auth-foot .lang-pick { border: 0; padding: 0; margin: 0; display: flex; gap: 4px; }
+.auth-foot .lang-pick legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.auth-foot .option { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--subtle); cursor: pointer; }
+.auth-foot .option:has(input:checked) { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); font-weight: 700; }
+.auth-foot .option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.auth-foot .option:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* Home: a calm list instead of a wall of identical cards */
+.home .class-head h1 { margin-bottom: 2px; }
+.home h2.section { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin: var(--sp-4) 0 var(--sp-2); }
+.chapter-card .actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.chapter-card .actions .btn:first-child { flex: 1 1 auto; }
+.chapter-card .more-menu { margin-top: var(--sp-2); display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+@media (max-width: 599.98px) { .chapter-card .actions .btn:first-child { flex: 1 1 100%; } }
+
 
 /* ====================================================================================================
    Adaptive layout (plan 3b). Size classes from design/size-classes.ts: compact < 600 <= medium < 840 <= expanded

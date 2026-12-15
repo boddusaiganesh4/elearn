@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { t } from "../i18n";
+import { shortId } from "../lib/shortId";
 import { useChapter } from "../state/chapter";
 
 const MARKER = /\[\[([a-z0-9-]+)\|([^\]]*)\]\]/g;
@@ -62,7 +63,7 @@ export function Cites({ ids }: { ids: string[] }) {
   return (
     <span className="cites" role="group" aria-label={t("cite.group")}>
       {ids.map((id, i) => (
-        <button key={id} type="button" className="chip cite" onClick={() => openParagraph(id)} aria-label={t("cite.label", { n: i + 1, id })}>
+        <button key={id} type="button" className="chip cite" onClick={() => openParagraph(id)} aria-label={t("cite.label", { n: i + 1, id: shortId(id) })}>
           {i + 1}
         </button>
       ))}
