@@ -28,6 +28,8 @@
 
 /* ---------- the preview ---------- */
 .pv-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pv-english { min-height: 36px; padding: 2px 14px; border-radius: 999px; font-size: 0.875rem; font-weight: 400; }
+.pv-english[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
 .pv-note { margin: 0 0 10px; color: var(--text-2); font-size: 0.8125rem; }
 .pv-frame { margin-inline: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: clip; }
 .pv-frame.phone { max-width: 400px; border: 8px solid color-mix(in srgb, var(--text) 82%, var(--surface)); border-radius: 30px; }

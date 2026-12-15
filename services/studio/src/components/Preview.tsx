@@ -106,6 +106,8 @@ export function Guide({ draft, top = 3 }: { draft: Draft; top?: 2 | 3 }) {
 export function Preview({ draft }: { draft: Draft }) {
   const [mode, setMode] = useState<Mode>("reader");
   const [level, setLevel] = useState<Level>("standard");
+  // One switch for the whole preview: the lesson and glossary terms in English (the stored original). The other parts only exist in the class language.
+  const [english, setEnglish] = useState(false);
   const [device, setDevice] = useState<Device>("phone");
   const [section, setSection] = useState<Section>("lesson");
   const lang = draft.content.targetLanguage;
@@ -119,7 +121,8 @@ export function Preview({ draft }: { draft: Draft }) {
           options={[["reader", t("previewReader")], ["screen", t("previewScreenReader")], ["low", t("previewLowBandwidth")]]} />
         <Segmented label={t("previewDevice")} value={device} onChange={setDevice}
           options={[["phone", t("previewPhone")], ["wide", t("previewWide")]]} />
-        {section === "lesson" && (
+        <button type="button" className="pv-english" aria-pressed={english} onClick={() => setEnglish(!english)}>{t("previewEnglish")}</button>
+        {section === "lesson" && !english && (
           <Segmented label={t("previewLevel")} value={level} onChange={setLevel}
             options={[["source", t("levelSource")], ["standard", t("levelStandard")], ["simple", t("levelSimple")]]} />
         )}
@@ -133,7 +136,8 @@ export function Preview({ draft }: { draft: Draft }) {
           ))}
         </div>
         <div className="pv-screen" role="region" tabIndex={0} aria-label={t("previewTitle")}>
-          {section === "lesson" && <Lesson draft={draft} mode={mode} level={level} />}
+          {section === "lesson" && <Lesson draft={draft} mode={mode} level={english ? "source" : level} />}
+          {english && ["guide", "quiz", "cards", "ask"].includes(section) && <p className="hint" role="note">{t("previewEnglishNone")}</p>}
           {section === "guide" && <Guide draft={draft} />}
           {section === "glossary" && (
             <>
@@ -141,7 +145,9 @@ export function Preview({ draft }: { draft: Draft }) {
               <dl className="pv-terms">
                 {draft.glossary.terms.map((g) => (
                   <div key={g.id}>
-                    <dt><span lang={lang}>{g.localized}</span> <span lang="en" className="muted">({g.en})</span></dt>
+                    <dt>{english
+                      ? <><span lang="en">{g.en}</span> <span lang={lang} className="muted">({g.localized})</span></>
+                      : <><span lang={lang}>{g.localized}</span> <span lang="en" className="muted">({g.en})</span></>}</dt>
                     <dd lang={lang}>{g.definition}</dd>
                     {g.example && <dd lang={lang} className="muted">{g.example}</dd>}
                   </div>

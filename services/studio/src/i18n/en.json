@@ -1120,5 +1120,7 @@
   "handoutScan": "Scan to open this chapter in the app",
   "handoutVersion": "Version {v}, {class}",
   "handoutClassCode": "Class code: {code}",
-  "handoutNoneYet": "Nothing is published yet, so there is nothing to print."
+  "handoutNoneYet": "Nothing is published yet, so there is nothing to print.",
+  "previewEnglish": "English",
+  "previewEnglishNone": "This part is written only in the class language, so it stays as it is. English is available for the lesson text, the title and the glossary terms."
 }
