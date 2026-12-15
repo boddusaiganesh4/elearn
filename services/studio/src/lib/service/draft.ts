@@ -17,7 +17,17 @@ export async function latestDraft(classCode: string, chapterId: string): Promise
     .where(and(eq(drafts.classCode, classCode), eq(drafts.chapterId, chapterId)))
     .orderBy(desc(drafts.revision))
     .limit(1);
-  return row ? (row.body as unknown as Draft) : null;
+  return row ? withoutLegacy(row.body as unknown as Draft) : null;
+}
+
+/** Drafts approved before the second-reviewer step was removed carry a `review.secondReviewer`; the schema no longer allows it. */
+function withoutLegacy(d: Draft): Draft {
+  const review = d.review as Draft["review"] & { secondReviewer?: string };
+  if (review && "secondReviewer" in review) {
+    const { secondReviewer: _gone, ...rest } = review;
+    return { ...d, review: rest };
+  }
+  return d;
 }
 
 export async function readDraft(classCode: string, chapterId: string): Promise<Draft> {
@@ -31,7 +41,7 @@ async function draftAt(classCode: string, chapterId: string, revision?: number |
   const where = and(eq(drafts.classCode, classCode), eq(drafts.chapterId, chapterId), ...(revision ? [eq(drafts.revision, revision)] : []));
   // No recorded revision (chapters drafted before baselines were kept): the oldest stored draft is the AI's.
   const [row] = await db.select().from(drafts).where(where).orderBy(asc(drafts.revision)).limit(1);
-  return row ? (row.body as unknown as Draft) : null;
+  return row ? withoutLegacy(row.body as unknown as Draft) : null;
 }
 
 function toBaseline(d: Draft): Baseline {
@@ -219,17 +229,12 @@ export async function quickEdit(classCode: string, chapterId: string, body: unkn
 const isAccount = (actor?: Actor): actor is Actor => !!actor && actor.via === "session";
 
 /**
- * The signed-in person approves. A second reviewer signs off later with their own account (POST .../second-review),
- * so a typed secondReviewer is refused.
+ * The signed-in person approves. The name on the approval is always theirs, whatever the body says.
  */
-export async function approve(classCode: string, chapterId: string, body: unknown, actor?: Actor): Promise<Draft> {
+export async function approve(classCode: string, chapterId: string, actor?: Actor): Promise<Draft> {
   if (!isAccount(actor)) throw new ApiError(403, "forbidden", "Sign in with your own account to approve.");
   const row = await getChapterRow(classCode, chapterId);
   if (row.status !== "in_review" && row.status !== "draft_ready") throw fail.conflict(`Only a draft in review can be approved, and this chapter is ${row.status}.`);
-  const b = (body ?? {}) as { secondReviewer?: unknown };
-  if (b.secondReviewer !== undefined && b.secondReviewer !== "") {
-    throw fail.validation("The second reviewer signs off with their own account after you approve.", [{ path: "/secondReviewer", message: "is not accepted; the second reviewer signs off separately" }]);
-  }
   const approvedBy = actor.name;
   const current = await readDraft(classCode, chapterId);
   const blockers = approvalBlockers(current);
@@ -254,32 +259,6 @@ export async function approve(classCode: string, chapterId: string, body: unknow
       .set({ status: "approved", draftRevision: revision, approval: { revision, approvedByUserId: actor.userId }, updatedAt: new Date() })
       .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
     return approved;
-  });
-}
-
-/** A second, different account signs off an approved draft before it is built. */
-export async function secondReview(classCode: string, chapterId: string, actor: Actor): Promise<Draft> {
-  if (!isAccount(actor)) throw new ApiError(403, "forbidden", "Sign in with your own account to sign off as the second reviewer.");
-  const row = await getChapterRow(classCode, chapterId);
-  if (row.status !== "approved") throw fail.conflict(`Only an approved chapter can get a second review, and this chapter is ${row.status}.`);
-  const current = await readDraft(classCode, chapterId);
-  if (current.review.status !== "approved") throw fail.conflict("The draft is not approved.");
-  if (current.review.secondReviewer) throw fail.conflict(`${current.review.secondReviewer} already signed off this draft.`);
-  const approver = row.approval?.approvedByUserId;
-  if (approver === actor.userId || (!approver && current.review.approvedBy?.toLowerCase() === actor.name.toLowerCase())) {
-    throw fail.validation("The second reviewer must be a different person from the approver.", [{ path: "/secondReviewer", message: "must differ from approvedBy" }]);
-  }
-  return db.transaction(async (tx) => {
-    const [fresh] = await tx.select().from(chapters).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId))).for("update");
-    if (fresh.draftRevision !== current.revision || fresh.status !== "approved") throw fail.conflict("The chapter changed while signing off. Reload and try again.");
-    const revision = fresh.draftRevision + 1;
-    const signed: Draft = { ...current, revision, review: { ...current.review, secondReviewer: actor.name } };
-    await tx.insert(drafts).values({ classCode, chapterId, revision, body: signed as unknown as Record<string, unknown> });
-    await tx
-      .update(chapters)
-      .set({ draftRevision: revision, approval: { revision, approvedByUserId: approver ?? "local", secondReviewerUserId: actor.userId }, updatedAt: new Date() })
-      .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
-    return signed;
   });
 }
 

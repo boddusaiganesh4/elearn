@@ -110,7 +110,7 @@ Serious systems author online, review, publish a versioned package, and let devi
 2. **Add sources.** Upload a PDF, photos or scans of pages, paste text, type your own notes, or dictate. (Lecture audio is a later add-on.)
 3. **Fix the structure.** The AI proposes chapters and headings; the teacher corrects them. Every paragraph gets a permanent ID, which later powers citations, the mind map and quiz links.
 4. **AI generates a draft pack:** translation at the chosen reading level, one-minute summary, worked example, glossary candidates, flashcards, quiz questions, equation readings, figure descriptions, mind map.
-5. **Review workspace.** Original and adapted text side by side. Low-confidence sentences are flagged. The teacher edits any block, locks glossary terms and approves. A second reviewer approves if available.
+5. **Review workspace.** Original and adapted text side by side. Low-confidence sentences are flagged. The teacher edits any block, locks glossary terms and approves.
 6. **Audio is generated after approval**, to avoid regenerating after every edit.
 7. **Preview as a student:** normal view, screen-reader mode and low-bandwidth mode.
 8. **Publish.** This creates a versioned, hash-checked pack and assigns it to the class. Students see it on their dashboard.

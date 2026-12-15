@@ -198,7 +198,7 @@ export type Draft = {
   mindmap: { schemaVersion: "1.0"; chapterId: string; nodes: MindNode[] };
   qa: { schemaVersion: "1.0"; chapterId: string; items: QaItem[] };
   flags: Flag[];
-  review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string; secondReviewer?: string };
+  review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string };
 };
 
 /**

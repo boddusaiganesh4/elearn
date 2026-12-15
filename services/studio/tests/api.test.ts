@@ -509,10 +509,9 @@ describe("approve gate", () => {
     expect((await c.approve()).status).toBe(200);
   });
 
-  it("the signed-in person approves; a typed second reviewer is refused (they sign off with their own account)", async () => {
+  it("the signed-in person approves; a name typed in the request is ignored", async () => {
     const c = new Chapter(await newClass());
     await c.toDraftReady();
-    expect((await c.approve({ secondReviewer: "Mr. Rao" })).status).toBe(422);
     const ok = await c.approve({ approvedBy: "Someone Else" });
     expect(ok.status).toBe(200);
     expect(ok.body.review.approvedBy).toBe("Test Admin");

@@ -146,7 +146,7 @@ def main() -> None:
 
     # 5 ---------------------------------------------------------------- approve, build
     approve_and_build(code)
-    step("5 approve (second reviewer) and build", True)
+    step("5 approve and build", True)
 
     # 6 ---------------------------------------------------------------- publish
     r = http.post(f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}/publish", headers=TEACHER, json={"changelog": "First version"})

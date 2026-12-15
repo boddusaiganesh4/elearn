@@ -258,7 +258,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     setQuery({ tab: null, panel: null, sentence: null, paragraph: null });
     await loadChapter();
   };
-  const secondReview = () => run(async () => { await post(`${base}/second-review`); await loadChapter(); await loadDraft(); });
   const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); });
   const publish = () => run(async () => { setPublished(await post(`${base}/publish`, { changelog: form.changelog })); await loadChapter(); });
 
@@ -403,7 +402,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft ? t("checkLeft", { n: blockers }) : undefined },
     { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
     { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
-    { key: "second", ok: !!draft?.review.secondReviewer, label: t("checkSecond"), optional: true },
     { key: "licence", ok: chapter.license?.redistributable !== false, label: t("checkLicence"), optional: true },
     { key: "built", ok: after(["built", "published"]), label: t("checkBuilt") },
     { key: "published", ok: st === "published", label: t("checkPublished") },
@@ -600,13 +598,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                         <button className="primary ch-main" disabled={busy} onClick={() => void build()}><Icon name="tools" size={18} /> {t("buildButton")}</button>
                       </>
                     )}
-                    {draft?.review.secondReviewer ? <p role="status">{t("secondReviewDone", { name: draft.review.secondReviewer })}</p>
-                      : draft && me?.name.toLowerCase() !== draft.review.approvedBy?.toLowerCase() && (
-                        <div>
-                          <p className="hint">{t("secondReviewHelp")}</p>
-                          <button disabled={busy} onClick={() => void secondReview()}>{t("secondReviewButton")}</button>
-                        </div>
-                      )}
                   </div>
                 )}
                 {chapter.status === "building" && <JobProgress job={chapter.job} title={t("buildingTitle")} help={t("buildHelp")} />}

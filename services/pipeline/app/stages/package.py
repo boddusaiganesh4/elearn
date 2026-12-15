@@ -51,7 +51,7 @@ def write_pack(pack_dir: Path, draft: dict, license_: dict, version: int, models
         rel = path.relative_to(pack_dir).as_posix()
         files.append({"path": rel, "sha256": sha256_file(path), "bytes": path.stat().st_size,
                       "role": "server" if rel == "embeddings.json" else "client"})
-    review = {k: draft["review"][k] for k in ("status", "approvedBy", "approvedAt", "secondReviewer") if k in draft["review"]}
+    review = {k: draft["review"][k] for k in ("status", "approvedBy", "approvedAt") if k in draft["review"]}
     content = draft["content"]
     lic = {k: license_[k] for k in ("name", "attribution", "redistributable") if license_.get(k) is not None}
     manifest = {

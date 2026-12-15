@@ -32,7 +32,7 @@ const FEATURES: { id: string; title: string; text: string; points: string[] }[] 
   {
     id: "review", title: "Teacher review",
     text: "The AI drafts; a teacher decides. Nothing is published until someone has approved it.",
-    points: ["Numbers, equations, missing sources and doubtful lines come first", "Compare with the AI draft or the last published version", "A second reviewer can sign off from their own account", "Preview the lesson exactly as a student will see it"],
+    points: ["Numbers, equations, missing sources and doubtful lines come first", "Compare with the AI draft or the last published version", "Preview the lesson exactly as a student will see it"],
   },
 ];
 

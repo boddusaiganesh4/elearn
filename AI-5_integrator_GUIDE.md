@@ -89,7 +89,7 @@ Local origins for CORS: `http://localhost:5102` and `http://localhost:5105`.
 
 **D. Review.** Teacher acquires the lock, edits, saves with `If-Match` and `X-Lock-Holder`. Each save increments `revision`.
 
-**E. Approve.** `POST …/approve` sets `review.status = approved`. Blocked while an unresolved flag of kind `number_mismatch`, `equation_mismatch` or `missing_citation` exists. If `secondReviewer` is given it must differ from `approvedBy`.
+**E. Approve.** `POST …/approve` sets `review.status = approved`. Blocked while an unresolved flag of kind `number_mismatch`, `equation_mismatch` or `missing_citation` exists.
 
 **F. Build.** `POST …/build` → `POST pipeline /v1/jobs {kind:"build", version, draft, license}` → polling as in C → chapter `built`. `version` = `(publishedVersion ?? 0) + 1`.
 
@@ -468,7 +468,7 @@ Run with all services up and `LLM_PROVIDER=fake`. A script `e2e.sh` (on the inte
 2. Studio: create class "Class 7 Science" language `hi` → receive a class code `C`. Registry `GET /v1/classes/C` returns it with no chapters.
 3. Studio: create chapter `how-plants-make-food` (the golden chapter id, so the fake provider's golden text matches), upload `contracts/fixtures/sample-chapter.pdf` (regenerate with `python tools/make_sample_pdf.py`), generate draft. Poll until `draft_ready`.
 4. Acquire lock, edit one `standard` sentence (with `If-Match`), save; revision increments.
-5. Approve with `approvedBy: "Mrs. Lakshmi"` and a different `secondReviewer`. Build. Poll until `built`.
+5. Approve with `approvedBy: "Mrs. Lakshmi"`. Build. Poll until `built`.
 6. Publish. Registry class index lists `how-plants-make-food` version 1; manifest and files fetchable; a role=server file is 404 publicly.
 7. `python tools/validate_pack.py` on the downloaded pack → 0 errors.
 8. Learner (Playwright): sign in as a student who is a member of `C`, install, go offline, read all three levels, answer a quiz question, ask a stored question (answer from `qa.json`), ask an out-of-chapter question offline (shows closest paragraphs and "save for later").

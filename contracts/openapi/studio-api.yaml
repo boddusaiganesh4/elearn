@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.9.0
+  version: 2.10.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -529,11 +529,9 @@ paths:
             schema:
               type: object
               description: >-
-                approvedBy is always the signed-in person (a value sent here is ignored). A typed secondReviewer is 422;
-                the second reviewer signs off later with POST .../second-review.
+                approvedBy is always the signed-in person (a value sent here is ignored).
               properties:
                 approvedBy: { type: string }
-                secondReviewer: { type: string }
       responses:
         '200':
           description: Approved
@@ -732,24 +730,6 @@ paths:
                         eventId: { $ref: '../schemas/common.schema.json#/$defs/Ulid' }
                         text: { type: string }
                         repliedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
-  /v1/classes/{classCode}/chapters/{chapterId}/second-review:
-    parameters:
-      - { $ref: '#/components/parameters/classCode' }
-      - { $ref: '#/components/parameters/chapterId' }
-    post:
-      tags: [review]
-      operationId: secondReview
-      summary: The signed-in member signs off an approved draft as second reviewer. The approver cannot sign off their own approval.
-      description: 409 unless the chapter is approved or it already has a second reviewer; 422 when the caller approved it.
-      responses:
-        '200':
-          description: Signed off; review.secondReviewer is the caller's name
-          content:
-            application/json:
-              schema: { $ref: '../schemas/draft.schema.json' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/members:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -1390,7 +1370,7 @@ components:
         ai: { $ref: '#/components/schemas/Baseline' }
         published: { $ref: '#/components/schemas/Baseline' }
     Role: { type: string, enum: [admin, teacher, reviewer, student] }
-    ClassRole: { type: string, enum: [teacher, reviewer, student], description: teacher changes the class; reviewer reads it and signs off as second reviewer; student uses it in the learner app. }
+    ClassRole: { type: string, enum: [teacher, reviewer, student], description: teacher changes the class; reviewer reads it; student uses it in the learner app. }
     AuthConfig:
       type: object
       required: [production, emailEnabled, passwordMinLength]
@@ -1521,7 +1501,7 @@ components:
           description: >-
             sign_in, sign_out, password_changed, password_reset_requested, password_reset, user_created, user_updated,
             member_added, member_removed, class_created,
-            chapter_created, source_uploaded, draft_generated, draft_saved, approved, second_review, build_started,
+            chapter_created, source_uploaded, draft_generated, draft_saved, approved, build_started,
             published, reply_sent, account_deleted, roster_exported. New values may be added.
         classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
         chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }

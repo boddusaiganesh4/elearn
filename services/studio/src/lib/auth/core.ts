@@ -227,13 +227,13 @@ export type Need = "member" | "teacher";
 
 /**
  * Admins may do everything. Otherwise the person must be a staff member of the class; "teacher" members may change it,
- * "reviewer" members may read it and sign off a second review. Students and non-members get 404 so class codes are not confirmed.
+ * "reviewer" members may read it. Students and non-members get 404 so class codes are not confirmed.
  */
 export async function requireClassRole(actor: Actor, classCode: string, need: Need): Promise<void> {
   if (actor.role === "admin") return;
   const role = await membershipOf(actor, classCode);
   if (!role || role === "student") throw fail.notFound(`There is no class with code ${classCode}.`);
-  if (need === "teacher" && role !== "teacher") throw new ApiError(403, "forbidden", "Reviewers can read this class and sign off reviews, but not change it.");
+  if (need === "teacher" && role !== "teacher") throw new ApiError(403, "forbidden", "Reviewers can read this class, but not change it.");
 }
 
 export function requireNotReviewer(actor: Actor) {
@@ -255,7 +255,7 @@ export type AuditAction =
   | "sign_in" | "sign_out" | "password_changed" | "password_reset_requested" | "password_reset" | "user_created" | "user_updated"
   | "member_added" | "member_removed"
   | "class_created" | "chapter_created" | "source_uploaded" | "draft_generated" | "draft_saved" | "chapter_restarted"
-  | "approved" | "second_review" | "build_started" | "published" | "reply_sent" | "account_deleted" | "roster_exported";
+  | "approved" | "build_started" | "published" | "reply_sent" | "account_deleted" | "roster_exported";
 
 export async function record(actor: Pick<Actor, "userId" | "name">, action: AuditAction, scope: { classCode?: string; chapterId?: string } = {}, detail: Record<string, unknown> = {}) {
   await db.insert(audit).values({

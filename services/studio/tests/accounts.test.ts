@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, classMembers, passwordResets, sessions, users } from "@/db/schema";
+import { audit, classMembers, drafts, passwordResets, sessions, users } from "@/db/schema";
 import { ADMIN, ctx, openapiErrors, read, request, seedAdmin, startPipelineDouble, startRegistryDouble, type PipelineDouble, type RegistryDouble } from "./helpers";
 import * as configRoute from "@/app/v1/auth/config/route";
 import * as loginRoute from "@/app/v1/auth/login/route";
@@ -28,7 +28,6 @@ import * as generateRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId
 import * as draftRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/route";
 import * as lockRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/lock/route";
 import * as approveRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/approve/route";
-import * as secondReviewRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/second-review/route";
 import * as restartRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/restart/route";
 import * as pageRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/route";
 import * as layoutRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/layout/route";
@@ -464,8 +463,8 @@ describe("admin", () => {
   });
 });
 
-describe("locks, approval and the second reviewer", () => {
-  it("the lock shows who holds it; approval uses the signed-in name; the second reviewer must be another account", async () => {
+describe("locks and approval", () => {
+  it("the lock shows who holds it, a reviewer cannot edit, and approval uses the signed-in name", async () => {
     const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
     const code = await newClassAs(lakshmi.cookie);
     const rao = await teacher("Mr. Rao", "rao@school.example");
@@ -482,16 +481,22 @@ describe("locks, approval and the second reviewer", () => {
     expect((await call(chapterRoute.GET, as(ashaCookie, "GET", base), p)).body.lock.holderName).toBe("Mrs. Lakshmi");
     expect((await call(draftRoute.PUT, as(ashaCookie, "PUT", `${base}/draft`, {}, { "If-Match": '"1"', "X-Lock-Holder": "tab-1" }), p)).status).toBe(403);
 
-    expect((await call(approveRoute.POST, as(lakshmi.cookie, "POST", `${base}/approve`, { secondReviewer: "Mr. Rao" }), p)).status).toBe(422);
     const ok = await call(approveRoute.POST, as(lakshmi.cookie, "POST", `${base}/approve`, { approvedBy: "someone else" }), p);
     expect(ok.status).toBe(200);
     expect(ok.body.review).toMatchObject({ status: "approved", approvedBy: "Mrs. Lakshmi" });
+  });
 
-    expect((await call(secondReviewRoute.POST, as(lakshmi.cookie, "POST", `${base}/second-review`), p)).status).toBe(422);
-    const signed = await call(secondReviewRoute.POST, as(ashaCookie, "POST", `${base}/second-review`), p);
-    expect(signed.status).toBe(200);
-    expect(signed.body.review).toMatchObject({ approvedBy: "Mrs. Lakshmi", secondReviewer: "Asha Reviewer" });
-    expect((await call(secondReviewRoute.POST, as(rao.cookie, "POST", `${base}/second-review`), p)).status).toBe(409);
+  it("a draft approved before the second-reviewer step was removed loses that field when read", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const code = await newClassAs(lakshmi.cookie);
+    const { p, base } = await approvedChapterAs(lakshmi.cookie, code);
+    expect((await call(approveRoute.POST, as(lakshmi.cookie, "POST", `${base}/approve`, {}), p)).status).toBe(200);
+    const [row] = await db.select().from(drafts).where(eq(drafts.classCode, code)).orderBy(desc(drafts.revision)).limit(1);
+    await db.update(drafts).set({ body: { ...row.body, review: { ...(row.body.review as object), secondReviewer: "Mr. Rao" } } }).where(and(eq(drafts.classCode, code), eq(drafts.revision, row.revision)));
+    const read = await call(draftRoute.GET, as(lakshmi.cookie, "GET", `${base}/draft`), p);
+    expect(read.status).toBe(200);
+    expect(read.body.review.secondReviewer).toBeUndefined();
+    expect(read.body.review.approvedBy).toBe("Mrs. Lakshmi");
   });
 
   it("restart goes back to the Sources step, then drafts again as a new job; not for reviewers or past another editor", async () => {
@@ -575,13 +580,12 @@ describe("locks, approval and the second reviewer", () => {
     const ashaCookie = await webLogin(asha.email);
     const { p, base } = await approvedChapterAs(cookie, code);
     await call(approveRoute.POST, as(cookie, "POST", `${base}/approve`, {}), p);
-    await call(secondReviewRoute.POST, as(ashaCookie, "POST", `${base}/second-review`), p);
 
     const log = await call(classAudit.GET, as(cookie, "GET", `/v1/classes/${code}/audit`), { classCode: code });
     const actions = log.body.map((e: { action: string; userName: string }) => `${e.userName}:${e.action}`).reverse();
     expect(actions).toEqual([
       "=Mrs. Lakshmi:class_created", "=Mrs. Lakshmi:member_added", "=Mrs. Lakshmi:chapter_created",
-      "=Mrs. Lakshmi:source_uploaded", "=Mrs. Lakshmi:draft_generated", "=Mrs. Lakshmi:approved", "Asha Reviewer:second_review",
+      "=Mrs. Lakshmi:source_uploaded", "=Mrs. Lakshmi:draft_generated", "=Mrs. Lakshmi:approved",
     ]);
     expect((await call(classAudit.GET, as(ashaCookie, "GET", `/v1/classes/${code}/audit`), { classCode: code })).status).toBe(403);
     const csv = await classAudit.GET(as(cookie, "GET", `/v1/classes/${code}/audit?format=csv`), ctx({ classCode: code }) as never);

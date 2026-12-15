@@ -2,6 +2,14 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.10.0 (2026-12-15), second reviewer removed (studio-api.yaml, draft and manifest schemas)
+
+Removal. The optional second-reviewer step is gone.
+
+- Removed `POST /v1/classes/{classCode}/chapters/{chapterId}/second-review`, `review.secondReviewer` (draft and manifest) and the activity log action `second_review`.
+- Packs published earlier may still carry `review.secondReviewer` in their manifest; nothing reads it. A draft approved earlier loses the field when the studio reads it.
+- The `reviewer` class role stays: it reads a class but cannot change it.
+
 ## Studio API 2.9.0 (2026-12-15), delete my account and class list download (studio-api.yaml)
 
 Additive.

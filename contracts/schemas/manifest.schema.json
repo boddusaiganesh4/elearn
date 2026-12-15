@@ -37,7 +37,7 @@
     },
     "review": {
       "type": "object", "required": ["status", "approvedBy", "approvedAt"], "additionalProperties": false,
-      "properties": { "status": { "type": "string", "const": "approved" }, "approvedBy": { "type": "string", "description": "Teacher display name or pseudonym. Never an email or phone number." }, "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }, "secondReviewer": { "type": "string" } }
+      "properties": { "status": { "type": "string", "const": "approved" }, "approvedBy": { "type": "string", "description": "Teacher display name or pseudonym. Never an email or phone number." }, "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" } }
     },
     "changelog": { "type": "string" }
   }

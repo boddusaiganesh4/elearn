@@ -22,7 +22,7 @@ export type JobMirror = {
 
 export type ChapterError = { title: string; detail?: string; code?: string };
 
-export type ChapterApproval = { revision: number; approvedByUserId: string; secondReviewerUserId?: string };
+export type ChapterApproval = { revision: number; approvedByUserId: string };
 
 /** admin: runs the school's accounts. teacher/reviewer: staff in the studio. student: uses the learner app only. */
 export type Role = "admin" | "teacher" | "reviewer" | "student";

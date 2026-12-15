@@ -34,8 +34,7 @@
       "properties": {
         "status": { "type": "string", "enum": ["draft", "in_review", "approved"] },
         "approvedBy": { "type": "string" },
-        "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
-        "secondReviewer": { "type": "string" }
+        "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
       }
     }
   }
