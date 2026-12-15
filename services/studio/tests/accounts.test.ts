@@ -2,7 +2,7 @@ import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { passwordResets, users } from "@/db/schema";
+import { audit, classMembers, passwordResets, sessions, users } from "@/db/schema";
 import { ADMIN, ctx, openapiErrors, read, request, seedAdmin, startPipelineDouble, startRegistryDouble, type PipelineDouble, type RegistryDouble } from "./helpers";
 import * as configRoute from "@/app/v1/auth/config/route";
 import * as loginRoute from "@/app/v1/auth/login/route";
@@ -35,7 +35,7 @@ import * as layoutRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/
 import * as figureRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/figures/[draftId]/[figureId]/route";
 import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/route";
 import { resetAuthThrottle } from "@/lib/http";
-import { hashPassword, newId } from "@/lib/auth/core";
+import { hashPassword, newId, newSession } from "@/lib/auth/core";
 import { ensureAdmin, LOCAL_ADMIN, resetResetLimits } from "@/lib/service/accounts";
 
 // Outgoing mail is captured instead of sent.
@@ -614,5 +614,91 @@ describe("contract", () => {
     ok("AdminPasswordResult", (await call(userPassword.POST, request("POST", `/v1/users/${added.body.member.userId}/password`, { mode: "temporary" }), { id: added.body.member.userId })).body);
     ok("ForgotAccepted", (await call(forgotRoute.POST, anon("POST", "/v1/auth/forgot", { email: "kid@school.example" }))).body);
     for (const e of (await call(classAudit.GET, as(lakshmi.cookie, "GET", `/v1/classes/${code}/audit`), { classCode: code })).body) ok("AuditEntry", e);
+  });
+});
+
+// ------------------------------------------------------------------ deleting my own account
+
+describe("deleting my own account", () => {
+  async function classWith(t: Awaited<ReturnType<typeof teacher>>) {
+    const code = await newClassAs(t.cookie);
+    return code;
+  }
+
+  it("needs the right password, then removes the person, their sessions and their name from the activity log", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    const code = await classWith(t);
+    const s = await makeUser("Asha Rao", "asha@school.example", "student");
+    expect((await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: s.email, role: "student" }), { classCode: code })).status).toBe(201);
+    const token = await appLogin(s.email);
+
+    const wrong = await call(meRoute.DELETE, bearer(token, "DELETE", "/v1/me", { password: "not the password" }));
+    expect(wrong.status).toBe(422);
+    expect((await db.select().from(users).where(eq(users.id, s.id))).length).toBe(1);
+
+    expect((await call(meRoute.DELETE, bearer(token, "DELETE", "/v1/me", { password: PASS }))).status).toBe(204);
+    expect(await db.select().from(users).where(eq(users.id, s.id))).toHaveLength(0);
+    expect(await db.select().from(sessions).where(eq(sessions.userId, s.id))).toHaveLength(0);
+    expect(await db.select().from(classMembers).where(eq(classMembers.userId, s.id))).toHaveLength(0);
+    expect((await call(meRoute.GET, bearer(token, "GET", "/v1/me"))).status).toBe(401);
+    // They cannot sign in again, and the teacher's list no longer shows them.
+    expect((await call(loginRoute.POST, anon("POST", "/v1/auth/login", { email: s.email, password: PASS }))).status).toBe(401);
+    const list = await call(membersRoute.GET, as(t.cookie, "GET", `/v1/classes/${code}/members`), { classCode: code });
+    expect(list.body.map((m: { email: string }) => m.email)).not.toContain(s.email);
+    const rows = await db.select().from(audit);
+    expect(JSON.stringify(rows)).not.toContain("Asha Rao");
+    expect(rows.some((r) => r.action === "account_deleted" && r.userName === "Deleted account")).toBe(true);
+    expect(JSON.stringify(rows.filter((r) => r.action === "account_deleted"))).not.toContain(s.email);
+  });
+
+  it("keeps the person's earlier actions on the log, without their name", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    const other = await teacher("Ravi Shah", "ravi@school.example");
+    const code = await classWith(t);
+    expect((await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: other.email, role: "teacher" }), { classCode: code })).status).toBe(201);
+    expect((await call(meRoute.DELETE, as(t.cookie, "DELETE", "/v1/me", { password: PASS }))).status).toBe(204);
+    const rows = await db.select().from(audit);
+    expect(rows.some((r) => r.action === "class_created" && r.userName === "Deleted account")).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("Priya Menon");
+  });
+
+  it("refuses the only teacher of a class and the only admin", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    await classWith(t);
+    const r = await call(meRoute.DELETE, as(t.cookie, "DELETE", "/v1/me", { password: PASS }));
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(r.body)).toContain("only teacher");
+    expect((await db.select().from(users).where(eq(users.id, t.id))).length).toBe(1);
+
+    const adminCookie = await webLogin(ADMIN.email, ADMIN.password);
+    const a = await call(meRoute.DELETE, as(adminCookie, "DELETE", "/v1/me", { password: ADMIN.password }));
+    expect(a.status).toBe(409);
+  });
+
+  it("asks a Google-only account to type its email", async () => {
+    const id = newId();
+    await db.insert(users).values({ id, name: "Gita Nair", email: "gita@school.example", role: "student", passwordHash: null });
+    const { token } = await newSession(id, "app");
+    expect((await call(meRoute.DELETE, bearer(token, "DELETE", "/v1/me", { confirmEmail: "someone@else.example" }))).status).toBe(422);
+    expect((await call(meRoute.DELETE, bearer(token, "DELETE", "/v1/me", { confirmEmail: " GITA@school.example " }))).status).toBe(204);
+    expect(await db.select().from(users).where(eq(users.id, id))).toHaveLength(0);
+  });
+
+  it("lets a teacher download the class list, and nobody else", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    const code = await classWith(t);
+    const s = await makeUser("Asha Rao", "asha@school.example", "student");
+    await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: s.email, role: "student" }), { classCode: code });
+    const res = await membersRoute.GET(as(t.cookie, "GET", `/v1/classes/${code}/members?format=csv`), ctx({ classCode: code }) as never);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    const text = await res.text();
+    expect(text).toContain("Asha Rao");
+    expect(text).toContain("asha@school.example");
+    expect((await db.select().from(audit)).some((r) => r.action === "roster_exported")).toBe(true);
+
+    const token = await appLogin(s.email);
+    const denied = await membersRoute.GET(bearer(token, "GET", `/v1/classes/${code}/members?format=csv`), ctx({ classCode: code }) as never);
+    expect(denied.status).toBe(403);
   });
 });

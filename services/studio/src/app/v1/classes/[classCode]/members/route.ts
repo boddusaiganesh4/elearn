@@ -1,8 +1,17 @@
 import { json, readJson, route } from "@/lib/http";
-import { record } from "@/lib/auth/core";
-import { addMember, listMembers } from "@/lib/service/accounts";
+import { record, requireClassRole } from "@/lib/auth/core";
+import { addMember, listMembers, membersCsv } from "@/lib/service/accounts";
 
-export const GET = route<{ classCode: string }>(async (_req, { params }) => json(await listMembers(params.classCode)), { need: "member" });
+/** The people in the class. ?format=csv downloads the list with emails, for teachers only. */
+export const GET = route<{ classCode: string }>(async (req, { params, actor }) => {
+  const rows = await listMembers(params.classCode);
+  if (new URL(req.url).searchParams.get("format") !== "csv") return json(rows);
+  await requireClassRole(actor, params.classCode, "teacher");
+  await record(actor, "roster_exported", { classCode: params.classCode }, { people: rows.length });
+  return new Response(membersCsv(rows), {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="class-${params.classCode}-people.csv"` },
+  });
+}, { need: "member" });
 
 /** Adds a person by email. A new student account may be made here; its temporary password is returned once. */
 export const POST = route<{ classCode: string }>(async (req, { params, actor }) => {

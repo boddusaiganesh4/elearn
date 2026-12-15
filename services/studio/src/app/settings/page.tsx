@@ -8,7 +8,7 @@ import { ErrorAlert, Loading } from "@/components/common";
 import { Icon } from "@/components/icons";
 import { PasswordForm } from "@/components/password";
 import { PROVIDER_NAMES, ProviderMark, useAuthConfig, type Provider } from "@/components/AuthParts";
-import { del, post, put } from "@/lib/web/api";
+import { api, ApiProblem, del, messageOf, post, put } from "@/lib/web/api";
 import { useMe, type Me } from "@/lib/web/me";
 import { useOverview } from "@/lib/web/overview";
 import "../pages.css";
@@ -30,6 +30,7 @@ export default function Settings() {
       <Profile me={me} />
       <Password me={me} />
       <ConnectedAccounts me={me} />
+      <DeleteAccount me={me} />
     </div>
   );
 }
@@ -151,6 +152,56 @@ function ConnectedAccounts({ me }: { me: Me }) {
             </>
           }>
           <p>{t("disconnectAsk", { name: PROVIDER_NAMES[asking] })}</p>
+        </Modal>
+      )}
+    </Row>
+  );
+}
+
+/** Deleting the account for good. Asks again for the password (or the email, when there is none) so it cannot happen by a stray tap. */
+function DeleteAccount({ me }: { me: Me }) {
+  const [asking, setAsking] = useState(false);
+  const [proof, setProof] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const staff = me.role !== "student";
+
+  async function remove() {
+    setBusy(true);
+    setProblem("");
+    try {
+      await api("/v1/me", { method: "DELETE", json: me.hasPassword ? { password: proof } : { confirmEmail: proof } });
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload drops every bit of signed-in state
+      window.location.href = "/login?deleted=1";
+    } catch (e) {
+      setProblem(e instanceof ApiProblem && e.problem.status === 409 ? e.message : e instanceof ApiProblem && e.problem.status === 422 ? t(me.hasPassword ? "deleteWrongPassword" : "deleteWrongEmail") : messageOf(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Row id="del-h" title={t("deleteTitle")} help={t("deleteHelp")}>
+      <ul className="set-bullets">
+        <li>{t("deleteLoses")}</li>
+        <li>{t(staff ? "deleteKeepsStaff" : "deleteKeepsStudent")}</li>
+        {staff && <li>{t("deleteExportTip")}</li>}
+      </ul>
+      <button type="button" className="danger-solid" onClick={() => { setAsking(true); setProof(""); setProblem(""); }}>{t("deleteButton")}</button>
+      {asking && (
+        <Modal open size="sm" title={t("deleteTitle")} onClose={() => !busy && setAsking(false)}
+          footer={
+            <>
+              <button type="button" onClick={() => setAsking(false)} disabled={busy}>{t("cancel")}</button>
+              <button type="submit" form="delete-account" className="danger-solid" disabled={busy || !proof}>{busy ? t("working") : t("deleteConfirm")}</button>
+            </>
+          }>
+          <form id="delete-account" onSubmit={(e) => { e.preventDefault(); void remove(); }}>
+            <p>{t("deleteAsk")}</p>
+            <label htmlFor="del-proof">{me.hasPassword ? t("currentPassword") : t("deleteTypeEmail", { email: me.email })}</label>
+            <input id="del-proof" type={me.hasPassword ? "password" : "text"} autoComplete={me.hasPassword ? "current-password" : "off"} autoCapitalize="none" spellCheck={false}
+              value={proof} onChange={(e) => setProof(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby={problem ? "del-err" : undefined} />
+            {problem && <p id="del-err" className="notice" role="alert">{problem}</p>}
+          </form>
         </Modal>
       )}
     </Row>

@@ -2,6 +2,14 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.9.0 (2026-12-15), delete my account and class list download (studio-api.yaml)
+
+Additive.
+
+- `DELETE /v1/me`: a person deletes their own account (password, or `confirmEmail` for Google or Microsoft only accounts). Their name on the activity log becomes "Deleted account"; learner activity stays as anonymous history.
+- `GET /v1/classes/{classCode}/members?format=csv`: the class list as a spreadsheet, for teachers.
+- Activity log actions `account_deleted` and `roster_exported`.
+
 ## Studio API 2.8.0 and Pipeline API 1.5.0 (2026-12-13), textbook figures (studio-api.yaml, pipeline.yaml)
 
 Additive.

@@ -188,7 +188,10 @@ function Members({ classCode }: { classCode: string }) {
           <h1>{t("membersTitle")}</h1>
           <p className="muted">{t("membersSubtitle", { staff: staff.length, students: students.length })}</p>
         </div>
-        {canManage && <button type="button" className="primary" onClick={() => setAdding(true)}><span aria-hidden="true">＋</span> {t("addToClass")}</button>}
+        <div className="head-actions">
+          {canManage && <DownloadButton path={`/v1/classes/${classCode}/members?format=csv`} filename={`class-${classCode}-people.csv`} label={t("downloadPeople")} />}
+          {canManage && <button type="button" className="primary" onClick={() => setAdding(true)}><span aria-hidden="true">＋</span> {t("addToClass")}</button>}
+        </div>
       </header>
       <ErrorAlert error={error} />
 

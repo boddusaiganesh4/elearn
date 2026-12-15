@@ -499,3 +499,7 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 @media (max-width: 359.98px) { .ratings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .recall { border-top: 1px solid var(--border); padding-top: var(--sp-2); }
 .recall p { margin: 0 0 var(--sp-2); }
+
+/* Forms inside a dialog: label above the field, field full width */
+.dialog form label { display: block; margin: var(--sp-2) 0 4px; font-weight: 600; }
+.dialog form input[type="password"], .dialog form input[type="text"] { width: 100%; box-sizing: border-box; }

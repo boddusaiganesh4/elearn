@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { ErrorAlert } from "@/components/common";
 
 /** Downloads a file from the API with the same credentials as api(): the session cookie. */
-export function DownloadButton({ path, filename }: { path: string; filename: string }) {
+export function DownloadButton({ path, filename, label }: { path: string; filename: string; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -30,7 +30,7 @@ export function DownloadButton({ path, filename }: { path: string; filename: str
 
   return (
     <>
-      <button className="small" disabled={busy} onClick={() => void download()}>{t("downloadActivity")}</button>
+      <button className="small" disabled={busy} onClick={() => void download()}>{label ?? t("downloadActivity")}</button>
       <ErrorAlert error={error} />
     </>
   );

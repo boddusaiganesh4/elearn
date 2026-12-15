@@ -85,3 +85,9 @@ export async function passwordMinLength(): Promise<number> {
     return 8;
   }
 }
+
+/** Deletes the signed-in person's account on the server for good. The caller then erases what is on this phone. */
+export async function deleteAccount(token: string, password: string): Promise<void> {
+  const res = await request(`${EVENTS_URL}/v1/me`, { ...json({ password }, token), method: "DELETE" });
+  if (!res.ok) throw await fail(res);
+}

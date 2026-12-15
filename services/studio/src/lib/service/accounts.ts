@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, ne, notLike } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, max, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, classes, classMembers, identities, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
+import { audit, classes, classMembers, identities, inquiries, locks, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
 import { configured, PROVIDERS, type Provider } from "@/lib/auth/oauth";
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
@@ -213,6 +213,52 @@ export async function changePassword(actor: Actor, body: unknown, req: Request) 
   await db.delete(passwordResets).where(eq(passwordResets.userId, u.id));
 }
 
+/**
+ * A person deletes their own account. The password is asked again (or the typed email, for someone who only ever signed in
+ * with Google or Microsoft). Everything that names them goes: the account, sessions, linked sign-ins, class memberships,
+ * contact messages and their name on the activity log. What learners did in a class was never stored under an account:
+ * answers and progress sit under a random device id, so they stay as anonymous history and no longer point to anyone.
+ */
+export const DELETED_NAME = "Deleted account";
+
+export async function deleteAccount(actor: Actor, body: unknown, req: Request): Promise<void> {
+  const u = await userRow(actor.userId);
+  const b = (body ?? {}) as { password?: unknown; confirmEmail?: unknown };
+  checkThrottle(req, u.email);
+  const proved = u.passwordHash
+    ? typeof b.password === "string" && (await verifyPassword(b.password, u.passwordHash))
+    : typeof b.confirmEmail === "string" && normalizeEmail(b.confirmEmail) === u.email;
+  if (!proved) {
+    noteFailure(req, u.email);
+    throw fail.validation(
+      u.passwordHash ? "Your password is not right." : "Type your email address to confirm.",
+      [{ path: u.passwordHash ? "/password" : "/confirmEmail", message: "does not match" }],
+    );
+  }
+  if (u.role === "admin" && (await activeAdmins(u.id)) === 0) throw fail.conflict("You are the only admin. Make someone else an admin first.");
+  const mine = await db.select({ classCode: classMembers.classCode }).from(classMembers).where(and(eq(classMembers.userId, u.id), eq(classMembers.role, "teacher")));
+  for (const m of mine) {
+    const [others] = await db.select({ n: count() }).from(classMembers).where(and(eq(classMembers.classCode, m.classCode), eq(classMembers.role, "teacher"), ne(classMembers.userId, u.id)));
+    if (Number(others?.n ?? 0) === 0) {
+      const [c] = await db.select({ name: classes.name }).from(classes).where(eq(classes.classCode, m.classCode));
+      throw fail.conflict(`You are the only teacher of ${c?.name ?? m.classCode}. Add another teacher first, or ask the school admin.`);
+    }
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(sessions).where(eq(sessions.userId, u.id));
+    await tx.delete(passwordResets).where(eq(passwordResets.userId, u.id));
+    await tx.delete(identities).where(eq(identities.userId, u.id));
+    await tx.delete(locks).where(eq(locks.userId, u.id));
+    await tx.delete(inquiries).where(eq(inquiries.email, u.email));
+    if (mine.length) await tx.update(classes).set({ teacherName: null }).where(and(eq(classes.teacherName, u.name), inArray(classes.classCode, mine.map((m) => m.classCode))));
+    await tx.delete(classMembers).where(eq(classMembers.userId, u.id));
+    await tx.update(audit).set({ userId: "deleted", userName: DELETED_NAME }).where(eq(audit.userId, u.id));
+    await tx.delete(users).where(eq(users.id, u.id));
+    await tx.insert(audit).values({ id: newId(), userId: "deleted", userName: DELETED_NAME, action: "account_deleted", detail: { role: u.role } });
+  });
+  clearFailures(req, u.email);
+}
+
 // ---------------------------------------------------------------- people (admin page)
 
 export type UserListItem = UserView & { lastSignInAt?: string; classes: { classCode: string; role: ClassRole }[] };
@@ -377,6 +423,12 @@ export async function removeMember(classCode: string, userId: string) {
   if (target.role === "teacher" && members.filter((m) => m.role === "teacher").length === 1) throw fail.conflict("A class needs at least one teacher.");
   await db.delete(classMembers).where(and(eq(classMembers.classCode, classCode), eq(classMembers.userId, userId)));
   return target;
+}
+
+/** The class list as a spreadsheet, so a teacher can keep a record of who was in the class. Includes emails, so teachers only. */
+export function membersCsv(rows: MemberView[]): string {
+  const head = ["name", "email", "role", "added", "account"];
+  return [head.join(","), ...rows.map((r) => [r.name, r.email, r.role, r.addedAt, r.disabled ? "disabled" : "active"].map(csvCell).join(","))].join("\r\n") + "\r\n";
 }
 
 // ---------------------------------------------------------------- audit log

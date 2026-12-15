@@ -28,12 +28,14 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [reset, setReset] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [came, setCame] = useState<{ error: string; provider: string } | null>(null);
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount (no SSR access to the URL)
     setReset(query.get("reset") === "1");
+    setDeleted(query.get("deleted") === "1");
     const failed = query.get("error");
     const provider = PROVIDER_NAMES[query.get("provider") as Provider] ?? "";
     if (failed && OAUTH_ERRORS.includes(failed)) setCame({ error: failed, provider });
@@ -109,6 +111,7 @@ export default function Login() {
   return (
     <AuthCard strip={t("loginStrip")} title={t("loginHeading")} help={t("loginSub")}>
       {reset && <p className="notice ok" role="status">{t("resetDone")}</p>}
+      {deleted && <p className="notice ok" role="status">{t("deletedNotice")}</p>}
       {came && <p className="notice" role="alert">{t(`oauth_${came.error}` as Key, { name: came.provider })}</p>}
       <ErrorAlert error={error} />
       <SocialButtons config={config} label="signInWith" />

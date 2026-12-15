@@ -255,7 +255,7 @@ export type AuditAction =
   | "sign_in" | "sign_out" | "password_changed" | "password_reset_requested" | "password_reset" | "user_created" | "user_updated"
   | "member_added" | "member_removed"
   | "class_created" | "chapter_created" | "source_uploaded" | "draft_generated" | "draft_saved" | "chapter_restarted"
-  | "approved" | "second_review" | "build_started" | "published" | "reply_sent";
+  | "approved" | "second_review" | "build_started" | "published" | "reply_sent" | "account_deleted" | "roster_exported";
 
 export async function record(actor: Pick<Actor, "userId" | "name">, action: AuditAction, scope: { classCode?: string; chapterId?: string } = {}, detail: Record<string, unknown> = {}) {
   await db.insert(audit).values({

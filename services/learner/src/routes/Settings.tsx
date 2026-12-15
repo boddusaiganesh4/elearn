@@ -7,6 +7,8 @@ import type { ReadingLevel } from "../lib/types";
 import { useApp } from "../state/app";
 import { chapterPath, go, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
 import { NewPasswordForm } from "./Login";
+import { AccountError, deleteAccount } from "../api/account";
+import { NetworkError } from "../api/http";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
 import { exportProgress, importProgress } from "../state/reviews";
 
@@ -257,7 +259,54 @@ function AccountSection() {
         {saved && <p role="status" className="notice-text">{saved}</p>}
         <NewPasswordForm askCurrent submitLabel={t("login.save")} onSubmit={async (current, password) => { setSaved(""); await app.setPassword(current, password); setSaved(t("settings.password_saved")); }} />
       </section>
+      <DeleteAccount token={account.token} />
     </>
   );
 }
 
+
+/** Deleting the account for good (Play and DPDP want this inside the app). The password is asked again, then this phone is wiped too. */
+function DeleteAccount({ token }: { token: string }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteAccount(token, password);
+      await eraseEverything();
+      window.location.hash = "";
+      window.location.reload();
+    } catch (e) {
+      setError(e instanceof NetworkError || !app.online ? t("login.offline") : e instanceof AccountError ? (e.status === 422 ? t("settings.delete_account_wrong") : e.message) : t("login.failed"));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card danger" aria-labelledby="del-acc-h">
+      <h2 id="del-acc-h">{t("settings.delete_account")}</h2>
+      <p>{t("settings.delete_account_help")}</p>
+      <button type="button" className="btn danger-btn" disabled={!app.online} onClick={() => { setOpen(true); setPassword(""); setError(""); }}>{t("settings.delete_account_button")}</button>
+      {!app.online && <p className="muted small">{t("install.need_online")}</p>}
+      {open && (
+        <Dialog title={t("settings.delete_account")} onClose={() => !busy && setOpen(false)}>
+          <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
+            <p>{t("settings.delete_account_confirm")}</p>
+            <label htmlFor="da-pw">{t("login.password")}</label>
+            <input id="da-pw" type="password" autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? "da-err" : undefined} />
+            {error && <p id="da-err" role="alert" className="error-text">{error}</p>}
+            <div className="dialog-actions">
+              <button type="submit" className="btn danger-btn" disabled={busy || !password}>{busy ? t("common.loading") : t("settings.delete_account_yes")}</button>
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => setOpen(false)}>{t("consent.cancel")}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </section>
+  );
+}

@@ -1098,5 +1098,21 @@
   "seeNowNone": "Nothing is published yet",
   "seeNowNoneHelp": "Students see a chapter only after it is approved, built and published.",
   "noChaptersYet": "No chapters yet",
-  "cardOpen": "Class card"
+  "cardOpen": "Class card",
+  "downloadPeople": "Download class list (CSV)",
+  "deleteTitle": "Delete my account",
+  "deleteHelp": "Remove your account and your sign-in for good. This cannot be undone.",
+  "deleteLoses": "Your account, your sign-ins and your place in every class are removed.",
+  "deleteKeepsStaff": "Your name is taken off the activity log and shows as \"Deleted account\". Lessons you made stay in the class.",
+  "deleteKeepsStudent": "What you asked and learned stays in your class as anonymous history. It no longer points to you.",
+  "deleteExportTip": "Teachers: download your class list first if you need a record of who was in the class.",
+  "deleteButton": "Delete my account…",
+  "deleteAsk": "This removes your account for good. To confirm, enter your details below.",
+  "deleteTypeEmail": "Type your email address ({email}) to confirm",
+  "deleteWrongPassword": "That password is not right.",
+  "deleteWrongEmail": "That is not the email address of this account.",
+  "deleteConfirm": "Delete my account",
+  "deletedNotice": "Your account was deleted.",
+  "audit_account_deleted": "Deleted an account",
+  "audit_roster_exported": "Downloaded the class list"
 }

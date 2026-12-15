@@ -470,5 +470,11 @@
  "voice.quiz": "Quiz by voice",
  "voice.quiz_start": "Read the quiz aloud",
  "voice.say_abc": "Say or tap a, b or c",
- "voice.thinking": "Looking in the chapter…"
+ "voice.thinking": "Looking in the chapter…",
+ "settings.delete_account": "Delete my account",
+ "settings.delete_account_help": "Remove your account from the server for good, and erase everything on this phone. This cannot be undone. What you asked and learned stays in your class as anonymous history that no longer points to you.",
+ "settings.delete_account_button": "Delete my account…",
+ "settings.delete_account_confirm": "This deletes your account and erases this phone. Enter your password to confirm.",
+ "settings.delete_account_yes": "Delete my account",
+ "settings.delete_account_wrong": "That password is not right."
 }

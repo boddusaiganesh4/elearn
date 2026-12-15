@@ -36,6 +36,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             <ul>
               {NAV.filter((n) => !n.items).map((n) => <li key={n.href}><Link href={n.href}>{n.label}</Link></li>)}
               <li><Link href="/contact">Contact us</Link></li>
+              <li><Link href="/delete-account">Delete your account</Link></li>
               <li><Link href="/login">Log in</Link></li>
             </ul>
           </nav>

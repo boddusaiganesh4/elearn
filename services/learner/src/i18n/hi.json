@@ -472,5 +472,11 @@
  "voice.quiz": "आवाज़ से क्विज़",
  "voice.quiz_start": "क्विज़ पढ़कर सुनाएँ",
  "voice.say_abc": "a, b या c बोलें या छुएँ",
- "voice.thinking": "अध्याय में देख रहे हैं…"
+ "voice.thinking": "अध्याय में देख रहे हैं…",
+ "settings.delete_account": "मेरा खाता हटाएँ",
+ "settings.delete_account_help": "आपका खाता सर्वर से हमेशा के लिए हट जाएगा और इस फ़ोन का सारा डेटा मिट जाएगा। इसे वापस नहीं किया जा सकता। आपने जो पूछा और सीखा, वह आपकी कक्षा में गुमनाम इतिहास के रूप में रहेगा और उसमें आपका नाम नहीं होगा।",
+ "settings.delete_account_button": "मेरा खाता हटाएँ…",
+ "settings.delete_account_confirm": "इससे आपका खाता हट जाएगा और यह फ़ोन मिट जाएगा। पुष्टि के लिए अपना पासवर्ड डालें।",
+ "settings.delete_account_yes": "मेरा खाता हटाएँ",
+ "settings.delete_account_wrong": "यह पासवर्ड सही नहीं है।"
 }

@@ -32,6 +32,6 @@ export const NAV: NavItem[] = [
   },
 ];
 
-const SITE_PATHS = ["/welcome", "/contact", ...NAV.map((n) => n.href)];
+const SITE_PATHS = ["/welcome", "/contact", "/delete-account", ...NAV.map((n) => n.href)];
 
 export const isSitePath = (path: string) => SITE_PATHS.includes(path);

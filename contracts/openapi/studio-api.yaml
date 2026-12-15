@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.8.0
+  version: 2.9.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -756,7 +756,9 @@ paths:
     get:
       tags: [accounts]
       operationId: listMembers
-      summary: People in the class. Any member.
+      summary: People in the class. Any member. ?format=csv downloads the list with emails as a spreadsheet (class teachers and admins only; written to the activity log).
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [csv] } }
       responses:
         '200':
           description: OK
@@ -1040,6 +1042,27 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
+    delete:
+      tags: [accounts]
+      operationId: deleteMe
+      summary: >-
+        Delete your own account for good. Students too. Send the password, or for an account that only signs in with Google or
+        Microsoft, confirmEmail (the account's own address). Removes the account, sessions, linked sign-ins, class memberships and
+        your name on the activity log (shown as "Deleted account"). Learner activity is stored under a random device id, not the
+        account, so it stays as anonymous history. 409 for the only admin and for the only teacher of a class.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string }
+                confirmEmail: { type: string, format: email }
+      responses:
+        '204': { description: Deleted (the session cookie is cleared) }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/me/classes:
     get:
       tags: [accounts]
@@ -1499,7 +1522,7 @@ components:
             sign_in, sign_out, password_changed, password_reset_requested, password_reset, user_created, user_updated,
             member_added, member_removed, class_created,
             chapter_created, source_uploaded, draft_generated, draft_saved, approved, second_review, build_started,
-            published, reply_sent. New values may be added.
+            published, reply_sent, account_deleted, roster_exported. New values may be added.
         classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
         chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
         detail: { type: object }
