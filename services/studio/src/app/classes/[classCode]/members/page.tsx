@@ -1,15 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
+import { Blank, PageProblem } from "@/components/Blank";
+import { Icon } from "@/components/icons";
 import { DownloadButton } from "@/components/people";
 import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, useToast, usePaged } from "@/components/ui";
 import { ApiProblem, api, del, get, post } from "@/lib/web/api";
 import { setQuery } from "@/lib/web/urlState";
 import { classRoleOf, useMe, type ClassRole } from "@/lib/web/me";
 import type { ClassView } from "@/lib/types";
+import "../../../pages.css";
 
 type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
 type Entry = { at: string; userName: string; action: string; chapterId?: string; detail: Record<string, unknown> };
@@ -25,45 +29,77 @@ export default function MembersPage({ params }: { params: Promise<{ classCode: s
   return <Suspense fallback={<div className="page"><Loading /></div>}><ToastProvider><Members classCode={classCode} /></ToastProvider></Suspense>;
 }
 
-/** One side of the class (students or staff): search, a page of people, and the actions on each. */
-function PeopleList({ rows, empty, meId, canManage, onRemove }: {
-  rows: Member[]; empty: string; meId?: string; canManage: boolean; onRemove: (m: Member) => void;
+type Sort = "name" | "added";
+
+/** One side of the class (students or staff): search, a sortable page of people, and the actions on each. */
+function PeopleList({ rows, staff, meId, canManage, onRemove, onAdd }: {
+  rows: Member[]; staff: boolean; meId?: string; canManage: boolean; onRemove: (m: Member) => void; onAdd: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<{ by: Sort; down: boolean }>({ by: "name", down: false });
   const needle = search.trim().toLowerCase();
   const found = rows.filter((m) => !needle || `${m.name} ${m.email}`.toLowerCase().includes(needle))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => (sort.by === "name" ? a.name.localeCompare(b.name) : a.addedAt.localeCompare(b.addedAt)) * (sort.down ? -1 : 1));
   const paged = usePaged(found, PER_PAGE, needle);
-  if (rows.length === 0) return <div className="card empty-state"><p className="muted">{empty}</p></div>;
+  if (rows.length === 0) {
+    return (
+      <div className="card">
+        <Blank icon="people" title={t(staff ? "membersNone" : "studentsNoneTitle")}
+          actions={canManage ? <button type="button" className="primary" onClick={onAdd}>{t("addToClass")}</button> : undefined}>
+          {!staff && <p>{t("studentsNone")}</p>}
+        </Blank>
+      </div>
+    );
+  }
+  const header = (by: Sort, label: string) => (
+    <th scope="col" aria-sort={sort.by === by ? (sort.down ? "descending" : "ascending") : undefined}>
+      <button type="button" className="th-sort" onClick={() => setSort({ by, down: sort.by === by && !sort.down })}>
+        {label} <span className={`sort-ind${sort.by === by ? " on" : ""}`} aria-hidden="true">{sort.by === by && sort.down ? "↓" : "↑"}</span>
+      </button>
+    </th>
+  );
   return (
     <section className="card table-card">
       <div className="list-toolbar in-card">
         <div className="search">
           <label htmlFor="ms" className="sr-only">{t("findPeople")}</label>
-          <svg className="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          <span className="search-icon" aria-hidden="true"><Icon name="search" size={18} /></span>
           <input id="ms" type="search" placeholder={t("findMemberPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <p className="result-count" role="status">{t("resultCount", { n: found.length, total: rows.length })}</p>
       </div>
-      {found.length === 0 ? <div className="empty-state"><p className="muted">{t("noClassMembersMatch")}</p></div> : (
-        <ul className="member-list">
-          {paged.visible.map((m) => (
-            <li key={m.userId} className="member">
-              <div className="person">
-                <Avatar name={m.name} />
-                <div className="person-text">
-                  <span className="person-name">{m.name}{m.userId === meId && <span className="you-tag">{t("you")}</span>}</span>
-                  <span className="person-email">{m.email}</span>
-                </div>
-              </div>
-              <span className="row">
-                {m.role !== "student" && <span className={`role-badge role-${m.role}`}>{t(`role_${m.role}`)}</span>}
-                {m.disabled && <span className="status-pill status-disabled"><span className="dot" aria-hidden="true" />{t("status_disabled")}</span>}
-                {canManage && <MenuButton label={t("actionsFor", { name: m.name })} items={[{ label: t("removeFromClass"), danger: true, onSelect: () => onRemove(m) }]} />}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {found.length === 0 ? <Blank icon="search" title={t("noClassMembersMatch")} /> : (
+        <table className="people-table mem-table">
+          <thead>
+            <tr>
+              {header("name", t("colPerson"))}
+              {staff && <th scope="col">{t("role")}</th>}
+              {header("added", t("colCreated"))}
+              {canManage && <th scope="col" className="col-actions"><span className="sr-only">{t("colActions")}</span></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {paged.visible.map((m) => (
+              <tr key={m.userId}>
+                <th scope="row">
+                  <div className="person">
+                    <Avatar name={m.name} />
+                    <div className="person-text">
+                      <span className="person-name">
+                        {m.name}{m.userId === meId && <span className="you-tag">{t("you")}</span>}
+                        {m.disabled && <span className="status-pill status-disabled"><span className="dot" aria-hidden="true" />{t("status_disabled")}</span>}
+                      </span>
+                      <span className="person-email">{m.email}</span>
+                    </div>
+                  </div>
+                </th>
+                {staff && <td><span className={`role-badge role-${m.role}`}>{t(`role_${m.role}`)}</span></td>}
+                <td className="mem-date"><time dateTime={m.addedAt}>{new Date(m.addedAt).toLocaleDateString([], { dateStyle: "medium" })}</time></td>
+                {canManage && <td className="col-actions"><MenuButton label={t("actionsFor", { name: m.name })} items={[{ label: t("removeFromClass"), danger: true, onSelect: () => onRemove(m) }]} /></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       <Pagination label={t("pagination")} page={paged.page} pageSize={PER_PAGE} total={found.length} onPage={paged.setPage} />
     </section>
@@ -140,12 +176,12 @@ function Members({ classCode }: { classCode: string }) {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
   useEffect(() => { void load(); }, [load]);
 
-  if (!cls) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
+  if (!cls) return error ? <PageProblem error={error} /> : <div className="page"><Loading /></div>;
   const staff = (members ?? []).filter((m) => m.role !== "student");
   const students = (members ?? []).filter((m) => m.role === "student");
 
   return (
-    <div className="page">
+    <div className="page members-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls.name }, { label: t("membersTitle") }]} />
       <header className="page-head">
         <div>
@@ -155,6 +191,16 @@ function Members({ classCode }: { classCode: string }) {
         {canManage && <button type="button" className="primary" onClick={() => setAdding(true)}><span aria-hidden="true">＋</span> {t("addToClass")}</button>}
       </header>
       <ErrorAlert error={error} />
+
+      <section className="card mem-join" aria-labelledby="join-h">
+        <span className="stat-icon" aria-hidden="true"><Icon name="card" size={22} /></span>
+        <div>
+          <h2 id="join-h">{t("classCode")} <code>{cls.classCode}</code></h2>
+          <p className="muted">{t("joinHelp")}</p>
+        </div>
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(cls.classCode).then(() => toast(t("copied")))}>{t("copy")}<span className="sr-only"> {t("classCode")}</span></button>
+        <Link className="btn" href={`/classes/${classCode}/card`}><Icon name="printer" size={18} />{t("cardLink")}</Link>
+      </section>
 
       {members === null ? <Loading /> : (
         <>
@@ -166,8 +212,8 @@ function Members({ classCode }: { classCode: string }) {
             ]} />
           <div role="tabpanel" id="mem-panel" aria-labelledby={`mem-tab-${tab}`}>
             {tab === "activity" ? <Activity classCode={classCode} /> : (
-              <PeopleList key={tab} rows={tab === "students" ? students : staff} empty={t(tab === "students" ? "studentsNone" : "membersNone")}
-                meId={me?.id} canManage={canManage} onRemove={setRemoving} />
+              <PeopleList key={tab} rows={tab === "students" ? students : staff} staff={tab === "staff"}
+                meId={me?.id} canManage={canManage} onRemove={setRemoving} onAdd={() => setAdding(true)} />
             )}
           </div>
         </>

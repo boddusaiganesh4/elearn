@@ -140,11 +140,13 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
               <header className="topbar">
                 <button type="button" className="icon-btn menu-toggle" aria-label={t("menu")} aria-haspopup="dialog" onClick={() => setDrawerOpen(true)}><Icon name="menu" size={24} /></button>
                 <Link href="/" className="brand topbar-brand" aria-label={brand.name}><BrandMark size={32} /></Link>
+                <div id="topbar-crumbs" className="crumb-slot">
                 {path === "/dashboard" && (
                   <nav className="breadcrumb" aria-label={t("breadcrumb")}>
                     <ol><li><Link href="/dashboard">{t("navDashboard")}</Link></li><li aria-current="page">{t("overview")}</li></ol>
                   </nav>
                 )}
+                </div>
                 <div className="topbar-tools">
                   <GlobalSearch admin={admin} />
                   <Notifications />

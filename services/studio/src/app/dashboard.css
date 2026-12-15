@@ -5,8 +5,10 @@
 .stat-cards li.tone-warn strong { color: var(--warn-text); }
 .wave { display: inline-block; transform-origin: 70% 80%; }
 
-.dash-columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; margin-bottom: 20px; }
-.dash-columns > .card { margin: 0; min-width: 0; }
+.dash-columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 20px; }
+/* each card keeps its heading and scrolls its own list */
+.dash-columns > .card { display: flex; flex-direction: column; margin: 0; min-width: 0; min-height: 0; }
+.dash-columns .scroll { flex: 1; min-height: 0; max-height: 440px; overflow-y: auto; align-content: start; padding-right: 8px; scrollbar-width: thin; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-head button.link { min-height: 32px; align-self: center; }
@@ -38,12 +40,19 @@
 .bars-pct { text-align: right; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bars small { color: var(--text-2); grid-column: 1 / -1; }
 
-.timeline { list-style: none; margin: 12px 0 0; padding: 0; max-height: 440px; overflow-y: auto; }
+.timeline { list-style: none; margin: 12px 0 0; padding: 0; }
 .timeline li { position: relative; display: grid; gap: 2px; padding: 0 0 16px 24px; }
 .timeline li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 10px; height: 10px; border-radius: 999px; background: var(--primary); }
 .timeline li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 20px; bottom: 0; width: 2px; background: var(--border); }
 .timeline small { color: var(--text-2); overflow-wrap: anywhere; }
-.quota-card { max-width: 520px; }
+
+/* Desktop: the three cards are the same height and end at the bottom of the window, so the page itself stays still. */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .page.dash { display: flex; flex-direction: column; height: calc(100dvh - var(--topbar-h)); padding-bottom: 20px; }
+  .dash > .page-head { flex: none; }
+  .dash-columns { flex: 1; min-height: 0; margin-bottom: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+  .dash-columns .scroll { max-height: none; }
+}
 
 /* sidebar extras and the dashboard's place in the top bar */
 .side-nav .side-count { margin-left: auto; padding: 1px 9px; border-radius: 999px; background: var(--subtle); color: var(--text-2); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
@@ -51,8 +60,16 @@
 .side-foot { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border); }
 .side-foot button { width: 100%; justify-content: flex-start; gap: 14px; min-height: 48px; border-color: transparent; background: transparent; font-weight: 500; }
 .side-foot button:hover:not(:disabled) { background: var(--subtle); }
+.crumb-slot { flex: 1; min-width: 0; overflow: hidden; }
 .topbar .breadcrumb { margin: 0; }
-.topbar .breadcrumb ol { margin: 0; }
+.topbar .breadcrumb ol { margin: 0; flex-wrap: nowrap; font-size: 0.9375rem; }
+/* long names are cut short with an ellipsis; "Dashboard" and "Classes" stay whole */
+.topbar .breadcrumb li { min-width: 0; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .breadcrumb li:nth-child(-n+2) { flex: none; }
+.topbar .breadcrumb li:nth-child(3):not(:last-child) { flex-shrink: 8; }
+.topbar .breadcrumb li:has(> a) { display: flex; align-items: center; }
+.topbar .breadcrumb li > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 28px; }
+.topbar .breadcrumb [aria-current="page"] { font-weight: 500; }
 @media (min-width: 900px) and (max-width: 1199.98px) {
   .sidebar .side-nav .side-count, .sidebar .side-foot button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sidebar .side-foot { padding: 12px; }

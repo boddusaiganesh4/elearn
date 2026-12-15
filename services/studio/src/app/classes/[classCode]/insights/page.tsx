@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Blank } from "@/components/Blank";
+import { Icon } from "@/components/icons";
+import { StatCards } from "@/components/StatCards";
 import { Breadcrumb, Pagination, Tabs, usePaged } from "@/components/ui";
 import { plainText } from "@/lib/web/markers";
 import { t } from "@/i18n";
@@ -10,6 +13,8 @@ import { chapterPath, get, post } from "@/lib/web/api";
 import type { ChapterProject, Insights } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { useUrlParam } from "@/lib/web/urlState";
+import { shortId } from "@/lib/web/labels";
+import "../../../pages.css";
 
 /**
  * Insights v2 (plan 5.3): three questions, one tab each. Every learner count comes from the server already filtered by the
@@ -59,8 +64,13 @@ function QuizItem({ classCode, q, title, onSaved }: { classCode: string; q: Quiz
   const rate = pct(q.correctRate);
   return (
     <li className="card ins-item">
-      <p className="muted fine">{title(q.chapterId)} · <code>{q.quizId}</code></p>
-      <p><strong lang="und">{q.item?.stem ?? q.quizId}</strong></p>
+      <div className="ins-item-top">
+        <div>
+          <p className="muted fine">{title(q.chapterId)} · <code>{q.quizId}</code></p>
+          <p><strong lang="und">{q.item?.stem ?? q.quizId}</strong></p>
+        </div>
+        <p className={`ins-score ${rate < 40 ? "low" : rate < 70 ? "mid" : ""}`} aria-hidden="true">{rate}%</p>
+      </div>
       <div className={`bar ${rate < 40 ? "low" : rate < 70 ? "mid" : ""}`} role="img" aria-label={`${t("correctRate", { pct: rate })}, ${t("attempts", { n: q.attempts })}`}><span style={{ width: `${rate}%` }} /></div>
       <p className="row fine">
         <span>{t("correctRate", { pct: rate })}</span>
@@ -99,27 +109,31 @@ function HelpTab({ classCode, data, title, reload }: { classCode: string; data: 
   const groups = usePaged(data.needHelp, PER_PAGE);
   const quizzes = usePaged([...data.quizzes].sort((a, b) => a.correctRate - b.correctRate), PER_PAGE);
   return (
-    <>
+    <div className="ins-cols">
       <section className="card" aria-labelledby="help-h">
         <h2 id="help-h">{t("insHelpTitle")}</h2>
         <p className="hint">{t("insHelpHint")}</p>
-        {data.needHelp.length === 0 ? <p>{t("insHelpNone", { n: data.minGroup })}</p> : (
-          <ul className="ins-list">
+        {data.needHelp.length === 0 ? <Blank icon="people" title={t("insHelpEmpty")}><p>{t("insHelpNone", { n: data.minGroup })}</p></Blank> : (
+          <ul className="ins-rows">
             {groups.visible.map((g) => (
               <li key={`${g.kind}/${g.chapterId}/${g.itemId}`}>
-                <strong>{t(g.kind === "quiz" ? "insGroupQuiz" : "insGroupCard", { n: g.learners })}</strong>
-                <span lang="und"> {plainText(g.label ?? g.itemId)}</span>
-                <span className="muted fine"> · {title(g.chapterId)} · </span>
-                <Link href={`/classes/${classCode}/chapters/${g.chapterId}?panel=review&tab=${g.kind === "quiz" ? "quiz" : "flashcards"}`}>{t("insOpenItem")}</Link>
+                <span className="ins-kind" aria-hidden="true"><Icon name={g.kind === "quiz" ? "help" : "card"} size={20} /></span>
+                <div>
+                  <strong>{t(g.kind === "quiz" ? "insGroupQuiz" : "insGroupCard", { n: g.learners })}</strong>
+                  <span lang="und">{plainText(g.label ?? g.itemId)}</span>
+                  <span className="muted fine">{title(g.chapterId)}</span>
+                </div>
+                <Link className="btn small" href={`/classes/${classCode}/chapters/${g.chapterId}?panel=review&tab=${g.kind === "quiz" ? "quiz" : "flashcards"}`}>{t("insOpenItem")}</Link>
               </li>
             ))}
           </ul>
         )}
         <Pagination label={t("insHelpTitle")} page={groups.page} pageSize={PER_PAGE} total={data.needHelp.length} onPage={groups.setPage} />
       </section>
-      <section aria-labelledby="qd">
+      <section aria-labelledby="qd" className={data.quizzes.length === 0 ? "card" : undefined}>
         <h2 id="qd">{t("quizDifficulty")}</h2>
-        {data.quizzes.length === 0 ? <div className="card"><p>{t("noQuizData")}</p></div> : (
+        <p className="hint">{t("quizDifficultyHint")}</p>
+        {data.quizzes.length === 0 ? <Blank icon="analytics" title={t("noQuizData")}><p>{t("quizEmptyHelp", { n: data.minGroup })}</p></Blank> : (
           <ul className="plain">
             {quizzes.visible.map((q) => (
               <QuizItem key={`${q.chapterId}/${q.quizId}`} classCode={classCode} q={q} title={title} onSaved={reload} />
@@ -128,7 +142,7 @@ function HelpTab({ classCode, data, title, reload }: { classCode: string; data: 
         )}
         <Pagination label={t("quizDifficulty")} page={quizzes.page} pageSize={PER_PAGE} total={data.quizzes.length} onPage={quizzes.setPage} />
       </section>
-    </>
+    </div>
   );
 }
 
@@ -141,16 +155,16 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
     <section className="card" aria-labelledby="conf-h">
       <h2 id="conf-h">{t("insConfusingTitle")}</h2>
       <p className="hint">{t("insConfusingHint")}</p>
-      {data.flaggedSentences.length === 0 ? <p>{t("insConfusingNone", { n: data.minGroup })}</p> : (
+      {data.flaggedSentences.length === 0 ? <Blank icon="flag" title={t("insConfusingEmpty")}><p>{t("insConfusingNone", { n: data.minGroup })}</p></Blank> : (
         <ol className="ins-heat" start={(sentences.page - 1) * PER_PAGE + 1}>
           {sentences.visible.map((f) => {
             const n = f.learners ?? f.count;
             return (
               <li key={`${f.chapterId}/${f.sentenceId}`} style={{ ["--heat" as string]: String(n / max) }}>
-                <p lang={lang} className="ins-sentence">{f.text ? plainText(f.text) : <code>{f.sentenceId}</code>}</p>
+                <p lang={lang} className="ins-sentence">{f.text ? plainText(f.text) : <code>{shortId(f.sentenceId)}</code>}</p>
                 <p className="row fine">
                   <span className="chip">{t("insFlaggedBy", { n })}</span>
-                  <span className="muted">{title(f.chapterId)} · {f.sentenceId}</span>
+                  <span className="muted">{title(f.chapterId)} · {shortId(f.sentenceId)}</span>
                   {f.chapterId && <Link href={`/classes/${classCode}/chapters/${f.chapterId}?sentence=${f.sentenceId}`}>{t("insFixSentence")}</Link>}
                 </p>
               </li>
@@ -221,7 +235,7 @@ function QuestionCard({ classCode, q, onDone }: { classCode: string; q: Question
           <Field id={`r-${q.eventId}`} label={t("replyLabel")}>
             <textarea ref={replyRef} id={`r-${q.eventId}`} maxLength={1000} required value={text} lang="und" onChange={(e) => { setText(e.target.value); setMsg(""); }} />
           </Field>
-          {fromAi && <p className="chip warn" role="note">{t("insAiDraft")}{cites.length ? ` · ${t("insCites", { ids: cites.join(", ") })}` : ""}</p>}
+          {fromAi && <p className="chip warn" role="note">{t("insAiDraft")}{cites.length ? ` · ${t("insCites", { ids: shortId(cites.join(", ")) })}` : ""}</p>}
           <div className="row">
             {q.chapterId && <button type="button" className="small" disabled={busy} onClick={() => void suggest()}>{busy ? t("mapRegenBusy") : t("insSuggestReply")}</button>}
             <button className="primary small" disabled={busy || !text.trim()}>{t("sendReply")}</button>
@@ -253,7 +267,7 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
     for (const q of data.escalatedQuestions) {
       const para = q.paragraphIds?.[0];
       const key = `${q.chapterId ?? ""}/${para ?? ""}`;
-      if (!m.has(key)) m.set(key, { label: `${title(q.chapterId)} · ${para ? t("insParagraph", { id: para }) : t("insNoParagraph")}`, items: [] });
+      if (!m.has(key)) m.set(key, { label: `${title(q.chapterId)} · ${para ? t("insParagraph", { id: shortId(para) }) : t("insNoParagraph")}`, items: [] });
       m.get(key)!.items.push(q);
     }
     // unanswered groups first, then the largest
@@ -265,7 +279,7 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
     <section aria-labelledby="in">
       <h2 id="in">{t("insAskedTitle")}</h2>
       <p className="hint">{t("insAskedHint", { n: waiting })}</p>
-      {groups.length === 0 ? <div className="card"><p>{t("noQuestions")}</p></div> : paged.visible.map(([key, g]) => (
+      {groups.length === 0 ? <div className="card"><Blank icon="chat" title={t("noQuestions")}><p>{t("questionsEmptyHelp")}</p></Blank></div> : paged.visible.map(([key, g]) => (
         <section key={key} aria-label={g.label} className="ins-group">
           <h3>{g.label} <span className="muted fine">({g.items.length})</span></h3>
           <ul className="plain">{g.items.map((q) => <QuestionCard key={q.eventId} classCode={classCode} q={q} onDone={reload} />)}</ul>
@@ -305,20 +319,50 @@ function InsightsView({ classCode }: { classCode: string }) {
     questions: data?.escalatedQuestions.filter((q) => !q.replied).length ?? 0,
   };
   const label: Record<Tab, string> = { help: t("insTabHelp"), confusing: t("insTabConfusing"), questions: t("insTabQuestions") };
+  // Nothing at all has come back yet: say how data gets here instead of showing only empty lists.
+  const quiet = !!data && data.activeLearners === 0 && !data.needHelp.length && !data.quizzes.length && !data.flaggedSentences.length && !data.escalatedQuestions.length;
   return (
-    <div className="page">
+    <div className="page ins-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { label: t("insightsTitle") }]} />
-      <h1>{t("insightsTitle")}</h1>
+      <header className="page-head hero">
+        <div>
+          <h1>{t("insightsTitle")}</h1>
+          <p className="muted">{className} · {t("insightsBasis")}</p>
+        </div>
+        {data && (
+          <div className="hero-side">
+            <StatCards label={t("summary")} stats={[
+              { icon: "people", value: data.activeLearners, label: t("activeLearners") },
+              { icon: "chat", value: counts.questions, label: t("statQuestions") },
+              { icon: "flag", value: counts.confusing, label: t("statConfusing") },
+              { icon: "clock", value: counts.help, label: t("statStuck") },
+            ]} />
+          </div>
+        )}
+      </header>
       <ErrorAlert error={error} />
       {!data ? <Loading /> : (
         <>
-          <div className="ins-head">
-            <section className="card ins-stat"><h2>{t("activeLearners")}</h2><p className="ins-big">{data.activeLearners}</p></section>
-            <p className="info ins-floor" role="note">
-              {t("insightsBasis")}. {t("insFloor", { n: data.minGroup })}
-              {data.hiddenBelowFloor > 0 && <> {t("insHidden", { n: data.hiddenBelowFloor })}</>}
-            </p>
-          </div>
+          <p className="ins-floor" role="note">
+            <Icon name="shield" size={18} />
+            <span>{t("insFloor", { n: data.minGroup })}{data.hiddenBelowFloor > 0 && <> {t("insHidden", { n: data.hiddenBelowFloor })}</>}</span>
+          </p>
+          {quiet && (
+            <section className="card ins-quiet" aria-labelledby="quiet-h">
+              <div>
+                <h2 id="quiet-h">{t("insQuietTitle")}</h2>
+                <ol>
+                  <li>{t("insQuiet1")}</li>
+                  <li>{t("insQuiet2")}</li>
+                  <li>{t("insQuiet3", { n: data.minGroup })}</li>
+                </ol>
+              </div>
+              <div className="row">
+                <Link className="btn primary" href={`/classes/${classCode}/card`}><Icon name="printer" size={18} />{t("cardLink")}</Link>
+                <Link className="btn" href={`/classes/${classCode}`}>{t("openClass")}</Link>
+              </div>
+            </section>
+          )}
           <Tabs label={t("insightsTitle")} idBase="ins" value={tab} onChange={setTab}
             tabs={TABS.map((x) => ({ id: x, label: label[x], count: counts[x] || undefined }))} />
           <div role="tabpanel" id="ins-panel" aria-labelledby={`ins-tab-${tab}`}>

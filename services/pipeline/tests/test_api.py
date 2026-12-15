@@ -234,3 +234,19 @@ def test_suggest_quota(tmp_path):
     with running(tmp_path / "d", FAKE_QUOTA_AFTER=0) as c:
         r = c.post("/v1/suggest/reply", json={"language": "hi", "paragraphs": PARAS, "question": "Why?"})
     assert r.status_code == 429 and r.json()["retryAfterSeconds"] >= 1
+
+
+def test_draft_figures_are_served_only_from_the_draft_list(client):
+    store = client.app_ref.state.store
+    draft = {"content": {"figures": [{"id": "figure-1", "file": "media/figure-1.png"}, {"id": "figure-2", "file": "media/gone.png"}]}}
+    store.draft_path("draft-figs").parent.mkdir(parents=True, exist_ok=True)
+    store.draft_path("draft-figs").write_text(json.dumps(draft), encoding="utf-8")
+    media = store.draft_media_dir("draft-figs")
+    media.mkdir(parents=True)
+    (media / "figure-1.png").write_bytes(b"\x89PNG-test")
+    (media / "unlisted.png").write_bytes(b"\x89PNG-test")
+    got = client.get("/v1/drafts/draft-figs/figures/figure-1")
+    assert got.status_code == 200 and got.headers["content-type"] == "image/png" and got.content == b"\x89PNG-test"
+    for path in ("/v1/drafts/draft-figs/figures/figure-2", "/v1/drafts/draft-figs/figures/unlisted",
+                 "/v1/drafts/nope/figures/figure-1"):
+        assert_problem(client.get(path), 404, "not_found")

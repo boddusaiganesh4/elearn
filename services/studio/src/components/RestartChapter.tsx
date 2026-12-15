@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "@/components/icons";
 import { Modal } from "@/components/ui";
 import { t } from "@/i18n";
 import { chapterPath, messageOf, post } from "@/lib/web/api";
@@ -40,7 +41,7 @@ export function RestartChapter({ classCode, chapter, className = "", before, onR
   return (
     <>
       <button type="button" className={className} onClick={() => { setError(null); setOpen(true); }}>
-        {t("restart")}<span className="sr-only"> {chapter.title}</span>
+        <Icon name="refresh" size={16} /> {t("restart")}<span className="sr-only"> {chapter.title}</span>
       </button>
       {open && (
         <Modal open size="sm" busy={busy} onClose={() => setOpen(false)} title={t("restartTitle", { title: chapter.title })} description={t("restartBody")}

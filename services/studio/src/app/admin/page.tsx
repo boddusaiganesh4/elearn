@@ -420,7 +420,7 @@ function Accounts() {
                                 {p.name}
                                 {p.id === me?.id && <span className="you-tag">{t("you")}</span>}
                               </span>
-                              <span className="person-email">{p.email}</span>
+                              <span className="person-email" title={p.email}>{p.email}</span>
                               {!p.approved && <span className="person-signup">{t("selfSignedSchool", { school: p.school ?? "?" })}{p.emailVerified ? "" : ` · ${t("emailUnconfirmed")}`}</span>}
                             </div>
                           </div>

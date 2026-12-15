@@ -59,6 +59,8 @@ export const chapters = pgTable(
     publishedRevision: integer("published_revision"),
     /** Who approved, as account ids (the draft's review object only holds names). Null in shared-token mode. */
     approval: jsonb("approval").$type<ChapterApproval | null>(),
+    /** For "Chapter n" on the class board. Chapters older than this column share the upgrade time. */
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.classCode, t.chapterId] })],

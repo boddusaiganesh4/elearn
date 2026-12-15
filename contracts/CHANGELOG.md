@@ -2,6 +2,18 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.8.0 and Pipeline API 1.5.0 (2026-12-13), textbook figures (studio-api.yaml, pipeline.yaml)
+
+Additive.
+
+- Pipeline `GET /v1/drafts/{draftId}/figures/{figureId}` and studio `GET /v1/classes/{classCode}/chapters/{chapterId}/figures/{draftId}/{figureId}`: the picture of a figure, so the teacher sees it beside its caption.
+
+## Studio API 2.7.0 (2026-12-13), chapter numbers (studio-api.yaml)
+
+Additive.
+
+- `ChapterProject.number`: the chapter's position in its class, in the order chapters were added. Sent by the chapter list only.
+
 ## Studio API 2.6.0 (2026-12-12), public pages and contact form (studio-api.yaml)
 
 Additive.

@@ -1,139 +1,158 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { Breadcrumb, Tabs } from "@/components/ui";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Avatar, Breadcrumb, Modal } from "@/components/ui";
 import { t } from "@/i18n";
-import { ErrorAlert, Loading, fmtTime } from "@/components/common";
+import { ErrorAlert, Loading } from "@/components/common";
+import { Icon } from "@/components/icons";
 import { PasswordForm } from "@/components/password";
 import { PROVIDER_NAMES, ProviderMark, useAuthConfig, type Provider } from "@/components/AuthParts";
-import { del, get, post, put } from "@/lib/web/api";
-import { useMe } from "@/lib/web/me";
-import { useUrlParam } from "@/lib/web/urlState";
+import { del, post, put } from "@/lib/web/api";
+import { useMe, type Me } from "@/lib/web/me";
+import { useOverview } from "@/lib/web/overview";
+import "../pages.css";
 
-type Quota = { provider: string; requestsToday: number; estimatedDailyLimit?: number; paused: boolean; resumesAt?: string };
+const CLASSES_SHOWN = 4;
 
-const TABS = ["account", "service"] as const;
-type Tab = (typeof TABS)[number];
-
-export default function SettingsPage() {
-  return <Suspense fallback={<div className="page"><Loading /></div>}><Settings /></Suspense>;
-}
-
-function Settings() {
-  const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "account");
+export default function Settings() {
+  const me = useMe();
+  if (!me) return <div className="page"><Loading /></div>;
   return (
-    <div className="page page-narrow">
+    <div className="page settings-page">
       <Breadcrumb items={[{ label: t("navSettings") }]} />
-      <h1>{t("settingsTitle")}</h1>
-      <Tabs label={t("settingsTitle")} idBase="st" value={tab} onChange={setTab} tabs={TABS.map((x) => ({ id: x, label: t(`settingsTab_${x}`) }))} />
-      <div role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${tab}`}>
-        {tab === "account" && <Account />}
-        {tab === "service" && <Service />}
-      </div>
+      <header className="page-head">
+        <div>
+          <h1>{t("settingsTitle")}</h1>
+          <p className="muted">{t("settingsHelp")}</p>
+        </div>
+      </header>
+      <Profile me={me} />
+      <Password me={me} />
+      <ConnectedAccounts me={me} />
     </div>
   );
 }
 
-// ---------------------------------------------------------------- your account
-
-function Account() {
-  const me = useMe();
-  const [notice, setNotice] = useState("");
-  if (!me) return <Loading />;
+/** Who is signed in. Name, email and role are changed by the school admin, so they are shown, not edited. */
+function Profile({ me }: { me: Me }) {
+  const { data } = useOverview();
+  const names = new Map(data?.classes.map((c) => [c.classCode, c.name]));
+  const mine = me.classes.filter((c) => names.has(c.classCode));
   return (
-    <div className="stack">
-      <section className="card stack" aria-labelledby="acc-h">
-        <h2 id="acc-h">{t("accountTitle")}</h2>
-        <p>{t("signedInAs", { name: me.name, role: t(`role_${me.role}`) })}</p>
-        <p><span className="muted">{t("email")}:</span> {me.email}</p>
-      </section>
-      <section className="card stack" aria-labelledby="pw-h">
-        <h2 id="pw-h">{t("changePasswordTitle")}</h2>
-        {notice && <p className="notice ok" role="status">{notice}</p>}
-        {me.hasPassword ? (
-          <PasswordForm current submitLabel={t("savePassword")} onSubmit={async (v) => {
-            setNotice("");
-            await put("/v1/me/password", v);
-            setNotice(t("passwordSaved"));
-          }} />
-        ) : (
-          <>
-            <p>{t("noPasswordHelp")}</p>
-            <button type="button" onClick={() => void post("/v1/auth/forgot", { email: me.email }).then(() => setNotice(t("forgotSent"))).catch(() => setNotice(t("errorTitle")))}>{t("emailSetLink")}</button>
-          </>
+    <section className="card set-profile" aria-labelledby="acc-h">
+      <Avatar name={me.name} size={72} />
+      <div className="set-who">
+        <h2 id="acc-h">{me.name}<span className={`role-badge role-${me.role}`}>{t(`role_${me.role}`)}</span></h2>
+        <p className="muted">{me.email}</p>
+        {mine.length > 0 && (
+          <ul className="set-classes" aria-label={t("yourClasses")}>
+            {mine.slice(0, CLASSES_SHOWN).map((c) => <li key={c.classCode}><Link className="chip" href={`/classes/${c.classCode}`}>{names.get(c.classCode)}</Link></li>)}
+            {mine.length > CLASSES_SHOWN && <li><Link className="chip" href="/">{t("moreClasses", { n: mine.length - CLASSES_SHOWN })}</Link></li>}
+          </ul>
         )}
-      </section>
-      <ConnectedAccounts />
-    </div>
+      </div>
+      <div className="set-note">
+        {me.role === "admin"
+          ? <><p className="muted fine">{t("profileAdminNote")}</p><Link className="btn" href="/admin"><Icon name="accounts" size={18} />{t("adminTitle")}</Link></>
+          : <p className="muted fine">{t("profileNote")}</p>}
+      </div>
+    </section>
+  );
+}
+
+/** One group of settings: what it is on the left, the controls on the right. */
+function Row({ id, title, help, children }: { id: string; title: string; help: string; children: React.ReactNode }) {
+  return (
+    <section className="set-row" aria-labelledby={id}>
+      <div className="set-intro">
+        <h2 id={id}>{title}</h2>
+        <p className="muted">{help}</p>
+      </div>
+      <div className="card set-body">{children}</div>
+    </section>
+  );
+}
+
+function Password({ me }: { me: Me }) {
+  const [notice, setNotice] = useState("");
+  return (
+    <Row id="pw-h" title={t(me.hasPassword ? "changePasswordTitle" : "setPasswordTitle")} help={t(me.hasPassword ? "passwordSignsOut" : "noPasswordHelp")}>
+      {notice && <p className="notice ok" role="status">{notice}</p>}
+      {me.hasPassword ? (
+        <PasswordForm current username={me.email} submitLabel={t("savePassword")} onSubmit={async (v) => {
+          setNotice("");
+          await put("/v1/me/password", v);
+          setNotice(t("passwordSaved"));
+        }} />
+      ) : (
+        <button type="button" className="primary" onClick={() => void post("/v1/auth/forgot", { email: me.email }).then(() => setNotice(t("forgotSent"))).catch(() => setNotice(t("errorTitle")))}>
+          <Icon name="mail" size={18} />{t("emailSetLink")}
+        </button>
+      )}
+    </Row>
   );
 }
 
 /** Google and Microsoft accounts that can sign in as you. Connecting goes to the provider and comes back here. */
-function ConnectedAccounts() {
-  const me = useMe();
+function ConnectedAccounts({ me }: { me: Me }) {
   const config = useAuthConfig();
   const [gone, setGone] = useState<Provider[]>([]);
+  const [asking, setAsking] = useState<Provider | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [came, setCame] = useState("");
+  const [came, setCame] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const linked = query.get("linked") as Provider | null;
     const failed = query.get("error");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
-    if (linked && PROVIDER_NAMES[linked]) setCame(t("linkedNotice", { name: PROVIDER_NAMES[linked] }));
-    else if (failed === "in_use") setCame(t("oauth_in_use", { name: "" }));
-    else if (failed === "cancelled") setCame(t("oauth_cancelled"));
-    else if (failed) setCame(t("oauth_failed", { name: "Google / Microsoft" }));
+    if (linked && PROVIDER_NAMES[linked]) setCame({ text: t("linkedNotice", { name: PROVIDER_NAMES[linked] }), ok: true });
+    else if (failed === "in_use") setCame({ text: t("oauth_in_use", { name: "" }), ok: false });
+    else if (failed === "cancelled") setCame({ text: t("oauth_cancelled"), ok: false });
+    else if (failed) setCame({ text: t("oauth_failed", { name: "Google / Microsoft" }), ok: false });
   }, []);
-  if (!me) return null;
+
+  function disconnect(p: Provider) {
+    setAsking(null);
+    setError(null);
+    void del(`/v1/me/identities/${p}`).then(() => setGone((g) => [...g, p])).catch(setError);
+  }
 
   return (
-    <section className="card stack" aria-labelledby="link-h">
-      <h2 id="link-h">{t("connectedTitle")}</h2>
-      <p className="muted">{t("connectedHelp")}</p>
-      {came && <p className={`notice${new URLSearchParams(window.location.search).get("linked") ? " ok" : ""}`} role="status">{came}</p>}
+    <Row id="link-h" title={t("connectedTitle")} help={t("connectedHelp")}>
+      {came && <p className={`notice${came.ok ? " ok" : ""}`} role="status">{came.text}</p>}
       <ErrorAlert error={error} />
-      <ul className="connect-list">
+      <ul className="set-list">
         {(["google", "microsoft"] as const).map((p) => {
           const linked = me.providers.includes(p) && !gone.includes(p);
+          const ready = config?.providers[p];
           const name = PROVIDER_NAMES[p];
           return (
             <li key={p}>
-              <ProviderMark provider={p} />
-              <strong>{name}</strong>
+              <span className="set-mark" aria-hidden="true"><ProviderMark provider={p} /></span>
+              <span className="set-text">
+                <strong>{name}</strong>
+                <span className="muted fine">{linked ? t("providerLinked", { name }) : ready ? t("providerNotLinked") : t("providerOffShort")}</span>
+              </span>
               {linked && <span className="chip ok">{t("connected")}</span>}
-              <span className="spacer" />
               {linked
-                ? <button type="button" className="small" onClick={() => { setError(null); void del(`/v1/me/identities/${p}`).then(() => setGone((g) => [...g, p])).catch(setError); }}>{t("disconnectName", { name })}</button>
-                : config?.providers[p]
-                  ? <a className="btn small" href={`/v1/auth/oauth/${p}/start?intent=link`}>{t("connectName", { name })}</a>
-                  : <span className="muted fine">{t("providerOffShort")}</span>}
+                ? <button type="button" className="small" onClick={() => setAsking(p)}>{t("disconnectName", { name })}</button>
+                : ready && <a className="btn small" href={`/v1/auth/oauth/${p}/start?intent=link`}>{t("connectName", { name })}</a>}
             </li>
           );
         })}
       </ul>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- service
-
-function Service() {
-  const [q, setQ] = useState<Quota | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  useEffect(() => { get<Quota>("/v1/quota").then(setQ).catch(setError); }, []);
-  return (
-    <section className="card" aria-labelledby="qt">
-      <h2 id="qt">{t("quotaTitle")}</h2>
-      {error ? <p className="notice" role="status">{t("quotaUnavailable")}</p> : null}
-      {!q && !error ? <Loading /> : q && (
-        <ul>
-          <li>Provider: {q.provider}</li>
-          <li>{t("quotaRequests", { n: q.requestsToday })}</li>
-          {q.estimatedDailyLimit ? <li>{t("quotaLimit", { n: q.estimatedDailyLimit })}</li> : null}
-          <li><span className={`chip ${q.paused ? "warn" : "ok"}`}>{q.paused ? t("quotaPaused", { time: fmtTime(q.resumesAt) }) : t("quotaRunning")}</span></li>
-        </ul>
+      {asking && (
+        <Modal open size="sm" title={t("disconnectName", { name: PROVIDER_NAMES[asking] })} onClose={() => setAsking(null)}
+          footer={
+            <>
+              <button type="button" onClick={() => setAsking(null)}>{t("cancel")}</button>
+              <button type="button" className="danger-solid" onClick={() => disconnect(asking)}>{t("disconnectName", { name: PROVIDER_NAMES[asking] })}</button>
+            </>
+          }>
+          <p>{t("disconnectAsk", { name: PROVIDER_NAMES[asking] })}</p>
+        </Modal>
       )}
-    </section>
+    </Row>
   );
 }

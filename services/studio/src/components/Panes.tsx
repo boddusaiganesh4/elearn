@@ -62,7 +62,9 @@ export function usePaneLayout() {
 
 export function gridColumns(layout: PaneLayout): string {
   const col = (i: number) => (layout.collapsed[i] ? "52px" : `minmax(0, ${layout.sizes[i].toFixed(2)}fr)`);
-  return `${col(0)} 12px ${col(1)} 12px ${col(2)}`;
+  // With the sources folded to their pill, the editor takes the room they leave; the outputs keep their width.
+  const centre = layout.collapsed[0] ? `minmax(0, ${(layout.sizes[0] + layout.sizes[1]).toFixed(2)}fr)` : col(1);
+  return `${col(0)} 12px ${centre} 12px ${col(2)}`;
 }
 
 function neighbours(layout: PaneLayout, gap: number): [number, number] | null {
@@ -88,7 +90,7 @@ export function Splitter({ label, layout, gap, container, onResize, onShare }: {
   const share = Math.round((layout.sizes[l] / (layout.sizes[l] + layout.sizes[r])) * 100);
   const unitsPerPx = () => {
     const el = container.current;
-    const open = layout.sizes.reduce((n, s, i) => n + (layout.collapsed[i] ? 0 : s), 0);
+    const open = layout.sizes.reduce((n, s, i) => n + (i > 0 && layout.collapsed[i] ? 0 : s), 0);
     const fixed = 24 + layout.collapsed.filter(Boolean).length * 52;
     return el ? open / Math.max(1, el.clientWidth - fixed) : 0;
   };

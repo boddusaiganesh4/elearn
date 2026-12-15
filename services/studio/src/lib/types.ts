@@ -51,6 +51,8 @@ export type ChapterProject = {
   job?: JobView;
   license?: { name: string; attribution?: string; redistributable: boolean };
   error?: { title: string; detail?: string; code?: string };
+  /** Position by the order chapters were added; sent by the class's chapter list only. */
+  number?: number;
 };
 
 export type ClassView = {

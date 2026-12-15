@@ -28,6 +28,8 @@ const STATUS_TEXT: Record<ChapterStatus, [string, string]> = {
   failed: ["Failed", "bad"],
 };
 
+export const statusLabel = (status: ChapterStatus) => STATUS_TEXT[status][0];
+
 /** Status is always text, never colour alone. */
 export function StatusChip({ status }: { status: ChapterStatus }) {
   const [label, tone] = STATUS_TEXT[status];

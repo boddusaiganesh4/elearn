@@ -150,6 +150,7 @@ export async function startPipelineDouble() {
       return send(res, 200, { ...base, status: "succeeded", stage: "done", percent: 100, result: job.kind === "draft" ? { draftId: "how-plants-make-food-d1" } : { artifactUrl: "/artifact", clientBytes: 1000 } });
     }
     if (req.method === "GET" && url.pathname === "/v1/drafts/how-plants-make-food-d1") return send(res, 200, goldenDraft());
+    if (req.method === "GET" && url.pathname === "/v1/drafts/how-plants-make-food-d1/figures/figure-1") return send(res, 200, Buffer.from([0x89, 0x50, 0x4e, 0x47]), "image/png");
     if (req.method === "POST" && url.pathname === "/v1/mindmap/branch") {
       if (state.branchMode === "quota") return send(res, 429, { type: "urn:alp:problem:quota-exhausted", title: "Quota exhausted", status: 429, code: "quota_exhausted", detail: "quota", retryAfterSeconds: 120 }, "application/problem+json");
       const b = json.branch;

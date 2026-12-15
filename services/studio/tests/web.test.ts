@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/web/labels";
 import { describe, expect, it } from "vitest";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode, toMarkdown } from "@/lib/web/outline";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers } from "@/lib/web/flags";
@@ -258,5 +259,15 @@ describe("glossary in context", () => {
     expect(plainText(d.content.paragraphs.flatMap((p) => p.sentences).find((s) => s.id === marked.id)!.standard)).toBe(shown);
     expect(markerErrors(d)).toEqual([]);
     expect(d.mindmap.nodes.some((n) => n.termId === id)).toBe(false);
+  });
+});
+
+describe("paragraph numbers on screen", () => {
+  it("drops the padding zeros and nothing else", () => {
+    expect(shortId("p001")).toBe("p1");
+    expect(shortId("p010")).toBe("p10");
+    expect(shortId("p004.s02")).toBe("p4.s2");
+    expect(shortId("p002, p100, p1000")).toBe("p2, p100, p1000");
+    expect(shortId("Check p007.s01: 1001 pins, step 007")).toBe("Check p7.s1: 1001 pins, step 007");
   });
 });

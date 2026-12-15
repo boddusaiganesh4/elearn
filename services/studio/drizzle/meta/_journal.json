@@ -50,6 +50,13 @@
       "when": 1797076812224,
       "tag": "0006_inquiries",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797151679477,
+      "tag": "0007_chapter_created_at",
+      "breakpoints": true
     }
   ]
 }

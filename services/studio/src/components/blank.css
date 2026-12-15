@@ -1,0 +1,7 @@
+.blank { display: grid; justify-items: center; gap: 8px; padding: 40px 20px; text-align: center; }
+.blank h1, .blank h2, .blank h3 { margin: 0; font-size: 1.15rem; }
+.blank-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: color-mix(in srgb, var(--primary) 9%, var(--surface)); color: var(--primary); }
+.blank-text { max-width: 52ch; color: var(--text-2); }
+.blank-text p { margin: 0 0 6px; }
+.blank-text ol { display: inline-grid; gap: 4px; margin: 4px 0 0; padding-left: 20px; text-align: left; }
+.blank-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }

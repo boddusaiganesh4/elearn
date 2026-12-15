@@ -47,7 +47,7 @@ html:has(.site)::before { display: none; }
 .site-burger { display: none; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
 
 /* ---------- home: headline and picture ---------- */
-.hero { background:
+:where(.site) .hero { background:
     radial-gradient(38% 55% at 0% 88%, rgb(216 196 253 / 0.5), transparent 70%),
     radial-gradient(34% 50% at 100% 82%, rgb(254 215 170 / 0.4), transparent 70%),
     radial-gradient(48% 55% at 96% 0%, rgb(191 219 254 / 0.55), transparent 70%),
@@ -58,8 +58,8 @@ html:has(.site)::before { display: none; }
 .hero-copy { min-width: 0; padding-top: calc(64 * var(--u)); }
 .hero-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: max(6px, calc(10 * var(--u))) max(12px, calc(20 * var(--u))); border: 1.5px solid transparent; border-radius: 999px; background: linear-gradient(#f6f6ff, #f6f6ff) padding-box, linear-gradient(90deg, #a5b4fc, #d8b4fe, #f0abfc) border-box; font-size: max(11px, calc(16.5 * var(--u))); font-weight: 600; letter-spacing: 0.01em; text-transform: uppercase; }
 .hero-pill svg { width: 1.35em; height: 1.35em; flex: none; fill: #5a7df0; }
-.hero h1 { margin: calc(28 * var(--u)) 0 calc(30 * var(--u)); font-size: max(30px, calc(59.5 * var(--u))); font-weight: 800; line-height: 1.12; letter-spacing: -0.028em; }
-.hero h1 .grad { display: block; background: linear-gradient(90deg, #2350d8 8%, #5b3fe8 55%, #9a27e0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:where(.site) .hero h1 { margin: calc(28 * var(--u)) 0 calc(30 * var(--u)); font-size: max(30px, calc(59.5 * var(--u))); font-weight: 800; line-height: 1.12; letter-spacing: -0.028em; }
+:where(.site) .hero h1 .grad { display: block; background: linear-gradient(90deg, #2350d8 8%, #5b3fe8 55%, #9a27e0); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .swoosh { position: relative; white-space: nowrap; }
 .swoosh::after { content: ""; position: absolute; left: 0; right: 0; bottom: -0.04em; height: 0.11em; border-radius: 50%; border-bottom: 0.07em solid; border-color: #6d5ce8; opacity: 0.75; }
 .hero-sub { margin: 0 0 calc(46 * var(--u)); max-width: calc(875 * var(--u)); font-size: max(14.5px, calc(22.5 * var(--u))); line-height: 1.47; color: #293548; }
@@ -143,9 +143,9 @@ html:has(.site)::before { display: none; }
 .feature-row ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .feature-row li { display: flex; gap: 10px; color: var(--body); }
 .feature-row li::before { content: "✓"; color: #15803d; font-weight: 800; }
-.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
-.steps li { display: flex; gap: 14px; align-items: flex-start; counter-increment: s; }
-.steps li::before { content: counter(s); flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #e8eefd; color: #1d4ed8; font-weight: 700; font-size: 0.875rem; }
+:where(.site) .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
+:where(.site) .steps li { display: flex; gap: 14px; align-items: flex-start; counter-increment: s; }
+:where(.site) .steps li::before { content: counter(s); flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #e8eefd; color: #1d4ed8; font-weight: 700; font-size: 0.875rem; }
 .faq { display: grid; gap: 10px; }
 .faq details { padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; }
 .faq summary { font-weight: 600; cursor: pointer; }
@@ -201,12 +201,12 @@ html:has(.site)::before { display: none; }
 
   /* the headline area takes whatever height the header and cards leave */
   .site > main:has(.hero) { display: flex; flex-direction: column; min-height: calc(100dvh - 62 * var(--k) - 1px); }
-  .hero { flex: 1; display: grid; align-content: center; }
+  :where(.site) .hero { flex: 1; display: grid; align-content: center; }
   .hero-grid { width: min(100% - 32px, calc(1152 * var(--k))); grid-template-columns: minmax(0, 578fr) minmax(0, 551fr); gap: calc(23 * var(--k)); align-items: center; padding-block: calc(12 * var(--k)); }
   .hero-copy { padding-top: 0; }
   .hero-picture { margin-right: min(0px, max(calc(-50 * var(--k)), calc((1152 * var(--k) - 100vw) / 2 + 20px))); }
   .hero-pill { padding: calc(5 * var(--k)) calc(12 * var(--k)); font-size: max(11px, calc(11 * var(--k))); }
-  .hero h1 { margin: calc(10 * var(--k)) 0; font-size: calc(38 * var(--k)); line-height: 1.1; }
+  :where(.site) .hero h1 { margin: calc(10 * var(--k)) 0; font-size: calc(38 * var(--k)); line-height: 1.1; }
   .hero-sub { margin-bottom: calc(12 * var(--k)); max-width: calc(565 * var(--k)); font-size: max(11.5px, calc(14 * var(--k))); line-height: 1.45; }
   .gen { column-gap: calc(13 * var(--k)); row-gap: calc(6 * var(--k)); padding: calc(10 * var(--k)) calc(14 * var(--k)); border-radius: calc(12 * var(--k)); }
   .gen-title { font-size: max(12px, calc(13.5 * var(--k))); }
@@ -267,7 +267,7 @@ html:has(.site)::before { display: none; }
 }
 @media (max-width: 599px) {
   .lockup small { display: none; }
-  .hero h1 { font-size: 2rem; }
+  :where(.site) .hero h1 { font-size: 2rem; }
   .gen { grid-template-columns: minmax(0, 1fr); }
   .gen > * { grid-column: 1; }
   .gen-title, .gen-chips, .gen-note { grid-column: 1; }

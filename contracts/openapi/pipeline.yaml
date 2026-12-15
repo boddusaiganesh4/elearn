@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.
@@ -193,6 +193,22 @@ paths:
           content:
             application/json:
               schema: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/{draftId}/figures/{figureId}:
+    parameters:
+      - { name: draftId, in: path, required: true, schema: { type: string } }
+      - { name: figureId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [jobs]
+      operationId: getDraftFigure
+      summary: The picture of one figure of a draft
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string } }
         '404': { $ref: '#/components/responses/Problem' }
   /v1/jobs/{jobId}/artifact:
     parameters:

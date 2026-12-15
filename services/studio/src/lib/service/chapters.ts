@@ -72,7 +72,8 @@ export async function setChapter(classCode: string, chapterId: string, patch: Pa
 export async function listChapters(classCode: string): Promise<ChapterProject[]> {
   await getClassRow(classCode);
   const rows = await db.select().from(chapters).where(eq(chapters.classCode, classCode)).orderBy(asc(chapters.updatedAt));
-  return Promise.all(rows.map(toProject));
+  const added = [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.chapterId.localeCompare(b.chapterId)).map((r) => r.chapterId);
+  return Promise.all(rows.map(async (r) => ({ ...(await toProject(r)), number: added.indexOf(r.chapterId) + 1 })));
 }
 
 export function parseLicense(raw: unknown): LicenseInfo {

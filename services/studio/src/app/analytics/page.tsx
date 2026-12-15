@@ -10,6 +10,7 @@ import { get } from "@/lib/web/api";
 import { classTone } from "@/lib/web/classTheme";
 import { useOverview } from "@/lib/web/overview";
 import type { ClassView, Insights } from "@/lib/types";
+import "../pages.css";
 
 type Row = { c: ClassView; i: Insights | null };
 
@@ -57,7 +58,7 @@ export default function Analytics() {
   const maxStudents = Math.max(0, ...rows.map((r) => r.c.counts?.students ?? 0));
 
   return (
-    <div className="page">
+    <div className="page analytics-page">
       <Breadcrumb items={[{ label: t("navAnalytics") }]} />
       <header className="page-head hero">
         <div>
@@ -79,7 +80,7 @@ export default function Analytics() {
           <div className="dash-grid">
             <Bars title={t("publishProgress")} rows={rows.map(({ c }) => ({
               key: c.classCode, name: c.name, value: c.counts?.published ?? 0, max: c.counts?.chapters ?? 0,
-              text: t("publishedOf", { n: c.counts?.published ?? 0, total: c.counts?.chapters ?? 0 }),
+              text: c.counts?.chapters ? t("publishedOf", { n: c.counts.published ?? 0, total: c.counts.chapters }) : t("noChaptersYet"),
             }))} />
             <Bars title={t("studentsPerClass")} rows={rows.map(({ c }) => ({
               key: c.classCode, name: c.name, value: c.counts?.students ?? 0, max: maxStudents, text: String(c.counts?.students ?? 0),
@@ -87,11 +88,11 @@ export default function Analytics() {
           </div>
           <section className="card table-wrap" aria-labelledby="by-class">
             <h2 id="by-class">{t("byClass")}</h2>
-            <table className="table">
+            <table className="people-table an-table">
               <thead>
                 <tr>
-                  <th scope="col">{t("classColumn")}</th><th scope="col">{t("statActiveLearners")}</th><th scope="col">{t("quizCorrectAvg")}</th>
-                  <th scope="col">{t("statQuestions")}</th><th scope="col"><span className="sr-only">{t("open")}</span></th>
+                  <th scope="col">{t("classColumn")}</th><th scope="col" className="num">{t("statActiveLearners")}</th><th scope="col" className="num">{t("quizCorrectAvg")}</th>
+                  <th scope="col" className="num">{t("statQuestions")}</th><th scope="col"><span className="sr-only">{t("open")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -100,10 +101,10 @@ export default function Analytics() {
                   return (
                     <tr key={c.classCode} className={`tone-${classTone(c.grade)}`}>
                       <th scope="row"><span className="swatch" aria-hidden="true" />{c.name}</th>
-                      <td>{i?.activeLearners ?? "–"}</td>
-                      <td>{score === null ? <span className="muted">{t("notEnough")}</span> : `${score}%`}</td>
-                      <td>{i ? i.escalatedQuestions.filter((q) => !q.replied).length : "–"}</td>
-                      <td><Link href={`/classes/${c.classCode}/insights`}>{t("insightsTitle")}<span className="sr-only">: {c.name}</span></Link></td>
+                      <td className="num">{i?.activeLearners ?? "–"}</td>
+                      <td className="num">{score === null ? <span className="muted">{t("notEnough")}</span> : `${score}%`}</td>
+                      <td className="num">{i ? i.escalatedQuestions.filter((q) => !q.replied).length : "–"}</td>
+                      <td className="num"><Link className="btn small" href={`/classes/${c.classCode}/insights`}>{t("insightsTitle")}<span className="sr-only">: {c.name}</span></Link></td>
                     </tr>
                   );
                 })}

@@ -1,17 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { t, type Key } from "@/i18n";
-import { Loading, fmtWhen } from "@/components/common";
+import { Loading } from "@/components/common";
 import { StatCards } from "@/components/StatCards";
 import { fullDate, relativeTime } from "@/components/ui";
-import { get } from "@/lib/web/api";
 import { classTone } from "@/lib/web/classTheme";
 import { useMe } from "@/lib/web/me";
 import { attentionCount, attentionItems, useOverview, type AttentionKind } from "@/lib/web/overview";
-
-type Quota = { requestsToday: number; estimatedDailyLimit?: number; paused: boolean; resumesAt?: string };
 
 const ACTIONS: Record<string, Key> = {
   password_changed: "audit_password_changed", password_reset_requested: "audit_password_reset_requested", password_reset: "audit_password_reset",
@@ -42,15 +39,10 @@ const FILTERS = {
 type Filter = keyof typeof FILTERS;
 const FILTER_LABEL: Record<Filter, Key> = { all: "filterAllEvents", chapters: "filterChapterEvents", publishing: "filterPublishEvents", people: "filterPeopleEvents" };
 
-const SHOWN = 5;
-
 export default function Dashboard() {
   const me = useMe();
   const { data } = useOverview();
-  const [quota, setQuota] = useState<Quota | null>(null);
-  const [all, setAll] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
-  useEffect(() => { get<Quota>("/v1/quota").then(setQuota).catch(() => setQuota(null)); }, []);
 
   if (!data) return <div className="page"><Loading /></div>;
   const items = attentionItems(data);
@@ -83,11 +75,10 @@ export default function Dashboard() {
         <section className="card" aria-labelledby="need-h">
           <div className="card-head">
             <h2 id="need-h">{t("needsAttention")} {items.length > 0 && <span className="chip">{t("itemsN", { n: items.length })}</span>}</h2>
-            {items.length > SHOWN && <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t("showFewer") : t("viewAll")}</button>}
           </div>
           {items.length === 0 ? <p className="muted">{t("notificationsNone")}</p> : (
-            <ul className="needs">
-              {(all ? items : items.slice(0, SHOWN)).map((i, n) => (
+            <ul className="needs scroll">
+              {items.map((i, n) => (
                 <li key={i.key} style={{ "--i": n } as CSSProperties}>
                   <div>
                     <strong>{i.title}</strong>
@@ -105,7 +96,7 @@ export default function Dashboard() {
           <h2 id="prog-h">{t("publishProgress")}</h2>
           <p className="muted card-sub">{t("publishProgressHelp")}</p>
           {data.classes.length === 0 ? <p className="muted">{t("classesEmpty")}</p> : (
-            <ul className="bars">
+            <ul className="bars scroll">
               {data.classes.map((c, n) => {
                 const done = c.counts?.published ?? 0;
                 const total = c.counts?.chapters ?? 0;
@@ -134,7 +125,7 @@ export default function Dashboard() {
             </select>
           </div>
           {activity.length === 0 ? <p className="muted">{t("activityNone")}</p> : (
-            <ul className="timeline" key={filter} tabIndex={0} aria-labelledby="act-h">
+            <ul className="timeline scroll" key={filter} tabIndex={0} aria-labelledby="act-h">
               {activity.map((a, i) => (
                 <li key={`${a.at}-${i}`} style={{ "--i": Math.min(i, 10) } as CSSProperties}>
                   <span><strong>{a.userName}</strong> · {ACTIONS[a.action] ? t(ACTIONS[a.action]) : a.action.replaceAll("_", " ")}</span>
@@ -149,16 +140,6 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <section className="card quota-card" aria-labelledby="ai-h">
-        <h2 id="ai-h">{t("quotaTitle")}</h2>
-        {!quota ? <p className="muted">{t("quotaUnavailable")}</p> : (
-          <>
-            <p className="big-number">{quota.requestsToday}{quota.estimatedDailyLimit ? <span className="muted"> / {quota.estimatedDailyLimit}</span> : null}</p>
-            {quota.estimatedDailyLimit ? <span className="meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (quota.requestsToday / quota.estimatedDailyLimit) * 100)}%` }} /></span> : null}
-            <p className={quota.paused ? "notice" : "muted"}>{quota.paused ? t("boardQuotaPaused", { when: fmtWhen(quota.resumesAt) }) : t("quotaRunning")}</p>
-          </>
-        )}
-      </section>
     </div>
   );
 }

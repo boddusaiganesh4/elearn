@@ -4,13 +4,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Breadcrumb } from "@/components/ui";
 import { t, type Key } from "@/i18n";
-import { ErrorAlert, Field, Loading, StatusChip, fmtTime, DictateNote } from "@/components/common";
-import { type ReviewView, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
+import { PageProblem } from "@/components/Blank";
+import { ErrorAlert, Field, Loading, StatusChip, statusLabel, fmtTime, DictateNote } from "@/components/common";
+import { type ReviewView, AudioScript, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
+import { FigureBase } from "@/components/FigureImage";
+import { JumpContext } from "@/components/ParagraphPicker";
 import { Preview } from "@/components/Preview";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
 import { PipelineView } from "@/components/PipelineView";
 import { SourceList } from "@/components/SourceList";
+import { ReviewTable } from "@/components/ReviewTable";
+import { type CheckItem, ChapterSteps, Outline, OutputState, PublishChecklist } from "@/components/ChapterParts";
+import { Icon, type IconName } from "@/components/icons";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
 import { flagSentence, stepQueue, triageQueue, verifySentence } from "@/lib/web/review";
@@ -21,6 +27,7 @@ import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
 import { useSizeClass } from "@/lib/web/sizeClass";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import type { Baselines, ChapterProject, ClassView, Draft, SourceView } from "@/lib/types";
+import { shortId } from "@/lib/web/labels";
 
 const TABS = ["text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
 type Tab = (typeof TABS)[number];
@@ -30,11 +37,19 @@ type SaveState = "saved" | "saving" | "unsaved" | "blocked" | "conflict" | { err
 type LockState = { mine: boolean; expiresAt?: string; holderName?: string };
 const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.problem.expiresAt as string | undefined, holderName: e.problem.holderName as string | undefined });
 
-const TILES: [Tab, Key, Key][] = [
-  ["text", "tileText", "stepReview"], ["glossary", "tileGlossary", "tileGlossary"], ["mindmap", "tileMindmap", "tileMindmap"],
-  ["summary", "tileSummary", "tileSummary"], ["quiz", "tileQuiz", "tileQuiz"], ["flashcards", "tileFlashcards", "tileFlashcards"],
-  ["qa", "tileQa", "tileQa"], ["tables", "tileTables", "tileTables"], ["audio", "tileAudio", "tileAudio"],
+const TILES: [Tab, Key][] = [
+  ["text", "tileText"], ["glossary", "tileGlossary"], ["mindmap", "tileMindmap"], ["summary", "tileSummary"], ["quiz", "tileQuiz"],
+  ["flashcards", "tileFlashcards"], ["qa", "tileQa"], ["tables", "tileTables"], ["audio", "tileAudio"],
 ];
+const TAB_LABEL: Record<Tab, Key> = {
+  text: "tabText", glossary: "tileGlossary", mindmap: "tileMindmap", summary: "tileSummary", quiz: "tileQuiz",
+  flashcards: "tileFlashcards", qa: "tabQa", tables: "tileTables", audio: "tileAudio", preview: "tabPreview",
+};
+
+const TAB_ICON: Record<Tab, IconName> = {
+  text: "classes", glossary: "glossary", mindmap: "nodes", summary: "file", quiz: "help",
+  flashcards: "bolt", qa: "chat", tables: "grid", audio: "headphones", preview: "eye",
+};
 
 const STEP_ORDER = ["stepSources", "stepDraft", "stepReview", "stepApprove", "stepBuild", "stepPreview", "stepPublish"] as const;
 
@@ -46,7 +61,7 @@ function currentStep(status: ChapterProject["status"]): number {
     case "approved": return 4;
     case "building": return 4;
     case "built": return 6;
-    default: return 6;
+    default: return 7; // published: every step is done
   }
 }
 
@@ -256,7 +271,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   }, []);
 
   // ---------------------------------------------------------------- render
-  if (!chapter) return <div className="page">{error ? <ErrorAlert error={error} /> : <Loading />}</div>;
+  if (!chapter) return error ? <PageProblem error={error} backHref={`/classes/${classCode}`} backLabel={t("openClass")} /> : <div className="page"><Loading /></div>;
 
   const rows = draft ? flagRows(draft) : [];
   const blockers = openBlockers(rows);
@@ -310,6 +325,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     return needs ? { text: t("statusNeedsReview"), cls: "warn" } : { text: t("statusGenerated"), cls: "ok" };
   };
 
+  // While the sources are folded to their pill, the editor is wide enough to lay the text out as a table.
+  const folded = wide && panes.layout.collapsed[0];
+
   // centre content
   let centre: React.ReactNode;
   const sourceStep = step === 0 || showSources;
@@ -331,14 +349,14 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   } else {
     const common = { draft, update, readOnly };
     centre = (
-      <>
-        <div className="sticky-status" role="status" aria-live="polite">
-          <span className="chip">{save === "saved" ? "✓" : "…"} {saveText}</span>{" "}
-          {save === "conflict" && <button className="small" onClick={() => { dirty.current = 0; void loadDraft(); setSave("saved"); }}>{t("reload")}</button>}
-          <span className="muted"> {isReviewer ? t("reviewerReadOnly") : lock.mine ? t("lockMine") : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : ""}</span>
-        </div>
-        {!canEdit && !isReviewer && <div className="info"><button onClick={() => setEditing(true)}>{t("editAgain")}</button></div>}
-        {tab === "text" && (
+      <FigureBase.Provider value={`${base}/figures/${draft.draftId}`}>
+      <JumpContext.Provider value={(pid, sid) => jump(pid, sid)}>
+        {tab === "text" && folded && (
+          <ReviewTable {...common} level={level} onLevel={setLevel} compare={compare} onCompare={setCompare} changedOnly={changedOnly} onChangedOnly={setChangedOnly}
+            lensOn={lensOn} onLens={setLensOn} baselines={baselines} target={target} language={lang} notes={rows} onResolve={resolve}
+            canEdit={canEdit} canStartEdit={!isReviewer} onStartEdit={(sid) => { setEditing(true); setTarget(sid); setTimeout(() => document.getElementById(`s-${sid}`)?.focus(), 150); }} />
+        )}
+        {tab === "text" && !folded && (
           <>
             <div className="row" role="group" aria-label={t("panelReview")}>
               <button className={level === "standard" ? "chip sel" : "chip"} aria-pressed={level === "standard"} style={{ minHeight: 32 }} onClick={() => setLevel("standard")}>{t("levelStandard")}</button>
@@ -353,11 +371,11 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                 </select>
               </label>
               <label style={{ fontWeight: 400 }}><input type="checkbox" checked={changedOnly} disabled={compare === "off"} onChange={(e) => setChangedOnly(e.target.checked)} /> {t("changedOnly")}</label>
-              <button className="small" aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
+              <button aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
             </div>
             <p className="hint keys-hint">{t("reviewKeys")}</p>
             {canEdit && <DictateNote />}
-            <TextEditor {...common} level={level} target={target}
+            <TextEditor {...common} level={level} target={target} compact={!canEdit}
               review={{ baseline: compare === "off" ? undefined : baselines?.[compare], compare, lens: lensOn, changedOnly: changedOnly && compare !== "off" }} />
           </>
         )}
@@ -368,9 +386,10 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         {tab === "flashcards" && <FlashcardEditor {...common} />}
         {tab === "qa" && <QaEditor {...common} />}
         {tab === "tables" && <TablesEditor {...common} />}
-        {tab === "audio" && <p>{t("audioHelp")}</p>}
+        {tab === "audio" && <AudioScript draft={draft} />}
         {tab === "preview" && <Preview draft={draft} />}
-      </>
+      </JumpContext.Provider>
+      </FigureBase.Provider>
     );
   }
 
@@ -381,7 +400,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const checklist: CheckItem[] = [
     { key: "source", ok: chapter.sourceIds.length > 0, label: t("checkSource") },
     { key: "draft", ok: !!draft && !processing, working: chapter.status === "drafting", label: t("checkDraft") },
-    { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft && blockers ? t("checkLeft", { n: blockers }) : undefined },
+    { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft ? t("checkLeft", { n: blockers }) : undefined },
     { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
     { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
     { key: "second", ok: !!draft?.review.secondReviewer, label: t("checkSecond"), optional: true },
@@ -394,23 +413,42 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       <span className="pane-rail-label">{t(name)}</span>
     </button>
   );
+  const openFlags = filterFlags(rows, "open").length;
+  const locked = isReviewer ? t("reviewerReadOnly") : lock.mine ? "" : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : "";
+  const wideHead = folded && hasDraft;
+  const sentences = draft?.content.paragraphs.flatMap((x) => x.sentences) ?? [];
+  const verified = sentences.length ? Math.round((sentences.filter((x) => x.status === "verified").length / sentences.length) * 100) : 0;
+  const reload = save === "conflict" && <button className="small" onClick={() => { dirty.current = 0; void loadDraft(); setSave("saved"); }}>{t("reload")}</button>;
+  const editAgain = !canEdit && !isReviewer && <button className="ch-edit-again" onClick={() => setEditing(true)}><Icon name="pen" size={18} /> {t("editAgain")}</button>;
+  const readOnlyChip = !canEdit && <span className="chip ok">{t("readOnlyState", { status: statusLabel(chapter.status) })}</span>;
+  const savedChip = <span className={save === "saved" ? "chip ok ch-saved" : "chip warn ch-saved"}>{save === "saved" ? "✓" : "…"} {saveText}</span>;
+  const lockText = <>{canEdit && lock.mine && <span className="muted">{t("lockMine")}</span>}{locked && <span className="muted">{locked}</span>}</>;
+  const outputsTitle: Key = reviewable ? "reviewApprove" : st === "approved" || st === "building" ? "buildPackage" : st === "built" ? "stepPublish" : st === "published" ? "publishedTitle" : "workflow";
+  const openOutput = (id: string) => { setTab(id as Tab); setPanel("review"); };
+  const licenceNote = chapter.license && !chapter.license.redistributable && (
+    <p className="notice ch-licence" role="note"><Icon name="alert" size={18} /> <span>{t("licenceWarning")}</span></p>
+  );
+  const canReplace = ["created", "sources_added", "failed"].includes(chapter.status) || reviewable;
+
   return (
-    <div className="page">
+    <div className="page chapter-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h1>{chapter.title}</h1>
-        <div className="row">
-          {chapter.status === "drafting" ? <span className="chip sel">{t("statusDrafting")}</span> : <StatusChip status={chapter.status} />}
-          {!isReviewer && canRestart(chapter) && <RestartChapter classCode={classCode} chapter={chapter} before={stopAutosave} onRestarted={restarted} />}
+      <header className="ch-head">
+        <div>
+          <h1>{chapter.title}</h1>
+          {cls && <p>{cls.name.toLowerCase().includes(cls.subject.toLowerCase()) ? cls.name : `${cls.name} • ${cls.subject}`}</p>}
         </div>
-      </div>
-      <ol className="steps flow" aria-label={t("workflow")}>
-        {STEP_ORDER.map((s, i) => (
-          <li key={s} aria-current={i === step ? "step" : undefined} className={i < step ? "done" : i === step && chapter.status === "drafting" ? "working" : undefined}>
-            {i + 1}. {t(s)}{i < step ? " ✓" : ""}{i === step && chapter.status === "drafting" ? ` (${chapter.job?.percent ?? 0}%)` : ""}
-          </li>
-        ))}
-      </ol>
+        <div className="ch-actions">
+          {chapter.status === "drafting" ? <span className="chip sel">{t("statusDrafting")}</span> : <StatusChip status={chapter.status} />}
+          {!isReviewer && canRestart(chapter) && (
+            <div className="ch-restart">
+              <RestartChapter classCode={classCode} chapter={chapter} before={stopAutosave} onRestarted={restarted} />
+              <small>{t("teachersOnly")}</small>
+            </div>
+          )}
+        </div>
+      </header>
+      <ChapterSteps steps={STEP_ORDER} current={step} percent={chapter.status === "drafting" ? chapter.job?.percent ?? 0 : undefined} />
       <ErrorAlert error={error} />
       {chapter.status === "failed" && chapter.error && <div className="alert" role="alert"><strong>{t("failedTitle")}:</strong> {chapter.error.title}. {chapter.error.detail}</div>}
 
@@ -425,68 +463,75 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         <aside className="panel panel-sources" aria-labelledby="ps-h">
           <div className="panel-head">
             <h2 id="ps-h" className="panel-title">{t("panelSources")}</h2>
-            {wide && <button className="small ghost" aria-expanded="true" onClick={() => panes.toggle(0)} aria-label={t("paneHide", { name: t("panelSources") })}>⟨</button>}
+            {wide && <button className="small ghost pane-hide" aria-expanded="true" onClick={() => panes.toggle(0)} aria-label={t("paneHide", { name: t("panelSources") })}>⟨</button>}
           </div>
-          <div className="card" style={{ background: "var(--subtle)" }}>
-            <strong>{t("sourceCard")}</strong>
+          <section className="ch-card" aria-labelledby="src-h">
+            <h3 id="src-h">{t("sourceCard")}</h3>
             <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
             {chapter.sourceIds.length > 0 && sources.length > 0 && <SourceList sources={sources} />}
-            {chapter.sourceIds.length > 0 && <button className="small" disabled={!["created", "sources_added", "failed"].includes(chapter.status) && !reviewable} onClick={() => setShowSources(!showSources)}>{t("replaceSource")}</button>}
-            {chapter.sourceIds.length > 0 && !["created", "sources_added", "failed"].includes(chapter.status) && !reviewable && <p className="hint">{t("replaceDisabled")}</p>}
-          </div>
+            {chapter.sourceIds.length > 0 && (
+              <button className="small ch-replace" disabled={!canReplace} onClick={() => setShowSources(!showSources)}><Icon name="upload" size={16} /> {t("replaceSource")}</button>
+            )}
+            {chapter.sourceIds.length > 0 && !canReplace && <p className="hint">{t("replaceDisabled")}</p>}
+          </section>
           {hasDraft && draft && (
             <>
-              <h3>{t("outline")}</h3>
-              <ul className="outline">
-                {draft.content.paragraphs.map((p) => (
-                  <li key={p.id}>
-                    <button aria-current={target === p.id} onClick={() => jump(p.id)}>
-                      <span lang={lang}>{p.id} · {p.kind}</span>
-                      {counts.get(p.id) ? <span className="chip warn">⚑ {counts.get(p.id)}</span> : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <h3>{t("flagsTitle")}</h3>
-              <div role="radiogroup" aria-label={t("flagsTitle")} className="row">
-                {(["open", "resolved", "all"] as FlagFilter[]).map((f) => (
-                  <label key={f} style={{ fontWeight: 400 }}><input type="radio" name="flt" checked={filter === f} onChange={() => setFilter(f)} /> {t(f === "open" ? "filterOpen" : f === "resolved" ? "filterResolved" : "filterAll")}</label>
-                ))}
-              </div>
-              {filter === "open" ? (queue.length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
-                <>
-                  <p className="hint" role="status">{t("triageCount", { n: queue.length })}</p>
-                  <ol className="triage">
-                    {queue.map((q) => (
-                      <li className="card" key={q.key} aria-current={target === q.key || target === q.sentenceId ? "true" : undefined}>
-                        <p style={{ margin: 0 }}>
-                          <strong>{q.sentenceId ?? q.paragraphId}</strong>{" "}
-                          {q.kinds.map((k) => <span key={k} className={`chip ${q.blocking ? "bad" : ""}`}>{k.replaceAll("_", " ")}</span>)}
-                          {q.blocking && <span className="chip bad">{t("blocking")}</span>}
-                        </p>
-                        <p style={{ margin: "4px 0" }}>{q.messages.join(" · ")}</p>
+              <section className="ch-card" aria-labelledby="out-h">
+                <h3 id="out-h">{t("outline")}</h3>
+                <p className="muted">{t("outlineHelp")}</p>
+                <Outline paragraphs={draft.content.paragraphs} counts={counts} target={target} onJump={(id) => jump(id)} />
+              </section>
+              <section className="ch-card" aria-labelledby="flag-h">
+                <div className="ch-card-head">
+                  <div>
+                    <h3 id="flag-h">{t("flagReview")}</h3>
+                    <p className="muted">{t("flagsFound", { n: rows.length })} • {openFlags ? t("flagsOpenN", { n: openFlags }) : t("flagsAllResolved")}</p>
+                  </div>
+                  <span className={openFlags ? "ch-shield open" : "ch-shield"}><Icon name={openFlags ? "alert" : "shield"} size={28} /></span>
+                </div>
+                <div role="radiogroup" aria-label={t("flagsTitle")} className="ch-filters">
+                  {(["all", "open", "resolved"] as FlagFilter[]).map((f) => (
+                    <label key={f}>
+                      <input type="radio" name="flt" checked={filter === f} onChange={() => setFilter(f)} />
+                      <span>{f === "all" ? t("filterAllN", { n: rows.length }) : f === "open" ? t("filterOpenN", { n: openFlags }) : t("filterResolved")}</span>
+                    </label>
+                  ))}
+                </div>
+                {filter === "open" ? (queue.length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
+                  <>
+                    <p className="hint" role="status">{t("triageCount", { n: queue.length })}</p>
+                    <ol className="triage">
+                      {queue.map((q) => (
+                        <li className="card" key={q.key} aria-current={target === q.key || target === q.sentenceId ? "true" : undefined}>
+                          <p style={{ margin: 0 }}>
+                            <strong>{shortId(q.sentenceId ?? q.paragraphId)}</strong>{" "}
+                            {q.kinds.map((k) => <span key={k} className={`chip ${q.blocking ? "bad" : ""}`}>{k.replaceAll("_", " ")}</span>)}
+                            {q.blocking && <span className="chip bad">{t("blocking")}</span>}
+                          </p>
+                          <p style={{ margin: "4px 0" }}>{shortId(q.messages.join(" · "))}</p>
+                          <div className="row">
+                            <button className="small" onClick={() => jump(q.paragraphId, q.sentenceId, true)}>{t("jump")}</button>
+                            {q.flagIds.length > 0 && <button className="small" disabled={readOnly} onClick={() => q.flagIds.forEach((id) => resolve(id, true))}>{t("resolve")}</button>}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                )) : filterFlags(rows, filter).length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
+                  <ul style={{ listStyle: "none", padding: 0 }}>
+                    {filterFlags(rows, filter).map((r) => (
+                      <li className="card" key={r.id} style={{ padding: 12 }}>
+                        <p style={{ margin: 0 }}><span className={`chip ${r.blocking && !r.resolved ? "bad" : ""}`}>{r.kind.replaceAll("_", " ")}</span> {r.blocking && !r.resolved && <span className="chip bad">{t("blocking")}</span>} {r.resolved && <span className="chip ok">✓ {t("filterResolved")}</span>}</p>
+                        <p style={{ margin: "4px 0" }}>{shortId(r.message)}</p>
                         <div className="row">
-                          <button className="small" onClick={() => jump(q.paragraphId, q.sentenceId, true)}>{t("jump")}</button>
-                          {q.flagIds.length > 0 && <button className="small" disabled={readOnly} onClick={() => q.flagIds.forEach((id) => resolve(id, true))}>{t("resolve")}</button>}
+                          {r.paragraphId && <button className="small" onClick={() => jump(r.paragraphId!, r.sentenceId)}>{t("jump")}</button>}
+                          <button className="small" disabled={readOnly} onClick={() => resolve(r.id, !r.resolved)}>{r.resolved ? t("reopen") : t("resolve")}</button>
                         </div>
                       </li>
                     ))}
-                  </ol>
-                </>
-              )) : filterFlags(rows, filter).length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
-                <ul style={{ listStyle: "none", padding: 0 }}>
-                  {filterFlags(rows, filter).map((r) => (
-                    <li className="card" key={r.id} style={{ padding: 12 }}>
-                      <p style={{ margin: 0 }}><span className={`chip ${r.blocking && !r.resolved ? "bad" : ""}`}>{r.kind.replaceAll("_", " ")}</span> {r.blocking && !r.resolved && <span className="chip bad">{t("blocking")}</span>} {r.resolved && <span className="chip ok">✓ {t("filterResolved")}</span>}</p>
-                      <p style={{ margin: "4px 0" }}>{r.message}</p>
-                      <div className="row">
-                        {r.paragraphId && <button className="small" onClick={() => jump(r.paragraphId!, r.sentenceId)}>{t("jump")}</button>}
-                        <button className="small" disabled={readOnly} onClick={() => resolve(r.id, !r.resolved)}>{r.resolved ? t("reopen") : t("resolve")}</button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                  </ul>
+                )}
+              </section>
             </>
           )}
         </aside>
@@ -494,34 +539,67 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         {wide && <Splitter label={t("paneResize", { a: t("panelSources"), b: t("panelReview") })} layout={panes.layout} gap={0} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
 
         <section className="panel panel-review" aria-labelledby="pr-h">
-          <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
-          {centre}
+          <header className="ch-review-head">
+            {wideHead ? (
+              <div className="ch-wide-head">
+                <div>
+                  <div className="ch-wide-title">
+                    <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
+                    <div className="ch-save" role="status" aria-live="polite">{readOnlyChip}{savedChip}{reload}{lockText}</div>
+                  </div>
+                  <p>{t("reviewCounts", { paragraphs: draft!.content.paragraphs.length, items: sentences.length, pct: verified })}</p>
+                </div>
+                {editAgain}
+              </div>
+            ) : (
+              <>
+                <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
+                {hasDraft && (
+                  <div className="ch-state">
+                    <div className="ch-save" role="status" aria-live="polite">{savedChip}{reload}{readOnlyChip}{lockText}</div>
+                    {editAgain}
+                  </div>
+                )}
+              </>
+            )}
+            {hasDraft && (
+              <nav className={wideHead ? "ch-tabs wide" : "ch-tabs"} aria-label={t("panelOutputs")}>
+                {TABS.map((id) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{wideHead && <Icon name={TAB_ICON[id]} size={17} />}{t(TAB_LABEL[id])}</button>)}
+              </nav>
+            )}
+          </header>
+          <div className={wideHead && tab === "text" ? "ch-review-body table" : "ch-review-body"} role="region" aria-label={t("panelReview")} tabIndex={0}>
+            {centre}
+          </div>
         </section>
         {wide && <Splitter label={t("paneResize", { a: t("panelReview"), b: t("panelOutputs") })} layout={panes.layout} gap={1} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
 
         {wide && panes.layout.collapsed[2] ? rail(2, "panelOutputs") : (
         <aside className="panel panel-outputs" aria-labelledby="po-h">
           <div className="panel-head">
-            <h2 id="po-h" className="panel-title">{t("panelOutputs")}</h2>
-            {wide && <button className="small ghost" aria-expanded="true" onClick={() => panes.toggle(2)} aria-label={t("paneHide", { name: t("panelOutputs") })}>⟩</button>}
+            <h2 id="po-h" className="panel-title">{t(outputsTitle)}</h2>
+            {wide && <button className="small ghost pane-hide" aria-expanded="true" onClick={() => panes.toggle(2)} aria-label={t("paneHide", { name: t("panelOutputs") })}>⟩</button>}
           </div>
-          <PublishChecklist items={checklist} />
-          <div className="card" style={{ background: "var(--subtle)" }}>
-            <h3>{t("workflow")}</h3>
-            {chapter.license && !chapter.license.redistributable && <p className="notice" role="note">{t("licenceWarning")}</p>}
+          <section className="ch-card ch-action" aria-label={t("workflow")}>
             {(reviewable || chapter.status === "approved" || chapter.status === "building" || chapter.status === "built" || chapter.status === "published") ? (
               <div className="stack">
                 {reviewable && !isReviewer && (
                   <div>
-                    <p className="hint">{t("approveHelp")}</p>
+                    <p className="muted">{t("approveHelp")}</p>
                     {blockers > 0 && <p className="notice" role="status">{t("approveBlocked", { n: blockers })}</p>}
                     <p>{t("approveAs", { name: me?.name ?? "" })}</p>
-                    <button className="primary" disabled={busy || blockers > 0 || readOnly} onClick={() => void approve()}>1. {t("approveButton")}</button>
+                    <button className="primary ch-main" disabled={busy || blockers > 0 || readOnly} onClick={() => void approve()}><Icon name="check" size={18} /> {t("approveButton")}</button>
                   </div>
                 )}
                 {chapter.status === "approved" && (
                   <div>
-                    <p role="status">✓ {t("approvedDone", { name: draft?.review.approvedBy ?? "" })}</p>
+                    <h3 role="status">{t("approvedTitle", { name: draft?.review.approvedBy ?? "" })}</h3>
+                    {!isReviewer && (
+                      <>
+                        <p className="muted">{t("buildHelp")}</p>
+                        <button className="primary ch-main" disabled={busy} onClick={() => void build()}><Icon name="tools" size={18} /> {t("buildButton")}</button>
+                      </>
+                    )}
                     {draft?.review.secondReviewer ? <p role="status">{t("secondReviewDone", { name: draft.review.secondReviewer })}</p>
                       : draft && me?.name.toLowerCase() !== draft.review.approvedBy?.toLowerCase() && (
                         <div>
@@ -529,22 +607,16 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                           <button disabled={busy} onClick={() => void secondReview()}>{t("secondReviewButton")}</button>
                         </div>
                       )}
-                    {!isReviewer && (
-                      <>
-                        <p className="hint">{t("buildHelp")}</p>
-                        <button className="primary" disabled={busy} onClick={() => void build()}>2. {t("buildButton")}</button>
-                      </>
-                    )}
                   </div>
                 )}
                 {chapter.status === "building" && <JobProgress job={chapter.job} title={t("buildingTitle")} help={t("buildHelp")} />}
                 {chapter.status === "built" && !isReviewer && (
                   <div>
                     <h3>{t("builtTitle")}</h3>
-                    <p className="hint">{t("publishHelp")}</p>
+                    <p className="muted">{t("publishHelp")}</p>
                     {chapter.license && !chapter.license.redistributable && <p className="notice">{t("redistWarn")}</p>}
                     <Field id="cl" label={t("changelog")}><textarea id="cl" value={form.changelog} onChange={(e) => setForm({ ...form, changelog: e.target.value })} /></Field>
-                    <button className="primary" disabled={busy} onClick={() => void publish()}>3. {t("publishButton")}</button>
+                    <button className="primary ch-main" disabled={busy} onClick={() => void publish()}><Icon name="upload" size={18} /> {t("publishButton")}</button>
                   </div>
                 )}
                 {chapter.status === "published" && (
@@ -556,55 +628,18 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                 )}
               </div>
             ) : <p className="muted">{t("approveHelp")}</p>}
-          </div>
+            {licenceNote}
+          </section>
+
+          <PublishChecklist items={checklist} />
 
           {hasDraft && (
-            <div className="tile-grid" role="group" aria-label={t("panelOutputs")}>
-              {TILES.map(([id, label]) => {
-                const st = tileState(id);
-                return (
-                  <button key={id} className="tile" aria-pressed={tab === id} onClick={() => { setTab(id); setPanel("review"); }}>
-                    <strong>{t(label)}</strong>
-                    <span className={`chip ${st.cls}`}>{st.text}</span>
-                  </button>
-                );
-              })}
-              <button className="tile" aria-pressed={tab === "preview"} onClick={() => { setTab("preview"); setPanel("review"); }}>
-                <strong>{t("tilePreview")}</strong>
-                <span className="chip">{t("previewReader")}</span>
-              </button>
-            </div>
+            <OutputState active={tab} onOpen={openOutput}
+              outputs={[...TILES.map(([id, label]) => ({ id, label: t(label), state: tileState(id) })), { id: "preview", label: t("tilePreview") }]} />
           )}
         </aside>
         )}
       </div>
     </div>
-  );
-}
-
-type CheckItem = { key: string; ok: boolean; label: string; detail?: string; optional?: boolean; working?: boolean };
-
-/** Sticky publish checklist (plan 5.2): what is done and what still blocks publishing, in plain words. */
-function PublishChecklist({ items }: { items: CheckItem[] }) {
-  const done = items.filter((i) => i.ok).length;
-  return (
-    <section className="checklist card" aria-labelledby="cl-h">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h3 id="cl-h" style={{ margin: 0 }}>{t("checklistTitle")}</h3>
-        <span className="chip">{t("checklistDone", { done, total: items.length })}</span>
-      </div>
-      <ul>
-        {items.map((i) => (
-          <li key={i.key} className={i.ok ? "ok" : i.working ? "working" : i.optional ? "optional" : "todo"}>
-            <span aria-hidden="true" className="mark">{i.ok ? "✓" : i.working ? "⧗" : i.optional ? "○" : "•"}</span>
-            <span>
-              {i.label}
-              <span className="sr-only">: {i.ok ? t("checkDone") : i.optional ? t("checkOptional") : t("checkTodo")}</span>
-              {i.detail && <span className="hint"> · {i.detail}</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

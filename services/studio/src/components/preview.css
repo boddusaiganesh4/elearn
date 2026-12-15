@@ -1,0 +1,51 @@
+/* The student preview, and the pieces the editor tabs share with it. Scoped: these styles stay loaded across pages. */
+
+/* ---------- segmented choice ---------- */
+:is(.pv, .chapter-page) .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle); }
+:is(.pv, .chapter-page) .seg button { min-height: 32px; padding: 2px 12px; border: 0; border-radius: 9px; background: transparent; font-size: 0.875rem; font-weight: 400; justify-content: center; }
+:is(.pv, .chapter-page) .seg button[aria-pressed="true"] { background: var(--surface); color: var(--primary); font-weight: 600; box-shadow: var(--elev-1); }
+
+/* ---------- a quiz question as the learner meets it ---------- */
+:is(.pv, .chapter-page) .quiz-letter { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); color: var(--text); font-size: 0.8125rem; font-weight: 700; }
+:is(.pv, .chapter-page) .quiz-try ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+:is(.pv, .chapter-page) .quiz-try ul button { width: 100%; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 12px; text-align: left; font-weight: 400; }
+:is(.pv, .chapter-page) .quiz-try ul button.right { border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, var(--surface)); }
+:is(.pv, .chapter-page) .quiz-try ul button.wrong { border-color: var(--error); background: color-mix(in srgb, var(--error) 8%, var(--surface)); }
+:is(.pv, .chapter-page) .quiz-stem { font-size: 1.1rem; font-weight: 600; }
+:is(.pv, .chapter-page) .quiz-result { margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--subtle); }
+:is(.pv, .chapter-page) .quiz-result p { margin: 0 0 4px; }
+:is(.pv, .chapter-page) .quiz-result strong { display: inline-flex; align-items: center; gap: 6px; }
+:is(.pv, .chapter-page) .quiz-result.right strong { color: var(--success); }
+:is(.pv, .chapter-page) .quiz-result.wrong strong { color: var(--error); }
+:is(.pv, .chapter-page) .quiz-hint { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); }
+
+/* ---------- a flashcard that turns over ---------- */
+:is(.pv, .chapter-page) .flip { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 150px; padding: 12px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--elev-1); text-align: center; font-weight: 400; }
+:is(.pv, .chapter-page) .flip.back { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+:is(.pv, .chapter-page) .flip-side { color: var(--text-2); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+:is(.pv, .chapter-page) .flip-text { font-size: 1.2rem; font-weight: 600; overflow-wrap: anywhere; }
+:is(.pv, .chapter-page) .flip-hint { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 0.8125rem; }
+
+/* ---------- the preview ---------- */
+.pv-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pv-note { margin: 0 0 10px; color: var(--text-2); font-size: 0.8125rem; }
+.pv-frame { margin-inline: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: clip; }
+.pv-frame.phone { max-width: 400px; border: 8px solid color-mix(in srgb, var(--text) 82%, var(--surface)); border-radius: 30px; }
+.pv-frame.wide { max-width: 860px; }
+.pv-nav { display: flex; flex-wrap: wrap; flex: none; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--subtle); }
+.pv-nav button { min-height: 28px; padding: 1px 10px; border-radius: 999px; font-size: 0.8125rem; font-weight: 400; }
+.pv-nav button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.pv-screen { padding: 16px; overflow-wrap: anywhere; }
+.pv-screen h3 { font-size: 1.2rem; }
+.pv-screen figure { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.pv-terms { margin: 0; display: grid; gap: 10px; }
+.pv-terms > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.pv-terms dt { font-weight: 600; }
+.pv-terms dd { margin: 4px 0 0; }
+.pv-quiz { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+.pv-quiz > li + li { padding-top: 16px; border-top: 1px solid var(--border); }
+.pv-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.pv-qa { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.pv-qa summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.pv-qa p { margin: 8px 0 0; }
+.pv-table { overflow-x: auto; margin-bottom: 14px; }

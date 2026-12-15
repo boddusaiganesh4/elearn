@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { t } from "@/i18n";
 
 // ---------------------------------------------------------------- modal dialog
@@ -360,11 +361,21 @@ export function usePaged<T>(items: T[], pageSize: number, resetKey = "") {
 export function Breadcrumb({ items: path }: { items: { href?: string; label: string }[] }) {
   // Every page sits under the dashboard.
   const items = [{ href: "/dashboard", label: t("navDashboard") }, ...path];
-  return (
+  // On wide screens the trail sits in the top bar; on narrow ones, above the page.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 900px)");
+    const place = () => setSlot(wide.matches ? document.getElementById("topbar-crumbs") : null);
+    place();
+    wide.addEventListener("change", place);
+    return () => wide.removeEventListener("change", place);
+  }, []);
+  const trail = (
     <nav aria-label={t("breadcrumb")} className="breadcrumb no-print">
       <ol>
         {items.map((x, i) => <li key={i} aria-current={i === items.length - 1 ? "page" : undefined}>{x.href ? <Link href={x.href}>{x.label}</Link> : x.label}</li>)}
       </ol>
     </nav>
   );
+  return slot ? createPortal(trail, slot) : trail;
 }

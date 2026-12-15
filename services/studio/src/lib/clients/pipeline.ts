@@ -41,6 +41,11 @@ export async function getSourcePage(sourceId: string, page: number): Promise<{ t
   return { type: res.headers.get("content-type") ?? "image/jpeg", data: await res.arrayBuffer() };
 }
 
+export async function getDraftFigure(draftId: string, figureId: string): Promise<{ type: string; data: ArrayBuffer }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/figures/${encodeURIComponent(figureId)}`), { idempotent: true, timeoutMs: 30_000 }));
+  return { type: res.headers.get("content-type") ?? "image/png", data: await res.arrayBuffer() };
+}
+
 export async function getSourceLayout(sourceId: string, page: number): Promise<Record<string, unknown>> {
   const res = await ensureOk(await call(url(`/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}/layout`), { idempotent: true, timeoutMs: 30_000 }));
   return res.json();

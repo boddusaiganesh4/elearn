@@ -36,6 +36,8 @@ input, select, textarea { font: inherit; width: 100%; padding: 8px 12px; border:
 /* Grows with its text where the browser supports it, so long Hindi or Tamil lines are not cut off. */
 textarea { min-height: 72px; resize: vertical; field-sizing: content; }
 input[type="checkbox"], input[type="radio"] { width: auto; }
+/* A hidden field (the username a password manager saves against) must not keep the full input width. */
+input.sr-only { width: 1px; padding: 0; border: 0; }
 .field { margin-bottom: 12px; }
 .field-error { color: var(--error); font-size: 0.875rem; }
 .hint { color: var(--text-2); font-size: 0.875rem; }
@@ -228,19 +230,14 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .ins-item p, .ins-group .card p { overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- class page (plan 5.5) */
-.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: start; }
-.board-col { background: var(--subtle); border: 1px solid var(--border); border-radius: 14px; padding: 10px; min-width: 0; }
-.board-col h3 { margin: 0 0 8px; font-size: 0.95rem; }
-.board-list { display: grid; gap: 8px; }
-.board-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px; overflow-wrap: anywhere; }
-.board-card p { margin: 6px 0 0; }
 .class-card { max-width: 720px; margin: 0 auto; border: 2px solid var(--text); border-radius: 18px; padding: 24px; background: var(--surface); }
 .class-card h1 { margin-top: 0; }
 .class-card-body { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
 .class-card-body img { width: 240px; height: 240px; max-width: 100%; height: auto; }
 @media print {
   html::before, .sidebar, .topbar, .no-print, .skip-link { display: none !important; }
-  .app { display: block; }
+  /* "body .app": the screen layout's grid comes later in this file and would otherwise win, squeezing the page into the sidebar's column. */
+  body .app { display: block; }
   body { background: #fff; color: #000; }
   .class-card { border-color: #000; break-inside: avoid; }
 }
@@ -331,6 +328,11 @@ kbd { font: 600 0.75rem ui-monospace, monospace; padding: 1px 6px; border: 1px s
 .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .status-active { color: var(--success); }
 .status-pending, .status-waiting { color: var(--warn-text); }
+/* The accounts table: an address stays on one line (the full one is in the tooltip) and a date does not wrap. */
+@media (min-width: 720px) {
+  .people-table .col-person .person-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .people-table td time { white-space: nowrap; }
+}
 .person-signup { display: block; color: var(--warn-text); font-size: 0.8125rem; overflow-wrap: anywhere; }
 button.small.verify { display: block; margin-top: 6px; }
 .notice.unverified { margin: 16px 24px 0; }
@@ -468,17 +470,6 @@ progress { width: 100%; height: 8px; accent-color: var(--primary); }
 .nav-cards { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .nav-cards li { display: flex; }
 .nav-cards .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-decoration: none; }
-.nav-cards .stat-n { color: var(--primary); }
-.chapters-section { margin-bottom: 24px; }
-.board-more { width: 100%; justify-content: center; margin-top: 8px; }
-.share-card { display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.share-text { flex: 1 1 320px; min-width: 0; }
-.share-list { margin: 0 0 12px; display: grid; gap: 8px; }
-.share-list div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.share-list dt { min-width: 110px; color: var(--text-2); font-size: 0.875rem; }
-.share-list dd { margin: 0; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.share-code { font: 650 1.4rem ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.2em; }
-@media (max-width: 599.98px) { .board-col.is-empty { display: none; } }
 
 /* ------------------------------------------------------------------ lists inside a card (members, activity) */
 .list-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
@@ -531,7 +522,7 @@ html::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 4px; bac
 button.search-trigger { width: 380px; max-width: 34vw; min-height: 44px; justify-content: flex-start; gap: 12px; color: var(--text-2); font-weight: 400; }
 .search-trigger-text { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.round-btn { position: relative; width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--text); }
-.badge { position: absolute; top: 2px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
+.badge { position: absolute; top: 2px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #c81e3a; color: #fff; font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
 .whoami { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
 .whoami-text { display: flex; flex-direction: column; line-height: 1.3; white-space: nowrap; }
 .whoami-name { font-weight: 500; }

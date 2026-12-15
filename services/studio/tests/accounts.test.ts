@@ -32,6 +32,7 @@ import * as secondReviewRoute from "@/app/v1/classes/[classCode]/chapters/[chapt
 import * as restartRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/restart/route";
 import * as pageRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/route";
 import * as layoutRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/[sourceId]/pages/[page]/layout/route";
+import * as figureRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/figures/[draftId]/[figureId]/route";
 import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/route";
 import { resetAuthThrottle } from "@/lib/http";
 import { hashPassword, newId } from "@/lib/auth/core";
@@ -547,6 +548,22 @@ describe("locks, approval and the second reviewer", () => {
     expect((await call(layoutRoute.GET, as(lakshmi.cookie, "GET", `${base}/x`), at("1", "src-999"))).status).toBe(404);
     expect((await call(sourcesRoute.GET, as(rao.cookie, "GET", `${base}/sources`), p)).status).toBe(404);
     expect((await call(layoutRoute.GET, as(rao.cookie, "GET", `${base}/x`), at("1"))).status).toBe(404);
+  });
+
+  it("figure pictures: only for members of that class, only that chapter's drafts", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const rao = await teacher("Mr. Rao", "rao@school.example");
+    const code = await newClassAs(lakshmi.cookie);
+    const { p, base } = await approvedChapterAs(lakshmi.cookie, code);
+    const get = (cookie: string, draftId: string, figureId: string) =>
+      figureRoute.GET(as(cookie, "GET", `${base}/figures/${draftId}/${figureId}`), ctx({ ...p, draftId, figureId }) as never);
+
+    const picture = await get(lakshmi.cookie, "how-plants-make-food-d1", "figure-1");
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("content-type")).toBe("image/png");
+    expect((await get(lakshmi.cookie, "how-plants-make-food-d1", "figure-9")).status).toBe(404);
+    expect((await get(lakshmi.cookie, "some-other-draft", "figure-1")).status).toBe(404);
+    expect((await get(rao.cookie, "how-plants-make-food-d1", "figure-1")).status).toBe(404);
   });
 
   it("the activity log records who did what, filters by class, and exports safe CSV", async () => {

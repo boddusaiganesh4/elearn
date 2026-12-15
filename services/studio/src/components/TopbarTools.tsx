@@ -188,7 +188,7 @@ export function Help({ side = false }: { side?: boolean }) {
   return (
     <>
       {side
-        ? <button type="button" aria-haspopup="dialog" title={t("helpSupport")} onClick={() => setOpen(true)}><Icon name="lifebuoy" size={22} /><span>{t("helpSupport")}</span></button>
+        ? <button type="button" aria-haspopup="dialog" title={t("helpSupport")} onClick={() => setOpen(true)}><Icon name="help" size={22} /><span>{t("helpSupport")}</span></button>
         : <button type="button" className="round-btn" aria-label={t("help")} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="help" size={22} /></button>}
       {open && (
         <Modal open size="md" title={t("help")} onClose={() => setOpen(false)}
