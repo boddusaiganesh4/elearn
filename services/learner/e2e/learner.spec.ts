@@ -90,7 +90,7 @@ test("join, install, then read, listen, study, quiz and ask with the network blo
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText("पत्तियों का हरा पदार्थ है")).toBeVisible();
   await expect(page.getByText("From your chapter")).toBeVisible();
-  await page.getByRole("button", { name: "Source 1: paragraph p003" }).first().click();
+  await page.getByRole("button", { name: "Source 1: paragraph p3" }).first().click();
   await expect(page.locator("#para-p003")).toHaveAttribute("data-highlight", "true");
 
   for (const r of log) expect(ALLOWED.some((h) => r.url().includes(h)), r.url()).toBe(true);

@@ -237,7 +237,7 @@ fieldset.card > legend + * { clear: both; }
 html { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
 button, .btn, .chip, .tab, .nav-link, .appnav-item { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .back-btn { margin-inline-end: -4px; }
-@media (min-width: 600px) { .back-btn { display: none; } .appnav { display: none !important; } }
+@media (min-width: 600px) { .icon-btn.ghost.back-btn { display: none; } .appnav { display: none !important; } }
 
 /* Bottom navigation (phones, outside a chapter) */
 .appnav { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-nav); display: flex; background: var(--surface); border-top: 1px solid var(--border); padding: 4px calc(8px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
