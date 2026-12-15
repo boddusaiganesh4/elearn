@@ -220,6 +220,26 @@ class FakeProvider(BaseProvider):
     def _task_leak_check(self, _data, _lang, _paras) -> dict:
         return {"leaks": []}
 
+    def _task_english_study(self, data, _lang, _paras) -> dict:
+        """Echo every item with an [en] prefix: same ids and shapes, so the checks in the stage are exercised."""
+        mark = lambda text: f"[en] {text}" if text else ""  # noqa: E731
+        out: dict = {}
+        if "summary" in data:
+            out["summary"] = {"text": mark(data["summary"]["text"])}
+        out["flashcards"] = [{"id": c["id"], "front": mark(c["front"]), "back": mark(c["back"])} for c in data.get("flashcards", [])]
+        out["quiz"] = [{"id": q["id"], "stem": mark(q["stem"]), "hint": mark(q["hint"]), "explanation": mark(q["explanation"]),
+                        "options": [{"id": o["id"], "text": mark(o["text"]),
+                                     **({"ifChosen": mark(o["ifChosen"])} if o.get("ifChosen") else {})} for o in q["options"]]}
+                       for q in data.get("quiz", [])]
+        out["workedExamples"] = [{"id": w["id"], "title": mark(w["title"]), "steps": [mark(s) for s in w["steps"]]}
+                                 for w in data.get("workedExamples", [])]
+        out["comparisonTables"] = [{"id": x["id"], "title": mark(x["title"]), "columns": [mark(c) for c in x["columns"]],
+                                    "rows": [[mark(c) for c in r] for r in x["rows"]]} for x in data.get("comparisonTables", [])]
+        out["qa"] = [{"id": i["id"], "questions": [mark(q) for q in i["questions"]], "answer": mark(i["answer"])} for i in data.get("qa", [])]
+        out["glossary"] = [{"id": g["id"], "definition": mark(g["definition"]), "example": mark(g.get("example", ""))}
+                           for g in data.get("glossary", [])]
+        return out
+
     # ---- embeddings and speech ------------------------------------------
     def _embed(self, texts, kind) -> list[list[float]]:
         out = []

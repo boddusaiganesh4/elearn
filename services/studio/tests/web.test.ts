@@ -5,6 +5,7 @@ import { filterFlags, flagCountByParagraph, flagRows, openBlockers } from "@/lib
 import { plainText, splitMarkers } from "@/lib/web/markers";
 import { clearAllUndo, lensOf, loadUndo, pushUndo, rejectTerm, saveUndo, setTermStatus, stepQueue, termsIn, termUsage, triageQueue, wordDiff } from "@/lib/web/review";
 import { markerErrors } from "@/lib/service/draft-rules";
+import { withEnglish } from "@/lib/web/english";
 import { goldenDraft } from "./helpers";
 import type { MindNode } from "@/lib/types";
 
@@ -269,5 +270,34 @@ describe("paragraph numbers on screen", () => {
     expect(shortId("p004.s02")).toBe("p4.s2");
     expect(shortId("p002, p100, p1000")).toBe("p2, p100, p1000");
     expect(shortId("Check p007.s01: 1001 pins, step 007")).toBe("Check p7.s1: 1001 pins, step 007");
+  });
+});
+
+describe("English view of a draft", () => {
+  it("says English is not available when the draft has none", () => {
+    const d = goldenDraft();
+    expect(withEnglish(d)).toEqual({ view: d, available: false, hidden: 0 });
+  });
+
+  it("swaps in English by id, never mixes languages, and counts what has no English", () => {
+    const d = goldenDraft();
+    const card = d.study.flashcards[0];
+    const quiz = d.study.quiz[0];
+    d.english = {
+      summary: { text: "Plants make food." },
+      flashcards: [{ id: card.id, front: "Front", back: "Back" }],
+      quiz: [{ id: quiz.id, stem: "Stem?", hint: "Hint", explanation: "Because", options: quiz.options.map((o) => ({ id: o.id, text: `Option ${o.id}` })) }],
+    };
+    const { view, available, hidden } = withEnglish(d);
+    expect(available).toBe(true);
+    expect(view.content.targetLanguage).toBe("en");
+    expect(view.study.summary.text).toBe("Plants make food.");
+    expect(view.study.flashcards).toEqual([{ ...card, front: "Front", back: "Back" }]);
+    expect(view.study.quiz).toHaveLength(1);
+    expect(view.study.quiz[0].options.map((o) => o.text)).toEqual(quiz.options.map((o) => `Option ${o.id}`));
+    expect(view.study.quiz[0].correctOptionId).toBe(quiz.correctOptionId); // grading data comes from the draft, not from the English
+    expect(view.qa.items).toHaveLength(0);
+    expect(hidden).toBeGreaterThan(0);
+    expect(d.study.summary.text).not.toBe("Plants make food."); // the draft itself is untouched
   });
 });

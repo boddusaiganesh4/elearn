@@ -2,6 +2,13 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.12.0 and Pipeline API 1.7.0 (2026-12-15), English versions of the study material (draft.schema.json)
+
+Additive.
+
+- Draft: optional `english` object with English versions of the summary, flashcards, quiz, Q&A, worked examples, comparison tables and glossary definitions, matched to the items by id. Made by the pipeline after the class-language material (two extra model calls per draft; `ENGLISH_STUDY=0` turns it off) and used only by the studio's English switch.
+- It is never part of a published pack, and a teacher's later edits to the class-language text are not reflected in it. Drafts made earlier simply have no `english`.
+
 ## Studio API 2.11.0, Pipeline API 1.6.0, Registry API 1.1.0 and Tutor gateway API 1.1.0 (2026-12-15), metrics for operations (all four API files)
 
 Additive.

@@ -69,6 +69,47 @@ def test_end_to_end_sample_pdf_to_strict_valid_pack(tmp_path):
     assert time.time() - started < 120
 
 
+def test_draft_carries_english_versions_matched_by_id(tmp_path):
+    with running(tmp_path / "d") as c:
+        draft = make_draft(c)
+        en = draft["english"]
+        assert en["summary"]["text"].startswith("[en] ")
+        assert [x["id"] for x in en["flashcards"]] == [x["id"] for x in draft["study"]["flashcards"]]
+        assert [x["id"] for x in en["qa"]] == [x["id"] for x in draft["qa"]["items"]]
+        for q, e in zip(draft["study"]["quiz"], en["quiz"], strict=True):
+            assert [o["id"] for o in e["options"]] == [o["id"] for o in q["options"]]
+            assert "[[" not in e["stem"] and "correctOptionId" not in e
+        assert {g["id"] for g in en["glossary"]} <= {g["id"] for g in draft["glossary"]["terms"]}
+        # a published pack never carries it
+        job = c.post("/v1/jobs", json=build_request(approve(draft), version=3)).json()
+        done = wait_job(c, job["jobId"])
+        assert done["status"] == "succeeded", done
+        names = zipfile.ZipFile(io.BytesIO(c.get(done["result"]["artifactUrl"]).content)).namelist()
+        assert not any("english" in n for n in names)
+
+
+def test_english_step_can_be_switched_off_and_never_fails_the_draft(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENGLISH_STUDY", "0")
+    with running(tmp_path / "d") as c:
+        assert "english" not in make_draft(c)
+
+
+def test_english_items_with_changed_shape_are_left_out():
+    from app.llm.schemas import EnglishOut
+    from app.stages import english
+    study = {"summary": {"text": "टेक्स्ट"}, "flashcards": [{"id": "c1", "front": "a", "back": "b"}],
+             "quiz": [{"id": "q1", "stem": "s", "hint": "h", "explanation": "e", "options": [{"id": "a", "text": "x"}, {"id": "b", "text": "y"}]}]}
+    bad = EnglishOut.model_validate({"flashcards": [{"id": "c1", "front": "A", "back": "B"}, {"id": "zzz", "front": "x", "back": "y"}],
+                                     "quiz": [{"id": "q1", "stem": "S", "hint": "h", "explanation": "e", "options": [{"id": "b", "text": "Y"}, {"id": "a", "text": "X"}]}]})
+
+    class Provider:
+        def generate_json(self, **_kw):
+            return bad
+    out = english.generate_english(Provider(), "hi", study, {"items": []}, {"terms": []})
+    assert [c["id"] for c in out["flashcards"]] == ["c1"]  # the invented id is dropped
+    assert "quiz" not in out  # options came back in another order: not trusted
+
+
 def test_build_options_audio_levels_and_embeddings(tmp_path):
     with running(tmp_path / "d") as c:
         approved = approve(make_draft(c))

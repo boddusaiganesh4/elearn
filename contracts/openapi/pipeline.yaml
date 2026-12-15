@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.

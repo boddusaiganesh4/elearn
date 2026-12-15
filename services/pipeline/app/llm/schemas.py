@@ -160,3 +160,62 @@ class SuggestReplyOut(BaseModel):
 class SuggestNoteOut(BaseModel):
     note: str
     paragraphIds: list[str]
+
+
+class EnglishOption(BaseModel):
+    id: str
+    text: str = ""
+    ifChosen: str | None = None
+
+
+class EnglishQuiz(BaseModel):
+    id: str
+    stem: str = ""
+    options: list[EnglishOption] = Field(default_factory=list)
+    hint: str = ""
+    explanation: str = ""
+
+
+class EnglishCard(BaseModel):
+    id: str
+    front: str = ""
+    back: str = ""
+
+
+class EnglishQa(BaseModel):
+    id: str
+    questions: list[str] = Field(default_factory=list)
+    answer: str = ""
+
+
+class EnglishTerm(BaseModel):
+    id: str
+    definition: str = ""
+    example: str = ""
+
+
+class EnglishExample(BaseModel):
+    id: str
+    title: str = ""
+    steps: list[str] = Field(default_factory=list)
+
+
+class EnglishTable(BaseModel):
+    id: str
+    title: str = ""
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[str]] = Field(default_factory=list)
+
+
+class EnglishSummary(BaseModel):
+    text: str = ""
+
+
+class EnglishOut(BaseModel):
+    summary: EnglishSummary | None = None
+    flashcards: list[EnglishCard] = Field(default_factory=list)
+    quiz: list[EnglishQuiz] = Field(default_factory=list)
+    workedExamples: list[EnglishExample] = Field(default_factory=list)
+    comparisonTables: list[EnglishTable] = Field(default_factory=list)
+    qa: list[EnglishQa] = Field(default_factory=list)
+    glossary: list[EnglishTerm] = Field(default_factory=list)

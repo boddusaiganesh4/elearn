@@ -5,6 +5,7 @@ from app.jobs import prepared
 from app.jobs.context import JobContext, JobFailure
 from app.jobs.store import read_json, write_json
 from app.stages.assemble import assemble_content
+from app.stages.english import generate_english
 from app.stages.extract import extract
 from app.stages.flags import FlagBook
 from app.stages.glossary import build_glossary
@@ -47,10 +48,13 @@ def run_draft(ctx: JobContext) -> None:
     ctx.progress("generate", 75)
     flags = FlagBook(verified["flags"])
     generated = generate_study(provider, language, verified["content"], verified["glossary"], flags, ctx.ticker("generate", 75, 99))
+    english = generate_english(provider, language, generated["study"], generated["qa"], verified["glossary"])
     draft_id = f"draft-{ctx.job_id.lower()}"
     draft = {"schemaVersion": "1.0", "draftId": draft_id, "chapterId": chapter_id, "revision": 1,
              "content": verified["content"], "glossary": verified["glossary"], **generated,
              "flags": flags.flags, "review": {"status": "draft"}}
+    if english:
+        draft["english"] = english
     draft = nfc_deep(draft)
     errors = errors_for("draft.schema.json", draft)
     if errors:

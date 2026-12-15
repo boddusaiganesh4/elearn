@@ -170,6 +170,17 @@ export type Flag = {
   resolved?: boolean;
 };
 
+/** English versions made by the pipeline for the studio's English switch (draft.schema.json "english"); matched to the items by id. */
+export type DraftEnglish = {
+  glossary?: { id: string; definition: string; example?: string }[];
+  summary?: { text: string };
+  flashcards?: { id: string; front: string; back: string }[];
+  quiz?: { id: string; stem: string; options: { id: string; text: string; ifChosen?: string }[]; hint: string; explanation: string }[];
+  qa?: { id: string; questions: string[]; answer: string }[];
+  workedExamples?: { id: string; title: string; steps: string[] }[];
+  comparisonTables?: { id: string; title: string; columns: string[]; rows: string[][] }[];
+};
+
 export type Draft = {
   schemaVersion: "1.0";
   draftId: string;
@@ -199,6 +210,7 @@ export type Draft = {
   qa: { schemaVersion: "1.0"; chapterId: string; items: QaItem[] };
   flags: Flag[];
   review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string };
+  english?: DraftEnglish;
 };
 
 /**

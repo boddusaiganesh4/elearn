@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { t } from "@/i18n";
 import { FigureImage } from "@/components/FigureImage";
 import { Empty, Rich, Segmented } from "@/components/tabs/kit";
 import { FlipCard } from "@/components/tabs/Flashcards";
 import { QuizTry } from "@/components/tabs/Quiz";
+import { withEnglish } from "@/lib/web/english";
 import { plainText } from "@/lib/web/markers";
 import type { Draft } from "@/lib/types";
 import "./preview.css";
@@ -110,8 +111,12 @@ export function Preview({ draft }: { draft: Draft }) {
   const [english, setEnglish] = useState(false);
   const [device, setDevice] = useState<Device>("phone");
   const [section, setSection] = useState<Section>("lesson");
-  const lang = draft.content.targetLanguage;
-  const { quiz, flashcards } = draft.study;
+  const en = useMemo(() => withEnglish(draft), [draft]);
+  // In English, every part except the lesson reads from the English view of the draft; the lesson shows the English originals.
+  const shown = english && en.available ? en.view : draft;
+  const lang = shown.content.targetLanguage;
+  const { quiz, flashcards } = shown.study;
+  const other = section !== "lesson";
 
   return (
     <div className="pv">
@@ -137,16 +142,16 @@ export function Preview({ draft }: { draft: Draft }) {
         </div>
         <div className="pv-screen" role="region" tabIndex={0} aria-label={t("previewTitle")}>
           {section === "lesson" && <Lesson draft={draft} mode={mode} level={english ? "source" : level} />}
-          {english && ["guide", "quiz", "cards", "ask"].includes(section) && <p className="hint" role="note">{t("previewEnglishNone")}</p>}
-          {section === "guide" && <Guide draft={draft} />}
+          {english && other && <p className="hint" role="note">{!en.available ? t("previewEnglishMissing") : en.hidden ? t("previewEnglishSome", { n: en.hidden }) : t("previewEnglishNote")}</p>}
+          {section === "guide" && <Guide draft={shown} />}
           {section === "glossary" && (
             <>
               <h3>{t("tileGlossary")}</h3>
               <dl className="pv-terms">
-                {draft.glossary.terms.map((g) => (
+                {shown.glossary.terms.map((g) => (
                   <div key={g.id}>
                     <dt>{english
-                      ? <><span lang="en">{g.en}</span> <span lang={lang} className="muted">({g.localized})</span></>
+                      ? <><span lang="en">{g.en}</span> <span lang={draft.content.targetLanguage} className="muted">({g.localized})</span></>
                       : <><span lang={lang}>{g.localized}</span> <span lang="en" className="muted">({g.en})</span></>}</dt>
                     <dd lang={lang}>{g.definition}</dd>
                     {g.example && <dd lang={lang} className="muted">{g.example}</dd>}
@@ -158,7 +163,7 @@ export function Preview({ draft }: { draft: Draft }) {
           {section === "quiz" && (
             <>
               <h3>{t("tileQuiz")}</h3>
-              {quiz.length === 0 ? <Empty>{t("noQuiz")}</Empty> : <ol className="pv-quiz">{quiz.map((q) => <li key={q.id}><QuizTry item={q} draft={draft} lang={lang} /></li>)}</ol>}
+              {quiz.length === 0 ? <Empty>{t("noQuiz")}</Empty> : <ol className="pv-quiz">{quiz.map((q) => <li key={q.id}><QuizTry item={q} draft={shown} lang={lang} /></li>)}</ol>}
             </>
           )}
           {section === "cards" && (
@@ -170,10 +175,10 @@ export function Preview({ draft }: { draft: Draft }) {
           {section === "ask" && (
             <>
               <h3>{t("previewAsk")}</h3>
-              {draft.qa.items.length === 0 ? <Empty>{t("noQa")}</Empty> : draft.qa.items.map((x) => (
+              {shown.qa.items.length === 0 ? <Empty>{t("noQa")}</Empty> : shown.qa.items.map((x) => (
                 <details className="pv-qa" key={x.id}>
                   <summary lang={lang}>{x.questions[0]}</summary>
-                  <p><Rich text={x.answer} draft={draft} lang={lang} /></p>
+                  <p><Rich text={x.answer} draft={shown} lang={lang} /></p>
                 </details>
               ))}
             </>

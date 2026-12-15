@@ -36,6 +36,28 @@
         "approvedBy": { "type": "string" },
         "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
       }
+    },
+    "english": {
+      "type": "object", "additionalProperties": false,
+      "description": "Optional. English versions of the study material, glossary definitions and Q&A, made by the pipeline for the studio's English switch. Matched to the items by id. Plain text (no term markers). Not part of any published pack; a teacher's later edits to the class-language text are not reflected here.",
+      "properties": {
+        "glossary": { "type": "array", "items": { "type": "object", "required": ["id", "definition"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "definition": { "type": "string" }, "example": { "type": "string" } } } },
+        "summary": { "type": "object", "required": ["text"], "additionalProperties": false, "properties": { "text": { "type": "string" } } },
+        "flashcards": { "type": "array", "items": { "type": "object", "required": ["id", "front", "back"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "front": { "type": "string" }, "back": { "type": "string" } } } },
+        "quiz": { "type": "array", "items": { "type": "object", "required": ["id", "stem", "options", "hint", "explanation"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "stem": { "type": "string" }, "hint": { "type": "string" }, "explanation": { "type": "string" },
+            "options": { "type": "array", "items": { "type": "object", "required": ["id", "text"], "additionalProperties": false,
+              "properties": { "id": { "type": "string" }, "text": { "type": "string" }, "ifChosen": { "type": "string" } } } } } } },
+        "qa": { "type": "array", "items": { "type": "object", "required": ["id", "questions", "answer"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "answer": { "type": "string" }, "questions": { "type": "array", "items": { "type": "string" } } } } },
+        "workedExamples": { "type": "array", "items": { "type": "object", "required": ["id", "title", "steps"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "steps": { "type": "array", "items": { "type": "string" } } } } },
+        "comparisonTables": { "type": "array", "items": { "type": "object", "required": ["id", "title", "columns", "rows"], "additionalProperties": false,
+          "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "columns": { "type": "array", "items": { "type": "string" } },
+            "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } } } } }
+      }
     }
   }
 }

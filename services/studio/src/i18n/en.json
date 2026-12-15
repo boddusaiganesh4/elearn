@@ -1122,5 +1122,7 @@
   "handoutClassCode": "Class code: {code}",
   "handoutNoneYet": "Nothing is published yet, so there is nothing to print.",
   "previewEnglish": "English",
-  "previewEnglishNone": "This part is written only in the class language, so it stays as it is. English is available for the lesson text, the title and the glossary terms."
+  "previewEnglishNote": "The English was written by the AI when this draft was made. Changes made to the text since then are not reflected here.",
+  "previewEnglishSome": "The English was written by the AI when this draft was made. {n} items have no English version and are left out here.",
+  "previewEnglishMissing": "This draft has no English version of these parts (it was made before English was added, or English was switched off). The lesson text and the glossary term names are still available in English."
 }
