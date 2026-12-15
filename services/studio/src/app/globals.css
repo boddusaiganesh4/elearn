@@ -398,6 +398,7 @@ button.small.verify { display: block; margin-top: 6px; }
 dialog.modal { padding: 0; border: 0; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--elev-3, 0 24px 64px rgb(0 0 0 / 0.25)); width: min(100vw - 24px, 560px); max-height: min(100dvh - 24px, 900px); }
 dialog.modal-sm { width: min(100vw - 24px, 440px); }
 dialog.modal-lg { width: min(100vw - 24px, 760px); }
+dialog.modal-xl { width: min(100vw - 24px, 1180px); }
 dialog.modal::backdrop { background: var(--scrim, rgb(0 0 0 / 0.45)); }
 @media (prefers-reduced-motion: no-preference) {
   dialog.modal[open] { animation: modal-in var(--dur-2, 200ms) var(--ease-enter, ease-out); }

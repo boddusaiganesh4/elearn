@@ -18,7 +18,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   description?: React.ReactNode;
   children?: React.ReactNode;
   footer?: React.ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   /** While true, Escape and the close button are ignored (an action is running). */
   busy?: boolean;
 }) {

@@ -53,6 +53,7 @@ function ChapterCard({ classCode, subject, c, onRestarted }: CardProps) {
       {c.publishedVersion ? <Link className="fine" href={`/classes/${classCode}/chapters/${c.chapterId}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
       {onRestarted && canRestart(c) && <p><RestartChapter classCode={classCode} chapter={c} className="small" onRestarted={onRestarted} /></p>}
       {c.number ? <p className="fine muted">{t("chapterNumbered", { subject, n: c.number })}</p> : null}
+      {c.sourceIds.length > 0 && <p className="fine"><Link href={`/classes/${classCode}/chapters/${c.chapterId}?view=source`}><Icon name="pdf" size={14} /> {t("viewSource")}<span className="sr-only"> {c.title}</span></Link></p>}
     </li>
   );
 }
@@ -75,7 +76,7 @@ function SourceCard({ classCode, c }: CardProps) {
       <p className="fine muted">{!latest ? t("sourceNoFile") : !file ? t("loading") : file.kind ? t(SOURCE_KIND[file.kind]) : t("sourceStored")}</p>
       <p className="source-foot">
         {file?.kind ? <span className="chip ok"><Icon name="tick" size={14} /> {t("sourceProcessed")}</span> : <StatusChip status={c.status} />}
-        <Link href={href}>{t("viewSource")}<span className="sr-only"> {c.title}</span></Link>
+        <Link href={file?.kind && file.kind !== "txt" ? `${href}?view=source` : href}>{t("viewSource")}<span className="sr-only"> {c.title}</span></Link>
       </p>
     </li>
   );
@@ -194,7 +195,6 @@ function AddChapterDialog({ classCode, onClose, onAdded }: { classCode: string; 
           <label className="check"><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
           <label className="check"><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
         </fieldset>
-        {form.restricted && <p className="notice" role="note">{t("licenceWarning")}</p>}
       </form>
     </Modal>
   );
@@ -242,8 +242,8 @@ function ClassHome({ classCode }: { classCode: string }) {
 
   if (!cls) return error ? <PageProblem error={error} /> : <div className="page"><Loading /></div>;
   const published = chapters?.filter((c) => c.publishedVersion).length ?? 0;
-  // The Sources column lists every chapter's file; the others list chapters by where they are now.
-  const inColumn = (s: Stage) => (chapters ?? []).filter((c) => (s === "sources" ? c.sourceIds.length > 0 || stageOf(c) === s : stageOf(c) === s));
+  // A chapter sits in exactly one column and moves along with its stage: its file shows under Sources only until drafting starts.
+  const inColumn = (s: Stage) => (chapters ?? []).filter((c) => stageOf(c) === s);
   return (
     <div className="page class-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: cls.name }]} />

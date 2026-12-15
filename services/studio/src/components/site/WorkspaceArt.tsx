@@ -79,8 +79,8 @@ export function WorkspaceArt() {
           <path d="M1355 388h897M1355 434h897M1355 475h897" stroke="#e5e8ef" />
           <rect x="1355" y="476" width="897" height="500" fill="#fbfcfe" />
           <T x={1377} y={417} size={17.5} weight={700} length={436}>Lesson Workspace: Chapter 4 — Photosynthesis (Grade 9)</T>
-          <rect x="1830" y="398" width="128" height="26" rx="6" fill="url(#w-ai)" />
-          <path d="M1846 405l1.800 4.700 4.700 1.800-4.700 1.800-1.800 4.700-1.800-4.700-4.700-1.800 4.700-1.800Z" fill="#fff" />
+          <rect className="art-glow" x="1830" y="398" width="128" height="26" rx="6" fill="url(#w-ai)" />
+          <path className="art-spark" d="M1846 405l1.800 4.700 4.700 1.800-4.700 1.800-1.800 4.700-1.800-4.700-4.700-1.800 4.700-1.800Z" fill="#fff" />
           <T x={1858} y={415.5} size={11.5} weight={600} fill="#fff">Generate with AI</T>
           <Btn x={1966} y={398} w={148} label="Preview as student ▾" size={11} />
           <Btn x={2122} y={398} w={109} label="Share with Class" size={11} />
@@ -101,7 +101,7 @@ export function WorkspaceArt() {
           <T x={1415} y={521} size={15.5} weight={700}>Interactive Mind Map</T>
           <Btn x={1615} y={554} w={67} label="+ Zoom" size={11.5} />
           <Btn x={1690} y={554} w={91} label="⛶ Fullscreen" size={11} />
-          <g fill="none" strokeWidth="3.4" strokeLinecap="round">
+          <g className="art-flow" fill="none" strokeWidth="3.4" strokeLinecap="round">
             <path d="M1568 661C1558 640 1558 631 1543 631" stroke="#e8b12f" />
             <path d="M1608 661C1618 640 1616 631 1631 631" stroke="#3fa66a" />
             <path d="M1568 694C1556 718 1558 724 1543 724" stroke="#4a94cf" />
@@ -129,7 +129,7 @@ export function WorkspaceArt() {
           <Node x={1632} y={724} w={44} label="Products" fill="#ddc9f2" stroke="#9566c8" bold />
           <Node x={1696} y={712} w={40} label="Glucose" fill="#efe5fa" stroke="#cbb2e8" />
           <Node x={1696} y={734} w={55} label="Oxygen (O₂)" fill="#efe5fa" stroke="#cbb2e8" />
-          <rect x="1543" y="660" width="89" height="35" rx="6" fill="#fff" stroke={BLUE} strokeWidth="1.8" />
+          <rect className="art-pulse" x="1543" y="660" width="89" height="35" rx="6" fill="#fff" stroke={BLUE} strokeWidth="1.8" />
           <T x={1587.5} y={675} size={10.5} weight={700} anchor="middle">Photosynthesis</T>
           <T x={1587.5} y={687} size={8.6} anchor="middle" fill="#4b5563">(Grade 9 Science)</T>
           <rect x="1538" y="763" width="90" height="26" rx="6" fill="#fff" stroke="#d8dde8" />
@@ -150,7 +150,7 @@ export function WorkspaceArt() {
           <T x={1832} y={696} size={12.6}>1. Chloroplast</T><T x={2017} y={696} size={12.6}>A. Carries water up</T>
           <T x={1832} y={722} size={12.6}>2. Stomata</T><T x={2017} y={722} size={12.6}>B. Where food is made</T>
           <T x={1832} y={748} size={12.6}>3. Xylem</T><T x={2017} y={748} size={12.6}>C. Let gases in and out</T>
-          <Btn x={2105} y={761} w={116} label="✓ Check answers" size={11} />
+          <g className="art-tap"><Btn x={2105} y={761} w={116} label="✓ Check answers" size={11} /></g>
 
           {/* audio recaps */}
           <Card x={1371} y={821} w={425} h={170} />
@@ -172,7 +172,7 @@ export function WorkspaceArt() {
           <rect x="2135" y="885" width="70" height="22" rx="5" fill="#40361c" /><T x={2170} y={900} size={10.5} weight={700} fill="#f8c84a" anchor="middle">3 of 8</T>
           {["A", "B", "C", "D"].map((letter, i) => (
             <g key={letter}>
-              <rect x={1845 + i * 93} y={929} width={83} height={33} rx={7} fill="#1c2a47" stroke="#33436a" />
+              <rect className={i === 2 ? "art-opt" : undefined} x={1845 + i * 93} y={929} width={83} height={33} rx={7} fill="#1c2a47" stroke="#33436a" />
               <T x={1886 + i * 93} y={950} size={13} weight={600} fill="#fff" anchor="middle">{letter}</T>
             </g>
           ))}
@@ -181,44 +181,54 @@ export function WorkspaceArt() {
 
       {/* floating cards */}
       <g className="art-in" style={rise(2)} filter="url(#w-shadow)">
+        <g className="art-bob" style={rise(2)}>
         <rect x="1977" y="263" width="316" height="89" rx="12" fill="#fff" />
         <path d="M2003 280a8.500 8.500 0 1 1-5 15.400l-4 1.600 1.200-4.400a8.500 8.500 0 0 1 7.800-12.600Z" fill="none" stroke={BLUE} strokeWidth="1.8" />
         <path d="M1999 288h.1m3.900 0h.1m3.900 0h.1" stroke={BLUE} strokeWidth="2.4" strokeLinecap="round" />
         <T x={2022} y={294} size={15.5} weight={700}>AI Tutor Chatbot</T>
         <rect x="2022" y="307" width="254" height="29" rx="8" fill="#eaf3fd" stroke="#c4dbf3" />
         <T x={2149} y={326} size={13} anchor="middle">Ask me anything about Chapter 4</T>
+        </g>
       </g>
       <g className="art-in" style={rise(3)} filter="url(#w-shadow)">
+        <g className="art-bob" style={rise(3)}>
         <rect x="2118" y="462" width="208" height="50" rx="10" fill="#fff" />
         <path d="M2145 480q5-3 9 1 4-4 9-1v15q-5-2-9 1-4-3-9-1ZM2154 481v15" fill="none" stroke={BLUE} strokeWidth="1.8" />
         <T x={2174} y={493} size={14.5} weight={700}>Vocabulary Builder</T>
+        </g>
       </g>
       <g className="art-in" style={rise(4)} filter="url(#w-shadow)">
+        <g className="art-bob" style={rise(4)}>
         <rect x="2149" y="530" width="177" height="51" rx="10" fill="#fff" />
         <path d="M2169 547h13v18h-13ZM2172 547v-3h7v3M2172 555h7m-7 5h5" fill="none" stroke={BLUE} strokeWidth="1.8" />
         <T x={2193} y={561} size={14.5} weight={700}>Teacher Review</T>
+        </g>
       </g>
 
       <g className="art-in" style={rise(5)} filter="url(#w-shadow)">
+        <g className="art-bob" style={rise(5)}>
         <rect x="1289" y="853" width="326" height="196" rx="14" fill="#fff" />
         <AudioBars x={1307} y={878} />
         <T x={1333} y={883} size={15} weight={700}>Audio Study Guide</T>
         <circle cx="1323" cy="928" r="19" fill="#1d55c9" /><path d="M1318 918v20l16-10Z" fill="#fff" />
         <g strokeWidth="3" strokeLinecap="round">
-          {WAVE.map((h, i) => <path key={i} d={`M${1355 + i * 7} ${928 - h / 2}v${h}`} stroke={i < 14 ? "#1d55c9" : "#cbd2de"} />)}
+          {WAVE.map((h, i) => <path key={i} className={i < 14 ? "art-eq" : undefined} style={rise(i)} d={`M${1355 + i * 7} ${928 - h / 2}v${h}`} stroke={i < 14 ? "#1d55c9" : "#cbd2de"} />)}
         </g>
         <path d="M1305 973h293" stroke="#d9dee8" strokeWidth="5" strokeLinecap="round" />
-        <path d="M1305 973h84" stroke="#1d55c9" strokeWidth="5" strokeLinecap="round" />
-        <circle cx="1389" cy="973" r="7.5" fill="#1d55c9" />
+        <path className="art-fill" d="M1305 973h84" stroke="#1d55c9" strokeWidth="5" strokeLinecap="round" />
+        <circle className="art-knob" cx="1389" cy="973" r="7.5" fill="#1d55c9" />
         <T x={1305} y={996} size={12} fill="#374151">01:24</T><T x={1598} y={996} size={12} fill="#374151" anchor="end">08:45</T>
         <path d="M1391 1015l-7 9h6l-2 8 8-10h-6l1-7Z" fill="none" stroke="#374151" strokeWidth="1.5" strokeLinejoin="round" />
         <T x={1403} y={1028} size={12.5} fill="#374151">AI Narrated Recap</T>
+        </g>
       </g>
 
       <g className="art-in" style={rise(6)} filter="url(#w-shadow)">
+        <g className="art-bob" style={rise(6)}>
         <rect x="1923" y="946" width="373" height="49" rx="12" fill="url(#w-made)" stroke="url(#w-ring)" strokeWidth="3.5" />
         <path d="M1949 959l2.800 7.200 7.200 2.800-7.200 2.800-2.800 7.200-2.800-7.200-7.200-2.800 7.200-2.800Zm10-1 1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z" fill="none" stroke={BLUE} strokeWidth="1.6" strokeLinejoin="round" />
         <T x={1970} y={976} size={15} weight={700}>8 study tools from one chapter ✨</T>
+        </g>
       </g>
     </svg>
   );

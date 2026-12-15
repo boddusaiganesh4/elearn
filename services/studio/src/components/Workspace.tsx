@@ -14,6 +14,7 @@ import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
 import { PipelineView } from "@/components/PipelineView";
 import { SourceList } from "@/components/SourceList";
+import { SourceViewer } from "@/components/SourceViewer";
 import { ReviewTable } from "@/components/ReviewTable";
 import { type CheckItem, ChapterSteps, Outline, OutputState, PublishChecklist } from "@/components/ChapterParts";
 import { Icon, type IconName } from "@/components/icons";
@@ -95,6 +96,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [form, setForm] = useState({ changelog: "" });
   const [published, setPublished] = useState<{ version: number } | null>(null);
   const [sources, setSources] = useState<SourceView[]>([]);
+  const [viewing, setViewing] = useState<SourceView | null>(null);
+  const [viewOpen, setViewOpen] = useState(false);
+  const openViewer = (src: SourceView) => { setViewing(src); setViewOpen(true); };
   // True from the moment drafting is seen until the teacher opens the draft, so the pipeline view can finish its pages.
   const [watching, setWatching] = useState(false);
 
@@ -148,6 +152,16 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     if (!sourceCount) return;
     get<SourceView[]>(`${base}/sources`).then(setSources).catch(() => setSources([]));
   }, [base, sourceCount]);
+  // ?view=source (from the class board) opens the uploaded file as soon as the list is here.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !sources.length) return;
+    asked.current = true;
+    if (new URLSearchParams(window.location.search).get("view") !== "source") return;
+    const file = [...sources].reverse().find((x) => x.filename && x.kind && x.kind !== "txt");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open once, when the list has loaded
+    if (file) { setViewing(file); setViewOpen(true); setQuery({ view: null }); }
+  }, [sources]);
 
   const revision = chapter?.draftRevision ?? 0;
   const hasDraftNow = !!status && !["created", "sources_added", "drafting", "failed"].includes(status);
@@ -340,7 +354,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       <SourcesStep basePath={base} count={chapter.sourceIds.length} language={lang}
         canAdd={["created", "sources_added", "failed"].includes(chapter.status)}
         canGenerate={["sources_added", "failed"].includes(chapter.status)} regenerate={showSources && (reviewable)}
-        restarted={chapter.status === "sources_added" && chapter.draftRevision > 0}
+        restarted={chapter.status === "sources_added" && chapter.draftRevision > 0} sources={sources} onView={openViewer}
         onChanged={() => void loadChapter()} onGenerate={(c) => generate(c)} />
     );
   } else if (!draft) {
@@ -402,7 +416,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft ? t("checkLeft", { n: blockers }) : undefined },
     { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
     { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
-    { key: "licence", ok: chapter.license?.redistributable !== false, label: t("checkLicence"), optional: true },
     { key: "built", ok: after(["built", "published"]), label: t("checkBuilt") },
     { key: "published", ok: st === "published", label: t("checkPublished") },
   ];
@@ -423,13 +436,11 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const lockText = <>{canEdit && lock.mine && <span className="muted">{t("lockMine")}</span>}{locked && <span className="muted">{locked}</span>}</>;
   const outputsTitle: Key = reviewable ? "reviewApprove" : st === "approved" || st === "building" ? "buildPackage" : st === "built" ? "stepPublish" : st === "published" ? "publishedTitle" : "workflow";
   const openOutput = (id: string) => { setTab(id as Tab); setPanel("review"); };
-  const licenceNote = chapter.license && !chapter.license.redistributable && (
-    <p className="notice ch-licence" role="note"><Icon name="alert" size={18} /> <span>{t("licenceWarning")}</span></p>
-  );
   const canReplace = ["created", "sources_added", "failed"].includes(chapter.status) || reviewable;
 
   return (
     <div className="page chapter-page">
+      <SourceViewer basePath={base} source={viewing} open={viewOpen} onClose={() => setViewOpen(false)} />
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
       <header className="ch-head">
         <div>
@@ -466,7 +477,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
           <section className="ch-card" aria-labelledby="src-h">
             <h3 id="src-h">{t("sourceCard")}</h3>
             <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
-            {chapter.sourceIds.length > 0 && sources.length > 0 && <SourceList sources={sources} />}
+            {chapter.sourceIds.length > 0 && sources.length > 0 && <SourceList sources={sources} onView={openViewer} />}
             {chapter.sourceIds.length > 0 && (
               <button className="small ch-replace" disabled={!canReplace} onClick={() => setShowSources(!showSources)}><Icon name="upload" size={16} /> {t("replaceSource")}</button>
             )}
@@ -605,7 +616,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                   <div>
                     <h3>{t("builtTitle")}</h3>
                     <p className="muted">{t("publishHelp")}</p>
-                    {chapter.license && !chapter.license.redistributable && <p className="notice">{t("redistWarn")}</p>}
                     <Field id="cl" label={t("changelog")}><textarea id="cl" value={form.changelog} onChange={(e) => setForm({ ...form, changelog: e.target.value })} /></Field>
                     <button className="primary ch-main" disabled={busy} onClick={() => void publish()}><Icon name="upload" size={18} /> {t("publishButton")}</button>
                   </div>
@@ -619,7 +629,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                 )}
               </div>
             ) : <p className="muted">{t("approveHelp")}</p>}
-            {licenceNote}
           </section>
 
           <PublishChecklist items={checklist} />

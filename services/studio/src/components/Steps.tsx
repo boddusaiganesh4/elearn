@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
-import { Dictate, ErrorAlert, fmtTime } from "@/components/common";
+import { Dictate, DictateNote, ErrorAlert, fmtTime } from "@/components/common";
+import { Icon } from "@/components/icons";
 import { usePendingLesson } from "@/components/PendingLesson";
 import { ApiProblem } from "@/lib/web/api";
-import type { JobView, ProblemBody } from "@/lib/types";
+import type { JobView, ProblemBody, SourceView } from "@/lib/types";
 
 const MAX_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 50);
 
@@ -29,10 +30,12 @@ function upload(url: string, file: File, onProgress: (pct: number) => void): Pro
   });
 }
 
-export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, restarted, language, onChanged, onGenerate }: {
+export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, restarted, language, sources, onView, onChanged, onGenerate }: {
   basePath: string; count: number; canAdd: boolean; canGenerate: boolean; regenerate: boolean; language: string;
   /** The chapter had a draft and was restarted: offer drafting from the file it already has, before the upload fields. */
   restarted: boolean;
+  /** The uploaded files (newest last) and a way to open one in the viewer. */
+  sources: SourceView[]; onView: (s: SourceView) => void;
   onChanged: () => void; onGenerate: (confirm: boolean) => Promise<void>;
 }) {
   const [pct, setPct] = useState<number | null>(null);
@@ -40,11 +43,14 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
   const [note, setNote] = useState("");
   const [paste, setPaste] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [chosen, setChosen] = useState<File | null>(null);
+  const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { pending, discard } = usePendingLesson();
+  const latest = [...sources].reverse().find((x) => x.filename) ?? null;
 
   const generate = canGenerate && count > 0 && !regenerate
-    ? <button className="primary" onClick={() => void onGenerate(false).catch(setError)}>{t("generate")}</button>
+    ? <button className="primary" onClick={() => void onGenerate(false).catch(setError)}><Icon name="sparkle" size={18} />{t("generate")}</button>
     : null;
 
   async function send(file: File) {
@@ -57,20 +63,32 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
       if (file === pending?.file) discard();
       setNote(t("sourceAdded"));
       if (input.current) input.current.value = "";
+      setChosen(null);
       setPaste("");
       onChanged();
     } catch (e) { setError(e); } finally { setPct(null); }
   }
 
   return (
-    <div className="stack">
+    <div className="stack sources-step">
       <h2>{t("sourcesTitle")}</h2>
       <p className="muted">{t("sourcesHelp")}</p>
       <ErrorAlert error={error} />
-      {restarted && generate && (
-        <div className="info">
-          <p>{t("restartedHelp")}</p>
+      {generate && (
+        <div className="generate-banner">
+          <Icon name="sparkle" size={22} />
+          <p>{restarted ? t("restartedHelp") : t("generateBannerNew")}</p>
           {generate}
+        </div>
+      )}
+      {latest && (
+        <div className="file-card" role="group" aria-label={t("uploadedFile")}>
+          <Icon name={latest.kind === "pdf" ? "pdf" : "file"} size={26} className={latest.kind === "pdf" ? "is-pdf" : undefined} />
+          <span>
+            <strong>{latest.filename}</strong>
+            <small>{[latest.pages ? (latest.pages === 1 ? t("pageOne") : t("pagesN", { n: latest.pages })) : "", latest.bytes ? (latest.bytes >= 1_000_000 ? `${(latest.bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(latest.bytes / 1024))} KB`) : ""].filter(Boolean).join(" • ")}</small>
+          </span>
+          {latest.kind && latest.kind !== "txt" && <button type="button" onClick={() => onView(latest)}><Icon name="eye" size={18} />{t("viewPdf")}<span className="sr-only"> {latest.filename}</span></button>}
         </div>
       )}
       {canAdd && (
@@ -82,27 +100,38 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
               <button type="button" className="small" onClick={discard}>{t("pendingDiscard")}</button>
             </div>
           )}
-          <div className="field">
-            <label htmlFor="file">{t("uploadFile")}</label>
-            <input id="file" ref={input} type="file" accept="application/pdf,.pdf,text/plain" aria-describedby="limit" />
-            <p id="limit" className="hint">{t("sizeLimit", { mb: MAX_MB })}</p>
-            <button className="primary" disabled={pct !== null} onClick={() => { const f = input.current?.files?.[0]; if (f) void send(f); }}>{pct !== null ? t("uploading") : t("uploadButton")}</button>
+          <div className={over ? "dropzone over" : "dropzone"}
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) { setChosen(f); setNote(""); } }}>
+            <Icon name="upload" size={40} />
+            <p className="drop-title">{over ? t("dropActive") : t("dropTitle")}</p>
+            <p id="limit" className="hint">{t("dropHint", { mb: MAX_MB })}</p>
+            {chosen && <p className="drop-chosen" role="status">{t("dropChosen", { name: chosen.name })}</p>}
+            <input id="file" ref={input} type="file" hidden accept="application/pdf,.pdf,text/plain" aria-describedby="limit"
+              onChange={(e) => { setChosen(e.target.files?.[0] ?? null); setNote(""); }} />
+            <div className="row drop-actions">
+              <button type="button" onClick={() => input.current?.click()}><Icon name="pdf" size={18} />{t("uploadFile")}</button>
+              <button type="button" className="primary" disabled={pct !== null || !chosen} onClick={() => { if (chosen) void send(chosen); }}><Icon name="upload" size={18} />{pct !== null ? t("uploading") : t("uploadButton")}</button>
+            </div>
           </div>
           {pct !== null && (
             <div role="status"><div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t("uploading")}><span style={{ width: `${pct}%` }} /></div><p>{t("uploadProgress", { pct })}</p></div>
           )}
-          <div className="field">
+          <div className="or-divider" aria-hidden="true"><span>{t("orDivider")}</span></div>
+          <div className="field paste-box">
             <label htmlFor="paste">{t("pasteLabel")}</label>
-            <textarea id="paste" style={{ minHeight: 140 }} value={paste} onChange={(e) => setPaste(e.target.value)} />
-            <div className="row" style={{ marginTop: 8 }}>
-              <button disabled={!paste.trim() || pct !== null} onClick={() => void send(new File([paste], "pasted.txt", { type: "text/plain" }))}>{t("pasteButton")}</button>
-              <Dictate lang={language} onText={(x) => setPaste((p) => `${p} ${x}`.trim())} />
+            <div className="paste-frame">
+              <textarea id="paste" value={paste} onChange={(e) => setPaste(e.target.value)} />
+              <div className="paste-foot">
+                <Dictate lang={language} onText={(x) => setPaste((p) => `${p} ${x}`.trim())} compact />
+                <DictateNote />
+                <button type="button" className="primary small paste-go" disabled={!paste.trim() || pct !== null} onClick={() => void send(new File([paste], "pasted.txt", { type: "text/plain" }))}>{t("pasteButton")}</button>
+              </div>
             </div>
           </div>
         </>
       )}
       <p role="status">{note || (count ? t("sourceStatus", { n: count }) : t("sourceNone"))}</p>
-      {!restarted && generate}
       {regenerate && (
         <div>
           <p className="notice" role="note">{t("regenerateWarn")}</p>

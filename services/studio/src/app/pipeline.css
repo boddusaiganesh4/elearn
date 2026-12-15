@@ -127,3 +127,28 @@
   @keyframes step-turn { 50% { transform: rotate(180deg); } }
 }
 .checklist li.working .mark { color: var(--primary); display: inline-block; }
+
+/* ---------- the "Add your chapter" step: drop zone, generate banner, uploaded file, paste box ---------- */
+.sources-step .generate-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.sources-step .generate-banner > svg { flex: none; color: var(--primary); }
+.sources-step .generate-banner p { flex: 1 1 260px; margin: 0; }
+.sources-step .file-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.sources-step .file-card > svg { flex: none; color: var(--text-2); }
+.sources-step .file-card > svg.is-pdf { color: var(--error); }
+.sources-step .file-card > span { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sources-step .file-card small { color: var(--text-2); }
+.sources-step .dropzone { display: grid; justify-items: center; gap: 4px; padding: 28px 16px 24px; text-align: center; border: 2px dashed color-mix(in srgb, var(--primary) 35%, var(--border)); border-radius: 14px; background: color-mix(in srgb, var(--subtle) 40%, var(--surface)); transition: border-color 150ms, background 150ms; }
+.sources-step .dropzone.over { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.sources-step .dropzone > svg { color: var(--primary); }
+.sources-step .dropzone p { margin: 0; }
+.sources-step .drop-title { font-size: 1.15rem; font-weight: 600; }
+.sources-step .drop-chosen { font-weight: 600; overflow-wrap: anywhere; }
+.sources-step .drop-actions { justify-content: center; margin-top: 10px; }
+.sources-step .or-divider { display: flex; align-items: center; gap: 14px; color: var(--text-2); font-size: 0.8125rem; }
+.sources-step .or-divider::before, .sources-step .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.sources-step .paste-frame { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.sources-step .paste-frame:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.sources-step .paste-frame textarea { display: block; width: 100%; min-height: 130px; border: 0; border-radius: 0; box-shadow: none; resize: vertical; }
+.sources-step .paste-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--subtle); }
+.sources-step .paste-foot .hint { flex: 1 1 200px; margin: 0; }
+.sources-step .paste-go { margin-left: auto; }
