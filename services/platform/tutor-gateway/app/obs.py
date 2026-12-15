@@ -14,6 +14,7 @@ from typing import Any
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from . import metrics
 from .errors import problem_response
 
 SERVICE = "tutor-gateway"
@@ -80,6 +81,7 @@ class RequestContextMiddleware:
                 await problem_response(500, "internal_error", "Something went wrong on the server.",
                                        instance=scope["path"])(scope, receive, send_with_id)
         finally:
+            metrics.observe(scope["method"], metrics.route_of(scope), state["status"], time.perf_counter() - began)
             log(logging.INFO, "request", method=scope["method"], path=scope["path"], status=state["status"],
                 ms=round((time.perf_counter() - began) * 1000, 1))
             request_id_var.reset(token)

@@ -250,3 +250,14 @@ def test_draft_figures_are_served_only_from_the_draft_list(client):
     for path in ("/v1/drafts/draft-figs/figures/figure-2", "/v1/drafts/draft-figs/figures/unlisted",
                  "/v1/drafts/nope/figures/figure-1"):
         assert_problem(client.get(path), 404, "not_found")
+
+
+def test_metrics_are_prometheus_text_without_ids(client) -> None:
+    client.get("/v1/health")
+    res = client.get("/v1/metrics")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/plain")
+    assert 'alp_up{service="pipeline"} 1' in res.text
+    assert 'route="/v1/health"' in res.text
+    assert "alp_pipeline_jobs" in res.text or "alp_pipeline_ai_paused" in res.text
+    assert "alp_http_request_duration_seconds_count" in res.text

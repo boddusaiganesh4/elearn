@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Tutor Gateway API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Owner: AI-3 (platform). Port 8104. The only service that calls Gemini for learners, and the only one holding the learner-facing API key.
     Rules the implementation must enforce:
@@ -14,6 +14,16 @@ servers:
   - url: http://localhost:8104
 security: []
 paths:
+  /v1/metrics:
+    get:
+      operationId: getMetrics
+      summary: Prometheus text metrics (requests by route template and status, latency, a few counts). No names, ids or text. Not published through the reverse proxy.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: { type: string }
   /v1/health:
     get:
       operationId: getHealth

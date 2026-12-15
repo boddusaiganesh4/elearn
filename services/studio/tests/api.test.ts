@@ -29,6 +29,7 @@ import * as quickEditRoute from "@/app/v1/classes/[classCode]/chapters/[chapterI
 import * as eventsRoute from "@/app/v1/events/route";
 import * as publicReplies from "@/app/v1/public/classes/[classCode]/replies/route";
 import * as healthRoute from "@/app/v1/health/route";
+import * as metricsRoute from "@/app/v1/metrics/route";
 import { resetRate, purgeOldEvents } from "@/lib/service/events";
 import { pollAll } from "@/lib/service/flow";
 import type { Draft } from "@/lib/types";
@@ -121,6 +122,18 @@ async function editedDraft(c: Chapter, edit: (d: Draft) => void) {
 // ------------------------------------------------------------------ auth, errors, classes
 
 describe("auth and problems", () => {
+  it("metrics are Prometheus text with route templates, no ids or names", async () => {
+    await healthRoute.GET(request("GET", "/v1/health", undefined, {}, false));
+    const res = await metricsRoute.GET(request("GET", "/v1/metrics", undefined, {}, false), ctx({}) as never);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    const text = await res.text();
+    expect(text).toContain('alp_up{service="studio"} 1');
+    expect(text).toContain("studio_database_up 1");
+    expect(text).toContain('route="/v1/health"');
+    expect(text).not.toContain("admin@test.example");
+  });
+
   it("health is open and valid", async () => {
     const r = await read(await healthRoute.GET(request("GET", "/v1/health", undefined, {}, false)));
     expect(r).toMatchObject({ status: 200, body: { status: "ok" } });

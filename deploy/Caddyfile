@@ -1,0 +1,54 @@
+# HTTPS in front of the services (plan 6.11). Caddy gets and renews the certificates by itself.
+# Set the four names in the environment of the caddy service (see deploy/README.md), then:  caddy run --config deploy/Caddyfile
+#   APP_DOMAIN=learn.example.school  STUDIO_DOMAIN=studio.example.school  REGISTRY_DOMAIN=packs.example.school  TUTOR_DOMAIN=tutor.example.school
+# The pipeline (8101) is never published: only the studio talks to it.
+# /v1/metrics is never published either: it answers on 127.0.0.1 for the doctor and for Prometheus.
+
+(hardening) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	@metrics path /v1/metrics
+	respond @metrics 404
+}
+
+# The learner app: static files built with the public addresses of the other three.
+{$APP_DOMAIN} {
+	import hardening
+	root * /opt/elearn/services/learner/dist
+	@worker path /sw.js /index.html /manifest.webmanifest
+	header @worker Cache-Control "no-cache"
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# The Android app asks for this file to prove it belongs to this site (deploy/README.md, "Android app").
+	handle /.well-known/* {
+		file_server
+	}
+	try_files {path} /index.html
+	file_server
+}
+
+# The teacher studio, and the learner events inbox and sign-in the app talks to.
+{$STUDIO_DOMAIN} {
+	import hardening
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy 127.0.0.1:8102
+}
+
+# Chapter packs. Public read, writes need the admin token that only the studio holds.
+{$REGISTRY_DOMAIN} {
+	import hardening
+	reverse_proxy 127.0.0.1:8103
+}
+
+# The tutor.
+{$TUTOR_DOMAIN} {
+	import hardening
+	reverse_proxy 127.0.0.1:8104
+}

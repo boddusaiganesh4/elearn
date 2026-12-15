@@ -1,0 +1,11 @@
+[Unit]
+Description=eLearn nightly backup
+
+[Service]
+Type=oneshot
+User=elearn
+WorkingDirectory=/opt/elearn
+# DATA_ROOT, BACKUP_DIR and BACKUP_KEEP come from the env file.
+EnvironmentFile=/etc/elearn/elearn.env
+ExecStart=/usr/bin/node scripts/backup.mjs
+ExecStartPost=/usr/bin/node scripts/doctor.mjs

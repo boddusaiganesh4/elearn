@@ -20,7 +20,7 @@ Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md)
 | `services/platform/tutor-gateway` | Python, FastAPI: grounded tutor answers, holds the Gemini key | 8104 |
 | `services/platform/eval` | chrF++, WER, tutor grounding and report scripts | |
 | `services/learner` | Vite + React PWA, IndexedDB, service worker | 5105 |
-| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `e2e.py`, `backup.mjs`, `gemini_smoke.py` | |
+| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `doctor.mjs`, `e2e.py`, `backup.mjs`, `gemini_smoke.py` | |
 
 ## Run it (Windows, macOS or Linux)
 
@@ -102,7 +102,9 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 - Serve the studio over HTTPS and bind the pipeline to localhost. Packs are public by URL: never publish licensed text on a public registry.
 - The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
   chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
-- `node scripts/backup.mjs` copies `data/` (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
+- `npm run doctor` checks tools, disk, settings and every service (never prints a secret). `deploy/README.md` has the Caddy, systemd and
+  Windows scheduler templates and the nightly backup. `GET /v1/metrics` on each service is for local monitoring only: do not publish it.
+- `node scripts/backup.mjs` copies `data/` and keeps the newest 14 (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
   server for the studio instead of the embedded one.
 - Static hosting for learners: `services/platform/registry/scripts/export_static.py` exports the read-only registry routes.
 

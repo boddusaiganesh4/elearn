@@ -1108,5 +1108,17 @@
   "deleteConfirm": "Delete my account",
   "deletedNotice": "Your account was deleted.",
   "audit_account_deleted": "Deleted an account",
-  "audit_roster_exported": "Downloaded the class list"
+  "audit_roster_exported": "Downloaded the class list",
+  "handoutLink": "Print handout",
+  "handoutTitle": "Handout: {title}",
+  "handoutHelp": "A printable copy of the published chapter, with picture descriptions, a glossary and a QR code that opens the chapter in the app. In the print window, choose “Save as PDF” to keep a PDF; headings and picture descriptions are kept so screen readers can use it.",
+  "handoutParts": "What to include",
+  "handoutSummary": "Study guide",
+  "handoutGlossary": "Glossary",
+  "handoutQuestions": "Practice questions",
+  "handoutKey": "Answer key",
+  "handoutScan": "Scan to open this chapter in the app",
+  "handoutVersion": "Version {v}, {class}",
+  "handoutClassCode": "Class code: {code}",
+  "handoutNoneYet": "Nothing is published yet, so there is nothing to print."
 }

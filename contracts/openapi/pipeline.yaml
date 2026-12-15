@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.
@@ -13,6 +13,16 @@ tags:
   - name: sources
   - name: jobs
 paths:
+  /v1/metrics:
+    get:
+      operationId: getMetrics
+      summary: Prometheus text metrics (requests by route template and status, latency, a few counts). No names, ids or text. Not published through the reverse proxy.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: { type: string }
   /v1/health:
     get:
       tags: [system]

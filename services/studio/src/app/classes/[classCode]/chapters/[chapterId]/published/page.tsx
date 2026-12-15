@@ -43,7 +43,12 @@ export default function PublishedPage({ params }: { params: Promise<{ classCode:
             </p>
           )}
         </div>
-        {!never && <Link className="btn" href={open}><Icon name="pen" size={18} />{t("seeNowOpenDraft")}</Link>}
+        {!never && (
+          <div className="row-actions">
+            <Link className="btn" href={`${open}/handout`}><Icon name="printer" size={18} />{t("handoutLink")}</Link>
+            <Link className="btn" href={open}><Icon name="pen" size={18} />{t("seeNowOpenDraft")}</Link>
+          </div>
+        )}
       </header>
       {never ? (
         <div className="card">

@@ -1,0 +1,22 @@
+[Unit]
+Description=eLearn studio (teachers and admin)
+After=network.target elearn-registry.service elearn-pipeline.service
+Wants=elearn-registry.service elearn-pipeline.service
+
+[Service]
+Type=simple
+User=elearn
+WorkingDirectory=/opt/elearn/services/studio
+EnvironmentFile=/etc/elearn/elearn.env
+Environment=PORT=8102 PYTHONUTF8=1 DATA_DIR=/var/lib/elearn/studio REGISTRY_URL=http://127.0.0.1:8103 PIPELINE_URL=http://127.0.0.1:8101
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p 8102 -H 127.0.0.1
+Restart=on-failure
+RestartSec=3
+# Keep the service away from the rest of the machine.
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/lib/elearn
+
+[Install]
+WantedBy=multi-user.target

@@ -139,6 +139,10 @@ class Store:
         with self._conn() as c:
             c.execute(f"UPDATE jobs SET {', '.join(sets)} WHERE job_id=?", (*args, job_id))
 
+    def counts_by_status(self) -> dict[str, int]:
+        with self._conn() as c:
+            return {r[0]: int(r[1]) for r in c.execute("SELECT status, COUNT(*) FROM jobs GROUP BY status")}
+
     def claim_next(self) -> dict | None:
         """Atomically move the oldest queued job to running (FIFO)."""
         with self._conn() as c:

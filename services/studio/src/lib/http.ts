@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
+import { observe, routeTemplate } from "@/lib/metrics";
 import { ApiError, fail, TITLES, type ProblemCode } from "@/lib/http-errors";
 import { authenticate, CLIENT_HEADER, PUBLIC_ACTOR, requireAdmin, requireClassRole, resetAuthThrottle, type Actor, type Need } from "@/lib/auth/core";
 
@@ -71,9 +72,11 @@ export function route<P = Record<string, never>>(handler: Handler<P>, options: O
     const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
     const started = Date.now();
     let res: Response;
+    let routeParams: Record<string, unknown> = {};
     try {
       // Next passes a context even to routes without URL parameters; its params are then undefined.
       const params = ((ctx ? await ctx.params : undefined) ?? {}) as P;
+      routeParams = params as Record<string, unknown>;
       let actor = PUBLIC_ACTOR;
       if (!options.public) {
         actor = await authenticate(req);
@@ -98,6 +101,7 @@ export function route<P = Record<string, never>>(handler: Handler<P>, options: O
     }
     for (const [k, v] of Object.entries({ ...corsHeaders(req, !!options.public), "X-Request-Id": requestId })) res.headers.set(k, v);
     const url = new URL(req.url);
+    observe(req.method, routeTemplate(url.pathname, routeParams), res.status, (Date.now() - started) / 1000);
     log("info", "request", requestId, { method: req.method, path: url.pathname, status: res.status, ms: Date.now() - started });
     return res;
   };

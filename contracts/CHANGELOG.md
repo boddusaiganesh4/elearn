@@ -2,6 +2,12 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.11.0, Pipeline API 1.6.0, Registry API 1.1.0 and Tutor gateway API 1.1.0 (2026-12-15), metrics for operations (all four API files)
+
+Additive.
+
+- `GET /v1/metrics` on the studio, pipeline, registry and tutor gateway: Prometheus text with request counts and timings by method, route template and status, plus a few totals (chapters, drafts, packs, AI requests today). No names, emails or ids appear in it. It is for the machine's own monitoring and is not published through the reverse proxy (`deploy/README.md`).
+
 ## Studio API 2.10.0 (2026-12-15), second reviewer removed (studio-api.yaml, draft and manifest schemas)
 
 Removal. The optional second-reviewer step is gone.

@@ -13,6 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.api import drafts, health, jobs, mindmap, preview, sources, suggest
 from app.config import Settings
 from app.errors import ProblemError, problem_body
+from app import metrics
 from app.jobs.runner import Runner
 from app.jobs.store import Store
 from app.llm.adapter import build_provider
@@ -46,6 +47,7 @@ class RequestContext(BaseHTTPMiddleware):
         response.headers["X-Request-Id"] = rid
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Cache-Control", "no-store")
+        metrics.observe(request.method, metrics.route_of(request.scope), response.status_code, time.perf_counter() - started)
         log.info("request", extra={"method": request.method, "path": request.url.path, "status": response.status_code,
                                    "ms": round((time.perf_counter() - started) * 1000)})
         request_id_var.reset(token)

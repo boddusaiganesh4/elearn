@@ -160,6 +160,38 @@
 
 /* ------------------------------------------------------------------ published chapter */
 .published-page .page-head .chip { margin-right: 6px; }
+.published-page .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ------------------------------------------------------------------ printable handout (plan 6.8) */
+.handout-page { max-width: 900px; }
+.handout-page .ho-controls { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 14px 0 22px; }
+.handout-page .ho-controls fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; }
+.handout-page .ho-controls legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.handout-page .ho-controls .check { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.handout-page .ho-controls button { align-self: end; margin-left: auto; }
+.handout-page .ho-sheet { background: #fff; color: #000; border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; font-size: 1.05rem; line-height: 1.55; overflow-wrap: anywhere; }
+.handout-page .ho-head { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 2px solid #000; }
+.handout-page .ho-head h1 { margin: 0 0 6px; font-size: 1.8rem; }
+.handout-page .ho-head p { margin: 0; }
+.handout-page .ho-qr { margin: 0; text-align: center; max-width: 170px; font-size: 0.75rem; }
+.handout-page .ho-qr img { display: block; margin: 0 auto 4px; }
+.handout-page .ho-sheet section { margin-top: 22px; }
+.handout-page .ho-sheet h2 { margin: 0 0 8px; font-size: 1.35rem; }
+.handout-page .ho-sheet figure { break-inside: avoid; margin: 14px 0; padding: 8px 10px; border: 1px solid #888; border-radius: 6px; }
+.handout-page .ho-sheet figure img { max-width: 100%; height: auto; }
+.handout-page .ho-sheet .fig-link { pointer-events: none; }
+.handout-page .ho-sheet .term { text-decoration: underline dotted; }
+.handout-page .ho-sheet .pv-terms > div { break-inside: avoid; border-color: #888; }
+.handout-page .ho-quiz > li { break-inside: avoid; margin-bottom: 12px; }
+.handout-page .ho-quiz p { margin: 0 0 4px; font-weight: 600; }
+.handout-page .ho-quiz ol { margin: 0; }
+@media print {
+  .handout-page { max-width: none; padding: 0; }
+  .handout-page .ho-sheet { border: 0; border-radius: 0; padding: 0; font-size: 12pt; }
+  .handout-page .ho-sheet h2, .handout-page .ho-sheet h3, .handout-page .ho-sheet h4 { break-after: avoid; }
+  .handout-page a { color: inherit; text-decoration: none; }
+  @page { margin: 16mm; }
+}
 
 /* ------------------------------------------------------------------ analytics */
 .analytics-page .card h2 { margin-bottom: 14px; }

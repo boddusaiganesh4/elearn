@@ -1,0 +1,22 @@
+[Unit]
+Description=eLearn registry (chapter packs)
+After=network.target
+
+
+[Service]
+Type=simple
+User=elearn
+WorkingDirectory=/opt/elearn/services/platform/registry
+EnvironmentFile=/etc/elearn/elearn.env
+Environment=PORT=8103 PYTHONUTF8=1 DATA_DIR=/var/lib/elearn/registry
+ExecStart=/opt/elearn/.venv/bin/python -m app
+Restart=on-failure
+RestartSec=3
+# Keep the service away from the rest of the machine.
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/lib/elearn
+
+[Install]
+WantedBy=multi-user.target

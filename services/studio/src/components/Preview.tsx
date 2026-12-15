@@ -10,12 +10,13 @@ import { plainText } from "@/lib/web/markers";
 import type { Draft } from "@/lib/types";
 import "./preview.css";
 
-type Mode = "reader" | "screen" | "low";
+/** "print" is the handout: pictures with their alt text and long description always visible, equations with their spoken form. */
+type Mode = "reader" | "screen" | "low" | "print";
 type Level = "source" | "standard" | "simple";
 type Device = "phone" | "wide";
 type Section = "lesson" | "guide" | "glossary" | "quiz" | "cards" | "ask";
 
-function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level }) {
+export function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level }) {
   const target = draft.content.targetLanguage;
   const eq = (id?: string) => draft.content.equations?.find((e) => e.id === id);
   const fig = (id?: string) => draft.content.figures?.find((f) => f.id === id);
@@ -25,14 +26,18 @@ function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level
   const first = draft.content.paragraphs[0];
   const titleRepeated = first?.kind === "heading" && plainText(first.sentences.map((s) => s[level]).join(" ")).trim() === title.trim();
 
+  // The handout has its own page heading (h1), so headings sit one level higher and the title is not repeated.
+  const print = mode === "print";
+  const offset = print ? 1 : 2;
   return (
     <div className="reader">
       {mode === "low" && <p className="hint" role="note">{t("previewNoImages")}</p>}
-      {!titleRepeated && <h3 lang={textLang}>{title}</h3>}
-      {draft.content.paragraphs.map((p) => {
+      {!titleRepeated && !print && <h3 lang={textLang}>{title}</h3>}
+      {draft.content.paragraphs.map((p, i) => {
+        if (print && titleRepeated && i === 0) return null;
         const text = p.sentences.map((s) => s[level]).join(" ");
         if (p.kind === "heading") {
-          const Tag = (`h${Math.min(6, (p.headingLevel ?? 2) + 2)}`) as "h3";
+          const Tag = (`h${Math.min(6, (p.headingLevel ?? 2) + offset)}`) as "h3";
           return <Tag key={p.id} id={`prev-${p.id}`}><Rich text={text} draft={draft} lang={textLang} /></Tag>;
         }
         if (p.kind === "equation") {
@@ -56,9 +61,9 @@ function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level
               <p><Rich text={text} draft={draft} lang={textLang} /></p>
               {mode === "low" ? <p className="muted">[{t("figure")}] <span lang={target}>{f?.alt}</span></p> : <>
                 <FigureImage id={p.figureId} alt={f?.alt ?? ""} lang={target} />
-                <details><summary>{t("previewLongDescription")}</summary><p lang={target}>{f?.longDescription}</p></details>
+                {mode !== "print" && <details><summary>{t("previewLongDescription")}</summary><p lang={target}>{f?.longDescription}</p></details>}
               </>}
-              {mode === "screen" && <p lang={target}>{f?.longDescription}</p>}
+              {(mode === "screen" || mode === "print") && <p lang={target}>{f?.longDescription}</p>}
             </figure>
           );
         }
@@ -70,21 +75,23 @@ function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level
   );
 }
 
-function Guide({ draft }: { draft: Draft }) {
+export function Guide({ draft, top = 3 }: { draft: Draft; top?: 2 | 3 }) {
   const lang = draft.content.targetLanguage;
+  const H = (`h${top}`) as "h3";
+  const Sub = (`h${top + 1}`) as "h4";
   return (
     <div className="reader">
-      <h3>{t("tileSummary")}</h3>
+      <H>{t("tileSummary")}</H>
       <p><Rich text={draft.study.summary.text} draft={draft} lang={lang} /></p>
       {(draft.study.workedExamples ?? []).map((ex) => (
         <section key={ex.id}>
-          <h4 lang={lang}>{plainText(ex.title)}</h4>
+          <Sub lang={lang}>{plainText(ex.title)}</Sub>
           <ol>{ex.steps.map((s, i) => <li key={i}><Rich text={s} draft={draft} lang={lang} /></li>)}</ol>
         </section>
       ))}
       {(draft.study.comparisonTables ?? []).map((tb) => (
         <section key={tb.id} className="pv-table">
-          <h4 lang={lang}>{plainText(tb.title)}</h4>
+          <Sub lang={lang}>{plainText(tb.title)}</Sub>
           <table lang={lang}>
             <thead><tr>{tb.columns.map((c, i) => <th key={i} scope="col">{plainText(c)}</th>)}</tr></thead>
             <tbody>{tb.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{plainText(c)}</td>)}</tr>)}</tbody>
