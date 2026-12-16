@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { Blank } from "@/components/Blank";
 import { ErrorAlert, Loading } from "@/components/common";
 import { Icon, type IconName } from "@/components/icons";
-import { Breadcrumb, Modal, Pagination, Tabs, ToastProvider, fullDate, usePaged, useToast } from "@/components/ui";
+import { Breadcrumb, Modal, Pagination, ScrollArea, Tabs, ToastProvider, fullDate, usePaged, useToast } from "@/components/ui";
 import { api, chapterPath, del, get, messageOf, post, put } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { useMe } from "@/lib/web/me";
@@ -19,7 +19,7 @@ type Tab = (typeof TABS)[number];
 type View = "grid" | "list" | "compact";
 type Sort = "used" | "new" | "az";
 
-const TERMS_PER_PAGE = 6;
+const TERMS_PER_PAGE = 12;
 const CHAPTERS_PER_PAGE = 8;
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 const SUBJECT_INKS = ["#15803d", "#7c3aed", "#b45309", "#0e7490", "#be185d", "#1d4ed8"];
@@ -274,6 +274,7 @@ function ChapterGlossaries({ chapters }: { chapters: CommonsChapter[] }) {
       <p className="muted">{t("comOwnHelp")}</p>
       {chapters.length === 0 ? <Blank icon="glossary" title={t("comOwnNone")} actions={<Link className="btn" href="/">{t("navClasses")}</Link>} />
         : found.length === 0 ? <Blank icon="search" title={t("comNoChapterMatch")} /> : (
+          <ScrollArea label={t("comOwn")} resetKey={paged.page}>
           <ul className="com-chapters">
             {paged.visible.map((c) => {
               const pct = c.terms ? Math.round((c.locked / c.terms) * 100) : 0;
@@ -292,6 +293,7 @@ function ChapterGlossaries({ chapters }: { chapters: CommonsChapter[] }) {
               );
             })}
           </ul>
+          </ScrollArea>
         )}
       <Pagination label={t("comOwn")} page={paged.page} pageSize={CHAPTERS_PER_PAGE} total={found.length} onPage={paged.setPage} />
     </section>
@@ -394,11 +396,13 @@ function CommonsView() {
                     ? <Blank icon={tab === "saved" ? "bookmark" : "glossary"} title={emptyTitle[tab]}>{tab === "all" && <p>{t("comEmptyAllHelp")}</p>}</Blank>
                     : <Blank icon="search" title={t("comNoMatch")} />
                 ) : (
+                  <ScrollArea label={t("comTermsTitle")} max={640} resetKey={paged.page}>
                   <ul className={`com-terms ${view}-view`}>
                     {paged.visible.map((x) => (
                       <TermCard key={x.id} term={x} onSave={() => void toggleSave(x)} onAdd={() => setAdding(x.id)} onDetails={() => setDetails(x.id)} />
                     ))}
                   </ul>
+                  </ScrollArea>
                 )}
                 <Pagination label={t("comTermsTitle")} page={paged.page} pageSize={TERMS_PER_PAGE} total={found.length} onPage={paged.setPage} />
               </div>

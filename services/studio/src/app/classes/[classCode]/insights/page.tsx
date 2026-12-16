@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Blank } from "@/components/Blank";
 import { Icon, type IconName } from "@/components/icons";
-import { Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
+import { Breadcrumb, MenuButton, Modal, Pagination, ScrollArea, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
 import { plainText } from "@/lib/web/markers";
 import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
@@ -33,8 +33,8 @@ const pct = (x: number) => Math.round(x * 100);
 const tone = (rate: number) => (rate < 40 ? "red" : rate < 70 ? "amber" : "green");
 /** Insights lists are worked through from the top, so a short page keeps each one readable. */
 const PER_PAGE = 10;
-const GROUPS_PER_PAGE = 3;
-const QUIZ_PREVIEW_PER_PAGE = 4;
+const GROUPS_PER_PAGE = 10;
+const QUIZ_PREVIEW_PER_PAGE = 10;
 
 function useTeacher(classCode: string) {
   return classRoleOf(useMe(), classCode) === "teacher";
@@ -326,7 +326,7 @@ function QuizPanel({ classCode, data, title, perPage, onOpen }: { classCode: str
       </div>
       {data.quizzes.length === 0 ? <Blank icon="analytics" title={t("noQuizData")}><p>{t("quizEmptyHelp", { n: data.minGroup })}</p></Blank>
         : found.length === 0 ? <Blank icon="search" title={t("insNoQuizMatch")} />
-        : <ul className="ins-list">{paged.visible.map((q) => <QuizCard key={`${q.chapterId}/${q.quizId}`} classCode={classCode} q={q} title={title} onOpen={onOpen} />)}</ul>}
+        : <ScrollArea label={t("quizDifficulty")} resetKey={paged.page}><ul className="ins-list">{paged.visible.map((q) => <QuizCard key={`${q.chapterId}/${q.quizId}`} classCode={classCode} q={q} title={title} onOpen={onOpen} />)}</ul></ScrollArea>}
       <Pagination label={t("quizDifficulty")} page={paged.page} pageSize={perPage} total={found.length} onPage={paged.setPage} />
     </section>
   );
@@ -395,9 +395,11 @@ function HelpTab({ classCode, data, title, onOpen, goTo }: { classCode: string; 
             )}
           </div>
           {data.needHelp.length === 0 ? <Blank icon="people" title={t("insHelpEmpty")}><p>{t("insHelpNone", { n: data.minGroup })}</p></Blank> : (
-            <ul className="ins-list">
-              {groups.visible.map((g) => <GroupCard key={`${g.kind}/${g.chapterId}/${g.itemId}`} classCode={classCode} data={data} g={g} title={title} onOpen={onOpen} />)}
-            </ul>
+            <ScrollArea label={t("insGroupsTitle")} resetKey={groups.page}>
+              <ul className="ins-list">
+                {groups.visible.map((g) => <GroupCard key={`${g.kind}/${g.chapterId}/${g.itemId}`} classCode={classCode} data={data} g={g} title={title} onOpen={onOpen} />)}
+              </ul>
+            </ScrollArea>
           )}
           <Pagination label={t("insGroupsTitle")} page={groups.page} pageSize={GROUPS_PER_PAGE} total={data.needHelp.length} onPage={groups.setPage} />
         </section>
@@ -440,6 +442,7 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
         </div>
       </div>
       {data.flaggedSentences.length === 0 ? <Blank icon="flag" title={t("insConfusingEmpty")}><p>{t("insConfusingNone", { n: data.minGroup })}</p></Blank> : (
+        <ScrollArea label={t("insConfusingTitle")} resetKey={sentences.page}>
         <ol className="ins-heat" start={(sentences.page - 1) * PER_PAGE + 1}>
           {sentences.visible.map((f) => {
             const n = f.learners ?? f.count;
@@ -455,6 +458,7 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
             );
           })}
         </ol>
+        </ScrollArea>
       )}
       <Pagination label={t("insConfusingTitle")} page={sentences.page} pageSize={PER_PAGE} total={data.flaggedSentences.length} onPage={sentences.setPage} />
     </section>
@@ -567,12 +571,16 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
           <p>{t("insAskedHint", { n: waiting })}</p>
         </div>
       </div>
-      {groups.length === 0 ? <Blank icon="chat" title={t("noQuestions")}><p>{t("questionsEmptyHelp")}</p></Blank> : paged.visible.map(([key, g]) => (
-        <section key={key} aria-label={g.label} className="ins-group">
-          <h3>{g.label} <span className="muted fine">({g.items.length})</span></h3>
-          <ul className="plain">{g.items.map((q) => <QuestionCard key={q.eventId} classCode={classCode} q={q} onDone={reload} />)}</ul>
-        </section>
-      ))}
+      {groups.length === 0 ? <Blank icon="chat" title={t("noQuestions")}><p>{t("questionsEmptyHelp")}</p></Blank> : (
+        <ScrollArea label={t("insAskedTitle")} max={640} resetKey={paged.page}>
+          {paged.visible.map(([key, g]) => (
+            <section key={key} aria-label={g.label} className="ins-group">
+              <h3>{g.label} <span className="muted fine">({g.items.length})</span></h3>
+              <ul className="plain">{g.items.map((q) => <QuestionCard key={q.eventId} classCode={classCode} q={q} onDone={reload} />)}</ul>
+            </section>
+          ))}
+        </ScrollArea>
+      )}
       <Pagination label={t("insAskedTitle")} page={paged.page} pageSize={PER_PAGE} total={groups.length} onPage={paged.setPage} />
     </section>
   );
@@ -600,6 +608,7 @@ function ProgressTab({ data, title }: { data: Insights; title: Title }) {
         </div>
       </div>
       {rows.length === 0 ? <Blank icon="trend" title={t("insProgressEmpty")}><p>{t("insProgressEmptyHelp")}</p></Blank> : (
+        <ScrollArea label={t("insProgressTitle")} resetKey={paged.page}>
         <ul className="ins-progress">
           {paged.visible.map((r) => (
             <li key={r.chapterId}>
@@ -610,6 +619,7 @@ function ProgressTab({ data, title }: { data: Insights; title: Title }) {
             </li>
           ))}
         </ul>
+        </ScrollArea>
       )}
       <Pagination label={t("insProgressTitle")} page={paged.page} pageSize={PER_PAGE} total={rows.length} onPage={paged.setPage} />
     </section>

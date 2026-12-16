@@ -355,6 +355,41 @@ export function usePaged<T>(items: T[], pageSize: number, resetKey = "") {
   };
 }
 
+// ---------------------------------------------------------------- scroll area
+
+/**
+ * A list that scrolls inside its card once it is taller than `max` pixels, so a long list does not stretch the page.
+ * While it overflows it is a named, focusable region, so it can be scrolled from the keyboard. A new `resetKey`
+ * (another page of the list) starts it from the top.
+ */
+export function ScrollArea({ label, max = 560, resetKey, children }: { label: string; max?: number; resetKey?: string | number; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setOver(el.scrollHeight > el.clientHeight + 1);
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      for (const child of el.children) sizes.observe(child);
+      measure();
+    };
+    const content = new MutationObserver(watch);
+    content.observe(el, { childList: true });
+    watch();
+    return () => { sizes.disconnect(); content.disconnect(); };
+  }, []);
+  useEffect(() => { ref.current?.scrollTo?.({ top: 0 }); }, [resetKey]);
+  return (
+    <div ref={ref} className="scroll-area" data-over={over || undefined} style={{ "--scroll-max": `${max}px` } as CSSProperties}
+      {...(over ? { tabIndex: 0, role: "region", "aria-label": label } : {})}>
+      {children}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- breadcrumb
 
 /** Where this page sits. The last item is the current page and is not a link. */

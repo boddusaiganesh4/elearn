@@ -744,3 +744,9 @@ button.primary.create:hover:not(:disabled) { background: linear-gradient(135deg,
 .message-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pending-lesson { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pending-lesson > span { flex: 1; min-width: 200px; }
+
+/* A list that scrolls inside its card (ScrollArea). Printing shows all of it. */
+.scroll-area { max-height: min(var(--scroll-max, 560px), 70vh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-2) 45%, transparent) transparent; border-radius: 12px; }
+.scroll-area[data-over] { padding-right: 8px; }
+.scroll-area:focus-visible { outline-offset: 0; }
+@media print { .scroll-area { max-height: none; overflow: visible; } }
