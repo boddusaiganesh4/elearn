@@ -26,7 +26,7 @@ Typical flow (what studio-api does): `POST /v1/sources` -> `POST /v1/jobs {kind:
 
 ```bash
 cd services/pipeline
-python3 -m pytest tests -q        # all on LLM_PROVIDER=fake; about 20 s
+python3 -m pytest tests -q        # all on LLM_PROVIDER=fake; about a minute and a half
 ruff check .
 ```
 
@@ -36,9 +36,12 @@ cancel, negative cases, the Gemini adapter against a stub client, and the local 
 
 ## Environment (see `.env.example`)
 
-`PORT`, `DATA_DIR`, `LLM_PROVIDER` (`fake` default, `gemini`, `local`), `GEMINI_API_KEY`, `GEMINI_MODEL_BULK|HARD|TTS|EMBED`,
-`DAILY_REQUEST_BUDGET`, `MAX_UPLOAD_MB`, `FAKE_QUOTA_AFTER` (fake only), and for `local` only: `LOCAL_LLM_GGUF`,
+`PORT`, `DATA_DIR`, `LLM_PROVIDER` (`fake` default, `gemini`, `local`), `GEMINI_API_KEY` or `GEMINI_API_KEYS` (several, comma
+separated), `GEMINI_MODELS_FILE`, `GEMINI_MODEL_BULK|HARD|TTS|EMBED`, `DAILY_REQUEST_BUDGET`, `MAX_UPLOAD_MB`, `ENGLISH_STUDY` (`1`
+default; `0` skips the English versions of the study material), `FAKE_QUOTA_AFTER` (fake only), and for `local` only: `LOCAL_LLM_GGUF`,
 `LOCAL_TRANSLATE_MODEL`, `LOCAL_EMBED_MODEL`. The provider is chosen by environment, never per request.
+
+`GET /v1/metrics` returns request counts, timings, jobs by status and today's AI requests in Prometheus text. Keep it local.
 
 ## Data layout (under `DATA_DIR`)
 
@@ -50,7 +53,8 @@ cancel, negative cases, the Gemini adapter against a stub client, and the local 
 - Draft job: extract (PyMuPDF; OCR for scanned pages; page images to the hard model for equations/figures) -> ids (permanent
   `p001`, `p001.s01`) -> translate (glossary first, then batches of 8 sentences; markers `[[termId|text]]` inserted in code)
   -> verify (numbers/units/formulae, equations, locked terms, back-translation) -> generate (study, mind map, Q&A, leak
-  check). Each stage checkpoints; the LLM disk cache means a resumed job asks nothing twice.
+  check) -> English versions of the study material, glossary definitions and Q&A (two calls, stored as the draft's optional
+  `english`, matched by id, never put into a pack). Each stage checkpoints; the LLM disk cache means a resumed job asks nothing twice.
 - Build job: audio (one Opus file per sentence per level, checkpoint per sentence) -> embeddings -> package (approved draft
   objects written unchanged, manifest, zip) -> `tools/validate_pack.py --strict` must pass before `succeeded`.
 - A build is refused at `POST /v1/jobs` (422) unless the draft is approved, has a `version`, validates, and would produce a

@@ -5,6 +5,9 @@ flashcards, quiz, glossary and per-sentence audio, and the teacher reviews it. T
 hash-checked **pack**. A learner signs in with an email address and password, installs the pack on a cheap phone and studies it offline: three reading
 levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter.
 
+Also in the studio: a viewer for the uploaded PDF, an English switch in the preview so a teacher can check a chapter drafted in a
+language they read less well, and a printable handout of the published chapter with a QR code to it.
+
 Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md). Integration rules: [AI-5_integrator_GUIDE.md](AI-5_integrator_GUIDE.md).
 **No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
 
@@ -20,7 +23,9 @@ Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md)
 | `services/platform/tutor-gateway` | Python, FastAPI: grounded tutor answers, holds the Gemini key | 8104 |
 | `services/platform/eval` | chrF++, WER, tutor grounding and report scripts | |
 | `services/learner` | Vite + React PWA, IndexedDB, service worker | 5105 |
-| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `doctor.mjs`, `e2e.py`, `backup.mjs`, `gemini_smoke.py` | |
+| `design/` | Design tokens and window size classes shared by the studio and the learner app | |
+| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `doctor.mjs`, `backup.mjs`, `e2e.py`, `gemini_models.py`, `gemini_smoke.py` | |
+| `deploy/` | Templates for running it on a server: Caddy (HTTPS), systemd units, a Windows Task Scheduler script | |
 
 ## Run it (Windows, macOS or Linux)
 
@@ -30,17 +35,28 @@ Needs Python 3.11+, Node 20+ (22 recommended) and `ffmpeg` on PATH (Opus encodin
 node scripts/setup.mjs            # venv, dependencies, builds (a few minutes the first time; again after code changes)
 ```
 
-Every day, in two terminals (each runs in the terminal you start it from; Ctrl+C stops it; fake LLM, no key needed):
+Every day, one command (no key needed, a fake LLM is used until you add one):
+
+```bash
+npm start                         # all five services in the background; logs in .run/logs/
+npm run status                    # what is up
+npm stop                          # stop what npm start started
+npm run doctor                    # check tools, disk, settings and every service
+```
+
+To see the output as it happens, use two terminals instead (Ctrl+C stops each):
 
 ```bash
 node scripts/dev.mjs backend      # registry, tutor-gateway, pipeline (Python)
 node scripts/dev.mjs frontend     # studio, learner
 ```
 
+The studio and the learner app run from production builds. After changing their code, rebuild the one you changed
+(`npm run build` in `services/studio` or `services/learner`), or you will keep seeing the old version.
+
 Open the teacher studio at <http://localhost:8102> and the learner app at <http://localhost:5105>. Sign in to the studio as
 `admin@elearn.local` / `elearn-admin` (local mode only), then add teachers and students at <http://localhost:8102/admin>.
-`node scripts/dev.mjs all` runs all five in one terminal. For scripts and CI there is a background mode:
-`node scripts/dev.mjs start`, `status`, `logs <service>` and `stop` (logs in `.run/logs/`).
+`node scripts/dev.mjs all` runs all five in one terminal, and `node scripts/dev.mjs logs <service>` shows one service's log.
 
 ## Prove it works
 
@@ -79,6 +95,10 @@ the keys rotate there. Google counts limits per project, so two keys from one pr
 may use what you send to improve its products: do not send students' personal data.
 Run the script again when a model is retired or a new one appears.
 
+A draft also gets English versions of its study guide, quiz, flashcards, Q&A and glossary definitions for the studio's English
+switch. That is two extra calls per draft; put `ENGLISH_STUDY=0` in `.env` to skip them. The English stays in the draft and is never
+published to learners.
+
 The pipeline caches every LLM answer per job, keeps finished audio clips by content hash (a rebuild spends no TTS quota and a
 learner's update downloads only the sentences you changed), pauses on quota (`paused_quota`) and resumes by itself.
 
@@ -99,6 +119,8 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
   `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<the address>`, `SMTP_PASS=<the 16-letter app password>` and
   `MAIL_FROM` in `services/studio/.env` only (never commit it). Without SMTP, local mode prints the email in the studio's output;
   an admin can always give someone a temporary password instead.
+- Anyone can delete their own account (studio Settings, or Settings in the learner app). Study activity is stored under a random
+  device id, not the account, so what remains is anonymous. Teachers can download their class list first.
 - Serve the studio over HTTPS and bind the pipeline to localhost. Packs are public by URL: never publish licensed text on a public registry.
 - The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
   chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
@@ -110,11 +132,11 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Honest status
 
-Verified in this repository on Windows: contract and golden-pack validators; pipeline 66 tests, registry 32, tutor-gateway 65,
-eval 7, studio 84, learner 55 unit and 27 Playwright (including axe light and dark); the 12-step scenario against the real services.
-Phase 3 (accounts, review canvas, mind-map editor, Insights v2 with a privacy floor, class page) is described with its checks in
-`REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
+Verified in this repository on Windows: contract and golden-pack validators; pipeline 86 tests, registry 40, tutor-gateway 68,
+eval 7, studio 125, learner 56 unit and 27 Playwright (including axe light and dark); the 12-step scenario against the real services.
+What has been built from the plan, and how each part was checked, is in `REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
 
-**Not verified** (needs your key, devices or people): real Gemini calls (model ids, TTS voices and Hindi quality), Tesseract OCR and
-local models, a native-speaker review of every Hindi string and the golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end
-Android devices, the GitHub Actions run, and the pilot study. See each service's `HANDOFF.md` for the lane's own notes.
+**Not verified** (needs your key, devices or people): real Gemini calls as part of the test suite (model ids, TTS voices, Hindi
+quality, the quality of the English versions), Tesseract OCR and local models, a native-speaker review of every Hindi string and the
+golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end Android devices, the GitHub Actions run, and the `deploy/` templates on a
+real server. See each service's `HANDOFF.md` for the lane's own notes.

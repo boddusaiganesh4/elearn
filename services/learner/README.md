@@ -3,7 +3,8 @@
 Offline-first learner app: a student signs in with the email address and password their teacher or school admin gave them
 (a temporary password must be replaced at first sign-in; "Forgot your password?" emails a reset link), gets their classes from
 the studio, installs a chapter pack (delta updates, hash-verified), then reads at three levels, listens, studies (mind map,
-flashcards, quiz, key terms, summary) and asks. After sign-in, downloaded chapters work offline. The stub student for local
+flashcards, quiz, key terms, summary) and asks. After sign-in, downloaded chapters work offline. Settings also has
+"Delete my account", which removes the account on the studio and erases the app's data on the device. The stub student for local
 tests is `asha@school.example` / `green leaves cook sunlight` (`tools/stubs.py studio-public`).
 The display name comes only from `src/brand.json` (a copy of `contracts/brand.json`).
 
@@ -23,7 +24,7 @@ Dev server: `npm run dev`.
 ## Test
 ```bash
 npm test                       # vitest unit tests (hash, delta planner, resume, outbox, search, export/import)
-ALP_SHARED=/path/to/easylearn npx playwright test   # e2e against tools/stubs.py (starts stubs and vite preview)
+npm run build && npx playwright test   # e2e against tools/stubs.py; it starts the stubs itself, so stop the real services first
 npm run typecheck
 ```
 Playwright needs a Chromium (`npx playwright install chromium`) and its system libraries.

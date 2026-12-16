@@ -1,6 +1,7 @@
 # Running eLearn for real (no Docker)
 
-Everything here is a template. Nothing in it is used by the tests or by `npm start`.
+Everything here is a template. Nothing in it is used by the tests or by `npm start`, and it has not yet been run on a real server:
+read each step before you run it.
 
 | File | What it is for |
 |---|---|
@@ -25,22 +26,28 @@ Check the machine at any time with `npm run doctor` (it reads settings but never
 
 ## Linux (systemd + Caddy)
 
-```sh
-# 1. Code and Python/Node dependencies in /opt/elearn
-sudo useradd --system --home /opt/elearn elearn
-sudo git clone <your repository> /opt/elearn && cd /opt/elearn
-sudo -u elearn node scripts/setup.mjs
+Needs Node 20.6+ (for `--env-file`), Python 3.11+, `ffmpeg` and Caddy.
 
-# 2. Build the learner with the PUBLIC addresses (they are baked in)
-cd services/learner
-VITE_REGISTRY_URL=https://packs.example.school VITE_TUTOR_URL=https://tutor.example.school VITE_EVENTS_URL=https://studio.example.school npm run build
-cd ../studio && npm run build && cd ../..
+```sh
+# 1. Code and Python/Node dependencies in /opt/elearn, owned by the user that will run them
+sudo useradd --system --home /opt/elearn elearn
+sudo git clone <your repository> /opt/elearn
+sudo chown -R elearn /opt/elearn
+cd /opt/elearn
+sudo -u elearn -H node scripts/setup.mjs --skip-build
+
+# 2. Build both web apps with the PUBLIC addresses (they are baked in at build time).
+#    Without NEXT_PUBLIC_LEARNER_ORIGIN the QR codes on class cards and handouts point at localhost.
+sudo -u elearn -H env VITE_REGISTRY_URL=https://packs.example.school VITE_TUTOR_URL=https://tutor.example.school \
+  VITE_EVENTS_URL=https://studio.example.school npm --prefix services/learner run build
+sudo -u elearn -H env NEXT_PUBLIC_LEARNER_ORIGIN=https://learn.example.school npm --prefix services/studio run build
 
 # 3. Settings
 sudo mkdir -p /etc/elearn /var/lib/elearn /var/backups/elearn
 sudo cp deploy/elearn.env.example /etc/elearn/elearn.env
 sudoedit /etc/elearn/elearn.env          # tokens, domains, admin account, Gemini keys, mail
-sudo chmod 600 /etc/elearn/elearn.env && sudo chown -R elearn /var/lib/elearn /var/backups/elearn
+sudo chown root:elearn /etc/elearn/elearn.env && sudo chmod 640 /etc/elearn/elearn.env
+sudo chown -R elearn /var/lib/elearn /var/backups/elearn
 
 # 4. Services and nightly backup
 sudo cp deploy/systemd/* /etc/systemd/system/
@@ -61,7 +68,8 @@ Logs: `journalctl -u elearn-studio -f` (each service writes one JSON line per re
 
 ```powershell
 npm run setup
-# build the learner as above, then in an elevated PowerShell:
+# for a real address, rebuild both web apps with the same VITE_* and NEXT_PUBLIC_LEARNER_ORIGIN values as in step 2 above,
+# then in an elevated PowerShell:
 powershell -ExecutionPolicy Bypass -File deploy\windows\install-tasks.ps1
 ```
 

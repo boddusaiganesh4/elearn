@@ -18,7 +18,7 @@ repository, copy those two folders next to it and set `ALP_REPO_ROOT` to their p
 ## Run (from a clean checkout)
 
 ```bash
-git clone https://github.com/boddusaiganesh4/easylearn.git && cd easylearn
+git clone https://github.com/boddusaiganesh4/elearn.git && cd elearn
 python3 -m venv .venv && . .venv/bin/activate
 
 # registry on 8103
@@ -85,3 +85,5 @@ Both also accept the optional `ALP_REPO_ROOT`. Each `.env.example` lists exactly
 - Tutor: lexical or semantic retrieval, at most 4 paragraphs, refuse without a model call when nothing is relevant, drop invented
   paragraph ids, check the answer's script, 24 h answer cache, token-bucket rate limits and a daily budget (429 with `Retry-After`).
 - Logs are JSON lines. Question text is never logged, only a short hash.
+- Both services answer `GET /v1/metrics` with request counts and timings in Prometheus text (no ids). Do not publish it; the
+  Caddyfile in `deploy/` blocks it.

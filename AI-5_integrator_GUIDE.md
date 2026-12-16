@@ -153,6 +153,7 @@ Local origins for CORS: `http://localhost:5102` and `http://localhost:5105`.
 | `GEMINI_MODEL_TUTOR` | tutor-gateway | `gemini-3.1-flash-lite` | live answers |
 | `DAILY_REQUEST_BUDGET` | pipeline, tutor-gateway | `400` / `300` | self-imposed cap per day, below the real limit |
 | `MAX_UPLOAD_MB` | pipeline, studio-api | `50` | Gemini PDF limit is 50 MB |
+| `ENGLISH_STUDY` | pipeline | `1` | also write English versions of the study material into the draft (studio's English switch); `0` skips it |
 | `REGISTRY_STRICT` | registry | `true` | run `validate_pack.py --strict` on upload |
 | `MAX_PACK_MB` | registry | `100` | upload size cap for `POST /v1/packs` (413 above) |
 | `MIN_SIMILARITY` | tutor-gateway | `0.55` | retrieval threshold; calibrate on the real chapter (Ref 05) |
