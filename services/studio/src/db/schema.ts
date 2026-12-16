@@ -209,6 +209,41 @@ export const authFlows = pgTable("studio_auth_flows", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
+/**
+ * Glossary Commons: locked glossary terms that teachers chose to share with the rest of the school's studio. A row is a
+ * copy of the term as it was when shared, so later edits to the chapter do not change what others see. No student data.
+ */
+export const commonsTerms = pgTable(
+  "studio_commons_terms",
+  {
+    id: text("id").primaryKey(),
+    /** language + English + translation, normalised: the same term is shared once. */
+    key: text("key").notNull().unique(),
+    language: text("language").notNull(),
+    en: text("en").notNull(),
+    localized: text("localized").notNull(),
+    definition: text("definition").notNull(),
+    example: text("example").notNull().default(""),
+    subject: text("subject").notNull(),
+    grade: integer("grade").notNull(),
+    userId: text("user_id").notNull(),
+    userName: text("user_name").notNull(),
+    sharedAt: timestamp("shared_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when a school admin has checked the term. */
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  },
+);
+
+/** Shared terms a person bookmarked for themselves. */
+export const commonsSaves = pgTable(
+  "studio_commons_saves",
+  {
+    userId: text("user_id").notNull(),
+    termId: text("term_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.termId] })],
+);
+
 /** Messages sent from the public contact page. Admins read and clear them. */
 export const inquiries = pgTable("studio_inquiries", {
   id: text("id").primaryKey(),

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, drafts, locks } from "@/db/schema";
+import { chapters, commonsTerms, drafts, locks } from "@/db/schema";
 import { ApiError, fail } from "@/lib/http";
 import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
@@ -161,19 +161,31 @@ function commitRevision(classCode: string, chapterId: string, expected: number, 
 
 export type QuickEdit =
   | { kind: "qa_add"; questions: string[]; answer: string; paragraphIds: string[] }
-  | { kind: "quiz_note"; quizId: string; optionId: string; note: string };
+  | { kind: "quiz_note"; quizId: string; optionId: string; note: string }
+  | { kind: "flashcard_add"; quizId: string; front: string; back: string }
+  | { kind: "glossary_add"; commonsTermId: string };
 
 const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
 
-function slugFrom(text: string, taken: Set<string>): string {
-  const base = ("asked-" + text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 48).replace(/-+$/, "") || "asked";
+function slugFrom(text: string, taken: Set<string>, prefix = "asked"): string {
+  const base = (`${prefix}-` + text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 48).replace(/-+$/, "") || prefix;
   let id = base;
   for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
   return id;
 }
 
+/** The paragraphs that use a term: the English word in the source text, or the translation in the class-language text. */
+function paragraphsUsing(d: Draft, en: string, localized: string): string[] {
+  const e = en.toLocaleLowerCase();
+  const l = localized.normalize("NFC");
+  return d.content.paragraphs
+    .filter((p) => p.sentences.some((s) => s.source.toLocaleLowerCase().includes(e) || s.standard.normalize("NFC").includes(l) || s.simple.normalize("NFC").includes(l)))
+    .map((p) => p.id);
+}
+
 /**
- * A small edit made from Insights without opening the editor: add a Q&A item, or set the note shown for a wrong quiz option.
+ * A small edit made without opening the editor: from Insights a Q&A item, a note for a wrong quiz option or a review
+ * flashcard; from Glossary Commons a shared term.
  * It becomes a new revision like any save, so it is refused while someone has the chapter open (423), and a published chapter
  * goes back to review: learners keep the published version until it is approved and published again.
  */
@@ -213,8 +225,28 @@ export async function quickEdit(classCode: string, chapterId: string, body: unkn
     if (note.length > 300) throw fail.validation("The note can be at most 300 characters.", [{ path: "/note", message: "at most 300 characters" }]);
     if (note) option.ifChosen = note;
     else delete option.ifChosen;
+  } else if (b.kind === "flashcard_add") {
+    const item = prev.study.quiz.find((q) => q.id === b.quizId);
+    if (!item) throw fail.validation("That quiz question is not in the latest draft.", [{ path: "/quizId", message: "not found" }]);
+    const front = str(b.front, 500);
+    const back = str(b.back, 1000);
+    const errs = [
+      ...(!front ? [{ path: "/front", message: "is required (at most 500 characters)" }] : []),
+      ...(!back ? [{ path: "/back", message: "is required (at most 1000 characters)" }] : []),
+    ];
+    if (errs.length) throw fail.validation("The flashcard is incomplete.", errs);
+    next.study.flashcards.push({ id: slugFrom(item.id, new Set(prev.study.flashcards.map((x) => x.id)), "review"), front: front!, back: back!, paragraphIds: [...item.paragraphIds] });
+  } else if (b.kind === "glossary_add") {
+    const [term] = typeof b.commonsTermId === "string" ? await db.select().from(commonsTerms).where(eq(commonsTerms.id, b.commonsTermId)) : [];
+    if (!term) throw fail.validation("That shared term no longer exists.", [{ path: "/commonsTermId", message: "not found" }]);
+    if (term.language !== prev.content.targetLanguage) throw fail.validation("That term is in a different language from this chapter.", [{ path: "/commonsTermId", message: "language does not match" }]);
+    if (prev.glossary.terms.some((x) => x.en.toLocaleLowerCase() === term.en.toLocaleLowerCase())) throw fail.conflict(`This chapter's glossary already has "${term.en}".`);
+    const paragraphIds = paragraphsUsing(prev, term.en, term.localized);
+    if (!paragraphIds.length) throw fail.validation(`This chapter does not use "${term.en}" or "${term.localized}", so there is no paragraph to attach it to.`);
+    // It arrives as a proposal: the teacher of this chapter decides whether to lock it.
+    next.glossary.terms.push({ id: slugFrom(term.en, new Set(prev.glossary.terms.map((x) => x.id)), "shared"), en: term.en, localized: term.localized, definition: term.definition, example: term.example, status: "proposed", paragraphIds });
   } else {
-    throw fail.validation('kind must be "qa_add" or "quiz_note".', [{ path: "/kind", message: "unknown" }]);
+    throw fail.validation('kind must be "qa_add", "quiz_note", "flashcard_add" or "glossary_add".', [{ path: "/kind", message: "unknown" }]);
   }
 
   const schemaErrors = errorsFor("draft.schema.json", next);

@@ -1,6 +1,6 @@
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { classes, events, replies } from "@/db/schema";
+import { classes, classMembers, events, replies } from "@/db/schema";
 import { ApiError, fail } from "@/lib/http";
 import { env } from "@/lib/env";
 import { errorsFor } from "@/lib/schemas";
@@ -103,6 +103,16 @@ export const resetRate = () => windows.clear();
 type Row = Record<string, unknown>;
 const rows = <T>(r: { rows: unknown[] }) => r.rows as T[];
 const HELP_WINDOW_DAYS = 14;
+const PERIODS = [7, 14, 30, 90];
+const DAY_MS = 24 * 3600 * 1000;
+
+/** The `days` query parameter of the insights route. Absent means all time, with the last 14 days for activity and help. */
+export function parseDays(raw: string | null): number | undefined {
+  if (raw === null || raw === "") return undefined;
+  const n = Number(raw);
+  if (!PERIODS.includes(n)) throw fail.validation(`days must be one of ${PERIODS.join(", ")}.`, [{ path: "days", message: "is not an allowed period" }]);
+  return n;
+}
 
 /** The latest draft of each chapter, loaded once, for labels and sentence text. */
 function draftCache(classCode: string) {
@@ -118,11 +128,15 @@ function sentenceText(d: Draft | null, sentenceId: string): string | undefined {
   return undefined;
 }
 
-export async function insights(classCode: string): Promise<Insights> {
+export async function insights(classCode: string, days?: number): Promise<Insights> {
   await getClassRow(classCode);
   const floor = env().insightsMinGroup;
   const draftOf = draftCache(classCode);
-  const since = new Date(Date.now() - HELP_WINDOW_DAYS * 24 * 3600 * 1000).toISOString();
+  const windowDays = days ?? HELP_WINDOW_DAYS;
+  const now = Date.now();
+  const since = new Date(now - windowDays * DAY_MS).toISOString();
+  const before = new Date(now - 2 * windowDays * DAY_MS).toISOString();
+  const within = days ? sql`and occurred_at >= ${since}` : sql``;
   let hidden = 0;
   const visible = (learners: number) => {
     if (learners >= floor) return true;
@@ -140,18 +154,40 @@ export async function insights(classCode: string): Promise<Insights> {
            avg(case when (payload->>'correct')::boolean then 1.0 else 0.0 end)::float as correct_rate,
            count(payload->'tutorUsedFirst')::int as tf_n,
            sum(case when (payload->>'tutorUsedFirst')::boolean then 1 else 0 end)::int as tf_yes
-    from studio_events where class_code = ${classCode} and type = 'quiz_attempted'
+    from studio_events where class_code = ${classCode} and type = 'quiz_attempted' ${within}
     group by 1, 2 order by 1, 2`);
   const wrong = await db.execute(sql`
-    select distinct on (chapter_id, quiz_id) chapter_id, quiz_id, option_id from (
-      select chapter_id, payload->>'quizId' as quiz_id, payload->>'selectedOptionId' as option_id, count(*) as n
+    select distinct on (chapter_id, quiz_id) chapter_id, quiz_id, option_id, (n::float / total) as share from (
+      select chapter_id, payload->>'quizId' as quiz_id, payload->>'selectedOptionId' as option_id, count(*) as n,
+             sum(count(*)) over (partition by chapter_id, payload->>'quizId') as total
       from studio_events
-      where class_code = ${classCode} and type = 'quiz_attempted' and not (payload->>'correct')::boolean
+      where class_code = ${classCode} and type = 'quiz_attempted' and not (payload->>'correct')::boolean ${within}
       group by 1, 2, 3) t
     order by chapter_id, quiz_id, n desc, option_id`);
+  const picked = await db.execute(sql`
+    select chapter_id, payload->>'quizId' as quiz_id, payload->>'selectedOptionId' as option_id,
+           count(*)::int as n, count(distinct learner_id)::int as learners
+    from studio_events where class_code = ${classCode} and type = 'quiz_attempted' ${within}
+    group by 1, 2, 3 order by 1, 2, 3`);
+  const previous = await db.execute(sql`
+    select count(distinct learner_id)::int as n from studio_events
+    where class_code = ${classCode} and occurred_at >= ${before} and occurred_at < ${since}`);
+  const perDay = await db.execute(sql`
+    select floor(extract(epoch from (occurred_at - ${since}::timestamptz)) / 86400)::int as day, count(distinct learner_id)::int as n
+    from studio_events where class_code = ${classCode} and occurred_at >= ${since}
+    group by 1`);
+  const byChapter = await db.execute(sql`
+    select chapter_id,
+           count(distinct learner_id) filter (where type = 'chapter_opened')::int as opened,
+           count(distinct learner_id) filter (where type = 'quiz_attempted')::int as quizzed,
+           count(distinct learner_id) filter (where type = 'flashcard_reviewed')::int as reviewed
+    from studio_events
+    where class_code = ${classCode} and type in ('chapter_opened', 'quiz_attempted', 'flashcard_reviewed') ${within}
+    group by 1 order by 1`);
+  const [roster] = await db.select({ n: count() }).from(classMembers).where(and(eq(classMembers.classCode, classCode), eq(classMembers.role, "student")));
   const flagged = await db.execute(sql`
     select chapter_id, payload->>'sentenceId' as sentence_id, count(*)::int as n, count(distinct learner_id)::int as learners
-    from studio_events where class_code = ${classCode} and type = 'sentence_flagged'
+    from studio_events where class_code = ${classCode} and type = 'sentence_flagged' ${within}
     group by 1, 2 order by learners desc, n desc, 2`);
   // A learner "needs help" with an item after two misses in the window; we count learners per item, never list them.
   const stuck = await db.execute(sql`
@@ -173,18 +209,26 @@ export async function insights(classCode: string): Promise<Insights> {
     where e.class_code = ${classCode} and e.type = 'question_escalated'
     order by e.occurred_at desc`);
 
-  const wrongBy = new Map(rows<{ chapter_id: string; quiz_id: string; option_id: string }>(wrong).map((r) => [`${r.chapter_id}/${r.quiz_id}`, r.option_id]));
+  const wrongBy = new Map(rows<{ chapter_id: string; quiz_id: string; option_id: string; share: number }>(wrong).map((r) => [`${r.chapter_id}/${r.quiz_id}`, r]));
+  // How the answers split, naming only options that enough different learners chose.
+  const choicesBy = new Map<string, { id: string; n: number; learners: number }[]>();
+  for (const r of rows<{ chapter_id: string; quiz_id: string; option_id: string; n: number; learners: number }>(picked)) {
+    const key = `${r.chapter_id}/${r.quiz_id}`;
+    choicesBy.set(key, [...(choicesBy.get(key) ?? []), { id: r.option_id, n: r.n, learners: r.learners }]);
+  }
+  const round = (x: number) => Math.round(x * 1000) / 1000;
 
   const quizzes: Insights["quizzes"] = [];
   for (const r of rows<{ chapter_id: string; quiz_id: string; attempts: number; learners: number; correct_rate: number; tf_n: number; tf_yes: number }>(quiz)) {
     if (!visible(r.learners)) continue;
     const item = (await draftOf(r.chapter_id))?.study.quiz.find((q) => q.id === r.quiz_id);
-    const wrongId = wrongBy.get(`${r.chapter_id}/${r.quiz_id}`);
+    const top = wrongBy.get(`${r.chapter_id}/${r.quiz_id}`);
     quizzes.push({
       quizId: r.quiz_id,
       attempts: r.attempts,
-      correctRate: Math.round(r.correct_rate * 1000) / 1000,
-      ...(wrongId ? { mostChosenWrongOptionId: wrongId } : {}),
+      correctRate: round(r.correct_rate),
+      ...(top ? { mostChosenWrongOptionId: top.option_id, mostChosenWrongShare: round(Number(top.share)) } : {}),
+      choices: (choicesBy.get(`${r.chapter_id}/${r.quiz_id}`) ?? []).filter((c) => c.learners >= floor).map((c) => ({ id: c.id, share: round(c.n / r.attempts) })),
       chapterId: r.chapter_id,
       learners: r.learners,
       ...(r.tf_n > 0 ? { tutorFirstRate: Math.round((r.tf_yes / r.tf_n) * 1000) / 1000 } : {}),
@@ -207,8 +251,22 @@ export async function insights(classCode: string): Promise<Insights> {
     needHelp.push({ kind: r.kind, chapterId: r.chapter_id, itemId: r.item_id, learners: r.learners, ...(label ? { label } : {}) });
   }
 
+  const daily = Array.from({ length: windowDays }, () => 0);
+  for (const r of rows<{ day: number; n: number }>(perDay)) daily[Math.min(windowDays - 1, Math.max(0, r.day))] += r.n;
+
+  const progress: NonNullable<Insights["progress"]> = [];
+  for (const r of rows<{ chapter_id: string; opened: number; quizzed: number; reviewed: number }>(byChapter)) {
+    const shown = (n: number) => (n >= floor ? n : undefined);
+    progress.push({ chapterId: r.chapter_id, opened: shown(r.opened), quizzed: shown(r.quizzed), reviewed: shown(r.reviewed) });
+  }
+
   return {
     activeLearners: Number(rows<{ n: number }>(active)[0].n),
+    previousActiveLearners: Number(rows<{ n: number }>(previous)[0].n),
+    students: Number(roster.n),
+    windowDays,
+    daily,
+    progress,
     minGroup: floor,
     hiddenBelowFloor: hidden,
     quizzes,

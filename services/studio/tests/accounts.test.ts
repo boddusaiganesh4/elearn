@@ -2,7 +2,11 @@ import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, classMembers, drafts, passwordResets, sessions, users } from "@/db/schema";
+import { audit, classMembers, commonsSaves, commonsTerms, drafts, passwordResets, sessions, users } from "@/db/schema";
+import * as commonsRoute from "@/app/v1/commons/route";
+import * as commonsTermsRoute from "@/app/v1/commons/terms/route";
+import * as commonsTermRoute from "@/app/v1/commons/terms/[id]/route";
+import * as commonsVerifiedRoute from "@/app/v1/commons/terms/[id]/verified/route";
 import { ADMIN, ctx, openapiErrors, read, request, seedAdmin, startPipelineDouble, startRegistryDouble, type PipelineDouble, type RegistryDouble } from "./helpers";
 import * as configRoute from "@/app/v1/auth/config/route";
 import * as loginRoute from "@/app/v1/auth/login/route";
@@ -597,6 +601,57 @@ describe("locks and approval", () => {
     expect((await call(allAudit.GET, as(cookie, "GET", "/v1/audit"))).status).toBe(403);
     const all = (await call(allAudit.GET, request("GET", "/v1/audit"))).body as { action: string }[];
     expect(all.filter((e) => e.action === "sign_in").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("glossary commons permissions", () => {
+  beforeEach(async () => {
+    await db.delete(commonsSaves);
+    await db.delete(commonsTerms);
+  });
+
+  it("only a teacher of the class shares its terms; colleagues read them; only the sharer or an admin withdraws", async () => {
+    const one = await teacher("Asha Rao", "asha@school.example");
+    const two = await teacher("Vikram Das", "vikram@school.example");
+    const code = await newClassAs(one.cookie);
+    await approvedChapterAs(one.cookie, code);
+
+    const mine = await call(commonsRoute.GET, as(one.cookie, "GET", "/v1/commons"));
+    expect(mine.status).toBe(200);
+    const pick = { classCode: code, chapterId: CH, termId: mine.body.shareable[0].termId };
+    const theirs = await call(commonsRoute.GET, as(two.cookie, "GET", "/v1/commons"));
+    expect(theirs.body.chapters).toEqual([]);
+    expect(theirs.body.shareable).toEqual([]);
+
+    expect((await call(commonsTermsRoute.POST, as(two.cookie, "POST", "/v1/commons/terms", { items: [pick] }))).status).toBe(404);
+    expect((await call(commonsTermsRoute.POST, as(one.cookie, "POST", "/v1/commons/terms", { items: [pick] }))).status).toBe(201);
+
+    const seen = await call(commonsRoute.GET, as(two.cookie, "GET", "/v1/commons"));
+    expect(seen.body.terms).toHaveLength(1);
+    expect(seen.body.terms[0]).toMatchObject({ sharedBy: "Asha Rao", mine: false });
+    const id = { id: seen.body.terms[0].id as string };
+    expect((await call(commonsVerifiedRoute.PUT, as(two.cookie, "PUT", `/v1/commons/terms/${id.id}/verified`, { verified: true }), id)).status).toBe(403);
+    expect((await call(commonsTermRoute.DELETE, as(two.cookie, "DELETE", `/v1/commons/terms/${id.id}`), id)).status).toBe(404);
+    expect((await call(commonsTermRoute.DELETE, as(one.cookie, "DELETE", `/v1/commons/terms/${id.id}`), id)).status).toBe(204);
+  });
+
+  it("students cannot read it, and an unverified sign-up cannot either", async () => {
+    await makeUser("Meena", "meena@school.example", "student");
+    const token = await appLogin("meena@school.example");
+    expect((await call(commonsRoute.GET, bearer(token, "GET", "/v1/commons"))).status).toBe(403);
+    const t = await teacher("New Person", "new@school.example");
+    await db.update(users).set({ approved: false }).where(eq(users.id, t.id));
+    expect((await call(commonsRoute.GET, as(t.cookie, "GET", "/v1/commons"))).status).toBe(403);
+  });
+
+  it("deleting an account keeps the terms it shared, without the name, and drops its bookmarks", async () => {
+    const u = await teacher("Leaving Teacher", "leaving@school.example");
+    await db.insert(commonsTerms).values({ id: "t1", key: "k1", language: "hi", en: "cell", localized: "कोशिका", definition: "d", subject: "Science", grade: 8, userId: u.id, userName: "Leaving Teacher" });
+    await db.insert(commonsSaves).values({ userId: u.id, termId: "t1" });
+    expect((await call(meRoute.DELETE, as(u.cookie, "DELETE", "/v1/me", { password: PASS }))).status).toBe(204);
+    expect(await db.select().from(commonsSaves)).toEqual([]);
+    const [row] = await db.select().from(commonsTerms);
+    expect(row).toMatchObject({ userId: "deleted", userName: "Deleted account" });
   });
 });
 

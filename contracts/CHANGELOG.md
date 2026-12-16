@@ -2,6 +2,14 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.13.0 (2026-12-16), Glossary Commons and more in Class Insights (studio-api.yaml)
+
+Additive.
+
+- `GET /v1/commons`, `POST /v1/commons/terms`, `DELETE /v1/commons/terms/{id}`, `PUT` and `DELETE /v1/commons/terms/{id}/save`, `PUT /v1/commons/terms/{id}/verified`: locked glossary terms shared between the staff of one studio. New tables `studio_commons_terms` and `studio_commons_saves`, created at start-up.
+- `GET /v1/classes/{classCode}/insights` takes `?days=7|14|30|90` and adds `previousActiveLearners`, `students`, `windowDays`, `daily`, `progress`, and per quiz item `mostChosenWrongShare` and `choices`. The privacy floor applies to `progress` and `choices`.
+- `POST .../draft/quick-edit` takes two more kinds: `flashcard_add` and `glossary_add`.
+
 ## Studio API 2.12.0 and Pipeline API 1.7.0 (2026-12-15), English versions of the study material (draft.schema.json)
 
 Additive.

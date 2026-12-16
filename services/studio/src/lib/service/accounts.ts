@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, max, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
-import { audit, classes, classMembers, identities, inquiries, locks, passwordResets, sessions, users, type ClassRole, type Role } from "@/db/schema";
+import { audit, classes, classMembers, identities, inquiries, locks, passwordResets, sessions, users, type ClassRole, type Role, commonsSaves, commonsTerms } from "@/db/schema";
 import { configured, PROVIDERS, type Provider } from "@/lib/auth/oauth";
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
@@ -253,6 +253,9 @@ export async function deleteAccount(actor: Actor, body: unknown, req: Request): 
     if (mine.length) await tx.update(classes).set({ teacherName: null }).where(and(eq(classes.teacherName, u.name), inArray(classes.classCode, mine.map((m) => m.classCode))));
     await tx.delete(classMembers).where(eq(classMembers.userId, u.id));
     await tx.update(audit).set({ userId: "deleted", userName: DELETED_NAME }).where(eq(audit.userId, u.id));
+    // Terms they shared stay for the colleagues who use them, without their name.
+    await tx.delete(commonsSaves).where(eq(commonsSaves.userId, u.id));
+    await tx.update(commonsTerms).set({ userId: "deleted", userName: DELETED_NAME }).where(eq(commonsTerms.userId, u.id));
     await tx.delete(users).where(eq(users.id, u.id));
     await tx.insert(audit).values({ id: newId(), userId: "deleted", userName: DELETED_NAME, action: "account_deleted", detail: { role: u.role } });
   });

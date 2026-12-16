@@ -219,6 +219,15 @@ export type Draft = {
  */
 export type Insights = {
   activeLearners: number;
+  /** Distinct learners in the period of the same length just before this one. */
+  previousActiveLearners?: number;
+  /** Students on the class list. Learners are counted by device, so this is not a ceiling for activeLearners. */
+  students?: number;
+  windowDays?: number;
+  /** Distinct learners per day of the window, oldest first. */
+  daily?: number[];
+  /** Learners per chapter and activity. A number is absent while fewer than minGroup learners are behind it. */
+  progress?: { chapterId: string; opened?: number; quizzed?: number; reviewed?: number }[];
   minGroup: number;
   hiddenBelowFloor: number;
   quizzes: {
@@ -226,6 +235,10 @@ export type Insights = {
     attempts: number;
     correctRate: number;
     mostChosenWrongOptionId?: string;
+    /** That option's share of the wrong answers. */
+    mostChosenWrongShare?: number;
+    /** Share of attempts per option, only for options at least minGroup learners chose. */
+    choices?: { id: string; share: number }[];
     chapterId?: string;
     learners?: number;
     /** Share of attempts (that report it) where the learner asked the tutor first. */
@@ -239,6 +252,49 @@ export type Insights = {
   needHelp: { kind: "quiz" | "flashcard"; chapterId: string; itemId: string; learners: number; label?: string }[];
   escalatedQuestions: { eventId: string; questionText: string; occurredAt: string; replied: boolean; chapterId?: string; paragraphIds?: string[]; replyText?: string }[];
 };
+
+export type CommonsTerm = {
+  id: string;
+  language: string;
+  en: string;
+  localized: string;
+  definition: string;
+  example: string;
+  subject: string;
+  grade: number;
+  sharedBy: string;
+  sharedAt: string;
+  mine: boolean;
+  saved: boolean;
+  verified: boolean;
+  /** Chapters whose latest draft has this term, and how often the translation appears in their text. */
+  usage: { chapters: number; occurrences: number };
+};
+
+export type CommonsChapter = {
+  classCode: string;
+  className: string;
+  chapterId: string;
+  title: string;
+  language: string;
+  terms: number;
+  locked: number;
+  /** The caller teaches the class and the draft is in a state that takes edits. */
+  canAdd: boolean;
+};
+
+export type CommonsCandidate = {
+  classCode: string;
+  chapterId: string;
+  chapterTitle: string;
+  termId: string;
+  language: string;
+  en: string;
+  localized: string;
+  definition: string;
+};
+
+export type Commons = { terms: CommonsTerm[]; chapters: CommonsChapter[]; shareable: CommonsCandidate[] };
 
 export type ProblemBody = {
   type: string;

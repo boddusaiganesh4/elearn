@@ -2,7 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, classes, drafts, events, locks, replies } from "@/db/schema";
+import { chapters, classes, commonsSaves, commonsTerms, drafts, events, locks, replies } from "@/db/schema";
 import {
   TOKEN, ctx, goldenDraft, goldenEvents, openapiErrors, read, request, startPipelineDouble, startRegistryDouble, validateProblem,
   type PipelineDouble, type RegistryDouble,
@@ -29,6 +29,11 @@ import * as quickEditRoute from "@/app/v1/classes/[classCode]/chapters/[chapterI
 import * as eventsRoute from "@/app/v1/events/route";
 import * as publicReplies from "@/app/v1/public/classes/[classCode]/replies/route";
 import * as healthRoute from "@/app/v1/health/route";
+import * as commonsRoute from "@/app/v1/commons/route";
+import * as commonsTermsRoute from "@/app/v1/commons/terms/route";
+import * as commonsTermRoute from "@/app/v1/commons/terms/[id]/route";
+import * as commonsSaveRoute from "@/app/v1/commons/terms/[id]/save/route";
+import * as commonsVerifiedRoute from "@/app/v1/commons/terms/[id]/verified/route";
 import * as metricsRoute from "@/app/v1/metrics/route";
 import { resetRate, purgeOldEvents } from "@/lib/service/events";
 import { pollAll } from "@/lib/service/flow";
@@ -660,7 +665,7 @@ describe("events inbox", () => {
     const r = await call(insightsRoute.GET, request("GET", `/v1/classes/${GOLDEN}/insights`), { classCode: GOLDEN }).finally(() => delete process.env.INSIGHTS_MIN_GROUP);
     expect(openapiErrors("Insights", r.body)).toEqual([]);
     expect(r.body.activeLearners).toBe(2);
-    expect(r.body.quizzes).toEqual([{ quizId: "q1", attempts: 4, correctRate: 0.25, mostChosenWrongOptionId: "a", chapterId: CH, learners: 2 }]);
+    expect(r.body.quizzes).toEqual([{ quizId: "q1", attempts: 4, correctRate: 0.25, mostChosenWrongOptionId: "a", mostChosenWrongShare: 0.667, choices: [{ id: "a", share: 0.5 }, { id: "b", share: 0.25 }, { id: "c", share: 0.25 }], chapterId: CH, learners: 2 }]);
     expect(r.body.flaggedSentences).toEqual([{ sentenceId: "p002.s01", count: 2, chapterId: CH, learners: 2 }]);
     expect(r.body.escalatedQuestions).toHaveLength(1);
     expect(r.body.escalatedQuestions[0]).toMatchObject({ questionText: "Why is the sky blue?", replied: false });
@@ -805,6 +810,53 @@ describe("insights v2", () => {
     }
   });
 
+  it("a period limits what is counted; wrong-answer shares and per-chapter progress keep the privacy floor", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const old = (e: ReturnType<typeof ev>, days: number) => ({ ...e, occurredAt: new Date(Date.now() - days * 86_400_000).toISOString() });
+    const answer = (who: number, option: string, correct = false) => ev(c.code, who, "quiz_attempted", { quizId: "quiz-chlorophyll-role", selectedOptionId: option, correct, hintsUsed: 0 });
+    await ingest([
+      ...[1, 2, 3, 4, 5].map((w) => answer(w, "b")),
+      answer(6, "c"),
+      ...[1, 2, 3, 4, 5].map((w) => ev(c.code, w, "chapter_opened", { readingLevel: "standard" })),
+      ev(c.code, 1, "flashcard_reviewed", { cardId: "card-chlorophyll", rating: "good" }),
+      // ten days ago: inside 14 days, outside 7
+      ...[1, 2, 3, 4, 5].map((w) => old(ev(c.code, w, "sentence_flagged", { sentenceId: "p002.s01", reason: "confusing" }), 10)),
+    ]);
+    const of = (query: string) => call(insightsRoute.GET, request("GET", `/v1/classes/${c.code}/insights${query}`), { classCode: c.code });
+
+    const week = await of("?days=7");
+    expect(week.status).toBe(200);
+    expect(openapiErrors("Insights", week.body)).toEqual([]);
+    expect(week.body.windowDays).toBe(7);
+    expect(week.body.daily).toHaveLength(7);
+    expect(week.body.daily.at(-1)).toBe(6);
+    expect(week.body.previousActiveLearners).toBe(5);
+    expect(week.body.flaggedSentences).toEqual([]);
+    expect(week.body.quizzes[0]).toMatchObject({ mostChosenWrongOptionId: "b", mostChosenWrongShare: 0.833 });
+    // option c was picked by one learner, so it is not named
+    expect(week.body.quizzes[0].choices).toEqual([{ id: "b", share: 0.833 }]);
+    // one learner reviewed a card: that number is held back
+    expect(week.body.progress).toEqual([{ chapterId: CH, opened: 5, quizzed: 6 }]);
+
+    expect((await of("?days=14")).body.flaggedSentences).toHaveLength(1);
+    expect((await of("?days=3")).status).toBe(422);
+  });
+
+  it("a review flashcard can be created from a quiz question", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const edit = (body: unknown) => call(quickEditRoute.POST, request("POST", `${c.base()}/draft/quick-edit`, body), c.p());
+    const before = (await c.draft()).body as Draft;
+    const quiz = before.study.quiz.find((q) => q.id === "quiz-chlorophyll-role")!;
+    const r = await edit({ kind: "flashcard_add", quizId: quiz.id, front: quiz.stem, back: "Chlorophyll catches sunlight." });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.study.flashcards).toHaveLength(before.study.flashcards.length + 1);
+    expect(r.body.study.flashcards.at(-1)).toMatchObject({ front: quiz.stem, back: "Chlorophyll catches sunlight.", paragraphIds: quiz.paragraphIds });
+    expect((await edit({ kind: "flashcard_add", quizId: quiz.id, front: "", back: "x" })).status).toBe(422);
+    expect((await edit({ kind: "flashcard_add", quizId: "no-such-question", front: "a", back: "b" })).status).toBe(422);
+  });
+
   it("quick edits from insights add a Q&A item or a misconception note as a new revision, and respect the lock", async () => {
     const c = new Chapter(await newClass());
     await c.toDraftReady();
@@ -912,5 +964,88 @@ describe("auth throttle", () => {
     resetAuthThrottle();
     const ok = await GET(new Request("http://x/v1/classes", { headers: { authorization: `Bearer ${TOKEN}`, "x-forwarded-for": "9.9.9.9" } }));
     expect(ok.status).toBe(200);
+  });
+});
+
+// ------------------------------------------------------------------ Glossary Commons
+
+describe("glossary commons", () => {
+  beforeEach(async () => {
+    await db.delete(commonsSaves);
+    await db.delete(commonsTerms);
+  });
+  const list = () => call(commonsRoute.GET, request("GET", "/v1/commons"), {});
+  const share = (items: unknown) => call(commonsTermsRoute.POST, request("POST", "/v1/commons/terms", { items }), {});
+
+  it("locked terms can be shared once, saved, checked, and withdrawn", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const before = await list();
+    expect(before.status).toBe(200);
+    expect(openapiErrors("Commons", before.body)).toEqual([]);
+    expect(before.body.terms).toEqual([]);
+    const locked = before.body.shareable.filter((s: { classCode: string }) => s.classCode === c.code);
+    expect(locked.length).toBeGreaterThan(0);
+    const mine = before.body.chapters.find((x: { classCode: string }) => x.classCode === c.code);
+    expect(mine).toMatchObject({ chapterId: CH, language: "hi", canAdd: true });
+    expect(mine.locked).toBe(locked.length);
+
+    const pick = { classCode: c.code, chapterId: CH, termId: locked[0].termId };
+    expect((await share([pick])).body).toEqual({ shared: 1 });
+    expect((await share([pick])).body).toEqual({ shared: 0 }); // the same term again
+
+    const after = await list();
+    expect(openapiErrors("Commons", after.body)).toEqual([]);
+    expect(after.body.terms).toHaveLength(1);
+    const term = after.body.terms[0];
+    expect(term).toMatchObject({ en: locked[0].en, localized: locked[0].localized, language: "hi", subject: "Science", grade: 10, mine: true, saved: false, verified: false });
+    expect(term.usage.chapters).toBe(1);
+    expect(JSON.stringify(after.body.terms)).not.toContain(c.code);
+    expect(after.body.shareable.map((s: { en: string }) => s.en)).not.toContain(term.en);
+
+    const id = { id: term.id as string };
+    expect((await call(commonsSaveRoute.PUT, request("PUT", `/v1/commons/terms/${term.id}/save`), id)).status).toBe(204);
+    expect((await call(commonsVerifiedRoute.PUT, request("PUT", `/v1/commons/terms/${term.id}/verified`, { verified: true }), id)).status).toBe(204);
+    expect((await list()).body.terms[0]).toMatchObject({ saved: true, verified: true });
+    expect((await call(commonsSaveRoute.DELETE, request("DELETE", `/v1/commons/terms/${term.id}/save`), id)).status).toBe(204);
+    expect((await list()).body.terms[0].saved).toBe(false);
+
+    expect((await call(commonsTermRoute.DELETE, request("DELETE", `/v1/commons/terms/${term.id}`), id)).status).toBe(204);
+    expect((await list()).body.terms).toEqual([]);
+    expect((await call(commonsTermRoute.DELETE, request("DELETE", `/v1/commons/terms/${term.id}`), id)).status).toBe(404);
+  });
+
+  it("a term that is not locked, or not in the chapter, is refused", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const d = (await c.draft()).body as Draft;
+    d.glossary.terms[0].status = "proposed";
+    await db.update(drafts).set({ body: d as unknown as Record<string, unknown> }).where(and(eq(drafts.classCode, c.code), eq(drafts.revision, d.revision)));
+    expect((await share([{ classCode: c.code, chapterId: CH, termId: d.glossary.terms[0].id }])).status).toBe(422);
+    expect((await share([{ classCode: c.code, chapterId: CH, termId: "no-such-term" }])).status).toBe(422);
+    expect((await share([])).status).toBe(422);
+  });
+
+  it("a shared term can be added to a chapter that uses the word, as a proposal", async () => {
+    const c = new Chapter(await newClass());
+    await c.toDraftReady();
+    const d = (await c.draft()).body as Draft;
+    const word = d.content.paragraphs[0].sentences[0].source.match(/[A-Za-z]{4,}/)![0];
+    const row = { language: "hi", subject: "Science", grade: 10, userId: "someone", userName: "Colleague", definition: "परिभाषा", example: "" };
+    await db.insert(commonsTerms).values([
+      { ...row, id: "t-used", key: "k1", en: word, localized: "नया-शब्द" },
+      { ...row, id: "t-unused", key: "k2", en: "zzzqqqxxx", localized: "क्षझ्ञ" },
+      { ...row, id: "t-telugu", key: "k3", language: "te", en: word, localized: "పదం" },
+    ]);
+    const add = (id: string) => call(quickEditRoute.POST, request("POST", `${c.base()}/draft/quick-edit`, { kind: "glossary_add", commonsTermId: id }), c.p());
+    expect((await add("t-unused")).status).toBe(422);
+    expect((await add("t-telugu")).status).toBe(422);
+    expect((await add("gone")).status).toBe(422);
+    const ok = await add("t-used");
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const added = ok.body.glossary.terms.at(-1);
+    expect(added).toMatchObject({ en: word, localized: "नया-शब्द", status: "proposed" });
+    expect(added.paragraphIds).toContain(d.content.paragraphs[0].id);
+    expect((await add("t-used")).status).toBe(409); // already in this glossary
   });
 });

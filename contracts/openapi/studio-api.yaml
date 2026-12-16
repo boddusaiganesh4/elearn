@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.12.0
+  version: 2.13.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -26,6 +26,7 @@ tags:
   - name: chapters
   - name: review
   - name: publish
+  - name: commons
   - name: insights
   - name: public
   - name: accounts
@@ -381,7 +382,7 @@ paths:
     post:
       tags: [insights]
       operationId: quickEditDraft
-      summary: Add a Q&A item or set a wrong option's misconception note from Insights, without opening the editor. Teachers only.
+      summary: A small edit without opening the editor. A Q&A item, a wrong option's misconception note or a review flashcard from Insights, or a shared term from Glossary Commons. Teachers only.
       description: >-
         Stored as a new revision on top of the latest one, like a save, and the chapter goes back to in_review (learners keep the
         published version until it is approved and published again). Refused with 423 while anyone holds the editing lock.
@@ -405,6 +406,18 @@ paths:
                     quizId: { type: string }
                     optionId: { type: string, pattern: '^[a-e]$', description: A wrong option. }
                     note: { type: string, maxLength: 300, description: Empty removes the note. }
+                - type: object
+                  required: [kind, quizId, front, back]
+                  properties:
+                    kind: { const: flashcard_add }
+                    quizId: { type: string, description: The card cites the same paragraphs as this question. }
+                    front: { type: string, minLength: 1, maxLength: 500 }
+                    back: { type: string, minLength: 1, maxLength: 1000 }
+                - type: object
+                  required: [kind, commonsTermId]
+                  properties:
+                    kind: { const: glossary_add }
+                    commonsTermId: { type: string, description: "Added as a proposed term, citing the paragraphs that use it. 422 if the chapter does not use the word or is in another language, 409 if its glossary already has it." }
       responses:
         '200':
           description: Saved. Body has the new revision.
@@ -612,12 +625,114 @@ paths:
                   manifestUrl: { type: string }
         '409': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/commons:
+    get:
+      tags: [commons]
+      operationId: getCommons
+      summary: Glossary Commons. Shared terms, the caller's chapter glossaries and the locked terms they could share. Staff only.
+      responses:
+        '200':
+          description: The Commons as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Commons' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/commons/terms:
+    post:
+      tags: [commons]
+      operationId: shareTerms
+      summary: Share locked glossary terms. The caller must teach each class; the text is read from the chapter's latest draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [classCode, chapterId, termId]
+                    properties:
+                      classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                      chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                      termId: { type: string }
+      responses:
+        '201':
+          description: How many were new
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shared]
+                properties:
+                  shared: { type: integer, minimum: 0 }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/commons/terms/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [commons]
+      operationId: withdrawTerm
+      summary: Take a shared term back out. The person who shared it, or an admin.
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/commons/terms/{id}/save:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [commons]
+      operationId: saveTerm
+      summary: Bookmark a shared term for the caller.
+      responses:
+        '204': { description: Saved }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [commons]
+      operationId: unsaveTerm
+      summary: Remove the caller's bookmark.
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/commons/terms/{id}/verified:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [commons]
+      operationId: setTermVerified
+      summary: Mark a shared term as checked, or take the mark off. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verified]
+              properties:
+                verified: { type: boolean }
+      responses:
+        '204': { description: Stored }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/insights:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
     get:
       tags: [insights]
       operationId: getInsights
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: Count only the last N days. Without it everything kept is counted, with the last 14 days for activity and for needHelp. Escalated questions are always all listed.
+          schema: { type: integer, enum: [7, 14, 30, 90] }
       responses:
         '200':
           description: Aggregated, never per-child scores by name
@@ -1557,6 +1672,67 @@ components:
             title: { type: string }
             detail: { type: string }
             code: { type: string }
+    Commons:
+      type: object
+      required: [terms, chapters, shareable]
+      properties:
+        terms:
+          type: array
+          description: Every shared term. No class code or chapter of the person who shared it is included.
+          items: { $ref: '#/components/schemas/CommonsTerm' }
+        chapters:
+          type: array
+          description: Chapters with a draft in the caller's classes, newest first.
+          items:
+            type: object
+            required: [classCode, className, chapterId, title, language, terms, locked, canAdd]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              className: { type: string }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              title: { type: string }
+              language: { type: string }
+              terms: { type: integer, minimum: 0 }
+              locked: { type: integer, minimum: 0 }
+              canAdd: { type: boolean, description: The caller teaches the class and the draft takes edits now. }
+        shareable:
+          type: array
+          description: Locked terms in classes the caller teaches that are not in the Commons yet.
+          items:
+            type: object
+            required: [classCode, chapterId, chapterTitle, termId, language, en, localized, definition]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              chapterTitle: { type: string }
+              termId: { type: string }
+              language: { type: string }
+              en: { type: string }
+              localized: { type: string }
+              definition: { type: string }
+    CommonsTerm:
+      type: object
+      required: [id, language, en, localized, definition, example, subject, grade, sharedBy, sharedAt, mine, saved, verified, usage]
+      properties:
+        id: { type: string }
+        language: { type: string }
+        en: { type: string }
+        localized: { type: string }
+        definition: { type: string }
+        example: { type: string }
+        subject: { type: string }
+        grade: { type: integer }
+        sharedBy: { type: string }
+        sharedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+        mine: { type: boolean }
+        saved: { type: boolean }
+        verified: { type: boolean, description: A school admin has checked it. }
+        usage:
+          type: object
+          required: [chapters, occurrences]
+          properties:
+            chapters: { type: integer, minimum: 0 }
+            occurrences: { type: integer, minimum: 0 }
     Insights:
       type: object
       description: >-
@@ -1566,6 +1742,21 @@ components:
       required: [activeLearners, quizzes, flaggedSentences, escalatedQuestions]
       properties:
         activeLearners: { type: integer, minimum: 0 }
+        previousActiveLearners: { type: integer, minimum: 0, description: Distinct learners in the period of the same length just before. }
+        students: { type: integer, minimum: 0, description: Students on the class list. }
+        windowDays: { type: integer, minimum: 1 }
+        daily: { type: array, items: { type: integer, minimum: 0 }, description: "Distinct learners per day of the window, oldest first." }
+        progress:
+          type: array
+          description: Learners per chapter and activity. A number is absent while fewer than minGroup learners are behind it.
+          items:
+            type: object
+            required: [chapterId]
+            properties:
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              opened: { type: integer, minimum: 1 }
+              quizzed: { type: integer, minimum: 1 }
+              reviewed: { type: integer, minimum: 1 }
         minGroup: { type: integer, minimum: 1 }
         hiddenBelowFloor: { type: integer, minimum: 0 }
         quizzes:
@@ -1578,6 +1769,11 @@ components:
               attempts: { type: integer }
               correctRate: { type: number, minimum: 0, maximum: 1 }
               mostChosenWrongOptionId: { type: string }
+              mostChosenWrongShare: { type: number, minimum: 0, maximum: 1, description: That option's share of the wrong answers. }
+              choices:
+                type: array
+                description: Share of attempts per option, only for options at least minGroup learners chose.
+                items: { type: object, required: [id, share], properties: { id: { type: string }, share: { type: number, minimum: 0, maximum: 1 } } }
               chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
               learners: { type: integer, minimum: 0 }
               tutorFirstRate: { type: number, minimum: 0, maximum: 1, description: Share of attempts reporting tutorUsedFirst where it was true. }
