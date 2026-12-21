@@ -1,11 +1,12 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, locks, type LicenseInfo } from "@/db/schema";
+import { chapters, drafts, events, locks, replies, type LicenseInfo } from "@/db/schema";
+import { removeChapter } from "@/lib/clients/registry";
 import { ApiError, fail } from "@/lib/http";
 import { errorsFor } from "@/lib/schemas";
 import { env } from "@/lib/env";
 import { uploadSource } from "@/lib/clients/pipeline";
-import { UpstreamError } from "@/lib/upstream";
+import { asUnavailable, UpstreamError } from "@/lib/upstream";
 import { assertChapterId, assertClassCode, getClassRow } from "@/lib/service/classes";
 import type { ChapterProject, ChapterStatus } from "@/lib/types";
 
@@ -107,6 +108,32 @@ export async function createChapter(classCode: string, body: unknown): Promise<C
 
 export async function getChapter(classCode: string, chapterId: string): Promise<ChapterProject> {
   return toProject(await getChapterRow(classCode, chapterId));
+}
+
+/**
+ * Deletes a chapter with its drafts, lock, and the learner questions and replies about it, and takes its packs out of the
+ * registry (learners who already installed it keep their copy). Registry first: if it cannot be reached nothing is deleted.
+ * A chapter that is being drafted or built cannot be deleted, because the pipeline would write into it afterwards.
+ */
+export async function deleteChapter(classCode: string, chapterId: string): Promise<{ title: string }> {
+  const row = await getChapterRow(classCode, chapterId);
+  if ((row.status === "drafting" || row.status === "building")) {
+    throw fail.conflict("This chapter is being drafted or built. Wait for it to finish, then delete it.");
+  }
+  try {
+    await removeChapter(classCode, chapterId);
+  } catch (e) {
+    asUnavailable(e, "registry");
+  }
+  await db.transaction(async (tx) => {
+    const asked = tx.select({ id: events.eventId }).from(events).where(and(eq(events.classCode, classCode), eq(events.chapterId, chapterId)));
+    await tx.delete(replies).where(and(eq(replies.classCode, classCode), inArray(replies.eventId, asked)));
+    await tx.delete(events).where(and(eq(events.classCode, classCode), eq(events.chapterId, chapterId)));
+    await tx.delete(locks).where(and(eq(locks.classCode, classCode), eq(locks.chapterId, chapterId)));
+    await tx.delete(drafts).where(and(eq(drafts.classCode, classCode), eq(drafts.chapterId, chapterId)));
+    await tx.delete(chapters).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
+  });
+  return { title: row.title };
 }
 
 const SOURCE_STATES: ChapterStatus[] = ["created", "sources_added", "failed"];

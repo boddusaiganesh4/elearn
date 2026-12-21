@@ -42,7 +42,7 @@ const common = {
   GEMINI_MODELS_FILE: process.env.GEMINI_MODELS_FILE ?? path.join(ROOT, "data", "gemini-models.json"),
   REGISTRY_ADMIN_TOKEN: process.env.REGISTRY_ADMIN_TOKEN ?? "dev-registry-admin",
   SERVICE_TOKEN: process.env.SERVICE_TOKEN ?? "dev-service-token",
-  CORS_ORIGINS: "http://localhost:5102,http://localhost:5105,http://127.0.0.1:5105",
+  CORS_ORIGINS: "http://localhost:5102,http://localhost:5105,http://127.0.0.1:5105,https://localhost",
   PYTHONUTF8: "1",
   PYTHONUNBUFFERED: "1", // show Python output as it happens, not in blocks
 };

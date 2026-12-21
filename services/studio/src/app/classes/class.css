@@ -50,6 +50,10 @@
 
 /* how students join */
 .share-card { display: flex; gap: 24px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.danger-card { margin-top: 16px; border-color: color-mix(in srgb, var(--error) 40%, var(--border)); }
+.danger-card h2 { color: var(--error); }
+.board-card button.danger-text { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.board-card button.danger-text:hover { text-decoration: underline; }
 .share-text { flex: 1 1 320px; min-width: 0; }
 .share-list { display: grid; gap: 10px; margin: 0 0 14px; }
 .share-list div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

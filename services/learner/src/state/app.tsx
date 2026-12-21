@@ -1,12 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { db, updateProfile, type ClassRow, type PackRow, type Profile } from "../db/db";
 import { setLang, t } from "../i18n";
+import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } from "../lib/biometric";
+import { holdToken, tokenOf } from "./session";
 import type { ClassChapter } from "../lib/types";
 import { AccountError, changePassword, login, logout, myClasses } from "../api/account";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
 import { syncNow } from "../sync/outbox";
 import { useLive, useOnline } from "./hooks";
+
+/** How long the app can sit in the background before it asks for the fingerprint again. */
+const LOCK_AFTER_MS = 2 * 60 * 1000;
 
 export interface UpdateInfo {
   version: number;
@@ -33,6 +38,17 @@ interface AppCtx {
   /** Replaces a temporary password (or changes the password from Settings). */
   setPassword: (current: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Android app: true while the fingerprint screen is in front of everything. */
+  locked: boolean;
+  /** Shows the phone's fingerprint prompt; on success the app opens. */
+  unlock: () => Promise<Unlocked>;
+  /** Gives up on the fingerprint and goes to the email and password page. */
+  leaveFingerprint: () => Promise<void>;
+  /** Locks the session behind the phone's fingerprint. False if the person cancelled. */
+  enableFingerprint: () => Promise<boolean>;
+  disableFingerprint: () => Promise<void>;
+  /** The session token, for calls that need it. */
+  token: () => string;
   /** Fetches the class list again (new classes from the teacher). */
   syncClasses: () => Promise<void>;
   switchClass: (code: string) => Promise<void>;
@@ -72,6 +88,8 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
   const [status, setStatus] = useState("");
   const classCode = profile.activeClassCode;
   const busy = useRef(new Set<string>());
+  // Opened by the fingerprint (or a fresh password sign-in) since the app started or last locked.
+  const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
     setLang(profile.uiLang);
@@ -174,9 +192,11 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   const syncClasses = useCallback(async () => {
     const account = (await db.profile.get(1))?.account;
-    if (!account || account.mustChangePassword) return;
+    const token = tokenOf(account);
+    // Locked behind the fingerprint: the token is not out yet, and an empty one must not look like an ended session.
+    if (!account || account.mustChangePassword || !token) return;
     try {
-      const mine = await myClasses(account.token);
+      const mine = await myClasses(token);
       await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
     } catch (e) {
       // The session ended on the server (expired, password changed, account disabled): sign in again.
@@ -192,23 +212,86 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       await db.classes.clear();
       await updateProfile({ activeClassCode: undefined });
     }
-    await updateProfile({ account, sessionExpired: false });
+    // A fresh password sign-in replaces any fingerprint-locked session; the offer to lock this one comes after.
+    await clearToken();
+    holdToken(account.token);
+    await updateProfile({ account, sessionExpired: false, fingerprint: false });
+    setUnlocked(true);
     await syncClasses();
   }, [syncClasses]);
 
   const setPassword = useCallback(async (current: string, password: string) => {
     const account = (await db.profile.get(1))?.account;
     if (!account) return;
-    await changePassword(account.token, current, password);
+    await changePassword(tokenOf(account), current, password);
     await updateProfile({ account: { ...account, mustChangePassword: false } });
     await syncClasses();
   }, [syncClasses]);
 
   const signOut = useCallback(async () => {
     const account = (await db.profile.get(1))?.account;
-    if (account) void logout(account.token);
+    const token = tokenOf(account);
+    if (token) void logout(token);
+    await clearToken();
+    holdToken("");
     await db.classes.clear();
-    await updateProfile({ account: undefined, activeClassCode: undefined, sessionExpired: false });
+    await updateProfile({ account: undefined, activeClassCode: undefined, sessionExpired: false, fingerprint: false });
+    setUnlocked(false);
+  }, []);
+
+  const lockText = useCallback((): PromptText => ({ title: t("fp.prompt_title"), subtitle: t("fp.prompt_subtitle"), cancel: t("fp.prompt_cancel") }), []);
+
+  const unlock = useCallback(async (): Promise<Unlocked> => {
+    const result = await unlockToken(lockText());
+    if (result.ok) {
+      holdToken(result.token);
+      setUnlocked(true);
+      void syncClasses();
+    }
+    return result;
+  }, [lockText, syncClasses]);
+
+  const leaveFingerprint = useCallback(async () => {
+    await clearToken();
+    holdToken("");
+    await updateProfile({ fingerprint: false, sessionExpired: true });
+    setUnlocked(true);
+  }, []);
+
+  const enableFingerprint = useCallback(async () => {
+    const account = (await db.profile.get(1))?.account;
+    const token = tokenOf(account);
+    if (!account || !token) return false;
+    if (!(await saveToken(token, lockText()))) return false;
+    // The token now lives only in the Keystore; the copy in IndexedDB is blanked.
+    await updateProfile({ account: { ...account, token: "" }, fingerprint: true, fingerprintDeclined: false });
+    holdToken(token);
+    setUnlocked(true);
+    return true;
+  }, [lockText]);
+
+  const disableFingerprint = useCallback(async () => {
+    const account = (await db.profile.get(1))?.account;
+    const token = tokenOf(account);
+    await clearToken();
+    await updateProfile({ account: account ? { ...account, token } : account, fingerprint: false, fingerprintDeclined: true });
+  }, []);
+
+  // Like a banking app: after a couple of minutes away, the fingerprint is asked for again.
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onChange = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS && profileRef.current.fingerprint) {
+        holdToken("");
+        setUnlocked(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
 
   const switchClass = useCallback(async (code: string) => {
@@ -242,6 +325,12 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       signIn,
       setPassword,
       signOut,
+      locked: !!profile.fingerprint && !!profile.account && !profile.sessionExpired && !unlocked,
+      unlock,
+      leaveFingerprint,
+      enableFingerprint,
+      disableFingerprint,
+      token: () => tokenOf(profile.account),
       syncClasses,
       switchClass,
       classes,
@@ -253,7 +342,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, setPassword, signOut, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
+    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

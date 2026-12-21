@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import brand from "@brand";
-import { BrandMark } from "../components/Icon";
+import { BrandMark, Icon } from "../components/Icon";
 import { AccountError, forgotPassword, passwordMinLength, resetPassword } from "../api/account";
 import { NetworkError } from "../api/http";
 import { t } from "../i18n";
@@ -85,19 +85,32 @@ export function Login() {
         <p className="muted">{brand.tagline}</p>
       </div>
       {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
-      <form className="card" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
-        <label htmlFor="le">{t("login.email")}</label>
-        <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
-        <label htmlFor="lp">{t("login.password")}</label>
-        <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
-        <label className="check">
-          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-          <span>{t("login.show")}</span>
-        </label>
-        {error && <p id="login-err" role="alert" className="error-text">{error}</p>}
-        <p className="muted small">{t("login.help")}</p>
-        <button type="submit" className="btn" disabled={busy || !email.trim() || !password}>{busy ? t("common.loading") : t("login.button")}</button>
-        <button type="button" className="link-btn" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
+      <form className="card auth-card" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
+        <span className="auth-strip" aria-hidden="true" />
+        <div className="auth-body">
+          <span className="eyebrow">{t("login.eyebrow")}</span>
+          <h2 className="auth-title">{t("login.welcome")}</h2>
+          <p className="muted">{t("login.welcome_help")}</p>
+          <label htmlFor="le">{t("login.email")}</label>
+          <div className="field">
+            <Icon name="mail" size={18} />
+            <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <label htmlFor="lp">{t("login.password")}</label>
+          <div className="field">
+            <Icon name="lock" size={18} />
+            <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
+            <button type="button" className="field-toggle" aria-label={show ? t("login.hide") : t("login.show")} aria-pressed={show} onClick={() => setShow((v) => !v)}>
+              <Icon name={show ? "eye-off" : "eye"} size={18} />
+            </button>
+          </div>
+          {error && <p id="login-err" role="alert" className="error-text">{error}</p>}
+          <p className="muted small">{t("login.help")}</p>
+          <button type="submit" className="btn" disabled={busy || !email.trim() || !password}>
+            {busy ? t("common.loading") : <>{t("login.button")} <Icon name="arrow" size={18} /></>}
+          </button>
+          <button type="button" className="link-btn" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
+        </div>
       </form>
       <div className="auth-foot">
         <LanguagePick />

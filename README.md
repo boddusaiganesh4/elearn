@@ -8,7 +8,7 @@ levels, audio read-along, mind map, quiz, and a tutor that answers only from the
 Also in the studio: a viewer for the uploaded PDF, an English switch in the preview so a teacher can check a chapter drafted in a
 language they read less well, and a printable handout of the published chapter with a QR code to it.
 
-Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md). Integration rules: [AI-5_integrator_GUIDE.md](AI-5_integrator_GUIDE.md).
+Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md).
 **No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
 
 ## Layout

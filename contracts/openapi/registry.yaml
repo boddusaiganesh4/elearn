@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Registry API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owner: AI-3 (platform). Port 8103. Stores published packs and serves them as immutable static files.
     Public reads need no auth. Writes need Authorization Bearer REGISTRY_ADMIN_TOKEN.
@@ -76,6 +76,15 @@ paths:
             application/json:
               schema: { $ref: '../schemas/class-index.schema.json' }
         '401': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteClass
+      summary: Admin. Remove a class and every pack stored for it.
+      description: Layout v1 packs (shared by chapterId) are not touched. Learners who already installed a chapter keep it on their device.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters/{chapterId}:
     parameters:
       - { name: classCode, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
@@ -103,6 +112,15 @@ paths:
               schema: { $ref: '../schemas/class-index.schema.json' }
         '404': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeChapter
+      summary: Admin. Take a chapter out of the class and delete its stored packs.
+      description: Removing a chapter the class does not have answers 204 too, so a retry is safe. 404 only when the class does not exist.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/packs:
     post:
       operationId: uploadPack

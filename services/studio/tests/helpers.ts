@@ -183,6 +183,7 @@ export async function startRegistryDouble() {
     packPaths: [] as string[],
     chapters: [] as { chapterId: string; version: number }[],
     auth: [] as string[],
+    deleted: [] as string[],
     down: false,
   };
   const server = await listen((req, body, res) => {
@@ -198,6 +199,11 @@ export async function startRegistryDouble() {
       const version = JSON.parse(body.toString()).version as number;
       state.chapters = [{ chapterId: cls[2], version }];
       return send(res, 200, { classCode: cls[1], chapters: state.chapters });
+    }
+    if (cls && req.method === "DELETE") {
+      state.deleted.push(url.pathname);
+      res.writeHead(204);
+      return res.end();
     }
     if (cls && req.method === "GET") return send(res, 200, { classCode: cls[1], chapters: state.chapters });
     const classPack = /^\/v1\/classes\/([A-Z0-9]{6})\/packs$/.exec(url.pathname);

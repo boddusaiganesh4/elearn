@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { t, type Key } from "@/i18n";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
+import { canDelete, DeleteChapter } from "@/components/DeleteChapter";
+import { DeleteClass } from "@/components/DeleteClass";
 import { PageProblem } from "@/components/Blank";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
 import { Avatar, Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
@@ -39,9 +42,9 @@ function stageOf(c: ChapterProject): Stage {
   return c.job?.kind === "build" ? "built" : c.draftRevision ? "review" : "drafting"; // failed: where it failed
 }
 
-type CardProps = { classCode: string; subject: string; c: ChapterProject; onRestarted?: () => Promise<void> };
+type CardProps = { classCode: string; subject: string; c: ChapterProject; onRestarted?: () => Promise<void>; onDeleted?: (title: string) => Promise<void> };
 
-function ChapterCard({ classCode, subject, c, onRestarted }: CardProps) {
+function ChapterCard({ classCode, subject, c, onRestarted, onDeleted }: CardProps) {
   const job = c.job;
   return (
     <li className="board-card">
@@ -52,6 +55,7 @@ function ChapterCard({ classCode, subject, c, onRestarted }: CardProps) {
       {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
       {c.publishedVersion ? <Link className="fine" href={`/classes/${classCode}/chapters/${c.chapterId}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
       {onRestarted && canRestart(c) && <p><RestartChapter classCode={classCode} chapter={c} className="small" onRestarted={onRestarted} /></p>}
+      {onDeleted && canDelete(c) && <p><DeleteChapter classCode={classCode} chapter={c} className="small" onDeleted={onDeleted} /></p>}
       {c.number ? <p className="fine muted">{t("chapterNumbered", { subject, n: c.number })}</p> : null}
       {c.sourceIds.length > 0 && <p className="fine"><Link href={`/classes/${classCode}/chapters/${c.chapterId}?view=source`}><Icon name="pdf" size={14} /> {t("viewSource")}<span className="sr-only"> {c.title}</span></Link></p>}
     </li>
@@ -62,7 +66,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 const SOURCE_KIND: Record<NonNullable<SourceView["kind"]>, Key> = { pdf: "sourcePdf", txt: "sourceTxt", png: "sourceImage", jpg: "sourceImage" };
 
 /** In the Sources column: the file a chapter is drafted from (the latest one), whatever stage the chapter is at now. */
-function SourceCard({ classCode, c }: CardProps) {
+function SourceCard({ classCode, c, onDeleted }: CardProps) {
   const latest = c.sourceIds.at(-1);
   const [file, setFile] = useState<SourceView | null>(null);
   useEffect(() => {
@@ -78,6 +82,7 @@ function SourceCard({ classCode, c }: CardProps) {
         {file?.kind ? <span className="chip ok"><Icon name="tick" size={14} /> {t("sourceProcessed")}</span> : <StatusChip status={c.status} />}
         <Link href={file?.kind && file.kind !== "txt" ? `${href}?view=source` : href}>{t("viewSource")}<span className="sr-only"> {c.title}</span></Link>
       </p>
+      {onDeleted && canDelete(c) && <p><DeleteChapter classCode={classCode} chapter={c} className="small" onDeleted={onDeleted} /></p>}
     </li>
   );
 }
@@ -85,13 +90,13 @@ function SourceCard({ classCode, c }: CardProps) {
 /** A long column shows its first few chapters and a button for the rest, so the board stays one screen tall. */
 const COLUMN_LIMIT = 5;
 
-function BoardColumn({ classCode, subject, stage, list, onRestarted }: { classCode: string; subject: string; stage: Stage; list: ChapterProject[]; onRestarted?: () => Promise<void> }) {
+function BoardColumn({ classCode, subject, stage, list, onRestarted, onDeleted }: { classCode: string; subject: string; stage: Stage; list: ChapterProject[]; onRestarted?: () => Promise<void>; onDeleted?: (title: string) => Promise<void> }) {
   const Card = stage === "sources" ? SourceCard : ChapterCard;
   const [all, setAll] = useState(false);
   return (
     <section className={`board-col ${list.length ? "" : "is-empty"}`} aria-labelledby={`st-${stage}`}>
       <h3 id={`st-${stage}`}>{t(STAGE_LABEL[stage])} <span className="count">{list.length}</span></h3>
-      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <Card key={c.chapterId} classCode={classCode} subject={subject} c={c} onRestarted={onRestarted} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
+      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <Card key={c.chapterId} classCode={classCode} subject={subject} c={c} onRestarted={onRestarted} onDeleted={onDeleted} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
       {list.length > COLUMN_LIMIT && (
         <button type="button" className="small ghost board-more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? t("showFewer") : t("showAllN", { n: list.length })}<span className="sr-only"> {t(STAGE_LABEL[stage])}</span>
@@ -207,6 +212,7 @@ export default function ClassPage({ params }: { params: Promise<{ classCode: str
 
 function ClassHome({ classCode }: { classCode: string }) {
   const toast = useToast();
+  const router = useRouter();
   const canChange = classRoleOf(useMe(), classCode) === "teacher";
   const [cls, setCls] = useState<ClassView | null>(null);
   const [chapters, setChapters] = useState<ChapterProject[] | null>(null);
@@ -239,6 +245,8 @@ function ClassHome({ classCode }: { classCode: string }) {
   useEffect(() => {
     get<{ escalatedQuestions: { replied?: boolean }[] }>(`/v1/classes/${classCode}/insights`).then((i) => setWaiting(i.escalatedQuestions.filter((q) => !q.replied).length)).catch(() => setWaiting(null));
   }, [classCode]);
+
+  const chapterDeleted = async (title: string) => { toast(t("chapterDeleted", { title })); await load(); };
 
   if (!cls) return error ? <PageProblem error={error} /> : <div className="page"><Loading /></div>;
   const published = chapters?.filter((c) => c.publishedVersion).length ?? 0;
@@ -286,13 +294,15 @@ function ClassHome({ classCode }: { classCode: string }) {
           <>
             {quota?.paused && <p className="notice" role="note">{t("boardQuotaPaused", { when: fmtWhen(quota.resumesAt) })}</p>}
             <div className="board">
-              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} subject={cls.subject} stage={s} list={inColumn(s)} onRestarted={canChange ? load : undefined} />)}
+              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} subject={cls.subject} stage={s} list={inColumn(s)} onRestarted={canChange ? load : undefined} onDeleted={canChange ? chapterDeleted : undefined} />)}
             </div>
           </>
         )}
       </section>
 
       <ShareCard cls={cls} />
+
+      {canChange && <DeleteClass cls={cls} chapterCount={chapters?.length ?? 0} onDeleted={() => router.push("/")} />}
 
       {adding && canChange && (
         <AddChapterDialog classCode={classCode} onClose={() => setAdding(false)} onAdded={(title) => { setAdding(false); toast(t("chapterAdded", { title })); void load(); }} />

@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
 import brand from "@brand";
 import { Dialog } from "./components/Dialog";
+import { FingerprintOffer, Unlock, useFingerprintOffer } from "./components/Fingerprint";
+import { installBackButton } from "./lib/backButton";
+import { isNativeApp } from "./lib/biometric";
 import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
@@ -33,10 +36,16 @@ function Shell() {
   const account = app.profile.account;
   const signedIn = !!account && !app.profile.sessionExpired;
   const joined = signedIn && !account.mustChangePassword && !!app.profile.activeClassCode;
+  const offerFingerprint = useFingerprintOffer();
 
   useEffect(() => {
     applyPrefs(app.profile);
   }, [app.profile]);
+
+  // Android's Back button needs the app to handle it (see lib/backButton.ts); a ref keeps one listener across lock changes.
+  const lockedRef = useRef(app.locked);
+  lockedRef.current = app.locked;
+  useEffect(() => installBackButton(() => lockedRef.current), []);
 
   const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : t(`nav.${route.name}`);
   useEffect(() => {
@@ -73,6 +82,15 @@ function Shell() {
   ) : (
     <Home />
   );
+
+  // Locked: nothing else of the app is reachable until the fingerprint (or a password sign-in) opens it.
+  if (app.locked) {
+    return (
+      <div className="shell">
+        <main id="main" tabIndex={-1} className="main"><Unlock /></main>
+      </div>
+    );
+  }
 
   return (
     <AudioProvider initialSpeed={app.profile.prefs.speed} onSpeed={(s) => void updateProfile({ prefs: { ...app.profile.prefs, speed: s } })}>
@@ -114,7 +132,8 @@ function Shell() {
       )}
       </div>
       <p className="sr-only" role="status" aria-live="polite">{app.status}</p>
-      {joined && !app.profile.sharePrompted && (
+      {offerFingerprint && <FingerprintOffer />}
+      {joined && !offerFingerprint && !app.profile.sharePrompted && (
         <Dialog title={t("share.prompt_title")} onClose={() => void updateProfile({ sharePrompted: true })}>
           <p>{t("share.prompt_body")}</p>
           <div className="dialog-actions">
@@ -137,7 +156,8 @@ export default function App() {
       applyPrefs(p);
       setProfile(p);
     });
-    if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol.startsWith("http")) {
+    // In the Android app the app files come inside the APK and update with it, so no service worker there.
+    if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol.startsWith("http") && !isNativeApp()) {
       navigator.serviceWorker
         .register("./sw.js")
         .then((reg) => {

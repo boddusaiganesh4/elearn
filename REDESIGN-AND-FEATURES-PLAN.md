@@ -4,7 +4,7 @@ Written for: the project owner and the engineers (or AI builders) who will build
 Date: 2026-12-09, revised 2026-12-10 (added: NotebookLM-grade mind map spec in 4.5, the page and flow map in 3a, the adaptive layout
 system in 3b, and research 2.11 to 2.13). Status: **plan only, nothing in this file is built.** Every claim from the web is marked with its source and a
 confidence note; anything I could not confirm is marked *unverified*. Companion documents: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md)
-(product plan), [AI-5_integrator_GUIDE.md](AI-5_integrator_GUIDE.md) (architecture, contracts, UI direction Ref 15), [README.md](README.md) (how to run).
+(product plan), [README.md](README.md) (how to run).
 
 ---
 

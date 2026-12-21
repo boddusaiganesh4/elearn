@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { db, getJson, type PackRow } from "../db/db";
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
+import { classTone, languageName, subjectIcon } from "../lib/classTheme";
 import { formatBytes } from "../lib/crypto";
 import type { ClassChapter, Content, Manifest } from "../lib/types";
 import { Icon } from "../components/Icon";
@@ -35,7 +36,7 @@ async function shareFile(chapterId: string, version: number): Promise<"shared" |
   return "downloaded";
 }
 
-function ChapterCard({ chapter, pack }: { chapter: ClassChapter; pack?: PackRow }) {
+function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: PackRow; index: number }) {
   const app = useApp();
   const [sizes, setSizes] = useState<{ core: number; audio: number } | null>(null);
   const progress = useLive(() => db.progress.get(chapter.chapterId), [chapter.chapterId], undefined);
@@ -70,12 +71,15 @@ function ChapterCard({ chapter, pack }: { chapter: ClassChapter; pack?: PackRow 
 
   return (
     <li className="card chapter-card">
-      <div className="row between">
-        <h3 lang={pack?.manifest.targetLanguage ?? app.classRow?.language}>{chapter.title}</h3>
-        <div className="chips-inline">
-          {pack && <span className="badge ok">✓ {t("chapter.ready")}</span>}
-          {pack && !progress?.opened && <span className="badge info">{t("chapter.new")}</span>}
-          {update && <span className="badge warn">{t("chapter.update_chip")}</span>}
+      <div className="chapter-top">
+        <span className="chapter-no" aria-hidden="true">{index}</span>
+        <div className="chapter-head">
+          <h3 lang={pack?.manifest.targetLanguage ?? app.classRow?.language}>{chapter.title}</h3>
+          <div className="chips-inline">
+            {pack && <span className="badge ok">✓ {t("chapter.ready")}</span>}
+            {pack && !progress?.opened && <span className="badge info">{t("chapter.new")}</span>}
+            {update && <span className="badge warn">{t("chapter.update_chip")}</span>}
+          </div>
         </div>
       </div>
       <p className="muted small">
@@ -254,18 +258,26 @@ export function Home() {
             </select>
           </div>
         )}
-        <h1 lang={row.language}>{row.name}</h1>
-        <p className="muted">
-          {row.index.subject} · {t("home.grade", { n: row.index.grade })}
-          {row.index.teacherName ? ` · ${row.index.teacherName}` : ""} · <span>{t("home.code")} {row.classCode}</span>
-        </p>
+        <div className="class-hero" style={{ "--tone": classTone(row.index.grade) } as CSSProperties}>
+          <span className="class-icon" aria-hidden="true"><Icon name={subjectIcon(row.index.subject)} size={28} /></span>
+          <div className="class-hero-text">
+            <h1 lang={row.language}>{row.name}</h1>
+            <ul className="meta-chips">
+              <li>{row.index.subject}</li>
+              <li>{t("home.grade", { n: row.index.grade })}</li>
+              <li lang={row.language}>{languageName(row.language, getLang())}</li>
+              {row.index.teacherName && <li>{row.index.teacherName}</li>}
+              <li>{t("home.code")} {row.classCode}</li>
+            </ul>
+          </div>
+        </div>
       </header>
       <Today />
       <h2 className="section">{t("home.chapters")}</h2>
       {row.index.chapters.length === 0 && <p className="muted">{t("home.no_chapters")}</p>}
       <ul className="cards">
-        {row.index.chapters.map((c) => (
-          <ChapterCard key={c.chapterId} chapter={c} pack={app.packs.find((p) => p.chapterId === c.chapterId && (p.imported || p.classCode === row.classCode))} />
+        {row.index.chapters.map((c, i) => (
+          <ChapterCard key={c.chapterId} index={i + 1} chapter={c} pack={app.packs.find((p) => p.chapterId === c.chapterId && (p.imported || p.classCode === row.classCode))} />
         ))}
       </ul>
       {imported.length > 0 && (

@@ -511,6 +511,29 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
 });
 
+test("settings on a phone: a list with current values, one page per group, and back returns to the list", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await join(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  // Each row of the list shows what is set now.
+  await expect(page.getByRole("button", { name: "Reading comfort" })).toContainText("Standard");
+  await expect(page.getByRole("button", { name: "Study", exact: true })).toContainText("10 new items a day");
+  await expect(page.getByRole("button", { name: "Data and privacy" })).toContainText("Sharing progress: off");
+  await page.getByRole("button", { name: "Reading comfort" }).click();
+  await expect(page).toHaveURL(/#\/settings\/reading$/);
+  await expect(page.getByRole("heading", { name: "Reading comfort", level: 1 })).toBeVisible();
+  await page.getByLabel("Calm mode").click();
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole("button", { name: "Reading comfort" })).toBeVisible();
+  // The same page opened wide shows the list and the first group side by side.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+});
+
 test("sign-in: a wrong password is refused, a temporary password must be replaced, no class says so", async ({ page }) => {
   await page.goto("/");
   await signIn(page, STUDENT.email, "not my password at all");

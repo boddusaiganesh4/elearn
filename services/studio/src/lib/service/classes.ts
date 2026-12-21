@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, classes, classMembers } from "@/db/schema";
+import { chapters, classes, classMembers, drafts, events, locks, replies } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
-import { upsertClass } from "@/lib/clients/registry";
+import { removeClass, upsertClass } from "@/lib/clients/registry";
 import { asUnavailable } from "@/lib/upstream";
 import type { ClassCounts, ClassView } from "@/lib/types";
 
@@ -103,6 +103,32 @@ export async function getClassRow(classCode: string) {
 }
 
 export const getClass = async (classCode: string) => toView(await getClassRow(classCode));
+
+/**
+ * Deletes a class: its chapters, drafts, locks, learner questions and replies, and the class list. People keep their accounts.
+ * Registry first, like createClass: if it cannot be reached nothing is deleted. A chapter that is being drafted or built
+ * blocks it, because the pipeline would later write into a class that no longer exists.
+ */
+export async function deleteClass(classCode: string): Promise<{ chapters: number; people: number }> {
+  await getClassRow(classCode);
+  const busy = await db.select({ id: chapters.chapterId }).from(chapters).where(and(eq(chapters.classCode, classCode), inArray(chapters.status, ["drafting", "building"])));
+  if (busy.length) throw fail.conflict("A chapter in this class is being drafted or built. Wait for it to finish, then delete the class.");
+  try {
+    await removeClass(classCode);
+  } catch (e) {
+    asUnavailable(e, "registry");
+  }
+  return db.transaction(async (tx) => {
+    await tx.delete(replies).where(eq(replies.classCode, classCode));
+    await tx.delete(events).where(eq(events.classCode, classCode));
+    await tx.delete(locks).where(eq(locks.classCode, classCode));
+    await tx.delete(drafts).where(eq(drafts.classCode, classCode));
+    const gone = await tx.delete(chapters).where(eq(chapters.classCode, classCode)).returning({ id: chapters.chapterId });
+    const people = await tx.delete(classMembers).where(eq(classMembers.classCode, classCode)).returning({ id: classMembers.userId });
+    await tx.delete(classes).where(eq(classes.classCode, classCode));
+    return { chapters: gone.length, people: people.length };
+  });
+}
 
 export function assertClassCode(code: string) {
   if (errorsFor("common.schema.json#/$defs/ClassCode", code).length) throw fail.notFound(`There is no class with code ${code}.`);

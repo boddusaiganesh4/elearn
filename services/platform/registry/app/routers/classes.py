@@ -76,6 +76,37 @@ def upsert_class(class_code: str, body: ClassBody, request: Request) -> JSONResp
     return JSONResponse(doc)
 
 
+@router.delete("/v1/classes/{class_code}", status_code=204, dependencies=[Depends(require_admin)])
+def delete_class(class_code: str, request: Request) -> Response:
+    """Take a class away: its index and every pack stored for it. Learners who already installed a chapter keep it."""
+    _code_or_422(class_code)
+    storage = _storage(request)
+    with storage.write_lock():
+        if not storage.delete_class(class_code):
+            raise ProblemError(404, "not_found", "No class has this code.")
+        storage.delete_class_packs(class_code)
+    return Response(status_code=204)
+
+
+@router.delete("/v1/classes/{class_code}/chapters/{chapter_id}", status_code=204, dependencies=[Depends(require_admin)])
+def remove_chapter(class_code: str, chapter_id: str, request: Request) -> Response:
+    """Take one chapter out of a class and delete its stored packs. Removing a chapter the class does not have is fine."""
+    _code_or_422(class_code)
+    if not is_slug(chapter_id):
+        raise ProblemError(422, "validation_failed", "chapterId must be a lowercase kebab-case slug.")
+    storage = _storage(request)
+    with storage.write_lock():
+        doc = storage.read_class(class_code)
+        if doc is None:
+            raise ProblemError(404, "not_found", "No class has this code.")
+        remaining = [c for c in doc["chapters"] if c["chapterId"] != chapter_id]
+        if len(remaining) != len(doc["chapters"]):
+            doc["chapters"] = remaining
+            storage.write_class(class_code, doc)
+        storage.delete_class_packs(class_code, chapter_id)
+    return Response(status_code=204)
+
+
 @router.put("/v1/classes/{class_code}/chapters/{chapter_id}", dependencies=[Depends(require_admin)])
 def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: Request) -> JSONResponse:
     _code_or_422(class_code)

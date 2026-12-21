@@ -44,6 +44,21 @@ export function useReducedMotion(): boolean {
   return reduced;
 }
 
+/** True while a CSS media query matches; updates when the window crosses it (a phone turned sideways, a foldable opened). */
+export function useMediaQuery(query: string): boolean {
+  const get = () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return;
+    const on = () => setMatches(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+}
+
 /** Current window size class (plan 3b.1), via matchMedia so it updates only when a boundary is crossed. */
 export function useSizeClass(): SizeClass {
   const get = () => (typeof window === "undefined" ? "expanded" : sizeClassFor(window.innerWidth));

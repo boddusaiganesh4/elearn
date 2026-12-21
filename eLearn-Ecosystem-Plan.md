@@ -326,10 +326,10 @@ About 40 Flash-Lite calls (translate and simplify in 10 to 12 section chunks eac
 /services/studio      AI-2: teacher API and web app
 /services/platform    AI-3: registry, tutor gateway, evaluation scripts (and /.github CI)
 /services/learner     AI-4: student PWA
-/briefs               the build briefs (one per AI) and the integrator guide
+/briefs               the build briefs (one per AI)
 ```
 
-**How the build is split:** four AIs each build one service from their own brief, in parallel, on their own branch (`ai-1-pipeline`, `ai-2-studio`, `ai-3-platform`, `ai-4-learner`), touching only their service folder. The shared folders are pushed to the repository root first so every AI reads the same contract files. A fifth step (the integrator guide) merges the branches and runs the end-to-end test. Each AI receives only its own brief from `/briefs` (`AI-1_pipeline_BUILD.md`, `AI-2_studio_BUILD.md`, `AI-3_platform_BUILD.md`, `AI-4_learner_BUILD.md`; `AI-5_integrator_GUIDE.md` for merging) plus access to this repository. The shared folders must be pushed as plain folders, not as a zip, because an AI cannot browse inside a zip on GitHub.
+**How the build is split:** four AIs each build one service from their own brief, in parallel, on their own branch (`ai-1-pipeline`, `ai-2-studio`, `ai-3-platform`, `ai-4-learner`), touching only their service folder. The shared folders are pushed to the repository root first so every AI reads the same contract files. A fifth step merges the branches and runs the end-to-end test. Each AI receives only its own brief from `/briefs` (`AI-1_pipeline_BUILD.md`, `AI-2_studio_BUILD.md`, `AI-3_platform_BUILD.md`, `AI-4_learner_BUILD.md`; `AI-5_integrator_GUIDE.md` for merging) plus access to this repository. The shared folders must be pushed as plain folders, not as a zip, because an AI cannot browse inside a zip on GitHub.
 
 ### 12.6 Local fallback (no key, no internet)
 

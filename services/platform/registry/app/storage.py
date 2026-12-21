@@ -191,3 +191,18 @@ class Storage:
 
     def all_class_codes(self) -> list[str]:
         return sorted(p.stem for p in self.classes_dir.glob("*.json"))
+
+    def delete_class(self, class_code: str) -> bool:
+        """Remove the class index. True when there was one. Call under write_lock(); class_code must be valid."""
+        path = self.classes_dir / f"{class_code}.json"
+        existed = path.is_file()
+        path.unlink(missing_ok=True)
+        return existed
+
+    def delete_class_packs(self, class_code: str, chapter_id: str | None = None) -> None:
+        """Remove the stored packs of one chapter of a class, or of every chapter. Layout v1 packs are shared between
+        classes by chapterId and are never touched. Call under write_lock(); both names must already be validated."""
+        target = self.chapter_dir(chapter_id, class_code) if chapter_id else self.class_packs_dir / class_code
+        shutil.rmtree(target, ignore_errors=True)
+        for key in [k for k in self._packs if k[0] == class_code and (chapter_id is None or k[1] == chapter_id)]:
+            del self._packs[key]

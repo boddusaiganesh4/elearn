@@ -21,6 +21,22 @@ python3 tools/stubs.py studio-public                    # 8102
 ```
 Dev server: `npm run dev`.
 
+## Android app (Capacitor)
+The same build, packed into an APK in `android/`. Needs Node 22, JDK 21 and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `android/local.properties`).
+```bash
+npm run build && npx cap sync android          # VITE_* URLs must be https:// addresses for a real build (see deploy/README.md)
+cd android && ./gradlew assembleDebug          # android/app/build/outputs/apk/debug/app-debug.apk
+```
+To try it against studio/registry/tutor-gateway running on this computer over plain http, use the emulator's host address
+(`VITE_*_URL=http://10.0.2.2:<port>`) and run `CAP_DEV=1 npx cap sync android` (this only allows http for that test build). The app's
+origin is `https://localhost`: add it to `CORS_ORIGINS` of the studio, registry and tutor-gateway.
+
+**Fingerprint sign-in** (Android app only; the browser and the PWA never show it). After the first password sign-in the app offers
+to use the fingerprint the person already uses to unlock the phone; Settings > Account has the switch. The session token (not the
+password) is then kept in the Android Keystore behind that fingerprint (`src/lib/biometric.ts`, plugin
+`@capgo/capacitor-native-biometric`) and the copy in IndexedDB is blanked. The app locks on start and after 2 minutes in the
+background; "Use email and password instead" always works. Turning it off, signing out or deleting the account removes the saved token.
+
 ## Test
 ```bash
 npm test                       # vitest unit tests (hash, delta planner, resume, outbox, search, export/import)

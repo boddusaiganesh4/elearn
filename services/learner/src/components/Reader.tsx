@@ -152,10 +152,13 @@ function ParagraphView({ p, level, compare, ladder }: { p: Paragraph; level: Rea
       {eq && <EquationBlock eq={eq} lang={lang} />}
       {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} />}
       <div className="para-tools">
-        <span className={`verified-mark ${verified ? "ok" : "warn"}`}>
-          <Icon name={verified ? "check" : "help"} size={14} />
-          {verified ? t("para.verified") : t("para.unverified")}
-        </span>
+        {/* Checked paragraphs are the normal case and are said once at the top of the chapter; only an unchecked one is flagged here. */}
+        {!verified && (
+          <span className="verified-mark warn">
+            <Icon name="help" size={14} />
+            {t("para.unverified")}
+          </span>
+        )}
         <button type="button" className="icon-btn ghost" onClick={() => { listen(); setTab("chapter"); }} aria-label={t("para.listen_label", { id: shortId(p.id) })} title={t("para.listen")}>
           <Icon name="listen" size={18} />
         </button>
@@ -238,6 +241,7 @@ export function Reader() {
 
   const others = LEVELS.filter((l) => l !== level);
   const license = data.pack.manifest.license;
+  const allChecked = data.content.paragraphs.every((p) => p.sentences.every((s) => s.status === "verified"));
 
   return (
     <div className="reader">
@@ -245,10 +249,12 @@ export function Reader() {
         <h2 lang={lang} className="reader-title">
           {data.content.title.target}
         </h2>
-        <p className="muted small">
-          {t("chapter.version", { v: data.pack.version })} · {t("chapter.licence", { name: license.name })}
-          {license.redistributable ? "" : ` · ${t("chapter.no_share")}`}
-        </p>
+        <ul className="meta-chips">
+          <li>{t("chapter.version", { v: data.pack.version })}</li>
+          <li>{t("chapter.licence", { name: license.name })}</li>
+          {!license.redistributable && <li>{t("chapter.no_share")}</li>}
+          {allChecked && <li className="ok"><Icon name="check" size={14} /> {t("para.verified")}</li>}
+        </ul>
         <div role="group" aria-label={t("level.label")} className="seg levels">
           {LEVELS.map((l) => (
             <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>
@@ -258,7 +264,13 @@ export function Reader() {
         </div>
         {level === "source" && <p className="muted small">{t("audio.source_note")}</p>}
         <div className="reader-actions">
-          <label className="inline-field">
+          <button type="button" className="btn listen-btn" onClick={() => audio.play(buildQueue(data, level), 0)}>
+            <Icon name="play" size={16} /> {t("reader.listen_all")}
+          </button>
+          <button type="button" className="btn ghost" onClick={() => { const first = data.content.paragraphs[0]; if (first) openParagraph(first.id); }}>
+            {t("reader.to_top")}
+          </button>
+          <label className="inline-field compare-field">
             <span>{t("compare.with")}</span>
             <select value={compare ?? ""} onChange={(e) => setCompare((e.target.value || null) as ReadingLevel | null)}>
               <option value="">{t("compare.off")}</option>
@@ -269,12 +281,6 @@ export function Reader() {
               ))}
             </select>
           </label>
-          <button type="button" className="btn" onClick={() => audio.play(buildQueue(data, level), 0)}>
-            ▶ {t("reader.listen_all")}
-          </button>
-          <button type="button" className="btn ghost" onClick={() => { const first = data.content.paragraphs[0]; if (first) openParagraph(first.id); }}>
-            {t("reader.to_top")}
-          </button>
         </div>
       </div>
       <div ref={listRef} className="paras">

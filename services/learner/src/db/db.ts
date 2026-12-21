@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { clearToken } from "../lib/biometric";
 import { newLearnerId, nowIso } from "../lib/crypto";
 import type { AskResponse, ClassIndex, LearnerEvent, Manifest, ReadingLevel } from "../lib/types";
 
@@ -32,6 +33,10 @@ export interface Profile {
   account?: import("../api/account").Account;
   /** Set when the server said the session ended; the person signs in again but keeps what is on the phone. */
   sessionExpired?: boolean;
+  /** Android app only: the session token lives in the phone's Keystore behind its fingerprint (`account.token` is then empty). */
+  fingerprint?: boolean;
+  /** The person said "Not now" to the fingerprint offer; Settings still has the switch. */
+  fingerprintDeclined?: boolean;
 }
 export interface ClassRow {
   classCode: string;
@@ -273,6 +278,7 @@ export async function deleteChapter(chapterId: string): Promise<void> {
 }
 
 export async function eraseEverything(): Promise<void> {
+  await clearToken();
   db.close();
   await Dexie.delete("alp");
   try {

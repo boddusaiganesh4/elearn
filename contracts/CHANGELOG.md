@@ -2,6 +2,14 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.14.0 and Registry API 1.2.0 (2026-12-21), delete a class or a chapter (studio-api.yaml, registry.yaml)
+
+Additive.
+
+- Studio `DELETE /v1/classes/{classCode}` and `DELETE /v1/classes/{classCode}/chapters/{chapterId}` (a teacher of the class, or an admin): remove the class or chapter with its drafts, locks and learner questions and replies. 204 on success, 409 while a chapter is being drafted or built, 503 when the registry cannot be reached (nothing is deleted then).
+- Registry `DELETE /v1/classes/{classCode}` and `DELETE /v1/classes/{classCode}/chapters/{chapterId}` (admin): remove the class index or the chapter's entry, and delete the packs stored for that class (layout v2). Layout v1 packs are shared by chapterId and stay. Learners who already installed a chapter keep their copy.
+- Activity log actions `class_deleted` and `chapter_deleted`.
+
 ## Studio API 2.13.0 (2026-12-16), Glossary Commons and more in Class Insights (studio-api.yaml)
 
 Additive.

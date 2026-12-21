@@ -15,7 +15,7 @@ const ACTIONS: Record<string, Key> = {
   user_created: "audit_user_created", user_updated: "audit_user_updated", member_added: "audit_member_added", member_removed: "audit_member_removed", account_deleted: "audit_account_deleted", roster_exported: "audit_roster_exported",
   class_created: "audit_class_created", chapter_created: "audit_chapter_created", source_uploaded: "audit_source_uploaded", draft_generated: "audit_draft_generated",
   draft_saved: "audit_draft_saved", chapter_restarted: "audit_chapter_restarted", approved: "audit_approved", build_started: "audit_build_started",
-  published: "audit_published", reply_sent: "audit_reply_sent",
+  published: "audit_published", reply_sent: "audit_reply_sent", class_deleted: "audit_class_deleted", chapter_deleted: "audit_chapter_deleted",
 };
 
 /** The tag on an item that is waiting, and what its button says. */
@@ -32,9 +32,9 @@ const NEEDS: Record<AttentionKind, { tag: Key; action: Key }> = {
 
 const FILTERS = {
   all: null,
-  chapters: ["chapter_created", "source_uploaded", "draft_generated", "draft_saved", "chapter_restarted"],
+  chapters: ["chapter_created", "source_uploaded", "draft_generated", "draft_saved", "chapter_restarted", "chapter_deleted"],
   publishing: ["approved", "build_started", "published"],
-  people: ["class_created", "member_added", "member_removed", "user_created", "user_updated", "reply_sent"],
+  people: ["class_created", "class_deleted", "member_added", "member_removed", "user_created", "user_updated", "reply_sent"],
 } as const;
 type Filter = keyof typeof FILTERS;
 const FILTER_LABEL: Record<Filter, Key> = { all: "filterAllEvents", chapters: "filterChapterEvents", publishing: "filterPublishEvents", people: "filterPeopleEvents" };

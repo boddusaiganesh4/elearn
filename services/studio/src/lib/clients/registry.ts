@@ -44,6 +44,18 @@ export async function assignChapter(classCode: string, chapterId: string, versio
   );
 }
 
+/** Takes a class and every pack stored for it out of the registry. A registry that does not know the class has nothing left to remove. */
+export async function removeClass(classCode: string): Promise<void> {
+  const res = await call(url(`/v1/classes/${classCode}`), { method: "DELETE", headers: registryHeaders(), idempotent: true });
+  if (res.status !== 404) await ensureOk(res);
+}
+
+/** Takes one chapter out of the class's index and deletes its stored packs. Already gone counts as done. */
+export async function removeChapter(classCode: string, chapterId: string): Promise<void> {
+  const res = await call(url(`/v1/classes/${classCode}/chapters/${chapterId}`), { method: "DELETE", headers: registryHeaders(), idempotent: true });
+  if (res.status !== 404) await ensureOk(res);
+}
+
 /** Highest version the registry shows this class for a chapter, or 0 when none. */
 export async function registryVersion(classCode: string, chapterId: string): Promise<number> {
   const res = await ensureOk(await call(url(`/v1/classes/${classCode}`), { idempotent: true }));

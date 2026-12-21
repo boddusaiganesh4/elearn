@@ -83,4 +83,10 @@ Restore: stop the services, copy the three folders from a backup into `DATA_ROOT
 
 ## Android app
 
-The Android wrapper needs `https://<APP_DOMAIN>/.well-known/assetlinks.json` to prove the app and the site belong together. Put that file in `services/learner/public/.well-known/` before the build; the Caddyfile already serves the folder.
+The learner is also packed into an Android app (Capacitor, `services/learner/android`). It is the same code as the web app; it only needs two things from you:
+
+1. **Allow the app's address.** The app runs from `https://localhost` inside the phone, so add `https://localhost` to `CORS_ORIGINS` (studio, registry and tutor-gateway share the one line in `elearn.env`).
+2. **Build it against your real addresses.** Set `VITE_EVENTS_URL`, `VITE_REGISTRY_URL` and `VITE_TUTOR_URL` to the `https://` addresses, then `npm run build && npx cap sync android` in `services/learner`, then `gradlew assembleRelease` (or `bundleRelease` for Play) in `services/learner/android`. Sign it with your own key and keep that key safe.
+Nothing else is needed. There is no `assetlinks.json` to publish: the app holds its files itself and is not a wrapper around the website.
+
+Teacher-published chapters reach the app the same way they reach the web app (the class list is fetched from the registry whenever the app opens or comes back online). Fingerprint sign-in is local to the phone: the server is not involved. See `services/learner/README.md`.

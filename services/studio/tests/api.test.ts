@@ -199,6 +199,124 @@ describe("classes", () => {
   });
 });
 
+// ------------------------------------------------------------------ deleting chapters and classes
+
+describe("deleting a chapter or a class", () => {
+  // The pipeline double numbers its uploads (src-1, src-2, ...) and a later test expects to start at src-1.
+  afterAll(() => { pipe.state.sourceCount = 0; });
+  const delChapter = (code: string, id: string, auth = true) => call(chapterRoute.DELETE, request("DELETE", `/v1/classes/${code}/chapters/${id}`, undefined, {}, auth), { classCode: code, chapterId: id });
+  const delClass = (code: string, auth = true) => call(classRoute.DELETE, request("DELETE", `/v1/classes/${code}`, undefined, {}, auth), { classCode: code });
+  const question = async (classCode: string, chapterId: string, eventId: string) => {
+    await db.insert(events).values({ eventId, classCode, learnerId: "learner-1", type: "question_asked", chapterId, chapterVersion: 1, occurredAt: new Date(), payload: {} });
+    await db.insert(replies).values({ eventId, classCode, text: "Because of the sun." });
+  };
+
+  it("deletes a chapter, its draft and its questions, and tells the registry", async () => {
+    const code = await newClass();
+    const a = new Chapter(code, "how-plants-make-food");
+    const b = new Chapter(code, "respiration");
+    await a.toDraftReady();
+    expect((await b.create()).status).toBe(201);
+    await question(code, "how-plants-make-food", `del-a-${code}`);
+    await question(code, "respiration", `del-b-${code}`);
+    reg.state.deleted = [];
+
+    const gone = await delChapter(code, "how-plants-make-food");
+    expect(gone.status).toBe(204);
+    expect(gone.body).toBeNull();
+    expect(reg.state.deleted).toEqual([`/v1/classes/${code}/chapters/how-plants-make-food`]);
+    expect(reg.state.auth.at(-1)).toBe("Bearer dev-registry-admin");
+    expect((await a.get()).status).toBe(404);
+    expect((await db.select().from(drafts).where(eq(drafts.classCode, code))).length).toBe(0);
+    // the other chapter, and the questions about it, stay
+    expect((await b.get()).status).toBe(200);
+    expect((await db.select().from(events).where(eq(events.classCode, code))).map((e) => e.chapterId)).toEqual(["respiration"]);
+    expect((await db.select().from(replies).where(eq(replies.classCode, code))).map((r) => r.eventId)).toEqual([`del-b-${code}`]);
+    // it can be created again, and a second delete is a 404
+    expect((await a.create()).status).toBe(201);
+    expect((await delChapter(code, "unknown-chapter")).status).toBe(404);
+  });
+
+  it("refuses while the chapter is being drafted, and when the registry is down", async () => {
+    const code = await newClass();
+    const c = new Chapter(code);
+    expect((await c.create()).status).toBe(201);
+    expect((await c.upload()).status).toBe(201);
+    pipe.state.mode = "running";
+    expect((await c.generate()).body.status).toBe("drafting");
+    reg.state.deleted = [];
+    const busy = await delChapter(code, CH);
+    expect(busy.status).toBe(409);
+    expect(validateProblem(busy.body)).toEqual([]);
+    expect(reg.state.deleted).toEqual([]);
+
+    pipe.state.mode = "succeed";
+    expect((await c.get()).body.status).toBe("draft_ready");
+    reg.state.down = true;
+    const down = await delChapter(code, CH);
+    expect(down.status).toBe(503);
+    expect(down.body.code).toBe("upstream_unavailable");
+    expect((await c.get()).status).toBe(200); // nothing was deleted
+    reg.state.down = false;
+    expect((await delChapter(code, CH)).status).toBe(204);
+  });
+
+  it("deletes a whole class with its chapters, people list and questions", async () => {
+    const code = await newClass();
+    const keep = await newClass();
+    await new Chapter(code, "respiration").toDraftReady();
+    expect((await new Chapter(keep, "respiration").create()).status).toBe(201);
+    await question(code, "respiration", `cls-a-${code}`);
+    await question(keep, "respiration", `cls-b-${keep}`);
+    reg.state.deleted = [];
+
+    const gone = await delClass(code);
+    expect(gone.status).toBe(204);
+    expect(reg.state.deleted).toEqual([`/v1/classes/${code}`]);
+    expect((await call(classRoute.GET, request("GET", `/v1/classes/${code}`), { classCode: code })).status).toBe(404);
+    expect((await db.select().from(chapters).where(eq(chapters.classCode, code))).length).toBe(0);
+    expect((await db.select().from(events).where(eq(events.classCode, code))).length).toBe(0);
+    expect((await db.select().from(replies).where(eq(replies.classCode, code))).length).toBe(0);
+    // the other class is untouched
+    expect((await call(classRoute.GET, request("GET", `/v1/classes/${keep}`), { classCode: keep })).status).toBe(200);
+    expect((await db.select().from(chapters).where(eq(chapters.classCode, keep))).length).toBe(1);
+    expect((await db.select().from(events).where(eq(events.classCode, keep))).length).toBe(1);
+    const list = await read(await classesRoute.GET(request("GET", "/v1/classes")));
+    expect(list.body.some((c: { classCode: string }) => c.classCode === code)).toBe(false);
+    expect((await delClass(code)).status).toBe(404);
+  });
+
+  it("refuses to delete a class while a chapter is being built, and when the registry is down", async () => {
+    const code = await newClass();
+    const c = new Chapter(code);
+    expect((await c.create()).status).toBe(201);
+    expect((await c.upload()).status).toBe(201);
+    pipe.state.mode = "running";
+    await c.generate();
+    expect((await delClass(code)).status).toBe(409);
+    pipe.state.mode = "succeed";
+    await c.get();
+    reg.state.down = true;
+    expect((await delClass(code)).status).toBe(503);
+    reg.state.down = false;
+    expect((await call(classRoute.GET, request("GET", `/v1/classes/${code}`), { classCode: code })).status).toBe(200);
+    expect((await delClass(code)).status).toBe(204);
+  });
+
+  it("needs a sign-in, and writes the deletion to the activity log", async () => {
+    const code = await newClass();
+    expect((await new Chapter(code, "respiration").create()).status).toBe(201);
+    expect((await delChapter(code, "respiration", false)).status).toBe(401);
+    expect((await delClass(code, false)).status).toBe(401);
+    expect((await delChapter(code, "respiration")).status).toBe(204);
+    expect((await delClass(code)).status).toBe(204);
+    const { audit } = await import("@/db/schema");
+    const rows = await db.select().from(audit).where(eq(audit.classCode, code));
+    expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(["chapter_deleted", "class_deleted"]));
+    expect(rows.find((r) => r.action === "class_deleted")?.detail).toMatchObject({ name: "Class 10 Science", chapters: 0 });
+  });
+});
+
 // ------------------------------------------------------------------ the teacher journey and the state machine
 
 describe("teacher journey", () => {
