@@ -3,12 +3,14 @@
 A teacher uploads a textbook chapter. The pipeline translates and simplifies it into the learner's language, builds a mind map,
 flashcards, quiz, glossary and per-sentence audio, and the teacher reviews it. The approved chapter is published as a versioned,
 hash-checked **pack**. A learner signs in with an email address and password, installs the pack on a cheap phone and studies it offline: three reading
-levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter.
+levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter. The learner app is also packaged as a
+**Capacitor 8 Android app** (`services/learner/android`) with optional fingerprint sign-in.
 
 Also in the studio: a viewer for the uploaded PDF, an English switch in the preview so a teacher can check a chapter drafted in a
-language they read less well, and a printable handout of the published chapter with a QR code to it.
+language they read less well, a printable handout of the published chapter with a QR code to it, **Glossary Commons**, redesigned
+**Class insights**, and **delete chapter / delete class** controls (which also remove layout v2 packs from the registry).
 
-Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md).
+Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md). Android setup and status: [ANDROID-APP.md](ANDROID-APP.md).
 **No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
 
 ## Layout
@@ -22,7 +24,7 @@ Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md)
 | `services/platform/registry` | Python, FastAPI: validates and serves packs and class indexes | 8103 |
 | `services/platform/tutor-gateway` | Python, FastAPI: grounded tutor answers, holds the Gemini key | 8104 |
 | `services/platform/eval` | chrF++, WER, tutor grounding and report scripts | |
-| `services/learner` | Vite + React PWA, IndexedDB, service worker | 5105 |
+| `services/learner` | Vite + React PWA (IndexedDB, service worker) + Capacitor 8 Android app (`android/`) | 5105 |
 | `design/` | Design tokens and window size classes shared by the studio and the learner app | |
 | `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `doctor.mjs`, `backup.mjs`, `e2e.py`, `gemini_models.py`, `gemini_smoke.py` | |
 | `deploy/` | Templates for running it on a server: Caddy (HTTPS), systemd units, a Windows Task Scheduler script | |
@@ -57,6 +59,29 @@ The studio and the learner app run from production builds. After changing their 
 Open the teacher studio at <http://localhost:8102> and the learner app at <http://localhost:5105>. Sign in to the studio as
 `admin@elearn.local` / `elearn-admin` (local mode only), then add teachers and students at <http://localhost:8102/admin>.
 `node scripts/dev.mjs all` runs all five in one terminal, and `node scripts/dev.mjs logs <service>` shows one service's log.
+
+## Android app (Capacitor)
+
+The learner app (`services/learner`) is packaged as a native Android APK with **Capacitor 8** (`app.elearn.learner`, Gradle 8.14,
+compileSdk 36, minSdk 24) — no separate codebase. Needs Node 22, JDK 21, and the Android SDK (`ANDROID_HOME` or `sdk.dir` in
+`services/learner/android/local.properties`).
+
+```bash
+cd services/learner
+npm run build && npx cap sync android       # rebuild web assets and sync into android/
+cd android && ./gradlew assembleDebug       # APK at app/build/outputs/apk/debug/app-debug.apk
+```
+
+- **Fingerprint sign-in** (Android app only; hidden in browser/PWA): stores the session token (never the password) in the Android
+  Keystore via `@capgo/capacitor-native-biometric`, blanks the IndexedDB copy, locks on launch and after 2 minutes in the background,
+  and always allows falling back to email and password.
+- **UI & navigation:** Android-style nested Settings, studio-matched Home and sign-in screens, and hardware Back button handling
+  via `@capacitor/app`.
+- **Local testing:** use `CAP_DEV=1 npx cap sync android` for plain HTTP (`10.0.2.2` on the emulator, or `adb reverse` on a USB
+  phone). Rebuild without `CAP_DEV=1` and with `https://` `VITE_*` URLs before sharing an APK. `https://localhost` is already
+  in `scripts/dev.mjs` and `deploy/elearn.env.example` `CORS_ORIGINS`.
+
+Full checklist, release steps, and known gaps: [ANDROID-APP.md](ANDROID-APP.md).
 
 ## Prove it works
 
@@ -124,6 +149,11 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 - Serve the studio over HTTPS and bind the pipeline to localhost. Packs are public by URL: never publish licensed text on a public registry.
 - The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
   chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
+- Teachers (or admins) can delete chapters and classes (`DELETE /v1/classes/{classCode}` and
+  `DELETE /v1/classes/{classCode}/chapters/{chapterId}` on both studio and registry, contracts 2.14.0 / registry 1.2.0). Layout v2
+  packs are removed from the registry; layout v1 packs and copies already downloaded on learner devices stay.
+- For the Android app, keep `https://localhost` in `CORS_ORIGINS` on studio, registry and tutor-gateway. Keep keystores, APKs/AABs,
+  `.env*` files, `.idea/` and local sample PDFs out of git (enforced by `.gitignore`).
 - `npm run doctor` checks tools, disk, settings and every service (never prints a secret). `deploy/README.md` has the Caddy, systemd and
   Windows scheduler templates and the nightly backup. `GET /v1/metrics` on each service is for local monitoring only: do not publish it.
 - `node scripts/backup.mjs` copies `data/` and keeps the newest 14 (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
@@ -132,11 +162,21 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Honest status
 
-Verified in this repository on Windows: contract and golden-pack validators; pipeline 86 tests, registry 40, tutor-gateway 68,
-eval 7, studio 125, learner 56 unit and 27 Playwright (including axe light and dark); the 12-step scenario against the real services.
+Previously verified in this repository on Windows (before the Android and delete-endpoint changes): contract and golden-pack
+validators; pipeline 86 tests, registry 40, tutor-gateway 68, eval 7, studio 125, learner 56 unit and 27 Playwright (including axe
+light and dark); the 12-step scenario against the real services.
 What has been built from the plan, and how each part was checked, is in `REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
 
+Added since then (details in [ANDROID-APP.md](ANDROID-APP.md) and [contracts/CHANGELOG.md](contracts/CHANGELOG.md)):
+- **Android app** (manually verified on a Motorola Edge 70 Pro, Android 17 / API 37): password sign-in, class and chapter sync,
+  chapter download and reading, fingerprint enable/lock/unlock, Android Back button, Settings, and updated sign-in UI.
+- **Delete class / delete chapter** endpoints and studio UI (verified manually in a browser against the running stack; new tests
+  were added in `services/platform/registry/tests/test_classes.py` and `services/studio/tests/api.test.ts`).
+- **Fingerprint unit tests** added in `services/learner/src/tests/fingerprint.test.ts` (6 tests, mocked plugin; see `ANDROID-APP.md`).
+
 **Not verified** (needs your key, devices or people): real Gemini calls as part of the test suite (model ids, TTS voices, Hindi
-quality, the quality of the English versions), Tesseract OCR and local models, a native-speaker review of every Hindi string and the
-golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end Android devices, the GitHub Actions run, and the `deploy/` templates on a
-real server. See each service's `HANDOFF.md` for the lane's own notes.
+quality, the quality of the English versions), Tesseract OCR and local models, a native-speaker review of every Hindi string
+(including the new `fp.*` strings) and the golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end Android devices, the GitHub
+Actions run, the `deploy/` templates on a real server, the full test suite after the latest Android/delete changes, and the
+un-ticked Android items in `ANDROID-APP.md` (notably the offer dialog's "Use fingerprint" button, offline unlock, release signing,
+push notifications, iOS, and in-app Google/Microsoft sign-in). See each service's `HANDOFF.md` for the lane's own notes.
