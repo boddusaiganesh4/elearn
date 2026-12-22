@@ -1,0 +1,152 @@
+// State, router, audio and small building blocks. Screens are in screens-*.js; wiring is in main.js.
+(function () {
+  const CH = window.CH;
+
+  const fresh = () => ({
+    lang: 'en', langs: ['en'],         // chapter language, and the ones saved on the phone
+    ch2: 'started',          // the chapter card on Home: none | loading | ready | started
+    ch2Pct: 0, audio2: true, update: false, noChapters: false, loading: false,
+    offline: false, four: false, share: true, contrast: false, calm: false, textSize: 1, spacing: 1,
+    level: 'standard', compare: false, focus: false, focusAt: 1, ladder: 0, sel: null, returnTo: null, flashPara: null,
+    step: { read: false, map: false, cards: false, quiz: false },
+    tipsSeen: true, tip: 0, soonOpen: false,
+    cards: { queue: null, at: 0, flipped: false, res: {}, again: {}, hist: [] },
+    quiz: { queue: null, at: 0, pick: null, tries: 0, state: 'answer', hint: false, first: {} },
+    review: { at: 0, pick: null, state: 'answer', flipped: false },
+    words: ['chlorophyll'], wordFilter: 'all', wordSearch: '',
+    map: { view: 'list', branch: null, open: ['root'], filter: 'all', test: false, shown: [], meanings: false, x: 26, y: 40, z: 1 },
+    chat: [], askStyle: 'simple', asking: false, quoted: null,
+    threads: [
+      { id: 't1', q: 'What does a leaf do at night?', status: 'answered', when: 'today', unread: true, about: 'p005',
+        reply: 'There is no sunlight at night, so the leaf does not make food. In the next class we will see this with an experiment.' },
+      { id: 't2', q: 'How far is the leaf from the root?', status: 'sent', when: 'yesterday', about: 'p003' }
+    ],
+    player: { i: -1, playing: false, speed: 1, repeat: false, follow: true, sleep: 'Off' },
+    example: 1, listenQuiz: null
+  });
+
+  const S = fresh();
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const icon = (name, size = 22) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${window.ICONS[name] || window.ICONS.study}"/></svg>`;
+
+  // Chapter text: [[term-id|word]] becomes a tappable word.
+  const rich = text => esc(text).replace(/\[\[([a-z0-9-]+)\|([^\]]*)\]\]/g, (_, id, w) => `<button class="word" data-sheet="word:${id}">${w}</button>`);
+  const plain = text => text.replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, '$1');
+  // AI-written quiz text mentions internal ids such as "p002"; students never see them (plan B18).
+  const clean = t => t.replace(/अनुच्छेद p\d{3}( और p\d{3})?/g, 'पाठ के इस हिस्से');
+
+  const paras = () => CH.content.paragraphs;
+  const para = id => paras().find(p => p.id === id);
+  const sentences = () => paras().flatMap(p => p.sentences.map(s => ({ ...s, pid: p.id })));
+  const paraText = (id, level = 'standard') => para(id).sentences.map(s => plain(s[level])).join(' ');
+  const term = id => CH.glossary.terms.find(t => t.id === id);
+
+  // ---------- router: #screen:arg~sheet:arg ----------
+  let depth = (history.state && history.state.d) || 0;
+  const route = () => {
+    const [screen, sheet] = decodeURIComponent(location.hash.slice(1)).split('~');
+    const [name, arg] = (screen || 'home').split(':');
+    const [sn, sa] = (sheet || '').split(':');
+    return { name, arg, screen: screen || 'home', sheet: sn || null, sheetArg: sa };
+  };
+  const render = () => window.APP && window.APP.render();
+  const go = (to, replace) => {
+    if (replace) history.replaceState({ d: depth }, '', '#' + to);
+    else history.pushState({ d: ++depth }, '', '#' + to);
+    render();
+  };
+  const back = () => {
+    if (depth > 0) history.back();
+    else go(route().sheet ? route().screen : (route().name === 'home' ? 'home' : 'learn'), true);
+  };
+  // Only one sheet at a time: a second one replaces the first.
+  const openSheet = s => go(route().screen + '~' + s, !!route().sheet);
+  window.addEventListener('popstate', () => { depth = (history.state && history.state.d) || 0; render(); });
+
+  // ---------- audio: the recorded sentences from the chapter ----------
+  const player = new Audio();
+  const track = i => sentences()[i];
+  const play = i => {
+    const s = track(i);
+    if (!s) { S.player.playing = false; render(); return; }
+    S.player.i = i;
+    S.player.playing = true;
+    player.src = `audio/${s.id}.${S.lang === 'en' ? 'en' : 'standard'}.opus`;
+    player.playbackRate = S.player.speed;
+    player.play().catch(() => { S.player.playing = false; render(); });
+    render();
+  };
+  player.addEventListener('ended', () => {
+    if (S.player.repeat) play(S.player.i);
+    else if (S.player.i + 1 < sentences().length) play(S.player.i + 1);
+    else { S.player.playing = false; render(); }
+  });
+  const audio = {
+    play,
+    toggle() {
+      if (S.player.playing) { player.pause(); S.player.playing = false; render(); }
+      else if (S.player.i >= 0 && player.src && !player.ended) { player.play().catch(() => {}); S.player.playing = true; render(); }
+      else play(Math.max(0, S.player.i));
+    },
+    next() { play(Math.min(sentences().length - 1, S.player.i + 1)); },
+    prev() { play(Math.max(0, S.player.i - 1)); },
+    stop() { player.pause(); player.removeAttribute('src'); S.player.i = -1; S.player.playing = false; },
+    speed() { const o = [0.75, 1, 1.25, 1.5]; S.player.speed = o[(o.indexOf(S.player.speed) + 1) % o.length]; player.playbackRate = S.player.speed; render(); }
+  };
+
+  // ---------- chapter language ----------
+  const setLang = code => {
+    audio.stop();
+    S.lang = code;
+    if (!S.langs.includes(code)) S.langs.push(code);
+    if (code === 'en') S.ladder = 0;
+    S.sel = null;
+    window.setChapterLanguage(code);
+  };
+  // Marks text with the chapter language, for fonts, line height and screen readers.
+  const lang = { toString: () => `lang="${S.lang}"` };
+  const langName = () => window.LANGS.find(l => l.code === S.lang).native;
+  // The English name of a key word, when the chapter itself is not in English.
+  const enName = t => t.localized.toLowerCase() === t.en ? '' : t.en;
+
+  // ---------- layout pieces ----------
+  const btnIcon = (ic, label, attrs, extra = '') => `<button class="iconbtn" ${attrs} aria-label="${label}">${ic === 'Aa' ? '<span class="aa">Aa</span>' : icon(ic)}${extra}</button>`;
+  const more = sheetName => `<button class="iconbtn" data-sheet="${sheetName}" aria-label="More"><span style="font-size:22px;font-weight:700">⋮</span></button>`;
+  const top = (title, { actions = '', solo = true } = {}) =>
+    `<div class="top ${solo ? 'solo' : ''}">${btnIcon('back', 'Back', 'data-back')}<h1>${title}</h1>${actions}</div>`;
+  const unread = () => S.threads.filter(t => t.unread).length;
+  const tabs = active => `<nav class="tabs">${[['learn', 'study', 'Learn'], ['read', 'chapter', 'Read'], ['ask', 'ask', 'Ask']].map(([r, ic, l]) =>
+    `<button data-tab="${r}" ${active === r ? 'aria-current="page"' : ''}><span class="ic">${icon(ic)}</span>${l}${r === 'ask' && unread() ? `<span class="dotn">${unread()}</span>` : ''}</button>`).join('')}</nav>`;
+  const homeNav = active => `<nav class="tabs">${[['home', 'home', 'Home'], ['progress', 'progress', 'Progress'], ['settings', 'settings', 'Settings']].map(([r, ic, l]) =>
+    `<button data-tab="${r}" ${active === r ? 'aria-current="page"' : ''}><span class="ic">${icon(ic)}</span>${l}</button>`).join('')}</nav>`;
+  const practiceTop = (at, total, label = '') => `<div class="practice-top">${btnIcon('close', 'Close', 'data-back')}<div class="bar blue"><i style="width:${Math.round(at / total * 100)}%"></i></div><span>${label || `${Math.min(at + 1, total)} / ${total}`}</span></div>`;
+  const chev = icon('chevron-right', 18);
+  const item = (ic, title, sub, attrs, tone = 1, end = chev) =>
+    `<button class="item" ${attrs}>${ic ? `<span class="tile-ic" style="--t:var(--a${tone})">${icon(ic)}</span>` : ''}<span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${end}</button>`;
+  const toggle = (title, sub, on, act) =>
+    `<button class="item" role="switch" aria-checked="${on}" data-act="${act}"><span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"></span></button>`;
+  const seg = (options, value, act) => `<div class="seg">${options.map(([v, l]) => `<button aria-pressed="${String(v) === String(value)}" data-act="${act}" data-arg="${v}">${l}</button>`).join('')}</div>`;
+  const sheet = (title, body) => `<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="grab"></div><header><h2>${title}</h2>${btnIcon('close', 'Close', 'data-back')}</header><div class="in">${body}</div></div></div>`;
+  const fromChapter = (pid, label = 'From the chapter') => `<button class="link" data-sheet="source:${pid}">${icon('chapter', 18)} ${label}</button>`;
+  const mainBtn = (label, attrs, cls = '') => `<button class="btn block ${cls}" ${attrs}>${label}</button>`;
+
+  let toastTimer;
+  const toast = (msg, action) => {
+    const app = document.querySelector('.app');
+    app.querySelectorAll('.toast').forEach(t => t.remove());
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<span>${msg}</span>${action ? `<button data-act="${action[1]}">${action[0]}</button>` : ''}`;
+    app.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3200);
+  };
+
+  window.M = {
+    CH, S, fresh, setLang, lang, langName, enName, esc, icon, rich, plain, clean, paras, para, paraText, sentences, term, audio,
+    route, go, back, openSheet, render, top, tabs, homeNav, practiceTop, item, toggle, seg, sheet, btnIcon, more, fromChapter, mainBtn, toast, unread,
+    screens: {}, sheets: {}, acts: {}
+  };
+})();
