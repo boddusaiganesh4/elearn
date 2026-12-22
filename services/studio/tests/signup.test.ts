@@ -8,6 +8,7 @@ import * as registerRoute from "@/app/v1/auth/register/route";
 import * as startRoute from "@/app/v1/auth/oauth/[provider]/start/route";
 import * as callbackRoute from "@/app/v1/auth/oauth/[provider]/callback/route";
 import * as pendingRoute from "@/app/v1/auth/oauth/pending/route";
+import * as exchangeRoute from "@/app/v1/auth/oauth/exchange/route";
 import * as loginRoute from "@/app/v1/auth/login/route";
 import * as meRoute from "@/app/v1/me/route";
 import * as identityRoute from "@/app/v1/me/identities/[provider]/route";
@@ -204,6 +205,88 @@ describe("Google and Microsoft", () => {
     await account("gone@gmail.com", { disabledAt: new Date() });
     expect(where((await providerSignIn("google", { sub: "g-7", email: "pupil@gmail.com" })).back)).toContain("error=student");
     expect(where((await providerSignIn("google", { sub: "g-8", email: "gone@gmail.com" })).back)).toContain("error=disabled");
+  });
+});
+
+/** The learner app's round trip: start with a return address, the provider answers, the browser lands on the return address. */
+async function appSignIn(provider: "google" | "microsoft", claims: Record<string, unknown>, opts: { returnTo?: string; cancelled?: boolean } = {}) {
+  const returnTo = opts.returnTo ?? "app.elearn.learner://oauth";
+  const start = await call(startRoute.GET, web("GET", `/v1/auth/oauth/${provider}/start?client=app&return=${encodeURIComponent(returnTo)}`), { provider });
+  if (start.status !== 302 || !start.headers.get("location")!.startsWith("https://")) return { start, back: start, landed: new URL(start.headers.get("location") ?? "http://none.invalid") };
+  const to = new URL(start.headers.get("location")!);
+  const base = provider === "google" ? { iss: "https://accounts.google.com", aud: "g-client" } : { iss: "https://login.microsoftonline.com/tenant-1/v2.0", tid: "tenant-1", aud: "m-client" };
+  const payload = { ...base, exp: Math.floor(Date.now() / 1000) + 600, nonce: to.searchParams.get("nonce"), ...claims };
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.y` }), { status: 200 }));
+  const flowCookie = cookies(start).find((c) => c.startsWith("alp_oauth="))!;
+  const query = opts.cancelled ? `error=access_denied&state=${to.searchParams.get("state")}` : `code=abc&state=${to.searchParams.get("state")}`;
+  const back = await call(callbackRoute.GET, web("GET", `/v1/auth/oauth/${provider}/callback?${query}`, undefined, flowCookie), { provider });
+  vi.unstubAllGlobals();
+  return { start, back, landed: new URL(back.headers.get("location")!) };
+}
+const exchange = (code: string) => call(exchangeRoute.POST, request("POST", "/v1/auth/oauth/exchange", { code }, {}, false));
+
+describe("Google and Microsoft in the learner app", () => {
+  it("signs a student in with a one-time code, never with the session in the address", async () => {
+    const pupil = await account("asha@gmail.com", { role: "student", mustChangePassword: true });
+    const { landed, back } = await appSignIn("google", { sub: "g-10", email: pupil.email });
+    expect(back.headers.get("location")).toMatch(/^app\.elearn\.learner:\/\/oauth\?/);
+    expect(landed.searchParams.get("provider")).toBe("google");
+    expect(landed.searchParams.has("token")).toBe(false);
+    const code = landed.searchParams.get("code")!;
+    expect(code.length).toBeGreaterThan(20);
+
+    const signedIn = await exchange(code);
+    expect(signedIn.status, JSON.stringify(signedIn.body)).toBe(200);
+    expect(signedIn.body.user).toMatchObject({ id: pupil.id, role: "student", mustChangePassword: false });
+    const me = await call(meRoute.GET, request("GET", "/v1/me", undefined, { Authorization: `Bearer ${signedIn.body.token}` }, false));
+    expect(me.body.id).toBe(pupil.id);
+    // The teacher's temporary password stops working, and Google is now connected.
+    const row = (await db.select().from(users).where(eq(users.id, pupil.id)))[0];
+    expect(row.passwordHash).toBeNull();
+    expect(await db.select().from(identities)).toHaveLength(1);
+    // A code works once.
+    expect((await exchange(code)).status).toBe(422);
+    // The same person signs in again by their connected account.
+    const again = await appSignIn("google", { sub: "g-10", email: "anything@else.example" });
+    expect(again.landed.searchParams.get("code")).toBeTruthy();
+  });
+
+  it("only sends the browser back to the app, or to a learner address the studio trusts", async () => {
+    const refused = await appSignIn("google", { sub: "g-11", email: "x@gmail.com" }, { returnTo: "https://evil.example/steal" });
+    expect(refused.start.status).toBe(422);
+    const other = await appSignIn("google", { sub: "g-11", email: "x@gmail.com" }, { returnTo: "javascript:alert(1)" });
+    expect(other.start.status).toBe(422);
+    // The learner web app keeps its page after #, so the answer goes inside it.
+    await account("web.pupil@gmail.com", { role: "student" });
+    const web5105 = await appSignIn("google", { sub: "g-12", email: "web.pupil@gmail.com" }, { returnTo: "http://localhost:5105/#/oauth" });
+    expect(web5105.back.headers.get("location")).toMatch(/^http:\/\/localhost:5105\/#\/oauth\?provider=google&code=/);
+  });
+
+  it("comes back with an error the app can explain", async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    const off = await appSignIn("google", { sub: "g-13", email: "a@gmail.com" });
+    expect(off.start.headers.get("location")).toBe("app.elearn.learner://oauth?error=provider_off&provider=google");
+    process.env.GOOGLE_CLIENT_ID = "g-client";
+
+    await account("teacher@gmail.com"); // a teacher: the studio is for them
+    await account("gone@gmail.com", { role: "student", disabledAt: new Date() });
+    await account("unsure@greenwood.example", { role: "student" });
+    const errorOf = async (claims: Record<string, unknown>, opts = {}) => (await appSignIn("google", { sub: `g-${Math.random()}`, ...claims }, opts)).landed.searchParams.get("error");
+    expect(await errorOf({ email: "teacher@gmail.com" })).toBe("staff");
+    expect(await errorOf({ email: "gone@gmail.com" })).toBe("disabled");
+    expect(await errorOf({ email: "stranger@gmail.com" })).toBe("no_account");
+    expect(await errorOf({ email: "unsure@greenwood.example", email_verified: true })).toBe("link_first");
+    expect(await errorOf({ email: "a@gmail.com", aud: "someone-else" })).toBe("failed");
+    expect(await errorOf({ email: "a@gmail.com" }, { cancelled: true })).toBe("cancelled");
+    expect(await db.select().from(identities)).toHaveLength(0);
+  });
+
+  it("refuses a made-up, empty or expired code, and a code for an account that is no longer a student", async () => {
+    for (const code of ["", "not-a-code", 42 as unknown as string]) expect((await exchange(code)).status).toBe(422);
+    const pupil = await account("late@gmail.com", { role: "student" });
+    const { landed } = await appSignIn("google", { sub: "g-14", email: pupil.email });
+    await db.update(users).set({ disabledAt: new Date() }).where(eq(users.id, pupil.id));
+    expect((await exchange(landed.searchParams.get("code")!)).status).toBe(422);
   });
 });
 

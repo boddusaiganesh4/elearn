@@ -10,12 +10,13 @@ import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
 import { Home } from "./routes/Home";
-import { ChoosePassword, Login, NoClass, Reset } from "./routes/Login";
+import { ChoosePassword, Login, NoClass, OAuthReturn, Reset } from "./routes/Login";
 import { Privacy } from "./routes/Privacy";
 import { Progress } from "./routes/Progress";
 import { Review } from "./routes/Review";
 import { Settings } from "./routes/Settings";
 import { AppProvider, useApp } from "./state/app";
+import { useReplies } from "./state/replies";
 import { go, useRoute } from "./state/router";
 
 function applyPrefs(profile: Profile): void {
@@ -37,6 +38,7 @@ function Shell() {
   const signedIn = !!account && !app.profile.sessionExpired;
   const joined = signedIn && !account.mustChangePassword && !!app.profile.activeClassCode;
   const offerFingerprint = useFingerprintOffer();
+  const replies = useReplies();
 
   useEffect(() => {
     applyPrefs(app.profile);
@@ -60,9 +62,13 @@ function Shell() {
     mainRef.current?.focus();
   }, [route.name, route.chapterId]);
 
-  const open = route.name === "privacy" || route.name === "reset";
+  const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
+  // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
+  const bare = (!signedIn && !open) || route.name === "oauth";
   const view = route.name === "reset" ? (
     <Reset token={route.token} />
+  ) : route.name === "oauth" ? (
+    <OAuthReturn query={route.query} />
   ) : !signedIn && !open ? (
     <Login />
   ) : signedIn && account.mustChangePassword && !open ? (
@@ -98,6 +104,7 @@ function Shell() {
       <a href="#main" className="skip" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
         {t("nav.skip")}
       </a>
+      {!bare && (
       <header className="topbar">
         {joined && route.name === "chapter" && !route.tool && <button type="button" className="icon-btn ghost back-btn" onClick={() => go("/")} aria-label={t("nav.home")}><Icon name="back" /></button>}
         <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></button>
@@ -110,7 +117,14 @@ function Shell() {
         <span className={`net ${app.online ? "on" : "off"}`} role="status">
           {app.online ? t("net.online") : `● ${t("net.offline")}`}
         </span>
+        {joined && (
+          <button type="button" className="icon-btn ghost bell" onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
+            <Icon name="bell" size={22} />
+            {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
+          </button>
+        )}
       </header>
+      )}
       {app.swWaiting && (
         <div className="banner" role="status">
           {t("sw.update")}{" "}

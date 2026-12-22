@@ -45,11 +45,26 @@ async function fail(res: Response): Promise<AccountError> {
   return new AccountError(res.status, body.detail ?? body.title ?? `HTTP ${res.status}`, fields);
 }
 
+type SignedIn = { token: string; expiresAt: string; user: { id: string; email: string; name: string; role: string; mustChangePassword: boolean } };
+const accountFrom = (body: SignedIn): Account => ({ token: body.token, expiresAt: body.expiresAt, userId: body.user.id, email: body.user.email, name: body.user.name, role: body.user.role, mustChangePassword: body.user.mustChangePassword });
+
 export async function login(email: string, password: string): Promise<Account> {
   const res = await request(`${EVENTS_URL}/v1/auth/login`, json({ email, password }));
   if (!res.ok) throw await fail(res);
-  const body = (await res.json()) as { token: string; expiresAt: string; user: { id: string; email: string; name: string; role: string; mustChangePassword: boolean } };
-  return { token: body.token, expiresAt: body.expiresAt, userId: body.user.id, email: body.user.email, name: body.user.name, role: body.user.role, mustChangePassword: body.user.mustChangePassword };
+  return accountFrom((await res.json()) as SignedIn);
+}
+
+export type Provider = "google" | "microsoft";
+
+/** The page that sends the browser to Google or Microsoft and then back to `returnTo` with a one-time code (or an error). */
+export const oauthStartUrl = (provider: Provider, returnTo: string): string =>
+  `${EVENTS_URL}/v1/auth/oauth/${provider}/start?client=app&return=${encodeURIComponent(returnTo)}`;
+
+/** Swaps the one-time code from a Google or Microsoft sign-in for the app's session. */
+export async function exchangeOAuthCode(code: string): Promise<Account> {
+  const res = await request(`${EVENTS_URL}/v1/auth/oauth/exchange`, json({ code }));
+  if (!res.ok) throw await fail(res);
+  return accountFrom((await res.json()) as SignedIn);
 }
 
 export async function myClasses(token: string): Promise<MyClass[]> {

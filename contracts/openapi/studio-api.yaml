@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.14.0
+  version: 2.15.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -1056,13 +1056,16 @@ paths:
     parameters:
       - { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
       - { name: intent, in: query, required: false, schema: { type: string, enum: [signin, link] } }
+      - { name: client, in: query, required: false, schema: { type: string, enum: [web, app] }, description: 'app: the learner app is signing a student in (see /v1/auth/oauth/exchange).' }
+      - { name: return, in: query, required: false, schema: { type: string }, description: 'With client=app: where the browser is sent back. Only the app scheme app.elearn.learner:// or a learner address the studio trusts (LEARNER_ORIGIN, CORS_ORIGINS); anything else is a 422.' }
     get:
       tags: [accounts]
       operationId: startOAuth
       security: []
       summary: >-
         A page load, not an API call: redirects to the provider (OpenID Connect code flow with PKCE, state and nonce).
-        intent=link connects the account to the signed-in person. A provider without keys redirects back with ?error=provider_off.
+        intent=link connects the account to the signed-in person. A provider without keys redirects back with ?error=provider_off
+        (to the return address when client=app).
       responses:
         '302': { description: 'To the provider, or back with an error' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -1081,6 +1084,33 @@ paths:
         email only when the provider is authoritative for it (Gmail or Google Workspace; Microsoft with xms_edov).
       responses:
         '302': { description: To a studio page }
+  /v1/auth/oauth/exchange:
+    post:
+      tags: [accounts]
+      operationId: exchangeOAuthCode
+      security: []
+      summary: >-
+        The learner app swaps the one-time code it was sent back with (client=app) for its session. The answer is the same as
+        POST /v1/auth/login for the app. A code works once, for two minutes, and only for an active student.
+        The browser is sent back to the return address as ?provider=...&code=... or ?provider=...&error=provider_off|cancelled|failed|link_first|disabled|staff|no_account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /v1/auth/oauth/pending:
     get:
       tags: [accounts]

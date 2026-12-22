@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
-export type RouteName = "home" | "login" | "reset" | "chapter" | "settings" | "privacy" | "progress" | "review";
+export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review";
 export type ChapterTab = "read" | "ask" | "study";
 export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons"] as const;
 export type StudyTool = (typeof TOOLS)[number];
@@ -24,6 +24,8 @@ export interface Route {
   chapterId?: string;
   /** Password-reset token from an emailed link (#/reset?token=…). */
   token?: string;
+  /** The way back from Google or Microsoft on the web (#/oauth?code=… or ?error=…). */
+  query?: string;
   tab?: ChapterTab;
   tool?: StudyTool;
   section?: SettingsSection;
@@ -55,6 +57,8 @@ export function parseHash(hash: string): Route {
       const token = q.get("token") ?? "";
       return { name: "reset", token: /^[A-Za-z0-9_-]{20,200}$/.test(token) ? token : undefined };
     }
+    case "oauth":
+      return { name: "oauth", query };
     case "settings": {
       const s = parts[1] as SettingsSection | undefined;
       return { name: "settings", section: s && SETTINGS_SECTIONS.includes(s) ? s : undefined };

@@ -2,6 +2,14 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.15.0 (2026-12-21), "Continue with Google / Microsoft" for students in the learner app (studio-api.yaml)
+
+Additive.
+
+- `GET /v1/auth/oauth/{provider}/start` takes `client=app` and `return=<address>`. The browser is sent back to that address (only the app scheme `app.elearn.learner://` or a learner address the studio already trusts; anything else is a 422) with `?provider=...&code=...`, or `?provider=...&error=...` (`provider_off`, `cancelled`, `failed`, `link_first`, `disabled`, `staff`, `no_account`).
+- `POST /v1/auth/oauth/exchange`: the app swaps that one-time code (works once, two minutes) for its session, in the shape of `POST /v1/auth/login` for the app. The session itself is never put in an address.
+- Only students sign in this way and nobody makes an account this way: the teacher adds the student first. An existing student is matched by email only when the provider vouches for it (Gmail, Google Workspace, Microsoft with `xms_edov`); the teacher's temporary password then stops working.
+
 ## Studio API 2.14.0 and Registry API 1.2.0 (2026-12-21), delete a class or a chapter (studio-api.yaml, registry.yaml)
 
 Additive.

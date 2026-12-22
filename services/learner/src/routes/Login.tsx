@@ -1,13 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import brand from "@brand";
 import { BrandMark, Icon } from "../components/Icon";
-import { AccountError, forgotPassword, passwordMinLength, resetPassword } from "../api/account";
+import { GoogleLogo, MicrosoftLogo } from "../components/ProviderLogos";
+import { AccountError, exchangeOAuthCode, forgotPassword, passwordMinLength, resetPassword, type Provider } from "../api/account";
 import { NetworkError } from "../api/http";
 import { t } from "../i18n";
+import { parseAnswer, startProviderSignIn } from "../lib/oauth";
 import { useApp } from "../state/app";
-import { go } from "../state/hooks";
+import { go, navigate } from "../state/hooks";
+
+/** Google or Microsoft did not sign the person in; `code` is what the studio said (provider_off, cancelled, failed, link_first, disabled, staff, no_account). */
+class OAuthProblem extends Error {
+  constructor(readonly code: string, readonly provider: string) {
+    super(code);
+  }
+}
+const OAUTH_CODES = ["provider_off", "cancelled", "failed", "link_first", "disabled", "staff", "no_account"];
+const PROVIDER_NAME: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
 
 function messageOf(e: unknown): string {
+  if (e instanceof OAuthProblem) return t(`oauth.${OAUTH_CODES.includes(e.code) ? e.code : "failed"}`, { provider: PROVIDER_NAME[e.provider] ?? "" });
   if (e instanceof NetworkError) return t("login.offline");
   if (e instanceof AccountError) {
     if (e.status === 401) return t("login.wrong");
@@ -17,18 +29,58 @@ function messageOf(e: unknown): string {
   return t("login.failed");
 }
 
-function LanguagePick() {
+/** The top row of the sign-in screens: whether the phone is online, and the app language. */
+function AuthTop() {
   const app = useApp();
   return (
-    <fieldset className="lang-pick">
-      <legend>{t("join.language")}</legend>
-      {(["en", "hi"] as const).map((l) => (
-        <label key={l} className="option">
-          <input type="radio" name="uilang" checked={app.profile.uiLang === l} onChange={() => void app.patchProfile({ uiLang: l })} />
-          <span lang={l}>{l === "en" ? "English" : "हिन्दी"}</span>
-        </label>
-      ))}
-    </fieldset>
+    <div className="login-top">
+      <span className={`net ${app.online ? "on" : "off"}`} role="status">{app.online ? t("net.online") : `● ${t("net.offline")}`}</span>
+      <div className="lang-seg" role="group" aria-label={t("join.language")}>
+        {(["en", "hi"] as const).map((l) => (
+          <button key={l} type="button" lang={l} aria-pressed={app.profile.uiLang === l} onClick={() => void app.patchProfile({ uiLang: l })}>
+            {l === "en" ? "English" : "हिन्दी"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Where the web page lands after Google or Microsoft (#/oauth?...): swaps the one-time code for the session, or says what went wrong. */
+export function OAuthReturn({ query }: { query?: string }) {
+  const app = useApp();
+  const [error, setError] = useState("");
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (done.current === (query ?? "")) return;
+    done.current = query ?? "";
+    const provider = new URLSearchParams(query ?? "").get("provider") ?? "";
+    void (async () => {
+      try {
+        const answer = parseAnswer(query ?? "");
+        if (!answer.ok) throw new OAuthProblem(answer.error, provider);
+        await app.signInWith(await exchangeOAuthCode(answer.code));
+        navigate("/", { replace: true });
+      } catch (e) {
+        setError(messageOf(e));
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  return (
+    <div className="login-screen">
+      <AuthTop />
+      <div className="login-main">
+        {error ? (
+          <>
+            <p role="alert" className="error-text">{error}</p>
+            <button type="button" className="btn" onClick={() => navigate("/login", { replace: true })}>{t("login.back")}</button>
+          </>
+        ) : (
+          <p role="status">{t("login.working")}</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -56,7 +108,9 @@ export function Login() {
 
   if (mode !== "signin") {
     return (
-      <div className="join pad">
+      <div className="login-screen">
+        <AuthTop />
+        <div className="login-main forgot">
         <h1>{t("login.forgot_title")}</h1>
         {mode === "sent" ? (
           <div className="card">
@@ -73,49 +127,69 @@ export function Login() {
             <button type="button" className="link-btn" onClick={() => { setMode("signin"); setError(""); }}>{t("login.back")}</button>
           </form>
         )}
+        </div>
       </div>
     );
   }
 
+  /** Continue with Google or Microsoft. On Android a browser tab opens and the app is reopened with the answer. */
+  const withProvider = (provider: Provider) =>
+    run(async () => {
+      const answer = await startProviderSignIn(provider);
+      if (answer === "left") return; // the web page itself went to the provider; it comes back to #/oauth
+      if (!answer.ok) throw new OAuthProblem(answer.error, provider);
+      await app.signInWith(await exchangeOAuthCode(answer.code));
+    });
+
   return (
-    <div className="join auth pad">
-      <div className="auth-hero">
-        <span className="auth-logo" aria-hidden="true"><BrandMark /></span>
-        <h1>{brand.name}</h1>
-        <p className="muted">{brand.tagline}</p>
-      </div>
-      {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
-      <form className="card auth-card" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
-        <span className="auth-strip" aria-hidden="true" />
-        <div className="auth-body">
+    <div className="login-screen">
+      <AuthTop />
+      <div className="login-main">
+        <div className="login-brand">
+          <span className="brand-tile" aria-hidden="true"><BrandMark size={34} /></span>
+          <strong>{brand.name}</strong>
+          <em className="ai-badge" aria-hidden="true">{brand.badge}</em>
           <span className="eyebrow">{t("login.eyebrow")}</span>
-          <h2 className="auth-title">{t("login.welcome")}</h2>
-          <p className="muted">{t("login.welcome_help")}</p>
+        </div>
+        <h1 className="login-title">{t("login.welcome")}</h1>
+        <p className="muted login-sub">{t("login.welcome_help")}</p>
+        {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
+        <form className="login-form" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
           <label htmlFor="le">{t("login.email")}</label>
           <div className="field">
-            <Icon name="mail" size={18} />
-            <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Icon name="mail" size={20} />
+            <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("login.email_ph")} value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
-          <label htmlFor="lp">{t("login.password")}</label>
+          <div className="label-row">
+            <label htmlFor="lp">{t("login.password")}</label>
+            <button type="button" className="link-btn plain" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
+          </div>
           <div className="field">
-            <Icon name="lock" size={18} />
+            <Icon name="lock" size={20} />
             <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
             <button type="button" className="field-toggle" aria-label={show ? t("login.hide") : t("login.show")} aria-pressed={show} onClick={() => setShow((v) => !v)}>
-              <Icon name={show ? "eye-off" : "eye"} size={18} />
+              <Icon name={show ? "eye-off" : "eye"} size={20} />
             </button>
           </div>
           {error && <p id="login-err" role="alert" className="error-text">{error}</p>}
-          <p className="muted small">{t("login.help")}</p>
-          <button type="submit" className="btn" disabled={busy || !email.trim() || !password}>
-            {busy ? t("common.loading") : <>{t("login.button")} <Icon name="arrow" size={18} /></>}
+          <button type="submit" className="btn login-cta" disabled={busy || !email.trim() || !password}>
+            {busy ? t("common.loading") : <>{t("login.button")} <Icon name="arrow" size={20} /></>}
           </button>
-          <button type="button" className="link-btn" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
-        </div>
-      </form>
-      <div className="auth-foot">
-        <LanguagePick />
-        <button type="button" className="link-btn" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+        </form>
+        <div className="or-rule" role="separator"><span>{t("login.or")}</span></div>
+        <button type="button" className="provider-btn google" disabled={busy} onClick={() => void withProvider("google")}>
+          <GoogleLogo /> {t("login.google")}
+        </button>
+        <button type="button" className="provider-btn microsoft" disabled={busy} onClick={() => void withProvider("microsoft")}>
+          <MicrosoftLogo /> {t("login.microsoft")}
+        </button>
+        <p className="login-help"><Icon name="key" size={20} /> <span>{t("login.help")}</span></p>
       </div>
+      <footer className="login-foot">
+        <span>{brand.tagline}</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" className="link-btn plain" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+      </footer>
     </div>
   );
 }

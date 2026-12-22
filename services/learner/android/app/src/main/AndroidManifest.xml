@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- "Continue with Google / Microsoft": the studio sends the browser back to app.elearn.learner://oauth?code=... and this opens the app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="app.elearn.learner" android:host="oauth" />
+            </intent-filter>
+
         </activity>
 
         <provider

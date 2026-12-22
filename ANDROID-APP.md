@@ -91,7 +91,7 @@ Ticked items were checked by hand on a real phone on 2026-12-21. Unticked ones a
 
 - [x] Sign in with password; the fingerprint offer appears once; the Settings switch turns it on. ("Not now" being remembered is not checked.)
 - [x] Turn on: the app keeps working. Close the app fully, reopen: the system prompt appears by itself; a touch opens the app. (The classes list showing after unlock was seen; offline unlock was not tried.)
-- [ ] The offer dialog's own **Use fingerprint** button: on the phone, tapping it closed the dialog but did **not** turn the feature on (the Settings switch did). Not investigated yet; look at `useFingerprintOffer` and `enableFingerprint` in `src/components/Fingerprint.tsx` and `src/state/app.tsx`.
+- [x] The offer dialog's own **Use fingerprint** button. On the very first run it closed the dialog without turning the feature on; that was not reproduced. Re-tested twice on the same phone after erasing the app's data: once after a plain sign-in and once after signing in with a temporary password and choosing a new one. Both times the dialog stayed while the key was saved (0.3 s to 2 s), the Settings switch was on afterwards, and the "Share your progress?" dialog followed. If it happens again, run `adb logcat -c`, tap the button, and look for `methodName: setData` in `adb logcat -d`.
 - [ ] Wrong finger or Cancel: message shown, "Use fingerprint" retries, nothing is reachable behind the lock screen (check the top bar and nav are hidden).
 - [ ] "Use email and password instead": Login page with the "signed out, your chapters are still on this phone" banner; downloaded chapters are still there after signing in again.
 - [ ] Background the app for over 2 minutes (change `LOCK_AFTER_MS` to a few seconds while testing): lock screen returns. Under 2 minutes: it does not.
@@ -177,3 +177,24 @@ adb reverse tcp:8102 tcp:8102 && adb reverse tcp:8103 tcp:8103 && adb reverse tc
 `adb reverse` makes `localhost:8102` on the phone reach the laptop, and the app's default addresses are already `http://localhost:8102`, `:8103` and `:8104`, so no `VITE_` variables are needed. The test student is `phone.test@school.example` in class `V2NUAU` (local studio only). Rebuild without `CAP_DEV=1` before sharing an APK.
 
 If the app is closed, the fingerprint lock shows on the next open and needs a finger on the sensor. Turning the Settings switch off while testing avoids that, and turning it on again needs no prompt.
+
+## 12. The two mockups (sign-in and Home) and "Continue with Google / Microsoft"
+
+The sign-in and Home screens now follow the two reference mockups: deep navy in dark mode, a vivid blue call to action, and these parts.
+
+- **Sign-in:** online status on the left and an English / हिन्दी switch on the right, the logo with the AI and STUDENTS badges, "Welcome back", email and password with icons and a show/hide eye, "Forgot password?" beside the password label, then "or", **Continue with Google**, **Continue with Microsoft**, the help line with a key icon, and "The AI Classroom Platform · Privacy" at the bottom. The app bar is not shown on this screen. Code: `src/routes/Login.tsx`, `src/components/ProviderLogos.tsx`.
+- **Home:** app bar with a bell (red count when a teacher reply is waiting; it opens the Ask tab), a class header with a round subject icon, one line of facts and a **Code: V2NUAU** pill that copies the code, an **Up next** card (chapter, its title in the class language, "Chapter 1 · 64% completed", a progress bar, Continue), **Review** and **Teacher reply** tiles, numbered chapter cards (the class-language title under the English one, **Open chapter**, **Audio (4 KB)**, **Share chapter**, **Download**), and a dashed import card. Code: `src/routes/Home.tsx`, `src/state/replies.ts`. The "64% completed" is how far the last-read paragraph is through the chapter.
+
+### How the Google and Microsoft buttons work
+
+The studio does the sign-in with the provider, so no provider key is ever in the app. This is new (contracts 2.15.0): `GET /v1/auth/oauth/{provider}/start?client=app&return=...` and `POST /v1/auth/oauth/exchange`.
+
+1. The app opens a browser tab (Android Custom Tab, `@capacitor/browser`) at the studio's start address with `return=app.elearn.learner://oauth`. On the web, the page itself goes there and comes back to `#/oauth`.
+2. The studio sends the browser to Google or Microsoft, checks the answer, and sends the browser back to the app with a **one-time code** (works once, for two minutes). The session itself is never put in an address.
+3. The manifest's intent filter opens the app from `app.elearn.learner://oauth`; the app swaps the code for its session (`POST /v1/auth/oauth/exchange`) and carries on as after a password sign-in.
+
+Rules: only students sign in this way (teachers use the studio) and nobody makes an account this way: the teacher adds the student first. A student is matched by email only when the provider vouches for the address (Gmail, a Google Workspace domain, or Microsoft with domain-owner proof); the temporary password the teacher chose then stops working. Errors come back to the app as `?error=provider_off | cancelled | failed | link_first | disabled | staff | no_account` and are shown in plain words.
+
+**It needs the school's own keys to do anything real.** Without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or the Microsoft pair) in the studio's `.env`, the buttons answer "Google sign-in is not set up on this server yet". Set them up as described in `services/studio/.env.example`: the redirect address to register is the studio's own, `http://localhost:8102/v1/auth/oauth/google/callback` locally (the same one the teachers' sign-in uses).
+
+Checked: the studio side with tests (including a round trip with the provider's answer stubbed), and the app side in the browser tests (the "not set up" message and a successful sign-in with the studio's answers stubbed). **Not checked on a phone yet:** the browser tab opening and the app being reopened from the address. That needs the phone connected again.

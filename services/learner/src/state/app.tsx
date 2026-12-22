@@ -4,7 +4,7 @@ import { setLang, t } from "../i18n";
 import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } from "../lib/biometric";
 import { holdToken, tokenOf } from "./session";
 import type { ClassChapter } from "../lib/types";
-import { AccountError, changePassword, login, logout, myClasses } from "../api/account";
+import { AccountError, changePassword, login, logout, myClasses, type Account } from "../api/account";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
 import { syncNow } from "../sync/outbox";
@@ -35,6 +35,8 @@ interface AppCtx {
   patchProfile: (patch: Partial<Profile>) => Promise<void>;
   /** Email and password sign-in; then the student's classes are installed. */
   signIn: (email: string, password: string) => Promise<void>;
+  /** Finishes a sign-in the server already accepted (Google or Microsoft). */
+  signInWith: (account: Account) => Promise<void>;
   /** Replaces a temporary password (or changes the password from Settings). */
   setPassword: (current: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -204,8 +206,8 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     }
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const account = await login(email, password);
+  /** Everything after the server has said yes: password sign-in and "Continue with Google / Microsoft" both end here. */
+  const signInWith = useCallback(async (account: Account) => {
     const before = (await db.profile.get(1))?.account;
     // Another student on this phone: their classes are not this student's.
     if (before && before.userId !== account.userId) {
@@ -219,6 +221,8 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     setUnlocked(true);
     await syncClasses();
   }, [syncClasses]);
+
+  const signIn = useCallback(async (email: string, password: string) => signInWith(await login(email, password)), [signInWith]);
 
   const setPassword = useCallback(async (current: string, password: string) => {
     const account = (await db.profile.get(1))?.account;
@@ -323,6 +327,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       say: setStatus,
       patchProfile,
       signIn,
+      signInWith,
       setPassword,
       signOut,
       locked: !!profile.fingerprint && !!profile.account && !profile.sessionExpired && !unlocked,
@@ -342,7 +347,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
+    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

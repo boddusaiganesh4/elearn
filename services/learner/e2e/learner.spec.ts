@@ -30,13 +30,13 @@ async function install(page: Page, audio = false): Promise<void> {
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByText("Ready offline")).toBeVisible({ timeout: 20000 });
   if (audio) {
-    await page.getByRole("button", { name: /Download audio/ }).click();
-    await expect(page.getByRole("button", { name: /Download audio/ })).toBeHidden({ timeout: 20000 });
+    await page.getByRole("button", { name: /^Audio \(/ }).click();
+    await expect(page.getByRole("button", { name: /^Audio \(/ })).toBeHidden({ timeout: 20000 });
   }
 }
 
 async function openChapter(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("button", { name: /^Open chapter/ }).click();
   await expect(page.locator("#para-p003")).toBeVisible();
 }
 
@@ -207,7 +207,7 @@ test("offline question without a stored answer shows chapter parts and can be sa
 test("export, delete, import verifies; a tampered file is rejected", async ({ page }) => {
   await join(page);
   await install(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Share chapter file" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Share chapter" }).click()]);
   const path = await download.path();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Storage", exact: true }).click();
@@ -219,7 +219,7 @@ test("export, delete, import verifies; a tampered file is rejected", async ({ pa
   await expect(page.getByText("could not be checked")).toBeVisible();
   await page.locator("#import-file").setInputFiles(path);
   await expect(page.getByText("Installed How plants make food.")).toBeVisible();
-  await page.getByRole("button", { name: "Open", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Open chapter/ }).first().click();
   await expect(page.locator("#para-p003")).toBeVisible();
 });
 
@@ -418,7 +418,7 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
   await page.setViewportSize({ width: 390, height: 800 });
   await join(page);
   await install(page);
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("button", { name: /^Open chapter/ }).click();
   await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map?node=place"));
   await expect(page.locator(".node-detail.sheet")).toBeVisible();
   await expect(page.locator(".node-detail.sheet")).toContainText("कहाँ होता है");
@@ -534,6 +534,32 @@ test("settings on a phone: a list with current values, one page per group, and b
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
 });
 
+test("Continue with Google: a server without keys says so, and a good answer signs the student in", async ({ page }) => {
+  await page.goto("/");
+  // The studio sends the browser back to the app: first with an error, then with a one-time code.
+  let answer = "error=provider_off&provider=google";
+  await page.route("**/v1/auth/oauth/google/start**", (route) => route.fulfill({ status: 302, headers: { location: `http://localhost:5105/#/oauth?provider=google&${answer}` } }));
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("alert")).toContainText("Google sign-in is not set up on this server yet");
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
+
+  // The exchange: the studio's answer for this student, as POST /v1/auth/login would give it.
+  const signedIn = JSON.stringify(await (await page.request.post("http://localhost:8102/v1/auth/login", { data: STUDENT })).json());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  let exchanged = "";
+  await page.route("**/v1/auth/oauth/exchange", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    exchanged = route.request().postData() ?? "";
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: signedIn });
+  });
+  answer = "code=abcdefghijklmnopqrstuvwxyz0123";
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
+  await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
+  expect(JSON.parse(exchanged)).toEqual({ code: "abcdefghijklmnopqrstuvwxyz0123" });
+});
+
 test("sign-in: a wrong password is refused, a temporary password must be replaced, no class says so", async ({ page }) => {
   await page.goto("/");
   await signIn(page, STUDENT.email, "not my password at all");
@@ -557,7 +583,7 @@ test("sign-in: a wrong password is refused, a temporary password must be replace
 
 test("forgot password: the request never says whether the account exists, and the emailed link sets a new password", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Forgot your password?" }).click();
+  await page.getByRole("button", { name: "Forgot password?" }).click();
   await page.getByLabel("Email address").fill("forgot@school.example");
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByText(/If an account uses that email address/)).toBeVisible();
@@ -578,6 +604,12 @@ test("forgot password: the request never says whether the account exists, and th
 test("brand name comes from brand.json", async ({ page }) => {
   const brand = JSON.parse(readFileSync("../../contracts/brand.json", "utf-8")) as { name: string; badge: string };
   await page.goto("/");
+  // The sign-in screen shows the name and the badge in its own header.
+  await expect(page.locator(".login-brand strong")).toHaveText(brand.name);
+  await expect(page.locator(".login-brand .ai-badge")).toHaveText(brand.badge);
+  // Once signed in, the app bar carries the same name.
+  await signIn(page);
+  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await expect(page.locator(".brand")).toHaveText(brand.name + brand.badge);
   await expect(page.locator(".brand")).toHaveAccessibleName(brand.name);
 });

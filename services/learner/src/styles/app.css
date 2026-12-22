@@ -588,6 +588,122 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .auth-title { font-size: 1.5rem; }
 .join.auth { padding-bottom: calc(var(--sp-4) + var(--safe-bottom)); }
 
+/* ====================== Look of the mockups: deep navy in dark mode, a vivid blue call to action ====================== */
+:root { --cta: var(--primary); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0a0e1b; --surface: #101729; --subtle: #162036; --border: #243049; --text: #e8ecf6; --text2: #aab4c8; --cta: #2f6bf2; --tint: color-mix(in srgb, #2f6bf2 10%, #101729); }
+  :root:not([data-contrast="high"]) .btn:not(.ghost):not(.danger-btn):not(.rating) { background: var(--cta); border-color: var(--cta); color: #fff; }
+  :root:not([data-contrast="high"]) .btn.ghost { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+}
+.btn.wide { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; }
+.btn.pill { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.btn .icon { vertical-align: middle; }
+
+/* Sign-in */
+body:has(.login-screen) { background: radial-gradient(120% 45% at 50% 0%, color-mix(in srgb, var(--cta) 16%, transparent), transparent 70%), var(--bg) fixed; }
+.login-screen { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; padding: calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 14px); }
+.login-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.login-top .net { margin: 0; }
+.login-main.forgot { justify-content: flex-start; padding-top: 24px; }
+.login-main.forgot > .card { margin-top: 8px; }
+/* Phones: the whole screen, footer included (as in the mockup), on a screen with tall system bars */
+@media (max-height: 1010px) {
+  body .login-screen { padding-top: calc(var(--safe-top) + 4px); }
+  body .login-screen .login-top .net, body .login-screen .lang-seg button { min-height: 34px; }
+  body .login-screen .lang-seg { padding: 3px; }
+  body .login-screen .login-main { padding-block: 4px; }
+  body .login-screen .login-brand { margin-bottom: 10px; gap: 10px; }
+  body .login-screen .brand-tile { width: 52px; height: 52px; border-radius: 16px; }
+  body .login-screen .login-brand strong { font-size: 1.6rem; }
+  body .login-screen .login-title { font-size: 1.7rem; margin: 0; }
+  body .login-screen .login-sub { margin-bottom: 8px; }
+  body .login-screen .login-form { gap: 4px; }
+  body .login-screen .login-form .field input { min-height: 46px; }
+  body .login-screen .login-cta { min-height: 48px; margin-top: 6px; }
+  body .login-screen .or-rule { margin: 10px 0; }
+  body .login-screen .provider-btn { min-height: 48px; margin-bottom: 8px; }
+  body .login-screen .login-help { font-size: 0.82rem; margin-top: 2px; }
+  body .login-screen .login-foot { padding-top: 6px; font-size: 0.82rem; }
+}
+/* One phone screen, footer included (as in the mockup) */
+.login-main { padding-block: 8px; }
+.login-brand { margin-bottom: 16px; }
+.brand-tile { width: 64px; height: 64px; border-radius: 19px; }
+.login-title { font-size: 1.9rem; }
+.login-sub { margin-bottom: 14px; }
+.login-form .field input { min-height: 50px; }
+.label-row { margin-top: 4px; }
+.login-cta { min-height: 52px; margin-top: 8px; }
+.or-rule { margin: 14px 0; }
+.provider-btn { min-height: 52px; margin-bottom: 10px; }
+.login-help { font-size: 0.88rem; margin-top: 6px; }
+@media (prefers-color-scheme: dark) { :root:not([data-contrast="high"]) .link-btn.plain { color: #6ea8ff; } }
+.class-hero { align-items: flex-start; }
+.class-hero h1 { font-size: 1.3rem; }
+.chapter-card .more-menu .btn { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 10px; font-size: 0.95rem; }
+.lang-seg { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+.lang-seg button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--text2); font-weight: 600; cursor: pointer; }
+.lang-seg button[aria-pressed="true"] { background: var(--subtle); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.login-main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-block: 20px; }
+.login-brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 26px; }
+.brand-tile { display: grid; place-items: center; flex: none; width: 76px; height: 76px; border-radius: 22px; background: linear-gradient(145deg, #1d4bd8, #0b2f8f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 28px rgba(47, 107, 242, 0.35); }
+.login-brand strong { font-size: 1.9rem; letter-spacing: -0.01em; }
+.login-title { font-size: 2.1rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+.login-sub { margin: 0 0 22px; }
+.login-form { display: grid; gap: 8px; }
+.login-form label { color: var(--text2); font-weight: 500; }
+.label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.link-btn.plain { text-decoration: none; padding: 0 2px; font-weight: 500; }
+.login-form .field input { background: var(--surface); }
+.login-cta { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-top: 12px; border-radius: 14px; font-size: 1.1rem; background: var(--cta); border-color: var(--cta); color: #fff; }
+:root:not([data-contrast="high"]) .login-cta { color: #fff; }
+.login-cta:disabled { background: color-mix(in srgb, var(--cta) 45%, var(--surface)); border-color: transparent; }
+.or-rule { display: flex; align-items: center; gap: 14px; margin: 22px 0; color: var(--text2); }
+.or-rule::before, .or-rule::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.provider-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 56px; margin-bottom: 14px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.provider-btn.google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
+.provider-btn.microsoft { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.provider-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.login-help { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0 0; color: var(--text2); font-size: 0.95rem; line-height: 1.45; }
+.login-help .icon { flex: none; margin-top: 2px; }
+.login-foot { display: flex; justify-content: center; align-items: baseline; gap: 8px; color: var(--text2); font-size: 0.9rem; padding-top: 12px; }
+.login-main > .banner { border-radius: 12px; margin-bottom: 12px; }
+
+/* Top bar bell */
+.bell { position: relative; }
+.bell-dot { position: absolute; top: 2px; inset-inline-end: 0; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #d93025; color: #fff; font-size: 0.7rem; font-weight: 700; }
+
+/* Home: class header, up next, review and reply tiles, chapter cards */
+.class-icon { border-radius: 50%; background: color-mix(in srgb, var(--tone) 18%, var(--surface)); color: var(--tone); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 55%, transparent); }
+.class-line { margin: 4px 0 10px; color: var(--text2); font-size: 0.95rem; }
+.code-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--subtle); color: var(--text2); font-weight: 600; cursor: pointer; }
+.today-stack { display: grid; gap: 14px; margin-bottom: 8px; }
+.upnext { margin: 0; padding: var(--sp-4); background: linear-gradient(160deg, color-mix(in srgb, var(--cta) 20%, var(--surface)), var(--surface) 70%); border-color: color-mix(in srgb, var(--cta) 40%, var(--border)); }
+.eyebrow-line { margin: 0 0 8px; color: var(--primary); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.upnext h2 { margin: 0 0 4px; font-size: 1.55rem; }
+.upnext-quote { margin: 0 0 14px; color: var(--text2); font-size: 1.1rem; }
+.upnext .small { margin: 0; }
+.bar { height: 8px; margin: 8px 0 16px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 999px; background: var(--cta); }
+.upnext-btn { display: flex; align-items: center; gap: 8px; min-height: 52px; margin-inline-start: auto; padding-inline: 28px; }
+.today-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.today-tiles:has(> :only-child) { grid-template-columns: 1fr; }
+.tile-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; margin: 0; padding: 14px; }
+.tile-card > .btn { grid-column: 1 / -1; }
+.tile-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: color-mix(in srgb, var(--accent-1) 16%, var(--surface)); color: var(--accent-1); }
+.tile-ic[data-tone="review"] { background: color-mix(in srgb, var(--accent-3) 18%, var(--surface)); color: var(--accent-3); }
+.tile-text h3 { margin: 0; font-size: 1.05rem; }
+.tile-text p { margin: 2px 0 0; }
+.chapter-no { font-variant-numeric: tabular-nums; }
+.chapter-native { margin: 2px 0 0; color: var(--text2); }
+.chapter-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 12px; }
+.chapter-meta .badge { margin: 0; }
+.chapter-card .actions .btn { min-height: 52px; }
+.chapter-card .more-menu { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.import-card { background: transparent; border-style: dashed; border-width: 1.5px; box-shadow: none; }
+.import-card h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 1.25rem; }
+.import-card .btn { display: inline-flex; align-items: center; gap: 8px; }
+
 /* ---------- Review queue and ratings (plan 6.1) ---------- */
 .review { max-width: 760px; margin-inline: auto; }
 .review-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }

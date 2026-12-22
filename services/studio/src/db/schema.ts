@@ -204,7 +204,7 @@ export const identities = pgTable(
  */
 export const authFlows = pgTable("studio_auth_flows", {
   idHash: text("id_hash").primaryKey(),
-  kind: text("kind").$type<"flow" | "signup">().notNull(),
+  kind: text("kind").$type<"flow" | "signup" | "app">().notNull(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });

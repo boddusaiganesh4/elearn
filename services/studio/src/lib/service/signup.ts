@@ -29,12 +29,12 @@ function redirect(to: string, cookies: string[] = []): Response {
   return new Response(null, { status: 302, headers });
 }
 
-async function remember(secret: string, kind: "flow" | "signup", data: Record<string, unknown>, seconds: number) {
+async function remember(secret: string, kind: "flow" | "signup" | "app", data: Record<string, unknown>, seconds: number) {
   await db.delete(authFlows).where(lt(authFlows.expiresAt, new Date()));
   await db.insert(authFlows).values({ idHash: sha256(secret), kind, data, expiresAt: new Date(Date.now() + seconds * 1000) });
 }
 
-async function recall<T>(secret: string | null, kind: "flow" | "signup"): Promise<T | null> {
+async function recall<T>(secret: string | null, kind: "flow" | "signup" | "app"): Promise<T | null> {
   if (!secret) return null;
   const [row] = await db.select().from(authFlows).where(and(eq(authFlows.idHash, sha256(secret)), eq(authFlows.kind, kind), gt(authFlows.expiresAt, new Date())));
   return (row?.data as T) ?? null;
@@ -44,16 +44,49 @@ const forget = (secret: string) => db.delete(authFlows).where(eq(authFlows.idHas
 
 // ---------------------------------------------------------------- Google / Microsoft
 
-type StoredFlow = { provider: Provider; verifier: string; nonce: string; userId?: string };
+/** `returnTo` is set when the learner app started the sign-in: that is where the browser is sent back, with a one-time code. */
+type StoredFlow = { provider: Provider; verifier: string; nonce: string; userId?: string; returnTo?: string };
+
+/** The Android app's own address scheme. The app opens from it when the browser is sent back. */
+const APP_SCHEME = "app.elearn.learner:";
+const APP_CODE_SECONDS = 120;
+
+/** Where a sign-in started by the learner app may send the browser back: the app's scheme, or a learner address this studio already trusts. */
+function allowedReturn(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol === APP_SCHEME) return url.toString();
+  return [env().learnerOrigin, ...env().corsOrigins].includes(url.origin) ? url.toString() : null;
+}
+
+/** The return address with the answer added. The learner web app keeps its page after #, so the answer goes inside it. */
+function withAnswer(to: string, answer: Record<string, string>): string {
+  const url = new URL(to);
+  const query = new URLSearchParams(answer).toString();
+  if (url.hash) url.hash = `${url.hash}${url.hash.includes("?") ? "&" : "?"}${query}`;
+  else for (const [k, v] of Object.entries(answer)) url.searchParams.set(k, v);
+  return url.toString();
+}
 
 /** Sends the browser to the provider. `link` connects the account to the person who is signed in. */
 export async function startOAuth(req: Request, provider: Provider): Promise<Response> {
-  const linking = new URL(req.url).searchParams.get("intent") === "link";
-  if (!configured(provider)) return redirect(linking ? `/settings?error=provider_off` : `/login?error=provider_off&provider=${provider}`);
-  const actor = linking ? await authenticate(req).catch(() => null) : null;
-  if (linking && !actor) return redirect("/login");
+  const params = new URL(req.url).searchParams;
+  const linking = params.get("intent") === "link";
+  const fromApp = params.get("client") === "app";
+  const returnTo = fromApp ? allowedReturn(params.get("return") ?? "") : null;
+  if (fromApp && !returnTo) throw fail.validation("The studio does not send people back to that address.", [{ path: "return", message: "is not allowed" }]);
+  if (!configured(provider)) {
+    if (returnTo) return redirect(withAnswer(returnTo, { error: "provider_off", provider }));
+    return redirect(linking ? `/settings?error=provider_off` : `/login?error=provider_off&provider=${provider}`);
+  }
+  const actor = linking && !returnTo ? await authenticate(req).catch(() => null) : null;
+  if (linking && !returnTo && !actor) return redirect("/login");
   const flow = newFlow();
-  await remember(flow.state, "flow", { provider, verifier: flow.verifier, nonce: flow.nonce, ...(actor ? { userId: actor.userId } : {}) } satisfies StoredFlow, FLOW_SECONDS);
+  await remember(flow.state, "flow", { provider, verifier: flow.verifier, nonce: flow.nonce, ...(actor ? { userId: actor.userId } : {}), ...(returnTo ? { returnTo } : {}) } satisfies StoredFlow, FLOW_SECONDS);
   return redirect(authorizeUrl(provider, flow), [cookie(FLOW_COOKIE, flow.state, FLOW_SECONDS)]);
 }
 
@@ -78,6 +111,7 @@ export async function finishOAuth(req: Request, provider: Provider): Promise<Res
   if (!flow || flow.provider !== provider) return back("expired");
   await forget(state);
   const code = query.get("code");
+  if (flow.returnTo) return finishForApp(provider, flow.returnTo, flow, code, done);
   if (!code) return flow.userId ? redirect("/settings?error=cancelled", done) : back("cancelled");
 
   let id: Identity;
@@ -119,6 +153,62 @@ export async function finishOAuth(req: Request, provider: Provider): Promise<Res
   const ticket = newFlow().state;
   await remember(ticket, "signup", id, SIGNUP_SECONDS);
   return redirect("/register?finish=1", [...done, cookie(SIGNUP_COOKIE, ticket, SIGNUP_SECONDS)]);
+}
+
+/**
+ * The end of a sign-in the learner app started. Only students sign in here (teachers use the studio), and nobody makes an
+ * account this way: the teacher has already added the student. The browser is sent back to the app with a one-time code,
+ * never with the session itself, and the app swaps the code for its session (exchangeAppCode).
+ */
+async function finishForApp(provider: Provider, returnTo: string, flow: StoredFlow, code: string | null, done: string[]): Promise<Response> {
+  const to = (answer: Record<string, string>) => redirect(withAnswer(returnTo, { provider, ...answer }), done);
+  if (!code) return to({ error: "cancelled" });
+  let id: Identity;
+  try {
+    id = await redeem(provider, code, flow);
+  } catch (e) {
+    log("error", "sign-in with a provider failed", undefined, { provider, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    return to({ error: "failed" });
+  }
+  const [linked] = await db.select().from(identities).where(and(eq(identities.provider, provider), eq(identities.subject, id.subject)));
+  const byId = linked ? (await db.select().from(users).where(eq(users.id, linked.userId)))[0] : undefined;
+  const user = byId ?? (await db.select().from(users).where(eq(users.email, normalizeEmail(id.email))))[0];
+  if (!user) return to({ error: "no_account" });
+  if (!byId && !id.emailTrusted) return to({ error: "link_first" });
+  if (user.disabledAt) return to({ error: "disabled" });
+  if (user.role !== "student") return to({ error: "staff" });
+  if (!byId) {
+    // The temporary password the teacher chose is known to the teacher too: once the real owner arrives it stops working.
+    if (!user.emailVerified || user.mustChangePassword) {
+      await db.update(users).set({ passwordHash: null, mustChangePassword: false, emailVerified: true }).where(eq(users.id, user.id));
+      await db.delete(sessions).where(eq(sessions.userId, user.id));
+    }
+    await connect(id, user.id);
+  }
+  const ticket = newFlow().state;
+  await remember(ticket, "app", { userId: user.id, provider }, APP_CODE_SECONDS);
+  return to({ code: ticket });
+}
+
+/** The learner app swaps the one-time code it was sent back with for its own session. A code works once, for two minutes. */
+export async function exchangeAppCode(req: Request, body: unknown) {
+  if (!underLimit(`oauth-exchange:${req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local"}`, 30)) {
+    throw new ApiError(429, "quota_exhausted", "Too many tries. Wait a minute and sign in again.", { retryAfterSeconds: 60 });
+  }
+  const code = typeof (body as { code?: unknown } | null)?.code === "string" ? (body as { code: string }).code : "";
+  const expired = () => fail.validation("That sign-in has expired. Start it again.", [{ path: "/code", message: "is not valid" }]);
+  const found = code ? await recall<{ userId: string; provider: Provider }>(code, "app") : null;
+  if (!found) throw expired();
+  await forget(code);
+  const [user] = await db.select().from(users).where(eq(users.id, found.userId));
+  if (!user || user.disabledAt || user.role !== "student") throw expired();
+  const session = await newSession(user.id, "app");
+  await record({ userId: user.id, name: user.name }, "sign_in", {}, { client: "app", provider: found.provider });
+  return {
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, mustChangePassword: user.mustChangePassword },
+    token: session.token,
+    expiresAt: session.expiresAt.toISOString(),
+  };
 }
 
 /** Who is half way through signing up with a provider, for the rest of the form. */
