@@ -183,7 +183,7 @@ function Classes() {
 
 function NewClassDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", subject: "", grade: "10", language: "hi" });
+  const [form, setForm] = useState({ name: "", subject: "", grade: "10", language: "hi", section: "", book: "", chapters: "" });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -192,7 +192,11 @@ function NewClassDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const made = await post<ClassView>("/v1/classes", { name: form.name, subject: form.subject, grade: Number(form.grade), language: form.language });
+      const made = await post<ClassView>("/v1/classes", {
+        name: form.name, subject: form.subject, grade: Number(form.grade), language: form.language,
+        ...(form.section.trim() ? { section: form.section.trim() } : {}),
+        ...(form.book.trim() ? { textbook: { title: form.book, chapters: form.chapters.split("\n") } } : {}),
+      });
       router.push(`/classes/${made.classCode}`);
     } catch (err) {
       setError(err);
@@ -205,13 +209,14 @@ function NewClassDialog({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>{t("cancel")}</button>
-          <button type="submit" form="new-class" className="primary" disabled={busy || !form.name.trim() || !form.subject.trim()}>{busy ? t("working") : t("create")}</button>
+          <button type="submit" form="new-class" className="primary" disabled={busy || !form.name.trim() || !form.subject.trim() || (!!form.book.trim() && !form.chapters.trim())}>{busy ? t("working") : t("create")}</button>
         </>
       }>
       <form id="new-class" className="stack" onSubmit={(e) => void create(e)}>
         {error ? <p className="notice bad" role="alert">{messageOf(error)}</p> : null}
         <Field id="cn" label={t("className")}><input id="cn" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
         <Field id="cs" label={t("subject")}><input id="cs" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
+        <Field id="csec" label={t("section")} hint={t("sectionHelp")}><input id="csec" maxLength={16} value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} /></Field>
         <div className="grid-2">
           <Field id="cg" label={t("grade")}>
             <select id="cg" value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
@@ -224,6 +229,14 @@ function NewClassDialog({ onClose }: { onClose: () => void }) {
             </select>
           </Field>
         </div>
+        <Field id="cbook" label={t("textbookOptional")} hint={t("textbookHelp")}>
+          <input id="cbook" maxLength={200} value={form.book} onChange={(e) => setForm({ ...form, book: e.target.value })} />
+        </Field>
+        {form.book.trim() && (
+          <Field id="cbc" label={t("textbookChapters")} hint={t("textbookChaptersHelp")}>
+            <textarea id="cbc" rows={6} value={form.chapters} onChange={(e) => setForm({ ...form, chapters: e.target.value })} />
+          </Field>
+        )}
       </form>
     </Modal>
   );

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Breadcrumb } from "@/components/ui";
 import { t, type Key } from "@/i18n";
 import { PageProblem } from "@/components/Blank";
+import { CopyNotice } from "@/components/CopyNotice";
 import { ErrorAlert, Field, Loading, StatusChip, statusLabel, fmtTime, DictateNote } from "@/components/common";
 import { type ReviewView, AudioScript, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
 import { FigureBase } from "@/components/FigureImage";
@@ -17,6 +18,8 @@ import { SourceList } from "@/components/SourceList";
 import { SourceViewer } from "@/components/SourceViewer";
 import { ReviewTable } from "@/components/ReviewTable";
 import { type CheckItem, ChapterSteps, Outline, OutputState, PublishChecklist } from "@/components/ChapterParts";
+import { Delivery, PublishStep, type PublishBody } from "@/components/PublishStep";
+import type { PublishResult } from "@/lib/service/publish";
 import { Icon, type IconName } from "@/components/icons";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
@@ -93,8 +96,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [showSources, setShowSources] = useState(false);
   const [edited, setEdited] = useState<Set<Tab>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ changelog: "" });
-  const [published, setPublished] = useState<{ version: number } | null>(null);
+  const [published, setPublished] = useState<PublishResult | null>(null);
   const [sources, setSources] = useState<SourceView[]>([]);
   const [viewing, setViewing] = useState<SourceView | null>(null);
   const [viewOpen, setViewOpen] = useState(false);
@@ -273,7 +275,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     await loadChapter();
   };
   const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); });
-  const publish = () => run(async () => { setPublished(await post(`${base}/publish`, { changelog: form.changelog })); await loadChapter(); });
+  const publish = (body: PublishBody) => run(async () => { setPublished(await post<PublishResult>(`${base}/publish`, body)); await loadChapter(); });
 
   // ---------------------------------------------------------------- review keys (plan 5.2): J/K next and previous item, V verified, E edit, F flag
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -285,6 +287,15 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   // ---------------------------------------------------------------- render
   if (!chapter) return error ? <PageProblem error={error} backHref={`/classes/${classCode}`} backLabel={t("openClass")} /> : <div className="page"><Loading /></div>;
+  if (chapter.linkedFrom) {
+    return (
+      <div className="page chapter-page">
+        <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
+        <header className="ch-head"><div><h1>{chapter.title}</h1>{cls && <p>{cls.name}</p>}</div></header>
+        <CopyNotice chapter={chapter} />
+      </div>
+    );
+  }
 
   const rows = draft ? flagRows(draft) : [];
   const blockers = openBlockers(rows);
@@ -616,15 +627,18 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                   <div>
                     <h3>{t("builtTitle")}</h3>
                     <p className="muted">{t("publishHelp")}</p>
-                    <Field id="cl" label={t("changelog")}><textarea id="cl" value={form.changelog} onChange={(e) => setForm({ ...form, changelog: e.target.value })} /></Field>
-                    <button className="primary ch-main" disabled={busy} onClick={() => void publish()}><Icon name="upload" size={18} /> {t("publishButton")}</button>
+                    <PublishStep base={base} className={cls?.name ?? classCode} busy={busy} onPublish={(body) => void publish(body)} />
                   </div>
                 )}
                 {chapter.status === "published" && (
                   <div role="status">
                     <h3>✓ {t("publishedTitle")}</h3>
                     <p>{t("publishedVersion", { v: published?.version ?? chapter.publishedVersion ?? 1 })}</p>
+                    {published && published.also.length > 0 && <p>{t("publishedAlso", { names: published.also.map((c) => c.name).join(", ") })}</p>}
+                    {published?.failed.map((c) => <p key={c.classCode} className="notice bad">{t("publishFailedFor", { name: c.name, detail: c.detail })}</p>)}
+                    {chapter.delivery && <Delivery {...chapter.delivery} />}
                     <button onClick={() => setEditing(true)}>{t("editAgain")}</button>
+                    {!isReviewer && <PublishStep key={published?.also.length ?? 0} base={base} className={cls?.name ?? classCode} again busy={busy} onPublish={(body) => void publish(body)} />}
                   </div>
                 )}
               </div>

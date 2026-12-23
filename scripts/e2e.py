@@ -109,6 +109,69 @@ def approve_and_build(code: str) -> None:
     assert chapter_status(code)["status"] == "built", chapter_status(code)
 
 
+def classes_and_textbooks(pdf: Path) -> None:
+    """A textbook chapter published to two classes, found by a student of the second, and counted for the teacher."""
+    # 13 -------------------------------------------------------------- two sections, one with a textbook
+    base = {"subject": "Science", "grade": 7, "language": "hi", "teacherName": "Mrs. Lakshmi"}
+    r = http.post(f"{STUDIO}/v1/classes", headers=TEACHER, json={**base, "name": "Class 7 A Science", "section": "A",
+                  "textbook": {"title": "Curiosity", "chapters": ["1. How plants make food", "2. Heat"]}})
+    step("13 create a class with a section and a textbook", r.status_code == 201, r.text[:160])
+    a = r.json()["classCode"]
+    r = http.post(f"{STUDIO}/v1/classes", headers=TEACHER, json={**base, "name": "Class 7 B Science", "section": "B"})
+    step("13 create a second class", r.status_code == 201, r.text[:120])
+    b = r.json()["classCode"]
+    index = http.get(f"{REGISTRY}/v1/classes/{a}").json()
+    book = index["textbooks"][0]
+    step("13 class index has the section and the chapter list, numbering removed",
+         index["section"] == "A" and [c["title"] for c in book["chapters"]] == ["How plants make food", "Heat"], json.dumps(book)[:120])
+
+    # 14 -------------------------------------------------------------- a textbook chapter, published to both
+    r = http.post(f"{STUDIO}/v1/classes/{a}/chapters", headers=TEACHER, json={"chapterId": CHAPTER, "title": "How plants make food",
+                  "textbook": {"id": book["id"], "number": 1}, "license": {"name": "Original sample text", "redistributable": True}})
+    step("14 add chapter 1 of the textbook", r.status_code == 201, r.text[:160])
+    r = http.post(f"{STUDIO}/v1/classes/{a}/chapters/{CHAPTER}/sources", headers=TEACHER, files={"file": ("sample-chapter.pdf", pdf.read_bytes(), "application/pdf")})
+    step("14 upload source", r.status_code == 201, r.text[:120])
+    http.post(f"{STUDIO}/v1/classes/{a}/chapters/{CHAPTER}/draft/generate", headers=TEACHER)
+    st = poll(lambda: chapter_status(a), lambda c: c["status"] in ("draft_ready", "failed"), "14 draft ready")
+    step("14 draft ready", st["status"] == "draft_ready")
+    edit_one_sentence(a, " (checked)")
+    approve_and_build(a)
+    targets = http.get(f"{STUDIO}/v1/classes/{a}/chapters/{CHAPTER}/publish", headers=TEACHER).json()
+    step("14 the second class is offered for publishing", any(t["classCode"] == b and not t.get("blocked") for t in targets["targets"]), json.dumps(targets)[:120])
+    r = http.post(f"{STUDIO}/v1/classes/{a}/chapters/{CHAPTER}/publish", headers=TEACHER, json={"alsoTo": [b], "announce": True})
+    step("14 publish to two classes", r.status_code == 201 and [x["classCode"] for x in r.json()["also"]] == [b] and not r.json()["failed"], r.text[:200])
+    for code in (a, b):
+        i = http.get(f"{REGISTRY}/v1/classes/{code}").json()
+        ch = i["chapters"][0]
+        got = http.get(REGISTRY + ch["manifestUrl"])
+        step(f"14 class {i['section']} lists it at its textbook place, announced, with its own pack",
+             (ch["textbookId"], ch["number"], ch.get("announce")) == (book["id"], 1, True) and i["textbooks"][0]["title"] == "Curiosity"
+             and ch["manifestUrl"].startswith(f"/class-packs/{code}/") and got.status_code == 200 and got.json()["version"] == ch["version"], ch["manifestUrl"])
+    r = http.post(f"{STUDIO}/v1/classes/{a}/chapters/{CHAPTER}/publish", headers=TEACHER, json={"alsoTo": [b], "announce": True})
+    step("14 sending the same pack again keeps the versions", r.status_code == 201 and r.json()["version"] == 1 and r.json()["also"][0]["version"] == 1, r.text[:160])
+    r = http.post(f"{STUDIO}/v1/classes/{b}/chapters/{CHAPTER}/draft/generate", headers=TEACHER)
+    step("14 the copy is changed only at the original", r.status_code == 409, r.text[:120])
+
+    # 15 -------------------------------------------------------------- a student of the second class
+    email = f"e2e-{int(time.time())}@school.example"
+    r = http.post(f"{STUDIO}/v1/classes/{b}/members", headers=TEACHER, json={"email": email, "name": "Asha", "role": "student"})
+    step("15 teacher adds a student to class B", r.status_code == 201, r.text[:100])
+    temp = r.json()["temporaryPassword"]
+    token = http.post(f"{STUDIO}/v1/auth/login", json={"email": email, "password": temp}).json()["token"]
+    student = {"Authorization": f"Bearer {token}"}
+    r = http.put(f"{STUDIO}/v1/me/password", headers=student, json={"current": temp, "password": "green leaves cook sunlight"})
+    step("15 student chooses a password", r.status_code in (200, 204), r.text[:100])
+    if r.content and "token" in r.json():
+        student = {"Authorization": f"Bearer {r.json()['token']}"}
+    before = chapter_status(b)["delivery"]
+    r = http.post(f"{STUDIO}/v1/me/downloads", headers=student, json={"classCode": b, "chapterId": CHAPTER, "version": 1})
+    step("15 student's app reports the download", r.status_code == 204, r.text[:120])
+    after = chapter_status(b)["delivery"]
+    step("15 the teacher's count goes up", before == {"have": 0, "students": 1} and after == {"have": 1, "students": 1}, f"{before} -> {after}")
+    r = http.post(f"{STUDIO}/v1/me/downloads", headers=student, json={"classCode": a, "chapterId": CHAPTER, "version": 1})
+    step("15 a class the student is not in is refused", r.status_code == 404, r.text[:100])
+
+
 def main() -> None:
     # 1 ---------------------------------------------------------------- health
     for name, url in (("pipeline", PIPELINE), ("studio-api", STUDIO), ("registry", REGISTRY), ("tutor-gateway", TUTOR)):
@@ -224,6 +287,8 @@ def main() -> None:
     r = http.post(f"{REGISTRY}/v1/packs", content=bad, headers={"Authorization": f"Bearer {os.environ.get('REGISTRY_ADMIN_TOKEN', 'dev-registry-admin')}", "Content-Type": "application/zip"})
     step("12 tampered pack rejected with hash_mismatch", r.status_code == 422 and r.json().get("code") == "hash_mismatch", r.text[:120])
     step("12 learner still on v2", http.get(f"{REGISTRY}/v1/classes/{code}").json()["chapters"][0]["version"] == 2)
+
+    classes_and_textbooks(pdf)
 
     print(f"\nALL {len(results)} CHECKS PASSED")
 

@@ -2,6 +2,18 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Class index, Registry API 1.3.0 and Studio API 2.16.0 (2026-12-23), textbooks, sections and publishing to several classes (class-index.schema.json, registry.yaml, studio-api.yaml)
+
+Additive. Every new field is optional; apps that do not know them ignore them. Release order: contracts, registry, studio, learner app.
+
+- Class index: `section`, `textbooks[{id, title, chapters[{number, title}]}]`, and per chapter `textbookId`, `number`, `announce`.
+- Registry `PUT /v1/classes/{classCode}` takes `section` and `textbooks`; the chapter `PUT` takes `textbookId`, `number` (both kept when left out) and `announce`.
+- Registry `POST /v1/classes/{classCode}/packs?renumber=true` stores a pack under that class's next version number (the same contentHash returns the version it already has).
+- Studio `POST /v1/classes` takes `section` and `textbook`; `GET|POST /v1/classes/{classCode}/textbooks`, `PUT|DELETE .../textbooks/{textbookId}`; `POST .../chapters` takes `textbook`.
+- Studio `GET .../publish` lists the other classes a chapter can go to; `POST .../publish` takes `alsoTo` and `announce` and answers with `also` and `failed`. Chapters carry `textbook`, `linkedFrom` and `delivery`.
+- Studio `POST /v1/me/downloads` (students too): the learner app reports a finished download.
+- Activity log actions `textbook_saved` and `textbook_deleted`.
+
 ## Studio API 2.15.0 (2026-12-21), "Continue with Google / Microsoft" for students in the learner app (studio-api.yaml)
 
 Additive.

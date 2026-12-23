@@ -112,6 +112,7 @@ export default function TeacherChat({ message }: { message?: string }) {
 
   const items = questions && replies ? timeline(questions, replies) : undefined;
   const imported = data.classCode === "imported";
+  const className = app.classes.find((c) => c.classCode === data.classCode)?.name;
   const paragraphs = data.content.paragraphs.filter((p) => p.kind === "text" || p.kind === "list_item");
   const plain = (paragraphId: string): string => {
     const p = data.content.paragraphs.find((x) => x.id === paragraphId);
@@ -236,7 +237,7 @@ export default function TeacherChat({ message }: { message?: string }) {
         </span>
         <div className="chat-who">
           <h1>{t("teacher.title")}</h1>
-          {app.classRow?.name && <p>{app.classRow.name}</p>}
+          {className && <p>{className}</p>}
         </div>
         {!app.online && (
           <span className="net off" role="status">

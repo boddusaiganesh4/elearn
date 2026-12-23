@@ -1,12 +1,13 @@
 import crypto from "node:crypto";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, classes, classMembers, drafts, events, locks, replies } from "@/db/schema";
+import { chapters, classes, classMembers, downloads, drafts, events, locks, replies, textbooks } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
 import { removeClass, upsertClass } from "@/lib/clients/registry";
 import { asUnavailable } from "@/lib/upstream";
+import { classMeta, newTextbook, parseTextbook, type TextbookInput } from "@/lib/service/textbooks";
 import type { ClassCounts, ClassView } from "@/lib/types";
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -17,7 +18,7 @@ export function newClassCode(): string {
   return code;
 }
 
-type CreateInput = { name: string; subject: string; grade: number; language: string; teacherName?: string };
+type CreateInput = { name: string; subject: string; grade: number; language: string; teacherName?: string; section?: string; textbook?: TextbookInput };
 
 export function parseCreateClass(body: unknown): CreateInput {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -28,15 +29,19 @@ export function parseCreateClass(body: unknown): CreateInput {
   if (!Number.isInteger(b.grade) || (b.grade as number) < 1 || (b.grade as number) > 12) errors.push({ path: "/grade", message: "must be a whole number from 1 to 12" });
   errors.push(...errorsFor("common.schema.json#/$defs/TargetLanguageCode", b.language).map((e) => ({ path: "/language", message: e.message })));
   if (b.teacherName !== undefined && typeof b.teacherName !== "string") errors.push({ path: "/teacherName", message: "must be text" });
-  const extra = Object.keys(b).filter((k) => !["name", "subject", "grade", "language", "teacherName"].includes(k));
+  if (b.section !== undefined && (typeof b.section !== "string" || b.section.trim().length > 16)) errors.push({ path: "/section", message: "must be text of up to 16 characters" });
+  const extra = Object.keys(b).filter((k) => !["name", "subject", "grade", "language", "teacherName", "section", "textbook"].includes(k));
   for (const k of extra) errors.push({ path: `/${k}`, message: "is not allowed" });
   if (errors.length) throw fail.validation("The class details are not valid.", errors);
+  const section = typeof b.section === "string" ? b.section.trim() : "";
   return {
     name: (b.name as string).trim(),
     subject: (b.subject as string).trim(),
     grade: b.grade as number,
     language: b.language as string,
     teacherName: typeof b.teacherName === "string" && b.teacherName.trim() ? b.teacherName.trim() : undefined,
+    ...(section ? { section } : {}),
+    ...(b.textbook !== undefined ? { textbook: parseTextbook(b.textbook, "/textbook") } : {}),
   };
 }
 
@@ -47,23 +52,38 @@ const toView = (r: typeof classes.$inferSelect): ClassView => ({
   grade: r.grade,
   language: r.language,
   ...(r.teacherName ? { teacherName: r.teacherName } : {}),
+  ...(r.section ? { section: r.section } : {}),
   createdAt: r.createdAt.toISOString(),
 });
+
+/** Adds each class's textbook names to its view. */
+async function withBooks(views: ClassView[]): Promise<ClassView[]> {
+  if (!views.length) return views;
+  const rows = await db.select({ classCode: textbooks.classCode, id: textbooks.id, title: textbooks.title }).from(textbooks)
+    .where(inArray(textbooks.classCode, views.map((v) => v.classCode))).orderBy(textbooks.createdAt, textbooks.id);
+  return views.map((v) => {
+    const books = rows.filter((r) => r.classCode === v.classCode).map((r) => ({ id: r.id, title: r.title }));
+    return books.length ? { ...v, textbooks: books } : v;
+  });
+}
 
 /** Registry first: if it fails, nothing is stored (flow A). */
 export async function createClass(input: CreateInput, actor?: Actor): Promise<ClassView> {
   let code = newClassCode();
   while ((await db.select().from(classes).where(eq(classes.classCode, code))).length) code = newClassCode();
+  const { textbook, ...details } = input;
+  const teacherName = input.teacherName ?? (actor?.via === "session" ? actor.name : null);
+  const book = textbook ? newTextbook(textbook) : null;
   try {
-    await upsertClass(code, input);
+    await upsertClass(code, classMeta({ ...details, teacherName, section: details.section ?? null }, book ? [book] : []));
   } catch (e) {
     asUnavailable(e, "registry");
   }
-  const teacherName = input.teacherName ?? (actor?.via === "session" ? actor.name : null);
-  const [row] = await db.insert(classes).values({ classCode: code, ...input, teacherName }).returning();
+  const [row] = await db.insert(classes).values({ classCode: code, ...details, teacherName }).returning();
+  if (book) await db.insert(textbooks).values({ classCode: code, ...book });
   // The person who creates a class teaches it.
   if (actor?.via === "session") await db.insert(classMembers).values({ classCode: code, userId: actor.userId, role: "teacher" });
-  return toView(row);
+  return (await withBooks([toView(row)]))[0];
 }
 
 /** How many people and chapters each class holds, for the classes list. */
@@ -85,7 +105,7 @@ async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassV
     else if (w.status === "draft_ready" || w.status === "in_review") c.review += w.n;
     else if (w.status === "failed") c.failed += w.n;
   }
-  return rows.map((r) => ({ ...toView(r), counts: byClass.get(r.classCode) }));
+  return withBooks(rows.map((r) => ({ ...toView(r), counts: byClass.get(r.classCode) })));
 }
 
 /** Admins see every class; teachers and reviewers see the classes they are staff of. */
@@ -102,7 +122,7 @@ export async function getClassRow(classCode: string) {
   return row;
 }
 
-export const getClass = async (classCode: string) => toView(await getClassRow(classCode));
+export const getClass = async (classCode: string) => (await withBooks([toView(await getClassRow(classCode))]))[0];
 
 /**
  * Deletes a class: its chapters, drafts, locks, learner questions and replies, and the class list. People keep their accounts.
@@ -123,6 +143,8 @@ export async function deleteClass(classCode: string): Promise<{ chapters: number
     await tx.delete(events).where(eq(events.classCode, classCode));
     await tx.delete(locks).where(eq(locks.classCode, classCode));
     await tx.delete(drafts).where(eq(drafts.classCode, classCode));
+    await tx.delete(downloads).where(eq(downloads.classCode, classCode));
+    await tx.delete(textbooks).where(eq(textbooks.classCode, classCode));
     const gone = await tx.delete(chapters).where(eq(chapters.classCode, classCode)).returning({ id: chapters.chapterId });
     const people = await tx.delete(classMembers).where(eq(classMembers.classCode, classCode)).returning({ id: classMembers.userId });
     await tx.delete(classes).where(eq(classes.classCode, classCode));

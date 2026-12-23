@@ -64,6 +64,13 @@
       "when": 1797406634202,
       "tag": "0008_commons",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798004032027,
+      "tag": "0009_classes_textbooks",
+      "breakpoints": true
     }
   ]
 }

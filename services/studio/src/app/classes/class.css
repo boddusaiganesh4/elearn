@@ -19,6 +19,12 @@
 .chapters-head h2 { display: inline-flex; align-items: center; gap: 12px; margin: 0; }
 .chapters-head h2 .chip { font-weight: 600; }
 .chapters-head button { display: inline-flex; align-items: center; gap: 8px; }
+.chapters-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.view-toggle.seg button { width: auto; padding: 0 14px; }
+.textbook-view { overflow-x: auto; }
+.textbook-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.textbook-bar select { width: auto; min-width: 16rem; }
+.textbook-bar button { display: inline-flex; align-items: center; gap: 8px; }
 
 /* one column per stage; a filled one is tinted, and on one row an arrow leads to the next */
 .board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }

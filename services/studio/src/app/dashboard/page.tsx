@@ -16,6 +16,7 @@ const ACTIONS: Record<string, Key> = {
   class_created: "audit_class_created", chapter_created: "audit_chapter_created", source_uploaded: "audit_source_uploaded", draft_generated: "audit_draft_generated",
   draft_saved: "audit_draft_saved", chapter_restarted: "audit_chapter_restarted", approved: "audit_approved", build_started: "audit_build_started",
   published: "audit_published", reply_sent: "audit_reply_sent", class_deleted: "audit_class_deleted", chapter_deleted: "audit_chapter_deleted",
+  textbook_saved: "audit_textbook_saved", textbook_deleted: "audit_textbook_deleted",
 };
 
 /** The tag on an item that is waiting, and what its button says. */
@@ -32,7 +33,7 @@ const NEEDS: Record<AttentionKind, { tag: Key; action: Key }> = {
 
 const FILTERS = {
   all: null,
-  chapters: ["chapter_created", "source_uploaded", "draft_generated", "draft_saved", "chapter_restarted", "chapter_deleted"],
+  chapters: ["chapter_created", "source_uploaded", "draft_generated", "draft_saved", "chapter_restarted", "chapter_deleted", "textbook_saved", "textbook_deleted"],
   publishing: ["approved", "build_started", "published"],
   people: ["class_created", "class_deleted", "member_added", "member_removed", "user_created", "user_updated", "reply_sent"],
 } as const;

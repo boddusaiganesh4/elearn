@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Registry API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Owner: AI-3 (platform). Port 8103. Stores published packs and serves them as immutable static files.
     Public reads need no auth. Writes need Authorization Bearer REGISTRY_ADMIN_TOKEN.
@@ -69,6 +69,27 @@ paths:
                 grade: { type: integer, minimum: 1, maximum: 12 }
                 language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
                 teacherName: { type: string }
+                section: { type: string, maxLength: 16 }
+                textbooks:
+                  type: array
+                  maxItems: 12
+                  items:
+                    type: object
+                    required: [id, title, chapters]
+                    additionalProperties: false
+                    properties:
+                      id: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                      title: { type: string, minLength: 1, maxLength: 200 }
+                      chapters:
+                        type: array
+                        maxItems: 100
+                        items:
+                          type: object
+                          required: [number, title]
+                          additionalProperties: false
+                          properties:
+                            number: { type: integer, minimum: 1 }
+                            title: { type: string, minLength: 1, maxLength: 200 }
       responses:
         '200':
           description: Stored
@@ -104,6 +125,11 @@ paths:
               properties:
                 version: { $ref: '../schemas/common.schema.json#/$defs/Version' }
                 changelog: { type: string }
+                textbookId:
+                  allOf: [{ $ref: '../schemas/common.schema.json#/$defs/ChapterId' }]
+                  description: Kept from the chapter's earlier entry when left out.
+                number: { type: integer, minimum: 1, description: Kept from the earlier entry when left out. }
+                announce: { type: boolean, description: False when left out. }
       responses:
         '200':
           description: Updated index
@@ -157,6 +183,14 @@ paths:
     post:
       operationId: uploadClassPack
       summary: Admin. Upload a pack zip for one class (layout v2, contracts 1.0.3).
+      parameters:
+        - name: renumber
+          in: query
+          schema: { type: boolean }
+          description: |
+            Store the pack under this class's next version number whatever the manifest says (used to publish one built
+            pack to a second class). If the class's highest version already has the same contentHash, that one is returned
+            with 200.
       description: |
         Same validation as POST /v1/packs, but the pack is stored for this class only, so two classes can use the same chapterId.
         Versions count per class and chapterId: the manifest version must be one greater than the highest stored for this class,

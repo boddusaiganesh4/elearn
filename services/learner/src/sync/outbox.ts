@@ -119,7 +119,8 @@ export async function retryNow(): Promise<void> {
 }
 
 export async function pollReplies(classCode: string, learnerId: string): Promise<number> {
-  const last = (await db.replies.toArray()).map((r) => r.repliedAt).sort().pop();
+  // "Since" is per class: a later reply in one class must not hide an earlier one in another.
+  const last = (await db.replies.filter((r) => r.classCode === classCode).toArray()).map((r) => r.repliedAt).sort().pop();
   const q = new URLSearchParams({ learnerId });
   if (last) q.set("since", last);
   const res = await request(`${EVENTS_URL}/v1/public/classes/${classCode}/replies?${q}`);
@@ -130,18 +131,25 @@ export async function pollReplies(classCode: string, learnerId: string): Promise
     const have = await db.replies.get(r.eventId);
     // A reply the teacher corrected replaces the old one and counts as new again.
     const changed = !have || have.text !== r.text;
-    await db.replies.put({ ...r, seen: changed ? false : have.seen, helped: changed ? undefined : have.helped });
+    await db.replies.put({ ...r, classCode, seen: changed ? false : have.seen, helped: changed ? undefined : have.helped });
     if (changed) added++;
   }
   return added;
 }
 
 /** Flush, then poll replies. All failures are swallowed: the app works offline. */
-export async function syncNow(classCode: string | undefined): Promise<void> {
+export async function syncNow(classCodes: string | string[] | undefined): Promise<void> {
   try {
     await flushOutbox();
-    if (classCode) await pollReplies(classCode, (await getProfile()).learnerId);
   } catch {
     /* offline or server down: try again on the next trigger */
+  }
+  for (const code of [classCodes ?? []].flat()) {
+    if (code === "imported") continue;
+    try {
+      await pollReplies(code, (await getProfile()).learnerId);
+    } catch {
+      /* this class's replies wait for the next trigger */
+    }
   }
 }

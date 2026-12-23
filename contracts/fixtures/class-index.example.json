@@ -5,6 +5,23 @@
   "grade": 10,
   "language": "hi",
   "teacherName": "Mrs. Lakshmi",
+  "section": "A",
+  "textbooks": [
+    {
+      "id": "science-10",
+      "title": "Science, Class 10",
+      "chapters": [
+        {
+          "number": 1,
+          "title": "How plants make food"
+        },
+        {
+          "number": 2,
+          "title": "How animals breathe"
+        }
+      ]
+    }
+  ],
   "chapters": [
     {
       "chapterId": "how-plants-make-food",
@@ -12,6 +29,8 @@
       "version": 1,
       "manifestUrl": "/packs/how-plants-make-food/1/manifest.json",
       "publishedAt": "2026-12-01T10:00:00Z",
+      "textbookId": "science-10",
+      "number": 1,
       "clientBytes": 20936
     }
   ]

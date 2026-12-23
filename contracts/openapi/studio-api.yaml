@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.15.0
+  version: 2.16.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -11,7 +11,7 @@ info:
         cookie must send the header X-Studio-Client: web, or they get 403;
       - Authorization Bearer <token>, the session token POST /v1/auth/login returns to the learner app and scripts.
     Accounts have a role (admin, teacher, reviewer, student) and per-class membership (teacher, reviewer or student).
-    Students may only use /v1/me, /v1/me/classes and /v1/me/password; everything else answers 403. Class routes need staff
+    Students may only use /v1/me, /v1/me/classes, /v1/me/downloads and /v1/me/password; everything else answers 403. Class routes need staff
     membership: a non-member gets 404 as if the class did not exist; a reviewer gets 403 on routes that change the class.
     Admins pass. While an account has a temporary password (mustChangePassword) only /v1/me, /v1/me/password and logout work.
     Public routes (tag public) are scoped by classCode and take no auth. They must validate every body against event.schema.json.
@@ -145,6 +145,70 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/textbooks:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+    get:
+      tags: [classes]
+      operationId: listTextbooks
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Textbook' } }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [classes]
+      operationId: createTextbook
+      summary: Add a textbook with its chapter titles. Teachers only. The registry is told first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TextbookInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Textbook' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/textbooks/{textbookId}:
+    parameters:
+      - { $ref: '#/components/parameters/classCode' }
+      - { name: textbookId, in: path, required: true, schema: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' } }
+    put:
+      tags: [classes]
+      operationId: updateTextbook
+      summary: Change the title or chapter list. 409 if the list would no longer have a line that a chapter is at.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TextbookInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Textbook' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [classes]
+      operationId: deleteTextbook
+      summary: Delete a textbook none of whose chapters has been added.
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
@@ -173,6 +237,13 @@ paths:
               properties:
                 chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
                 title: { type: string }
+                textbook:
+                  type: object
+                  description: The textbook chapter this is. 409 if that line already has a chapter.
+                  required: [id, number]
+                  properties:
+                    id: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                    number: { type: integer, minimum: 1 }
                 license:
                   type: object
                   required: [name, redistributable]
@@ -627,10 +698,28 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
       - { $ref: '#/components/parameters/chapterId' }
+    get:
+      tags: [publish]
+      operationId: publishTargets
+      summary: The other classes the chapter can be published to at the same time (same language, taught by the caller).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishTargets' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
     post:
       tags: [publish]
       operationId: publishPack
       summary: Download the built zip from pipeline, upload to registry, assign the version to the class.
+      description: |
+        `alsoTo` publishes the same pack to other classes in the same language that the person teaches. They are all checked
+        first (409 if one is taught in another language, or has its own chapter with this id or at this place in the
+        textbook; nothing is published then). Each gets a copy, stored under its own version number, with the textbook it
+        belongs to. A class the pack then does not reach is listed in `failed`; the others keep it. A published chapter whose
+        pack is still the built one may be posted again, to reach more classes. A copy cannot be published from (409).
       requestBody:
         content:
           application/json:
@@ -638,6 +727,8 @@ paths:
               type: object
               properties:
                 changelog: { type: string }
+                alsoTo: { type: array, maxItems: 20, items: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' } }
+                announce: { type: boolean, description: Show it to students as new. }
       responses:
         '201':
           description: Published
@@ -650,6 +741,24 @@ paths:
                   chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
                   version: { $ref: '../schemas/common.schema.json#/$defs/Version' }
                   manifestUrl: { type: string }
+                  also:
+                    type: array
+                    items:
+                      type: object
+                      required: [classCode, name, version]
+                      properties:
+                        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                        name: { type: string }
+                        version: { $ref: '../schemas/common.schema.json#/$defs/Version' }
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      required: [classCode, name, detail]
+                      properties:
+                        classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                        name: { type: string }
+                        detail: { type: string }
         '409': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /v1/commons:
@@ -1236,6 +1345,30 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/MyClass' } }
+  /v1/me/downloads:
+    post:
+      tags: [accounts]
+      operationId: reportDownload
+      summary: The learner app says it finished downloading a chapter, so the teacher can see how many students have it.
+      description: >-
+        Kept: the signed-in person, class, chapter, version and time. Deleted with the chapter, class, membership or account.
+        404 when the person is not in the class. A chapter that no longer exists is accepted and nothing is kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classCode, chapterId, version]
+              properties:
+                classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+                chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+                version: { $ref: '../schemas/common.schema.json#/$defs/Version' }
+      responses:
+        '204': { description: Noted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/me/password:
     put:
       tags: [accounts]
@@ -1456,6 +1589,47 @@ components:
         grade: { type: integer, minimum: 1, maximum: 12 }
         language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
         teacherName: { type: string }
+        section: { type: string, maxLength: 16 }
+        textbook: { $ref: '#/components/schemas/TextbookInput' }
+    TextbookInput:
+      type: object
+      required: [title, chapters]
+      properties:
+        title: { type: string, maxLength: 200 }
+        chapters:
+          type: array
+          description: Chapter titles in order. Leading numbering such as "3." is removed.
+          items: { type: string }
+    Textbook:
+      type: object
+      required: [id, title, chapters]
+      properties:
+        id: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+        title: { type: string }
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [number, title]
+            properties:
+              number: { type: integer, minimum: 1 }
+              title: { type: string }
+    PublishTargets:
+      type: object
+      required: [students, targets]
+      properties:
+        students: { type: integer, minimum: 0, description: Students in the chapter's own class. }
+        targets:
+          type: array
+          items:
+            type: object
+            required: [classCode, name, students, linked]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              name: { type: string }
+              students: { type: integer, minimum: 0 }
+              linked: { type: boolean, description: It already has this chapter as a copy from here. }
+              blocked: { type: string, enum: [own_chapter, same_textbook_chapter] }
     Class:
       type: object
       required: [classCode, name, subject, grade, language, createdAt]
@@ -1466,6 +1640,15 @@ components:
         grade: { type: integer, minimum: 1, maximum: 12 }
         language: { $ref: '../schemas/common.schema.json#/$defs/TargetLanguageCode' }
         teacherName: { type: string }
+        section: { type: string }
+        textbooks:
+          type: array
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              title: { type: string }
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
         counts:
           type: object
@@ -1699,6 +1882,26 @@ components:
           type: integer
           minimum: 1
           description: Position of the chapter in its class, in the order chapters were added. Sent by the chapter list only.
+        textbook:
+          type: object
+          required: [id, number]
+          properties:
+            id: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+            number: { type: integer, minimum: 1 }
+        linkedFrom:
+          type: object
+          description: Set on a copy published from another class; it is changed there.
+          required: [classCode]
+          properties:
+            classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+            name: { type: string }
+        delivery:
+          type: object
+          description: For a published chapter, how many of the class's students have this version on a device.
+          required: [have, students]
+          properties:
+            have: { type: integer, minimum: 0 }
+            students: { type: integer, minimum: 0 }
         status: { type: string, enum: [created, sources_added, drafting, draft_ready, in_review, approved, building, built, published, failed] }
         sourceIds: { type: array, items: { type: string } }
         draftRevision: { type: integer, minimum: 0 }

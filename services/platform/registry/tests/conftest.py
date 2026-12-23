@@ -89,7 +89,10 @@ def loaded(client: TestClient) -> TestClient:
     assert client.post("/v1/packs", content=golden_zip(1), headers=ADMIN).status_code == 201
     assert client.post("/v1/packs", content=golden_zip(2), headers=ADMIN).status_code == 201
     body = {"name": "Class 10 Science (Hindi medium)", "subject": "Science", "grade": 10, "language": "hi",
-            "teacherName": "Mrs. Lakshmi"}
+            "teacherName": "Mrs. Lakshmi", "section": "A",
+            "textbooks": [{"id": "science-10", "title": "Science, Class 10",
+                           "chapters": [{"number": 1, "title": "How plants make food"}]}]}
     assert client.put(f"/v1/classes/{CODE}", json=body, headers=ADMIN).status_code == 200
-    assert client.put(f"/v1/classes/{CODE}/chapters/{CHAPTER}", json={"version": 1}, headers=ADMIN).status_code == 200
+    assert client.put(f"/v1/classes/{CODE}/chapters/{CHAPTER}", json={"version": 1, "textbookId": "science-10", "number": 1},
+                      headers=ADMIN).status_code == 200
     return client

@@ -2,6 +2,7 @@
  * Hash router (plan section 3a). The URL is the source of truth for the page, the chapter tab, the study tool and the
  * selected object, so links, reloads and the Back button work, also offline and from a static host.
  *
+ *   #/class/:key  #/subject/:classCode  #/book/:classCode/:textbookId   the library
  *   #/  #/login  #/reset?token=  #/progress  #/review  #/settings[/reading|/study|/language|/storage|/data]  #/privacy
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
@@ -14,7 +15,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
-export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review";
+export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review" | "class" | "subject" | "book";
 export type ChapterTab = "learn" | "read" | "ask";
 export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons", "teacher"] as const;
 export type StudyTool = (typeof TOOLS)[number];
@@ -24,6 +25,10 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export interface Route {
   name: RouteName;
   chapterId?: string;
+  /** A grade and section, or a class code (see lib/library groupKey). */
+  classKey?: string;
+  classCode?: string;
+  bookId?: string;
   /** Password-reset token from an emailed link (#/reset?token=…). */
   token?: string;
   /** The way back from Google or Microsoft on the web (#/oauth?code=… or ?error=…). */
@@ -51,6 +56,9 @@ const LEGACY_VIEWS: Record<string, StudyTool> = {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A section may be written in any script, so the key can hold percent escapes. */
+const CLASS_KEY = /^[A-Za-z0-9%._~!*'()-]{1,160}$/;
+const CODE = /^[A-Z0-9]{4,12}$/;
 const id = (v: string | null): string | undefined => (v && ID.test(v) ? v : undefined);
 
 export function parseHash(hash: string): Route {
@@ -71,6 +79,12 @@ export function parseHash(hash: string): Route {
       const s = parts[1] as SettingsSection | undefined;
       return { name: "settings", section: s && SETTINGS_SECTIONS.includes(s) ? s : undefined };
     }
+    case "class":
+      return CLASS_KEY.test(parts[1] ?? "") ? { name: "class", classKey: parts[1] } : { name: "home" };
+    case "subject":
+      return CODE.test(parts[1] ?? "") ? { name: "subject", classCode: parts[1] } : { name: "home" };
+    case "book":
+      return CODE.test(parts[1] ?? "") && (parts[2] === "_other" || SLUG.test(parts[2] ?? "")) ? { name: "book", classCode: parts[1], bookId: parts[2] } : { name: "home" };
     case "privacy":
       return { name: "privacy" };
     case "progress":
@@ -153,7 +167,7 @@ export function back(fallback: string, steps = 1): void {
 export const go = (to: string): void => navigate(to);
 
 const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" ? r.tool : undefined);
-const bigChange = (a: Route, b: Route) => a.name !== b.name || a.chapterId !== b.chapterId || fullScreen(a) !== fullScreen(b);
+const bigChange = (a: Route, b: Route) => a.name !== b.name || a.chapterId !== b.chapterId || a.classKey !== b.classKey || a.classCode !== b.classCode || a.bookId !== b.bookId || fullScreen(a) !== fullScreen(b);
 
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(readRoute);

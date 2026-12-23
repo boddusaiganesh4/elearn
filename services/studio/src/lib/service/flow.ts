@@ -8,7 +8,7 @@ import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
 import { createJob, getDraft, getJob, type PipelineJob } from "@/lib/clients/pipeline";
 import { getClassRow } from "@/lib/service/classes";
-import { activeLock, getChapterRow, setChapter, toProject, upstreamToApi } from "@/lib/service/chapters";
+import { activeLock, getChapterRow, refuseCopy, setChapter, toProject, upstreamToApi } from "@/lib/service/chapters";
 import { latestDraft } from "@/lib/service/draft";
 import type { ChapterProject, ChapterStatus, Draft } from "@/lib/types";
 
@@ -42,6 +42,7 @@ export async function lockedTermsForClass(classCode: string, exceptChapterId: st
 
 export async function generateDraft(classCode: string, chapterId: string, body: unknown): Promise<ChapterProject> {
   const row = await getChapterRow(classCode, chapterId);
+  refuseCopy(row);
   const cls = await getClassRow(classCode);
   const confirm = (body as { confirmRegenerate?: unknown } | null)?.confirmRegenerate === true;
   const status = row.status as ChapterStatus;
@@ -81,6 +82,7 @@ const RESTARTABLE: ChapterStatus[] = ["draft_ready", "in_review", "approved", "b
  */
 export async function restartChapter(classCode: string, chapterId: string, actor: Actor): Promise<ChapterProject> {
   const row = await getChapterRow(classCode, chapterId);
+  refuseCopy(row);
   const status = row.status as ChapterStatus;
   if (!row.draftRevision || !RESTARTABLE.includes(status)) {
     throw fail.conflict(`Only a chapter with a finished draft can be restarted, and this chapter is ${status}.`);

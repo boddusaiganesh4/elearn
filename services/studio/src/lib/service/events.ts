@@ -1,6 +1,6 @@
 import { and, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { classes, classMembers, events, replies } from "@/db/schema";
+import { chapters, classes, classMembers, events, replies } from "@/db/schema";
 import { ApiError, fail } from "@/lib/http";
 import { env } from "@/lib/env";
 import { errorsFor } from "@/lib/schemas";
@@ -114,11 +114,17 @@ export function parseDays(raw: string | null): number | undefined {
   return n;
 }
 
+/** A copy published from another class has no draft: its text is the original's. */
+async function textDraft(classCode: string, chapterId: string): Promise<Draft | null> {
+  const [row] = await db.select({ from: chapters.linkedFrom }).from(chapters).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
+  return latestDraft(row?.from ?? classCode, chapterId);
+}
+
 /** The latest draft of each chapter, loaded once, for labels and sentence text. */
 function draftCache(classCode: string) {
   const cache = new Map<string, Promise<Draft | null>>();
   return (chapterId: string) => {
-    if (!cache.has(chapterId)) cache.set(chapterId, latestDraft(classCode, chapterId).catch(() => null));
+    if (!cache.has(chapterId)) cache.set(chapterId, textDraft(classCode, chapterId).catch(() => null));
     return cache.get(chapterId)!;
   };
 }

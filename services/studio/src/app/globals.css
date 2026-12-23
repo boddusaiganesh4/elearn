@@ -640,6 +640,10 @@ button.primary.create:hover:not(:disabled) { background: linear-gradient(135deg,
 .add-tile span { color: var(--text-2); font-weight: 400; }
 .meter { display: block; height: 6px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
 .meter > span { display: block; height: 100%; border-radius: 999px; background: var(--tone-ink); }
+.delivery { display: grid; gap: 4px; margin: 4px 0; }
+.delivery .meter > span { background: var(--tone-ink, var(--success)); }
+.publish-to { border: 0; padding: 0; margin: 0; }
+.publish-to small { margin-left: 4px; }
 .meter > span.done { background: var(--success); }
 
 /* list view: the same card laid on its side */

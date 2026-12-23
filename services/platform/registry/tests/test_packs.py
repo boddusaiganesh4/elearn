@@ -5,7 +5,7 @@ import zipfile
 from dataclasses import replace
 from pathlib import Path
 
-from conftest import ADMIN, CHAPTER, FIXTURES, build_zip, golden_files, golden_zip, make_settings, valid_variant
+from conftest import ADMIN, CHAPTER, CODE, FIXTURES, build_zip, golden_files, golden_zip, make_settings, valid_variant
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -129,3 +129,20 @@ def test_storage_survives_a_restart(settings, tmp_path: Path) -> None:
     with TestClient(create_app(settings)) as restarted:
         assert upload(restarted, golden_zip(1)).status_code == 200
         assert upload(restarted, golden_zip(2)).status_code == 201
+
+
+def test_one_pack_published_to_a_second_class_takes_its_next_version(loaded: TestClient) -> None:
+    other = "Q2W3E4"
+    body = {"name": "Class 10 B", "subject": "Science", "grade": 10, "language": "hi"}
+    assert loaded.put(f"/v1/classes/{other}", json=body, headers=ADMIN).status_code == 200
+    url = f"/v1/classes/{other}/packs?renumber=true"
+    # Golden v2 says version 2; this class has nothing yet, so it is stored as 1, and again is the same one.
+    first = loaded.post(url, content=golden_zip(2), headers=ADMIN)
+    assert (first.status_code, first.json()["version"]) == (201, 1)
+    again = loaded.post(url, content=golden_zip(2), headers=ADMIN)
+    assert (again.status_code, again.json()["version"]) == (200, 1)
+    index = loaded.put(f"/v1/classes/{other}/chapters/{CHAPTER}", json={"version": 1, "announce": True}, headers=ADMIN).json()
+    assert index["chapters"][0]["announce"] is True
+    # The chapter keeps its place in the textbook when a later assignment leaves it out.
+    kept = loaded.put(f"/v1/classes/{CODE}/chapters/{CHAPTER}", json={"version": 1}, headers=ADMIN).json()["chapters"][0]
+    assert (kept["textbookId"], kept["number"]) == ("science-10", 1)

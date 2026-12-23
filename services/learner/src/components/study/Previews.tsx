@@ -79,7 +79,7 @@ export function DialoguePreview() {
 export function AtlasPreview() {
   const app = useApp();
   const installed = new Set(app.packs.map((p) => p.chapterId));
-  const real = useMemo(() => app.classRow?.index.chapters ?? [], [app.classRow]);
+  const real = useMemo(() => [...new Map(app.classes.flatMap((c) => c.index.chapters).map((c) => [c.chapterId, c])).values()], [app.classes]);
   const [picked, setPicked] = useState<string | null>(null);
   return (
     <div>

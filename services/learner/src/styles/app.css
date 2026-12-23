@@ -1066,3 +1066,49 @@ body:has(.listen-page) .dock { display: none; }
 @media (max-width: 599.98px) {
   .words-foot { bottom: calc(68px + var(--safe-bottom)); }
 }
+
+/* ---------- the library: class, subject, textbook, chapter ---------- */
+.library { max-width: 960px; }
+.lib-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.lib-head-text { flex: 1; min-width: 0; }
+.lib-head h1 { margin: 0; font-size: 1.35rem; line-height: 1.3; overflow-wrap: anywhere; }
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; list-style: none; margin: 0; padding: 0; }
+.crumbs li + li::before { content: "›"; color: var(--text2); padding: 0 2px; }
+.crumbs button { border: 0; background: none; min-height: 44px; min-width: 44px; padding: 0 6px; font: inherit; font-size: max(13px, 0.85rem); font-weight: 700; color: var(--primary); cursor: pointer; }
+.crumbs li:first-child button { padding-inline-start: 0; }
+.learn .crumbs { margin-bottom: var(--sp-2); }
+
+.featured .chapter-card { margin-bottom: var(--sp-3); }
+.featured.new .chapter-card { border: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+
+.class-list, .subject-grid, .textbook-list, .book-list { list-style: none; margin: 0; padding: 0; }
+.class-list { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.class-card, .textbook-row, .subject-tile { --tone: var(--primary); width: 100%; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--elev-1); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.class-card { display: flex; align-items: center; gap: var(--sp-3); min-height: 84px; padding: 12px 14px; border-inline-start: 8px solid var(--tone); border-radius: var(--radius-lg); }
+.class-card-text, .textbook-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.class-card strong, .textbook-row strong, .subject-tile strong { line-height: 1.35; overflow-wrap: anywhere; }
+.class-card .class-icon, .subject-tile .class-icon { color: var(--tone); }
+.subject-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.subject-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: 100%; min-height: 150px; padding: 14px; border-radius: var(--radius-lg); background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 16%, var(--surface)), var(--surface) 70%); }
+
+.textbook-list { display: grid; gap: var(--sp-3); }
+.textbook-row { display: flex; align-items: center; gap: var(--sp-3); padding: 14px; border-radius: var(--radius-lg); }
+.book-cover { display: grid; place-items: center; flex: none; width: 72px; height: 96px; border-radius: 6px 14px 14px 6px; border-inline-start: 7px solid var(--tone); background: color-mix(in srgb, var(--tone) 18%, var(--surface)); color: var(--tone); }
+.textbook-row .bar, .book-row .bar { display: block; margin: 6px 0 2px; }
+
+.book-list.card { padding: 4px 12px; }
+.sheet .more-menu { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.book-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-height: 76px; padding: 10px 0; }
+.book-row + .book-row { border-top: 1px solid var(--border); }
+.book-row.done .chapter-no { color: var(--success); background: color-mix(in srgb, var(--success) 16%, var(--surface)); }
+.book-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: start; }
+button.book-main { cursor: pointer; }
+button.book-main:disabled { cursor: not-allowed; }
+.book-main strong { line-height: 1.35; overflow-wrap: anywhere; }
+.book-state { font-size: max(13px, 0.85rem); color: var(--text2); }
+.book-row.locked strong, .book-row.locked .chapter-no { color: var(--text2); font-weight: 600; }
+.book-row.locked .chapter-no { background: var(--subtle); }
+.book-end { flex: none; display: grid; place-items: center; min-width: 44px; color: var(--text2); }
+.book-notes { flex-basis: 100%; }
+.book-notes:empty { display: none; }
+.book-notes > * { margin: 0; }

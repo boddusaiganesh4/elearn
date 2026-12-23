@@ -35,6 +35,8 @@ export const classes = pgTable("studio_classes", {
   grade: integer("grade").notNull(),
   language: text("language").notNull(),
   teacherName: text("teacher_name"),
+  /** Section of the grade ("A"). Classes with the same grade and section are one class to a student. */
+  section: text("section"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -59,11 +61,42 @@ export const chapters = pgTable(
     publishedRevision: integer("published_revision"),
     /** Who approved, as account ids (the draft's review object only holds names). Null in shared-token mode. */
     approval: jsonb("approval").$type<ChapterApproval | null>(),
+    /** Which chapter of which textbook this is, if it is one. */
+    textbookId: text("textbook_id"),
+    textbookNumber: integer("textbook_number"),
+    /** A copy published from another class: that class's code. Copies have no draft; they are changed at the original. */
+    linkedFrom: text("linked_from"),
     /** For "Chapter n" on the class board. Chapters older than this column share the upgrade time. */
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.classCode, t.chapterId] })],
+);
+
+export const textbooks = pgTable(
+  "studio_textbooks",
+  {
+    classCode: text("class_code").notNull(),
+    id: text("id").notNull(),
+    title: text("title").notNull(),
+    /** The book's chapter list, including chapters not published yet. */
+    chapters: jsonb("chapters").$type<{ number: number; title: string }[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.classCode, t.id] })],
+);
+
+/** Which signed-in people have a published chapter on a device, and the newest version they have. For the teacher's count. */
+export const downloads = pgTable(
+  "studio_downloads",
+  {
+    classCode: text("class_code").notNull(),
+    chapterId: text("chapter_id").notNull(),
+    userId: text("user_id").notNull(),
+    version: integer("version").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.classCode, t.chapterId, t.userId] })],
 );
 
 export const drafts = pgTable(

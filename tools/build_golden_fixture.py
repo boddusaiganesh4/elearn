@@ -184,9 +184,10 @@ def main():
     wj(bad / "content.json", c)
     zip_dir(bad, FX / "invalid-hash-mismatch.zip")
     shutil.rmtree(bad)
-    cls = {"classCode": "K7M2QX", "name": "Class 10 Science (Hindi medium)", "subject": "Science", "grade": 10, "language": "hi", "teacherName": "Mrs. Lakshmi",
+    cls = {"classCode": "K7M2QX", "name": "Class 10 Science (Hindi medium)", "subject": "Science", "grade": 10, "language": "hi", "teacherName": "Mrs. Lakshmi", "section": "A",
+           "textbooks": [{"id": "science-10", "title": "Science, Class 10", "chapters": [{"number": 1, "title": "How plants make food"}, {"number": 2, "title": "How animals breathe"}]}],
            "chapters": [{"chapterId": CH, "title": "How plants make food", "version": 1, "manifestUrl": f"/packs/{CH}/1/manifest.json",
-                         "publishedAt": "2026-12-01T10:00:00Z", "clientBytes": sum(f["bytes"] for f in json.loads((FX / 'golden-pack-v1' / 'manifest.json').read_text())["files"] if f["role"] == "client")}]}
+                         "publishedAt": "2026-12-01T10:00:00Z", "textbookId": "science-10", "number": 1, "clientBytes": sum(f["bytes"] for f in json.loads((FX / 'golden-pack-v1' / 'manifest.json').read_text())["files"] if f["role"] == "client")}]}
     wj(FX / "class-index.example.json", cls)
     events = {"events": [
         {"eventId": "01JEXAMPLE00000000000000AA".replace("J", "H").replace("L", "M"), "type": "chapter_opened", "classCode": "K7M2QX", "learnerId": "a1b2c3d4e5f60718", "occurredAt": "2026-12-06T10:30:00Z", "chapterId": CH, "chapterVersion": 1, "payload": {"readingLevel": "simple"}},

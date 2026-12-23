@@ -148,7 +148,18 @@ export interface AudioIndex {
   tracks: AudioTrack[];
 }
 
+/** A textbook of a class with its whole chapter list, published or not. */
+export interface Textbook {
+  id: string;
+  title: string;
+  chapters: { number: number; title: string }[];
+}
 export interface ClassChapter {
+  textbookId?: string;
+  /** The chapter's number in its textbook. */
+  number?: number;
+  /** The teacher asked for it to be shown as new. */
+  announce?: boolean;
   chapterId: string;
   title: string;
   version: number;
@@ -158,6 +169,8 @@ export interface ClassChapter {
   changelog?: string;
 }
 export interface ClassIndex {
+  section?: string;
+  textbooks?: Textbook[];
   classCode: string;
   name: string;
   subject: string;

@@ -41,9 +41,10 @@ def _read_manifest(directory: Path) -> dict[str, Any]:
 
 
 def ingest_pack(storage: Storage, settings: Settings, zip_path: Path, work: Path,
-                class_code: str | None = None) -> tuple[dict[str, Any], bool]:
+                class_code: str | None = None, renumber: bool = False) -> tuple[dict[str, Any], bool]:
     """Extract, validate and store. Returns (PackInfo, created). Raises ProblemError for every rejection.
-    With class_code the pack is stored for that class only (layout v2) and versions count per class and chapter."""
+    With class_code the pack is stored for that class only (layout v2) and versions count per class and chapter.
+    With renumber the pack takes the class's next version number: one built pack can be published to several classes."""
     extracted = work / "pack"
     extract_zip(zip_path, extracted, settings.max_pack_bytes)
     _read_manifest(extracted)
@@ -60,6 +61,14 @@ def ingest_pack(storage: Storage, settings: Settings, zip_path: Path, work: Path
             listed = next((c["version"] for c in (storage.read_class(class_code) or {}).get("chapters", [])
                            if c["chapterId"] == chapter_id), 0)
             highest = listed
+        if class_code and renumber:
+            last = storage.read_pack(chapter_id, highest, class_code) if highest else None
+            if last is not None and last.manifest["contentHash"] == manifest["contentHash"]:
+                return pack_info(last), False
+            # contentHash covers the files, not the manifest, so only the number changes.
+            version = highest + 1
+            manifest["version"] = version
+            (extracted / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         stored = storage.read_pack(chapter_id, version, class_code) if version <= highest else None
         if stored is not None:
             if stored.manifest["contentHash"] == manifest["contentHash"]:
@@ -74,7 +83,7 @@ def ingest_pack(storage: Storage, settings: Settings, zip_path: Path, work: Path
     return pack_info(pack), True
 
 
-async def _receive(request: Request, class_code: str | None) -> JSONResponse:
+async def _receive(request: Request, class_code: str | None, renumber: bool = False) -> JSONResponse:
     settings: Settings = request.app.state.settings
     storage: Storage = request.app.state.storage
     declared = request.headers.get("content-length", "")
@@ -92,7 +101,7 @@ async def _receive(request: Request, class_code: str | None) -> JSONResponse:
                 out.write(chunk)
         if received == 0:
             raise ProblemError(422, "validation_failed", "The request body is empty; send the pack zip.")
-        info, created = await run_in_threadpool(ingest_pack, storage, settings, zip_path, work, class_code)
+        info, created = await run_in_threadpool(ingest_pack, storage, settings, zip_path, work, class_code, renumber)
     finally:
         await run_in_threadpool(discard, work)
     return JSONResponse(info, status_code=201 if created else 200)
@@ -105,7 +114,7 @@ async def upload_pack(request: Request) -> JSONResponse:
 
 
 @router.post("/v1/classes/{class_code}/packs", dependencies=[Depends(require_admin)])
-async def upload_class_pack(class_code: str, request: Request) -> JSONResponse:
+async def upload_class_pack(class_code: str, request: Request, renumber: bool = False) -> JSONResponse:
     """Layout v2 (plan 6.12): the pack belongs to one class, so classes never collide on a chapterId."""
     storage: Storage = request.app.state.storage
     if not is_class_code(class_code):
@@ -113,4 +122,4 @@ async def upload_class_pack(class_code: str, request: Request) -> JSONResponse:
                            errors=[{"path": "classCode", "message": "does not match ^[A-Z0-9]{6}$"}])
     if storage.read_class_bytes(class_code) is None:
         raise ProblemError(404, "not_found", "No class has this code.")
-    return await _receive(request, class_code)
+    return await _receive(request, class_code, renumber)

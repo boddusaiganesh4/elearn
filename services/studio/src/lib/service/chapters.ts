@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, drafts, events, locks, replies, type LicenseInfo } from "@/db/schema";
+import { chapters, classes, downloads, drafts, events, locks, replies, type LicenseInfo } from "@/db/schema";
 import { removeChapter } from "@/lib/clients/registry";
 import { ApiError, fail } from "@/lib/http";
 import { errorsFor } from "@/lib/schemas";
@@ -8,6 +8,8 @@ import { env } from "@/lib/env";
 import { uploadSource } from "@/lib/clients/pipeline";
 import { asUnavailable, UpstreamError } from "@/lib/upstream";
 import { assertChapterId, assertClassCode, getClassRow } from "@/lib/service/classes";
+import { delivery } from "@/lib/service/downloads";
+import { listTextbooks } from "@/lib/service/textbooks";
 import type { ChapterProject, ChapterStatus } from "@/lib/types";
 
 export type ChapterRow = typeof chapters.$inferSelect;
@@ -38,6 +40,7 @@ export async function activeLock(classCode: string, chapterId: string) {
 
 export async function toProject(row: ChapterRow): Promise<ChapterProject> {
   const lock = await activeLock(row.classCode, row.chapterId);
+  const [source] = row.linkedFrom ? await db.select({ name: classes.name }).from(classes).where(eq(classes.classCode, row.linkedFrom)) : [];
   return {
     classCode: row.classCode,
     chapterId: row.chapterId,
@@ -45,7 +48,9 @@ export async function toProject(row: ChapterRow): Promise<ChapterProject> {
     status: row.status as ChapterStatus,
     sourceIds: row.sourceIds,
     draftRevision: row.draftRevision,
-    ...(row.publishedVersion ? { publishedVersion: row.publishedVersion } : {}),
+    ...(row.publishedVersion ? { publishedVersion: row.publishedVersion, delivery: await delivery(row.classCode, row.chapterId, row.publishedVersion) } : {}),
+    ...(row.textbookId && row.textbookNumber ? { textbook: { id: row.textbookId, number: row.textbookNumber } } : {}),
+    ...(row.linkedFrom ? { linkedFrom: { classCode: row.linkedFrom, ...(source ? { name: source.name } : {}) } } : {}),
     ...(lock ? { lock: { holder: lock.holder, expiresAt: lock.expiresAt.toISOString(), ...(lock.userName ? { holderName: lock.userName } : {}) } } : {}),
     ...(row.job ? { job: row.job } : {}),
     license: row.license,
@@ -89,6 +94,18 @@ export function parseLicense(raw: unknown): LicenseInfo {
   };
 }
 
+/** The textbook chapter a new chapter is for. Each line of a book's list holds one chapter of the class. */
+async function parsePlace(classCode: string, raw: unknown): Promise<{ id: string; number: number }> {
+  const p = (raw ?? {}) as { id?: unknown; number?: unknown };
+  const book = (await listTextbooks(classCode)).find((b) => b.id === p.id);
+  const line = book?.chapters.find((c) => c.number === p.number);
+  if (!book || !line) throw fail.validation("Choose a chapter of one of the class's textbooks.", [{ path: "/textbook", message: "is not a chapter of a textbook of this class" }]);
+  const [taken] = await db.select({ title: chapters.title }).from(chapters)
+    .where(and(eq(chapters.classCode, classCode), eq(chapters.textbookId, book.id), eq(chapters.textbookNumber, line.number)));
+  if (taken) throw fail.conflict(`Chapter ${line.number} of ${book.title} has already been added, as "${taken.title}".`);
+  return { id: book.id, number: line.number };
+}
+
 export async function createChapter(classCode: string, body: unknown): Promise<ChapterProject> {
   await getClassRow(classCode);
   const b = (body ?? {}) as Record<string, unknown>;
@@ -96,10 +113,11 @@ export async function createChapter(classCode: string, body: unknown): Promise<C
   if (typeof b.title !== "string" || !b.title.trim()) errors.push({ path: "/title", message: "is required" });
   if (errors.length) throw fail.validation("The chapter details are not valid.", errors);
   const license = parseLicense(b.license);
+  const place = b.textbook === undefined ? null : await parsePlace(classCode, b.textbook);
   // Chapter ids only need to be unique within a class: packs are stored per class in the registry (layout v2, plan 6.12).
   const inserted = await db
     .insert(chapters)
-    .values({ classCode, chapterId: b.chapterId as string, title: (b.title as string).trim(), license })
+    .values({ classCode, chapterId: b.chapterId as string, title: (b.title as string).trim(), license, ...(place ? { textbookId: place.id, textbookNumber: place.number } : {}) })
     .onConflictDoNothing()
     .returning();
   if (!inserted.length) throw fail.conflict(`A chapter called ${b.chapterId} already exists in this class.`);
@@ -131,6 +149,7 @@ export async function deleteChapter(classCode: string, chapterId: string): Promi
     await tx.delete(events).where(and(eq(events.classCode, classCode), eq(events.chapterId, chapterId)));
     await tx.delete(locks).where(and(eq(locks.classCode, classCode), eq(locks.chapterId, chapterId)));
     await tx.delete(drafts).where(and(eq(drafts.classCode, classCode), eq(drafts.chapterId, chapterId)));
+    await tx.delete(downloads).where(and(eq(downloads.classCode, classCode), eq(downloads.chapterId, chapterId)));
     await tx.delete(chapters).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
   });
   return { title: row.title };
@@ -148,8 +167,14 @@ function upstreamToApi(e: unknown): never {
   throw new ApiError(503, "upstream_unavailable", "The pipeline is not available right now. Try again in a minute.");
 }
 
+/** A copy published from another class has no draft of its own: it is drafted, built and published at the original. */
+export function refuseCopy(row: ChapterRow) {
+  if (row.linkedFrom) throw fail.conflict("This chapter is a copy published from another class. Change it there and publish it again.");
+}
+
 export async function addSource(classCode: string, chapterId: string, req: Request): Promise<ChapterProject> {
   const row = await getChapterRow(classCode, chapterId);
+  refuseCopy(row);
   if (!SOURCE_STATES.includes(row.status as ChapterStatus)) {
     throw fail.conflict("Sources can only be added before a draft is generated, or after a failed draft.");
   }

@@ -24,7 +24,7 @@ export default function DeleteAccount() {
           <ul>
             <li>Your account, name and email address.</li>
             <li>Your password, your Google or Microsoft sign-in links and every signed-in device.</li>
-            <li>Your place in every class, and any messages you sent us through the contact form.</li>
+            <li>Your place in every class, the record of which chapters you downloaded, and any messages you sent us through the contact form.</li>
             <li>Your name on the class activity log. It shows as &ldquo;Deleted account&rdquo;.</li>
           </ul>
         </section>

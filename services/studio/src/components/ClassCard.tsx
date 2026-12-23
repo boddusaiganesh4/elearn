@@ -41,12 +41,13 @@ export function ClassCard({ c }: { c: ClassView }) {
       <div className="class-body">
         <div className="class-title">
           <h2 title={c.name}><Link href={href}>{c.name}</Link></h2>
-          <p>{c.subject} • {t("gradeN", { n: c.grade })}</p>
+          <p>{c.subject} • {c.section ? t("gradeSection", { n: c.grade, section: c.section }) : t("gradeN", { n: c.grade })}</p>
         </div>
         <p className="class-chips-row">
           <span className="lang-chip"><Icon name="translate" size={14} />{languageName(c.language)}</span>
           <span className="code-chip">{t("codeShort")}: {c.classCode}</span>
           {medium && <span className="code-chip">{t("mediumN", { name: medium })}</span>}
+          {c.textbooks?.map((b) => <span key={b.id} className="code-chip">{t("textbookN", { name: b.title })}</span>)}
         </p>
         {n && (
           <dl className="class-stats">

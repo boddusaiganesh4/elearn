@@ -8,6 +8,7 @@ import { AccountError, changePassword, login, logout, myClasses, type Account } 
 import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
 import { retryNow, syncNow } from "../sync/outbox";
+import { reportDownloads } from "../sync/receipts";
 import { useLive, useOnline } from "./hooks";
 
 /** How long the app can sit in the background before it asks for the fingerprint again. */
@@ -55,7 +56,8 @@ interface AppCtx {
   syncClasses: () => Promise<void>;
   switchClass: (code: string) => Promise<void>;
   classes: ClassRow[];
-  install: (chapter: ClassChapter) => Promise<void>;
+  /** classCode: the class the chapter is listed in, when it is not the active one. */
+  install: (chapter: ClassChapter, classCode?: string) => Promise<void>;
   downloadAudio: (chapterId: string) => Promise<void>;
   checkUpdates: () => Promise<void>;
   applySw: () => void;
@@ -102,46 +104,57 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     setLang(profile.uiLang);
   }, [profile.uiLang]);
 
+  // Every class on the phone is kept up to date, not only the one last used.
+  const codes = useLive(async () => (await db.classes.toCollection().primaryKeys()).sort().join(), [], "");
+
   const checkUpdates = useCallback(async () => {
-    if (!classCode) return;
-    try {
-      const { row } = await refreshClass(classCode);
-      if (!row) return;
-      const next: Record<string, UpdateInfo> = {};
-      const ready = await db.packs.where("status").equals("ready").toArray();
-      for (const ch of row.index.chapters) {
-        const have = ready.find((p) => p.chapterId === ch.chapterId);
-        // A pack installed for another class with the same chapterId is not this class's chapter (registry layout v2).
-        const foreign = !!have && !have.imported && have.classCode !== classCode;
-        if (!have || (!foreign && ch.version <= have.version)) continue;
-        let bytes = ch.clientBytes;
-        try {
-          bytes = await updateSize(ch);
-        } catch {
-          /* keep the class index estimate */
+    const next: Record<string, UpdateInfo> = {};
+    let checked = false;
+    for (const code of codes.split(",").filter(Boolean)) {
+      try {
+        const { row } = await refreshClass(code);
+        if (!row) continue;
+        checked = true;
+        const ready = await db.packs.where("status").equals("ready").toArray();
+        for (const ch of row.index.chapters) {
+          const have = ready.find((p) => p.chapterId === ch.chapterId);
+          // A pack installed for another class with the same chapterId is not this class's chapter (registry layout v2).
+          if (!have || (!have.imported && have.classCode !== code) || ch.version <= have.version) continue;
+          let bytes = ch.clientBytes;
+          try {
+            bytes = await updateSize(ch);
+          } catch {
+            /* keep the class index estimate */
+          }
+          next[ch.chapterId] = { version: ch.version, bytes, changelog: ch.changelog };
         }
-        next[ch.chapterId] = { version: ch.version, bytes, changelog: ch.changelog };
+      } catch {
+        /* offline: keep what we have */
       }
-      setUpdates(next);
-    } catch {
-      /* offline: keep what we have */
     }
-  }, [classCode]);
+    if (checked) setUpdates(next);
+  }, [codes]);
 
   useEffect(() => {
+    const all = codes.split(",").filter(Boolean);
     void checkUpdates();
-    void (online ? retryNow().then(() => syncNow(classCode)) : syncNow(classCode));
-  }, [classCode, online, checkUpdates]);
+    void (online ? retryNow().then(() => syncNow(all)) : syncNow(all));
+  }, [codes, online, checkUpdates]);
 
   useEffect(() => {
-    const visible = () => document.visibilityState === "visible" && void retryNow().then(() => syncNow(classCode));
+    const all = codes.split(",").filter(Boolean);
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      void checkUpdates();
+      void retryNow().then(() => syncNow(all));
+    };
     document.addEventListener("visibilitychange", visible);
-    const timer = window.setInterval(() => void syncNow(classCode), 5 * 60 * 1000);
+    const timer = window.setInterval(() => void syncNow(all), 5 * 60 * 1000);
     return () => {
       document.removeEventListener("visibilitychange", visible);
       window.clearInterval(timer);
     };
-  }, [classCode]);
+  }, [codes, checkUpdates]);
 
   const setBusy = (id: string, value: InstallProgress | "audio" | null) =>
     setProgress((p) => {
@@ -152,14 +165,15 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     });
 
   const install = useCallback(
-    async (chapter: ClassChapter) => {
-      if (!classCode || busy.current.has(chapter.chapterId)) return;
+    async (chapter: ClassChapter, from?: string) => {
+      const code = from ?? classCode;
+      if (!code || busy.current.has(chapter.chapterId)) return;
       busy.current.add(chapter.chapterId);
       setErrors((e) => ({ ...e, [chapter.chapterId]: "" }));
       void navigator.storage?.persist?.();
       setStatus(t("install.started", { title: chapter.title }));
       try {
-        await installPack(classCode, chapter, { onProgress: (p) => setBusy(chapter.chapterId, p) });
+        await installPack(code, chapter, { onProgress: (p) => setBusy(chapter.chapterId, p) });
         setUpdates((u) => {
           const n = { ...u };
           delete n[chapter.chapterId];
@@ -311,6 +325,14 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
   useEffect(() => {
     if (online && profile.account && !profile.sessionExpired) void syncClasses();
   }, [online, profile.account?.userId, profile.account?.mustChangePassword, profile.sessionExpired, syncClasses]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the teacher's website which chapters are on the phone: after a download, on opening, and on coming back online.
+  const onPhone = allPacks.filter((p) => p.status === "ready" && !p.imported).map((p) => `${p.classCode}/${p.chapterId}@${p.version}`).join();
+  useEffect(() => {
+    const account = profile.account;
+    const token = tokenOf(account);
+    if (online && account && token && !profile.sessionExpired && !account.mustChangePassword) void reportDownloads(token, account.userId);
+  }, [onPhone, online, unlocked, profile.account?.userId, profile.account?.mustChangePassword, profile.sessionExpired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchProfile = useCallback(async (patch: Partial<Profile>) => {
     await updateProfile(patch);

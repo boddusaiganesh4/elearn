@@ -3,7 +3,11 @@ import { call, ensureOk, registryHeaders } from "@/lib/upstream";
 
 export type PackInfo = { chapterId: string; version: number; contentHash: string; clientBytes: number; manifestUrl: string };
 
-export type ClassMeta = { name: string; subject: string; grade: number; language: string; teacherName?: string };
+export type ClassMeta = {
+  name: string; subject: string; grade: number; language: string; teacherName?: string;
+  section?: string;
+  textbooks?: { id: string; title: string; chapters: { number: number; title: string }[] }[];
+};
 
 type ClassIndex = { chapters?: { chapterId: string; version: number }[] };
 
@@ -20,10 +24,13 @@ export async function upsertClass(classCode: string, meta: ClassMeta): Promise<v
   );
 }
 
-/** Registry layout v2 (plan 6.12): the pack is stored for this class, so classes may share a chapterId. */
-export async function uploadPack(classCode: string, zip: ArrayBuffer): Promise<PackInfo> {
+/**
+ * Registry layout v2 (plan 6.12): the pack is stored for this class, so classes may share a chapterId.
+ * renumber: store it under this class's next version number, for a pack that was built for another class.
+ */
+export async function uploadPack(classCode: string, zip: ArrayBuffer, renumber = false): Promise<PackInfo> {
   const res = await ensureOk(
-    await call(url(`/v1/classes/${classCode}/packs`), {
+    await call(url(`/v1/classes/${classCode}/packs${renumber ? "?renumber=true" : ""}`), {
       method: "POST",
       headers: { "Content-Type": "application/zip", ...registryHeaders() },
       body: zip,
@@ -33,12 +40,15 @@ export async function uploadPack(classCode: string, zip: ArrayBuffer): Promise<P
   return res.json();
 }
 
-export async function assignChapter(classCode: string, chapterId: string, version: number, changelog?: string): Promise<void> {
+export type Assignment = { version: number; changelog?: string; textbookId?: string; number?: number; announce?: boolean };
+
+export async function assignChapter(classCode: string, chapterId: string, assignment: Assignment): Promise<void> {
   await ensureOk(
     await call(url(`/v1/classes/${classCode}/chapters/${chapterId}`), {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...registryHeaders() },
-      body: JSON.stringify(changelog ? { version, changelog } : { version }),
+      // JSON.stringify leaves out what is undefined.
+      body: JSON.stringify(assignment),
       idempotent: true,
     }),
   );

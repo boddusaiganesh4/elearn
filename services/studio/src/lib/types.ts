@@ -53,7 +53,27 @@ export type ChapterProject = {
   error?: { title: string; detail?: string; code?: string };
   /** Position by the order chapters were added; sent by the class's chapter list only. */
   number?: number;
+  /** Which chapter of which of the class's textbooks this is, if it is one. */
+  textbook?: { id: string; number: number };
+  /** Set on a copy published from another class. It is changed at the original, not here. */
+  linkedFrom?: { classCode: string; name?: string };
+  /** For a published chapter: how many of the class's students have this version on their device. */
+  delivery?: { have: number; students: number };
 };
+
+export type Textbook = { id: string; title: string; chapters: { number: number; title: string }[] };
+
+/** Another class a built chapter can be published to at the same time. */
+export type PublishTarget = {
+  classCode: string;
+  name: string;
+  students: number;
+  /** It already has this chapter as a copy from here. */
+  linked: boolean;
+  /** Why it cannot be published to. */
+  blocked?: "own_chapter" | "same_textbook_chapter";
+};
+export type PublishTargets = { students: number; targets: PublishTarget[] };
 
 export type ClassView = {
   classCode: string;
@@ -62,6 +82,8 @@ export type ClassView = {
   grade: number;
   language: string;
   teacherName?: string;
+  section?: string;
+  textbooks?: { id: string; title: string }[];
   createdAt: string;
   /** Sent by the classes list and the overview only. */
   counts?: ClassCounts;

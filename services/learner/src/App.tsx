@@ -9,12 +9,15 @@ import { isNativeApp } from "./lib/biometric";
 import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
+import { ClassPage } from "./routes/Class";
 import { Home } from "./routes/Home";
 import { ChoosePassword, Login, NoClass, OAuthReturn, Reset } from "./routes/Login";
 import { Privacy } from "./routes/Privacy";
 import { Progress } from "./routes/Progress";
 import { Review } from "./routes/Review";
 import { Settings } from "./routes/Settings";
+import { SubjectPage } from "./routes/Subject";
+import { TextbookPage } from "./routes/Textbook";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
 import { go, useRoute } from "./state/router";
@@ -61,7 +64,8 @@ function Shell() {
     return () => window.clearTimeout(timer);
   }, [app.status]);
 
-  const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : t(`nav.${route.name}`);
+  const library = route.name === "class" || route.name === "subject" || route.name === "book";
+  const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : library ? (app.classes.find((c) => c.classCode === route.classCode)?.index.subject ?? t("home.my_classes")) : t(`nav.${route.name}`);
   useEffect(() => {
     document.title = route.name === "reset" || route.name === "login" ? `${t("login.title")} · ${brand.name}` : pageName ? `${pageName} · ${brand.name}` : brand.name;
   }, [pageName, route.name, app.profile.uiLang]);
@@ -72,12 +76,12 @@ function Shell() {
       return;
     }
     mainRef.current?.focus();
-  }, [route.name, route.chapterId]);
+  }, [route.name, route.chapterId, route.classKey, route.classCode, route.bookId]);
 
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
   // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
-  // Inside a chapter a phone has the chapter's own top bar.
-  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && route.name === "chapter");
+  // Inside a chapter or the library a phone has the page's own top bar.
+  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && (route.name === "chapter" || library));
   const view = route.name === "reset" ? (
     <Reset token={route.token} />
   ) : route.name === "oauth" ? (
@@ -90,6 +94,12 @@ function Shell() {
     <NoClass />
   ) : route.name === "chapter" && route.chapterId ? (
     <ChapterRoute key={route.chapterId} route={route} />
+  ) : route.name === "class" && route.classKey ? (
+    <ClassPage key={route.classKey} classKey={route.classKey} />
+  ) : route.name === "subject" && route.classCode ? (
+    <SubjectPage key={route.classCode} classCode={route.classCode} />
+  ) : route.name === "book" && route.classCode && route.bookId ? (
+    <TextbookPage key={`${route.classCode}/${route.bookId}`} classCode={route.classCode} bookId={route.bookId} />
   ) : route.name === "settings" ? (
     <Settings section={route.section} />
   ) : route.name === "privacy" ? (
@@ -150,7 +160,7 @@ function Shell() {
       {joined && route.name !== "chapter" && (
         <nav aria-label={t("nav.label")} className="appnav">
           {([["home", "/", "home"], ["progress", "/progress", "progress"], ["settings", "/settings", "settings"]] as const).map(([name, to, icon]) => (
-            <button key={name} type="button" className="appnav-item" aria-current={route.name === name ? "page" : undefined} onClick={() => go(to)}>
+            <button key={name} type="button" className="appnav-item" aria-current={route.name === name || (name === "home" && library) ? "page" : undefined} onClick={() => go(to)}>
               <Icon name={icon} size={22} />
               <span>{t(`nav.${name}`)}</span>
             </button>

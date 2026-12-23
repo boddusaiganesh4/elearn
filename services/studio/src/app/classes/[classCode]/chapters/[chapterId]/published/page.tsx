@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { Blank, PageProblem } from "@/components/Blank";
+import { CopyNotice } from "@/components/CopyNotice";
 import { ErrorAlert, Loading } from "@/components/common";
 import { FigureBase } from "@/components/FigureImage";
 import { Icon } from "@/components/icons";
@@ -27,6 +28,7 @@ export default function PublishedPage({ params }: { params: Promise<{ classCode:
     get<ChapterProject>(chapterPath(classCode, chapterId)).then(setChapter).catch(setMissing);
   }, [classCode, chapterId]);
   if (missing) return <PageProblem error={missing} backHref={`/classes/${classCode}`} backLabel={t("openClass")} />;
+  if (chapter?.linkedFrom) return <div className="page published-page"><Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { label: chapter.title }]} /><CopyNotice chapter={chapter} /></div>;
   const pending = chapter && chapter.status !== "published" && chapter.publishedVersion;
   // Not found on the published draft of a chapter that exists means nothing has been published yet.
   const never = error instanceof ApiProblem && error.code === "not_found";

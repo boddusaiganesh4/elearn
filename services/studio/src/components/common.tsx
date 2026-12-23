@@ -97,11 +97,12 @@ export function Dictate({ onText, lang, compact = false }: { onText: (text: stri
   );
 }
 
-export function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
+export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       {children}
+      {hint && <small className="muted">{hint}</small>}
       {error && <div className="field-error" id={`${id}-err`}>{error}</div>}
     </div>
   );

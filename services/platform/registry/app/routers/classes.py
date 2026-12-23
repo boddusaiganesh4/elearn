@@ -18,6 +18,19 @@ NO_CACHE = {"Cache-Control": "no-cache"}
 Language = Literal["hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "or", "pa", "as"]
 
 
+class TextbookChapter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    number: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=200)
+
+
+class Textbook(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    title: str = Field(min_length=1, max_length=200)
+    chapters: list[TextbookChapter] = Field(max_length=100)
+
+
 class ClassBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1)
@@ -25,12 +38,17 @@ class ClassBody(BaseModel):
     grade: int = Field(ge=1, le=12)
     language: Language
     teacher_name: str | None = Field(default=None, alias="teacherName")
+    section: str | None = Field(default=None, max_length=16)
+    textbooks: list[Textbook] | None = Field(default=None, max_length=12)
 
 
 class AssignBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int = Field(ge=1)
     changelog: str | None = None
+    textbook_id: str | None = Field(default=None, alias="textbookId", max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    number: int | None = Field(default=None, ge=1)
+    announce: bool = False
 
 
 def _storage(request: Request) -> Storage:
@@ -71,6 +89,10 @@ def upsert_class(class_code: str, body: ClassBody, request: Request) -> JSONResp
                                "grade": body.grade, "language": body.language}
         if body.teacher_name:
             doc["teacherName"] = body.teacher_name
+        if body.section:
+            doc["section"] = body.section
+        if body.textbooks:
+            doc["textbooks"] = [b.model_dump() for b in body.textbooks]
         doc["chapters"] = existing["chapters"]
         storage.write_class(class_code, doc)
     return JSONResponse(doc)
@@ -134,6 +156,13 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
         changelog = body.changelog if body.changelog is not None else pack.manifest.get("changelog")
         if changelog:
             entry["changelog"] = changelog
+        # The chapter stays where it was in its textbook unless the caller says otherwise.
+        earlier = next((c for c in doc["chapters"] if c["chapterId"] == chapter_id), {})
+        for key, value in (("textbookId", body.textbook_id), ("number", body.number)):
+            if value is not None or key in earlier:
+                entry[key] = value if value is not None else earlier[key]
+        if body.announce:
+            entry["announce"] = True
         others = [c for c in doc["chapters"] if c["chapterId"] != chapter_id]
         position = next((i for i, c in enumerate(doc["chapters"]) if c["chapterId"] == chapter_id), len(others))
         others.insert(position, entry)

@@ -101,3 +101,16 @@ describe("mind map layout (plan 4.5)", () => {
     expect(panIntoView(view, { x: 900, y: 30, w: 50, h: 50 }, 800, 600).x).toBe(800 - 24 - 950);
   });
 });
+
+describe("library addresses", () => {
+  it("reads class, subject and textbook pages", () => {
+    expect(parseHash("#/class/6-a")).toEqual({ name: "class", classKey: "6-a" });
+    expect(parseHash("#/class/6-%E0%A4%85")).toEqual({ name: "class", classKey: "6-%E0%A4%85" });
+    expect(parseHash("#/subject/K7M2QX")).toEqual({ name: "subject", classCode: "K7M2QX" });
+    expect(parseHash("#/book/K7M2QX/science-10")).toEqual({ name: "book", classCode: "K7M2QX", bookId: "science-10" });
+    expect(parseHash("#/book/K7M2QX/_other")).toEqual({ name: "book", classCode: "K7M2QX", bookId: "_other" });
+  });
+  it("goes home on a broken address", () => {
+    for (const bad of ["#/class", "#/subject/abc", "#/book/K7M2QX", "#/book/K7M2QX/Not A Book"]) expect(parseHash(bad)).toEqual({ name: "home" });
+  });
+});

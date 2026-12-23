@@ -205,6 +205,11 @@ class StudioPublic(BaseHTTPRequestHandler):
             return send(self, 204, b"")
         if self.path == "/v1/auth/logout":
             return send(self, 204, b"")
+        if self.path == "/v1/me/downloads":
+            if not self.student():
+                return problem(self, 401, "unauthorized", "Sign in to continue.")
+            Base.body_json(self)
+            return send(self, 204, b"")
         if self.path != "/v1/events":
             return problem(self, 404, "not_found", "No such route")
         from alp_schemas import errors_for

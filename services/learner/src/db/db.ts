@@ -164,6 +164,8 @@ export interface OutboxRow {
 }
 export interface ReplyRow {
   eventId: string;
+  /** The class it was polled from. Absent on replies stored before this was kept. */
+  classCode?: string;
   text: string;
   repliedAt: string;
   seen: boolean;

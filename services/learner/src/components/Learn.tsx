@@ -6,6 +6,9 @@ import { db } from "../db/db";
 import { chapterSteps, type StepId } from "../lib/path";
 import { chapterPath, navigate } from "../state/router";
 import { ChapterPath } from "./ChapterPath";
+import { Crumbs, type Crumb } from "./PageHead";
+import { chapterPlace, groupClasses } from "../lib/library";
+import { groupName } from "../routes/library";
 import { t } from "../i18n";
 import { useApp } from "../state/app";
 import { useChapter } from "../state/chapter";
@@ -99,8 +102,21 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
       ? `${t(`step.${next.id}`)}${next.id === "map" ? "" : ` · ${t(`learn.size.${next.id}`, { n: next.total })}`}`
       : t("learn.well_done");
   const saved = progress?.savedWords ?? [];
+  // Where this chapter sits in the library: class, subject and its number. An imported file has no class.
+  const row = app.classes.find((c) => c.classCode === data.classCode && c.index.chapters.some((x) => x.chapterId === chapterId));
+  const crumbs: Crumb[] = [];
+  if (row) {
+    const group = groupClasses(app.classes).find((g) => g.classes.some((c) => c.classCode === row.classCode))!;
+    const place = chapterPlace(row.index, chapterId);
+    crumbs.push(
+      { label: groupName(group), to: `/class/${group.key}` },
+      { label: row.index.subject, to: `/subject/${row.classCode}` },
+      { label: t("crumbs.chapter_n", { n: place.number }), to: place.book ? `/book/${row.classCode}/${place.book.id}` : `/subject/${row.classCode}` },
+    );
+  }
   return (
     <div className="learn">
+      {crumbs.length > 0 && <Crumbs items={crumbs} />}
       <div className="learn-hero">
         <p className="learn-eyebrow">{eyebrow}</p>
         <p className="learn-headline">{headline}</p>

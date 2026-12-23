@@ -12,6 +12,25 @@
     "grade": { "type": "integer", "minimum": 1, "maximum": 12 },
     "language": { "$ref": "common.schema.json#/$defs/TargetLanguageCode" },
     "teacherName": { "type": "string" },
+    "section": { "type": "string", "maxLength": 16, "description": "Section of the grade, for example A. Classes with the same grade and section are shown to a student as one class with several subjects." },
+    "textbooks": {
+      "type": "array",
+      "description": "The textbooks of this class with their chapter lists, including chapters not published yet.",
+      "items": {
+        "type": "object", "required": ["id", "title", "chapters"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/ChapterId" },
+          "title": { "type": "string" },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["number", "title"], "additionalProperties": false,
+              "properties": { "number": { "type": "integer", "minimum": 1 }, "title": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
     "chapters": {
       "type": "array",
       "items": {
@@ -23,7 +42,10 @@
           "manifestUrl": { "type": "string", "description": "Path relative to the registry origin, for example /class-packs/K7M2QX/how-plants-make-food/1/manifest.json (layout v2) or /packs/how-plants-make-food/1/manifest.json (layout v1). Clients fetch every pack file from the folder of this URL." },
           "publishedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
           "clientBytes": { "type": "integer", "minimum": 0, "description": "Total size of role=client files. The UI shows this before download." },
-          "changelog": { "type": "string" }
+          "changelog": { "type": "string" },
+          "textbookId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+          "number": { "type": "integer", "minimum": 1, "description": "The chapter's number in its textbook." },
+          "announce": { "type": "boolean", "description": "The teacher asked for this publication to be shown to students as new." }
         }
       }
     }
