@@ -6,6 +6,7 @@ RULES:
 3. Do not put markers such as [[id|text]] in the output. Plain text only.
 4. Keep quiz option ids (a, b, c...) exactly as given. Do not say which option is correct unless the input item already does.
 5. Leave a field empty only when the input field is empty.
+6. Never write a paragraph id (such as p001) inside any text: the student cannot see them. Ids go only in paragraphIds.
 === PROMPT ===
 DATA: {{data_json}}
 Return only JSON matching the schema. Do not add commentary.

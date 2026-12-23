@@ -14,6 +14,7 @@ import { AccountError, deleteAccount } from "../api/account";
 import { NetworkError } from "../api/http";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
 import { exportProgress, importProgress } from "../state/reviews";
+import { saveFile } from "../lib/saveFile";
 
 /*
  * Settings follows the Android settings pattern: an overview list that shows each group with its current value, and one
@@ -275,6 +276,8 @@ function StudySection() {
         <Note>{t("settings.review_help")}</Note>
         <SegRow legend={t("settings.new_per_day")} value={prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY} options={[5, 10, 20].map((v) => ({ v, label: String(v) }))} onChange={(v) => void setPrefs({ srsNewPerDay: v })} />
         <Switch label={t("settings.srs_short")} help={t("settings.srs_short_help")} checked={!!prefs.srsShort} onChange={(v) => void setPrefs({ srsShort: v })} />
+        <Switch label={t("settings.four")} help={t("settings.four_help")} checked={!!prefs.fourChoices} onChange={(v) => void setPrefs({ fourChoices: v })} />
+        <Switch label={t("settings.haptics")} help={t("settings.haptics_help")} checked={prefs.haptics !== false} onChange={(v) => void setPrefs({ haptics: v })} />
       </Group>
       <Group>
         <ActionRow icon="today" label={t("today.start")} onClick={() => go("/review")} chevron />
@@ -336,13 +339,12 @@ function DataSection({ ask }: { ask: (c: Confirm) => void }) {
   const [backupMsg, setBackupMsg] = useState("");
 
   const saveBackup = async () => {
-    const url = URL.createObjectURL(await exportProgress());
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `progress-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setBackupMsg(t("settings.backup_saved"));
+    try {
+      const r = await saveFile(await exportProgress(), `progress-${new Date().toISOString().slice(0, 10)}.json`);
+      setBackupMsg(t(r === "shared" ? "settings.backup_shared" : r === "downloaded" ? "settings.backup_saved" : "share.cancelled"));
+    } catch {
+      setBackupMsg(t("share.failed"));
+    }
   };
   const loadBackup = async (file?: File) => {
     if (!file) return;

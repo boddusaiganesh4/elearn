@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import { clearToken } from "../lib/biometric";
 import { newLearnerId, nowIso } from "../lib/crypto";
-import type { AskResponse, ClassIndex, LearnerEvent, Manifest, ReadingLevel } from "../lib/types";
+import type { AskResponse, ClassIndex, LearnerEvent, Manifest, ReadingLevel, TutorMode } from "../lib/types";
 
 export interface Prefs {
   level: ReadingLevel;
@@ -18,6 +18,12 @@ export interface Prefs {
   srsShort?: boolean;
   /** New review items introduced per day. */
   srsNewPerDay?: number;
+  /** One paragraph bright and the rest dimmed while reading. */
+  focusRead?: boolean;
+  /** Four ratings on a card (Again, Hard, Good, Easy) instead of two. */
+  fourChoices?: boolean;
+  /** A short vibration on answers; on unless switched off. */
+  haptics?: boolean;
 }
 export interface Profile {
   id: 1;
@@ -37,6 +43,8 @@ export interface Profile {
   fingerprint?: boolean;
   /** The person said "Not now" to the fingerprint offer; Settings still has the switch. */
   fingerprintDeclined?: boolean;
+  /** The three tips on a chapter's Learn page were seen or skipped. */
+  tipsSeen?: boolean;
 }
 export interface ClassRow {
   classCode: string;
@@ -84,12 +92,69 @@ export interface QuizResult {
 export interface ProgressRow {
   chapterId: string;
   lastParagraph?: string;
+  /** Paragraphs that were on the screen long enough to be read. Absent in progress saved by older versions. */
+  seen?: string[];
   lastOpenedAt?: string;
   opened: boolean;
   quizResults: QuizResult[];
   flashRatings: Record<string, string>;
   savedWords: string[];
   savedAnswers: string[];
+  /** The quiz was finished at least once. */
+  quizDone?: boolean;
+  /** A quiz left halfway: where it was, the questions of that round, and first tries so far. */
+  quizPlace?: { at: number; scores: Record<string, boolean>; queue?: string[]; picked?: Record<string, string> };
+  /** Flashcards left halfway: the order they were in and how far it got. */
+  cardsPlace?: { ids: string[]; at: number; again: number };
+  lastPractice?: "cards" | "quiz";
+  /** Mind-map branches looked at. Present (even empty) once the map has been opened. */
+  mapSeen?: string[];
+}
+/** A question the learner sent to the teacher, kept so the chat can show it with its reply. */
+export interface QuestionRow {
+  /** The event id, which the teacher's reply carries too. */
+  id: string;
+  chapterId: string;
+  /** Parts of the chapter attached to the question. */
+  paragraphIds?: string[];
+  text: string;
+  /** waiting: still on this phone; sent: the server has it; failed: the server refused it. */
+  status: "waiting" | "sent" | "failed";
+  createdAt: string;
+  /** The message this one answers. `teacher` says which side of the chat it is on. */
+  replyTo?: { id: string; teacher: boolean; text: string };
+  /** Not a question: a sentence marked for the teacher, with the reason. */
+  note?: string;
+}
+/** One bubble of the tutor chat. */
+export interface ChatMessage {
+  id: string;
+  role: "learner" | "tutor";
+  text: string;
+  /** The part of the chapter the learner asked about. */
+  quote?: string;
+  /** What was really asked, when the bubble says something shorter. */
+  question?: string;
+  cites?: string[];
+  followUps?: string[];
+  mode?: TutorMode;
+  /** The tutor could not answer: no connection, too many questions, or the tutor is not there. */
+  fallback?: "offline" | "busy" | "unavailable";
+  /** The answer comes from the chapter. */
+  grounded?: boolean;
+  /** Written by the tutor just now, not an answer prepared with the chapter. */
+  live?: boolean;
+  canEscalate?: boolean;
+  /** This message was passed on to the teacher. */
+  sent?: boolean;
+  /** Kept to be asked when the phone is online. */
+  saved?: boolean;
+}
+/** The tutor chat of one chapter. */
+export interface ConversationRow {
+  chapterId: string;
+  messages: ChatMessage[];
+  updatedAt: string;
 }
 export interface OutboxRow {
   eventId: string;
@@ -102,6 +167,8 @@ export interface ReplyRow {
   text: string;
   repliedAt: string;
   seen: boolean;
+  /** The learner tapped "That helped". Stays on the phone. */
+  helped?: boolean;
 }
 export interface AnswerRow {
   answerId: string;
@@ -163,6 +230,8 @@ class AlpDB extends Dexie {
   pending!: Table<PendingRow, number>;
   debug!: Table<DebugRow, number>;
   reviews!: Table<ReviewRow, [string, string]>;
+  questions!: Table<QuestionRow, string>;
+  conversations!: Table<ConversationRow, string>;
 
   constructor() {
     super("alp");
@@ -181,6 +250,8 @@ class AlpDB extends Dexie {
     });
     // v2 adds the FSRS review table (plan 6.1); existing data is untouched.
     this.version(2).stores({ reviews: "[chapterId+itemId], chapterId, due" });
+    // v3 adds sent questions and tutor chats; existing data is untouched.
+    this.version(3).stores({ questions: "id, chapterId", conversations: "chapterId" });
   }
 }
 
@@ -242,11 +313,14 @@ export async function getProgress(chapterId: string): Promise<ProgressRow> {
   );
 }
 
+/** One transaction, so two saves at once cannot overwrite each other with a stale copy. */
 export async function updateProgress(chapterId: string, fn: (p: ProgressRow) => void): Promise<ProgressRow> {
-  const p = await getProgress(chapterId);
-  fn(p);
-  await db.progress.put(p);
-  return p;
+  return db.transaction("rw", db.progress, async () => {
+    const p = await getProgress(chapterId);
+    fn(p);
+    await db.progress.put(p);
+    return p;
+  });
 }
 
 export async function logDebug(msg: string): Promise<void> {
@@ -268,12 +342,14 @@ export async function storageUsed(): Promise<Record<string, number>> {
 }
 
 export async function deleteChapter(chapterId: string): Promise<void> {
-  await db.transaction("rw", [db.packs, db.files, db.partials, db.progress, db.reviews], async () => {
+  await db.transaction("rw", [db.packs, db.files, db.partials, db.progress, db.reviews, db.questions, db.conversations], async () => {
     await db.packs.where("chapterId").equals(chapterId).delete();
     await db.files.filter((f) => f.chapterId === chapterId).delete();
     await db.partials.filter((f) => f.chapterId === chapterId).delete();
     await db.progress.delete(chapterId);
     await db.reviews.where("chapterId").equals(chapterId).delete();
+    await db.questions.where("chapterId").equals(chapterId).delete();
+    await db.conversations.delete(chapterId);
   });
 }
 

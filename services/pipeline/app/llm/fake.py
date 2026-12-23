@@ -159,12 +159,12 @@ class FakeProvider(BaseProvider):
             for k in range(3):
                 opt = {"id": letters[k], "text": texts[k]}
                 if k != correct_at:
-                    opt["ifChosen"] = f"[{lang}] Read paragraph {p['id']} again. This option does not match it."
+                    opt["ifChosen"] = f"[{lang}] Read part {int(p['id'][1:])} again. This option does not match it."
                 options.append(opt)
-            questions.append({"id": f"quiz-{p['id']}", "stem": f"[{lang}] Which statement matches paragraph {p['id']}?",
+            questions.append({"id": f"quiz-{p['id']}", "stem": f"[{lang}] Which statement matches part {int(p['id'][1:])}?",
                               "options": options, "correctOptionId": letters[correct_at],
-                              "hint": f"[{lang}] Look at the first words of paragraph {p['id']}.",
-                              "explanation": f"[{lang}] Paragraph {p['id']} says this.",
+                              "hint": f"[{lang}] Look at the first words of part {int(p['id'][1:])}.",
+                              "explanation": f"[{lang}] Part {int(p['id'][1:])} says this.",
                               "difficulty": "easy", "paragraphIds": [p["id"]]})
         return {"questions": questions}
 

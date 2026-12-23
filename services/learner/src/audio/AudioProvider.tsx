@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getFileBytes } from "../db/db";
 import { t } from "../i18n";
 import { stripMarkers } from "../tutor/search";
+import { checkVoices, hasVoice, speakAloud, stopSpeaking } from "../lib/tts";
+import { Dialog } from "../components/Dialog";
 
 export interface AudioItem {
   sentenceId: string;
@@ -22,6 +24,8 @@ interface AudioCtx {
   mode: AudioMode;
   speed: number;
   note: string;
+  /** Whether the reader scrolls along with the voice. */
+  follow: boolean;
   play: (queue: AudioItem[], start?: number) => void;
   toggle: () => void;
   next: () => void;
@@ -44,6 +48,9 @@ const ICON = {
   close: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z",
 };
 
+const SPEEDS = [0.75, 1, 1.25, 1.5];
+const nextSpeed = (s: number) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length];
+
 const Ctx = createContext<AudioCtx | null>(null);
 
 export function useAudio(): AudioCtx {
@@ -52,22 +59,11 @@ export function useAudio(): AudioCtx {
   return v;
 }
 
-export function hasVoice(lang: string): boolean {
-  if (typeof speechSynthesis === "undefined") return false;
-  return speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+export function speak(text: string, lang: string, rate = 1, onEnd?: () => void, onFail?: () => void): boolean {
+  return speakAloud(stripMarkers(text), lang, rate, onEnd, onFail);
 }
 
-export function speak(text: string, lang: string, rate = 1, onEnd?: () => void): boolean {
-  if (typeof speechSynthesis === "undefined" || !hasVoice(lang)) return false;
-  const u = new SpeechSynthesisUtterance(stripMarkers(text));
-  u.lang = lang;
-  u.rate = rate;
-  u.onend = () => onEnd?.();
-  u.onerror = () => onEnd?.();
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
-  return true;
-}
+export { hasVoice };
 
 export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpeed: number; onSpeed: (s: number) => void; children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -82,6 +78,15 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
   const [note, setNote] = useState("");
   const [speed, setSpeedState] = useState(initialSpeed);
   const speedRef = useRef(initialSpeed);
+  const [full, setFull] = useState(false);
+  const [follow, setFollow] = useState(true);
+  const [repeat, setRepeat] = useState(false);
+  const repeatRef = useRef(false);
+  repeatRef.current = repeat;
+  /** Minutes until the sound stops by itself; 0 is off. */
+  const [sleep, setSleep] = useState(0);
+
+  useEffect(() => checkVoices(), []);
 
   const release = useCallback(() => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -91,7 +96,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
   const halt = useCallback(() => {
     tokenRef.current++;
     audioRef.current?.pause();
-    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    stopSpeaking();
     setPlaying(false);
   }, []);
 
@@ -108,7 +113,8 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
       setIndex(i);
       const advance = () => {
         if (token !== tokenRef.current) return;
-        if (i + 1 < queueRef.current.length) void playIndex(i + 1);
+        if (repeatRef.current) void playIndex(i);
+        else if (i + 1 < queueRef.current.length) void playIndex(i + 1);
         else setPlaying(false);
       };
       const bytes = item.file ? await getFileBytes(item.chapterId, item.version, item.file) : undefined;
@@ -131,7 +137,13 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
         }
         return;
       }
-      if (speak(item.text, item.lang, speedRef.current, advance)) {
+      const failed = () => {
+        if (token !== tokenRef.current) return;
+        setMode("none");
+        setNote(t("audio.none"));
+        setPlaying(false);
+      };
+      if (speak(item.text, item.lang, speedRef.current, advance, failed)) {
         setMode("speech");
         setNote(t("audio.speech"));
         setPlaying(true);
@@ -158,7 +170,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
     if (!active) return;
     if (playing) {
       audioRef.current?.pause();
-      if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+      stopSpeaking();
       tokenRef.current++;
       setPlaying(false);
     } else void playIndex(indexRef.current);
@@ -176,8 +188,19 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
     release();
     queueRef.current = [];
     setActive(false);
+    setFull(false);
+    setSleep(0);
     setNote("");
   }, [halt, release]);
+
+  useEffect(() => {
+    if (!sleep) return;
+    const timer = window.setTimeout(() => {
+      halt();
+      setSleep(0);
+    }, sleep * 60_000);
+    return () => window.clearTimeout(timer);
+  }, [sleep, halt]);
 
   const setSpeed = useCallback(
     (s: number) => {
@@ -199,8 +222,8 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
 
   const current = active ? (queueRef.current[index] ?? null) : null;
   const value = useMemo<AudioCtx>(
-    () => ({ active, playing, current, mode, speed, note, play, toggle, next, prev, stop, setSpeed }),
-    [active, playing, current, mode, speed, note, play, toggle, next, prev, stop, setSpeed],
+    () => ({ active, playing, current, mode, speed, note, follow, play, toggle, next, prev, stop, setSpeed }),
+    [active, playing, current, mode, speed, note, follow, play, toggle, next, prev, stop, setSpeed],
   );
 
   return (
@@ -209,37 +232,60 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
       <audio ref={audioRef} preload="none" data-testid="audio-element" />
       {active && current && (
         <section className="dock" aria-label={t("player.label")}>
-          <div className="dock-text" lang={current.lang}>
-            <span className="dock-line">{stripMarkers(current.text)}</span>
-            <span className="dock-note" role="status" lang={document.documentElement.lang}>
-              {note}
-            </span>
-          </div>
-          <div className="dock-controls">
-            <button type="button" className="icon-btn" onClick={prev} aria-label={t("player.prev")} disabled={index === 0}>
+          <button type="button" className="play-btn" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
+            <Svg d={playing ? ICON.pause : ICON.play} />
+          </button>
+          <button type="button" className="dock-text" onClick={() => setFull(true)}>
+            <span className="dock-line" lang={current.lang}>{stripMarkers(current.text)}</span>
+            {mode === "none" && <span className="dock-note">{note}</span>}
+            <span className="sr-only">{t("player.open")}</span>
+          </button>
+          <button type="button" className="speed-btn" onClick={() => setSpeed(nextSpeed(speed))} aria-label={`${t("player.speed")} ${speed}×`}>
+            {speed}×
+          </button>
+          <button type="button" className="icon-btn ghost" onClick={stop} aria-label={t("player.close")}>
+            <Svg d={ICON.close} />
+          </button>
+          <span className="sr-only" role="status">{note}</span>
+        </section>
+      )}
+      {active && current && full && (
+        <Dialog sheet title={t("player.now")} onClose={() => setFull(false)}>
+          <p className="player-line" lang={current.lang}>{stripMarkers(current.text)}</p>
+          <div className="practice-bar" aria-hidden="true"><span style={{ width: `${((index + 1) / queueRef.current.length) * 100}%` }} /></div>
+          <p className="muted small player-pos">{t("player.pos", { n: index + 1, total: queueRef.current.length })}</p>
+          <div className="player-controls">
+            <button type="button" className="play-btn side" onClick={prev} aria-label={t("player.prev")} disabled={index === 0}>
               <Svg d={ICON.prev} />
             </button>
-            <button type="button" className="icon-btn primary" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
+            <button type="button" className="play-btn big" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
               <Svg d={playing ? ICON.pause : ICON.play} />
             </button>
-            <button type="button" className="icon-btn" onClick={next} aria-label={t("player.next")} disabled={index + 1 >= queueRef.current.length}>
+            <button type="button" className="play-btn side" onClick={next} aria-label={t("player.next")} disabled={index + 1 >= queueRef.current.length}>
               <Svg d={ICON.next} />
             </button>
-            <label className="dock-speed">
-              <span className="sr-only">{t("player.speed")}</span>
-              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t("player.speed")}>
-                {[0.75, 1, 1.25, 1.5].map((s) => (
-                  <option key={s} value={s}>
-                    {s}×
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" className="icon-btn" onClick={stop} aria-label={t("player.close")}>
-              <Svg d={ICON.close} />
-            </button>
           </div>
-        </section>
+          <label className="choice">
+            <span>{t("player.repeat")}</span>
+            <input type="checkbox" role="switch" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+          </label>
+          <label className="choice">
+            <span>{t("player.speed")}</span>
+            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+              {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
+            </select>
+          </label>
+          <label className="choice">
+            <span>{t("player.sleep")}</span>
+            <select value={sleep} onChange={(e) => setSleep(Number(e.target.value))}>
+              {[0, 10, 20, 30].map((v) => <option key={v} value={v}>{v ? t("player.minutes", { n: v }) : t("player.off")}</option>)}
+            </select>
+          </label>
+          <label className="choice">
+            <span>{t("player.follow")}</span>
+            <input type="checkbox" role="switch" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+          </label>
+        </Dialog>
       )}
     </Ctx.Provider>
   );

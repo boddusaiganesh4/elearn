@@ -1,15 +1,34 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../i18n";
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Modal dialog: focus moves in, Tab stays inside, Escape closes, focus returns to the opener. */
-export function Dialog({ title, onClose, children, trigger }: { title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null }) {
+/** Closes a panel: its history entry goes with it. `onClose` runs when the entry is left. */
+export function closeSheet(onClose: () => void): void {
+  if (history.state?.sheet) history.back();
+  else onClose();
+}
+
+/**
+ * Modal dialog: focus moves in, Tab stays inside, Escape closes, focus returns to the opener. With `sheet` it is a panel
+ * from the bottom of the screen that the Back button closes too.
+ */
+export function Dialog({ title, onClose, children, trigger, sheet = false }: { title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null; sheet?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    if (!sheet) return;
+    if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, "");
+    const left = () => latest.current();
+    window.addEventListener("popstate", left);
+    return () => window.removeEventListener("popstate", left);
+  }, [sheet]);
   useEffect(() => {
     const opener = trigger ?? (document.activeElement as HTMLElement | null);
-    const first = ref.current?.querySelector<HTMLElement>(FOCUSABLE);
+    const first = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((n) => !n.hasAttribute("disabled"));
     first?.focus();
     return () => opener?.focus?.();
   }, [trigger]);
@@ -17,7 +36,8 @@ export function Dialog({ title, onClose, children, trigger }: { title: string; o
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      onClose();
+      if (sheet) closeSheet(onClose);
+      else onClose();
     }
     if (e.key === "Tab" && ref.current) {
       const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.hasAttribute("disabled"));
@@ -34,15 +54,16 @@ export function Dialog({ title, onClose, children, trigger }: { title: string; o
     }
   };
 
-  return (
-    <div className="scrim" onKeyDown={onKey}>
-      <div ref={ref} className="dialog" role="dialog" aria-modal="true" aria-labelledby={id}>
+  return createPortal(
+    <div className={sheet ? "scrim scrim-sheet" : "scrim"} onKeyDown={onKey}>
+      <div ref={ref} className={sheet ? "dialog sheet" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id}>
         <h2 id={id}>{title}</h2>
         {children}
-        <button type="button" className="link-btn dialog-close" onClick={onClose}>
+        <button type="button" className="link-btn dialog-close" onClick={() => (sheet ? closeSheet(onClose) : onClose())}>
           {t("common.close")}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -3,6 +3,7 @@
 import { db, getJson, type Ease, type PackRow, type ProgressRow, type ReviewKind, type ReviewRow } from "../db/db";
 import { itemId, liveIds, localDay, schedule, type SrsOptions } from "../lib/srs";
 import type { Content, Mindmap, Study } from "../lib/types";
+import { cleanMindmap, cleanStudy } from "../lib/cleanIds";
 
 export async function rateItem(chapterId: string, kind: ReviewKind, ref: string, ease: Ease, opts: SrsOptions, now = Date.now()): Promise<ReviewRow> {
   const id = itemId(kind, ref);
@@ -13,6 +14,17 @@ export async function rateItem(chapterId: string, kind: ReviewKind, ref: string,
     await db.reviews.put(row);
     return row;
   });
+}
+
+/** Puts an item's schedule back to what it was before a rating, for "Previous". */
+export async function restoreItem(chapterId: string, id: string, prev: ReviewRow | undefined): Promise<void> {
+  if (prev) await db.reviews.put(prev);
+  else await db.reviews.delete([chapterId, id]);
+}
+
+/** Chapters the student has opened. Only these bring new items into the day's practice. */
+export async function openedChapters(): Promise<Set<string>> {
+  return new Set((await db.progress.toArray()).filter((p) => p.opened).map((p) => p.chapterId));
 }
 
 export interface ChapterStudy {
@@ -34,7 +46,8 @@ export async function loadStudySets(packs: PackRow[]): Promise<ChapterStudy[]> {
         getJson<Content>(pack.chapterId, pack.version, "content.json"),
       ]);
       if (!study || !mindmap || !content) return null;
-      return { pack, title: pack.manifest.title, lang: pack.manifest.targetLanguage, study, mindmap, content, live: liveIds(study, mindmap) };
+      const lang = pack.manifest.targetLanguage;
+      return { pack, title: pack.manifest.title, lang, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), content, live: liveIds(study, mindmap) };
     }),
   );
   return out.filter((x): x is ChapterStudy => x !== null);
@@ -87,6 +100,12 @@ export async function importProgress(text: string): Promise<{ reviews: number; c
         opened: cur.opened || !!p.opened,
         lastOpenedAt: newer ? p.lastOpenedAt : cur.lastOpenedAt,
         lastParagraph: newer ? p.lastParagraph : cur.lastParagraph,
+        ...(cur.seen || p.seen ? { seen: [...new Set([...(cur.seen ?? []), ...(p.seen ?? [])])] } : {}),
+        ...(cur.mapSeen || p.mapSeen ? { mapSeen: [...new Set([...(cur.mapSeen ?? []), ...(p.mapSeen ?? [])])] } : {}),
+        quizDone: cur.quizDone || p.quizDone,
+        quizPlace: newer ? p.quizPlace : cur.quizPlace,
+        cardsPlace: newer ? p.cardsPlace : cur.cardsPlace,
+        lastPractice: newer ? p.lastPractice : cur.lastPractice,
         quizResults: [...results.values()].sort((a, b) => a.at.localeCompare(b.at)),
         flashRatings: { ...cur.flashRatings, ...p.flashRatings },
         savedWords: [...new Set([...cur.savedWords, ...(p.savedWords ?? [])])],

@@ -467,7 +467,16 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
 
 // ---------------------------------------------------------------- what did they ask
 
-function QuestionCard({ classCode, q, onDone }: { classCode: string; q: Question; onDone: () => void }) {
+/** A follow-up from the learner app carries the message it answers as its first line: ↩ “…”. */
+function splitQuote(text: string): { quoted?: string; body: string } {
+  const m = /^↩ “(.*)”\n([\s\S]+)$/.exec(text);
+  return m ? { quoted: m[1], body: m[2] } : { body: text };
+}
+
+/** One question with its reply tools: a card in the list, or the conversation in the chat view (`where` set). */
+function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Question; onDone: () => void; where?: string }) {
+  const chat = where !== undefined;
+  const { quoted, body } = splitQuote(q.questionText);
   const teacher = useTeacher(classCode);
   const [text, setText] = useState("");
   const [fromAi, setFromAi] = useState(false);
@@ -495,57 +504,128 @@ function QuestionCard({ classCode, q, onDone }: { classCode: string; q: Question
     setBusy(true); setError(null);
     try {
       await post(`/v1/classes/${classCode}/questions/${q.eventId}/reply`, { text });
-      setMsg(t("replySent")); setAnswer(text); setText(""); setFromAi(false); onDone();
+      setMsg(t("replySent")); setAnswer(text); setText(""); setFromAi(false); if (chat) setOpen(false); onDone();
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
   async function addQa(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      await post(`${chapterPath(classCode, q.chapterId!)}/draft/quick-edit`, { kind: "qa_add", questions: [q.questionText, alt], answer, paragraphIds: cites });
+      await post(`${chapterPath(classCode, q.chapterId!)}/draft/quick-edit`, { kind: "qa_add", questions: [body, alt], answer, paragraphIds: cites });
       setMsg(t("insQaAdded")); setQaOpen(false); setAlt("");
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
+  function openQa() {
+    setQaOpen(!qaOpen);
+    setAnswer((a) => a || text || q.replyText || "");
+    setTimeout(() => altRef.current?.focus(), 0);
+  }
+
+  const replyForm = (
+    <form onSubmit={send}>
+      <Field id={`r-${q.eventId}`} label={t("replyLabel")}>
+        <textarea ref={replyRef} id={`r-${q.eventId}`} maxLength={1000} required value={text} lang="und" onChange={(e) => { setText(e.target.value); setMsg(""); }} />
+      </Field>
+      {fromAi && <p className="chip warn" role="note">{t("insAiDraft")}{cites.length ? ` · ${t("insCites", { ids: shortId(cites.join(", ")) })}` : ""}</p>}
+      <div className="row">
+        {q.chapterId && <button type="button" className="small" disabled={busy} onClick={() => void suggest()}>{busy ? t("mapRegenBusy") : t("insSuggestReply")}</button>}
+        <button className="primary small" disabled={busy || !text.trim()}>{t("sendReply")}</button>
+        {!chat && q.chapterId && <button type="button" className="small" aria-expanded={qaOpen} onClick={openQa}>{t("insAddQa")}</button>}
+        {!chat && <button type="button" className="small ghost" onClick={() => { setOpen(false); setQaOpen(false); }}>{t("close")}</button>}
+        {!chat && <span role="status" className="muted"> {msg}</span>}
+      </div>
+    </form>
+  );
+  const qaForm = teacher && qaOpen && (
+    <form className="ins-qa" onSubmit={addQa} aria-label={t("insAddQa")}>
+      <p className="hint">{t("insQaHelp")}</p>
+      <Field id={`alt-${q.eventId}`} label={t("insQaAlt")}><input ref={altRef} id={`alt-${q.eventId}`} required maxLength={500} lang="und" value={alt} onChange={(e) => setAlt(e.target.value)} /></Field>
+      <Field id={`ans-${q.eventId}`} label={t("insQaAnswer")}><textarea id={`ans-${q.eventId}`} required maxLength={1000} lang="und" value={answer} onChange={(e) => setAnswer(e.target.value)} /></Field>
+      <Field id={`cit-${q.eventId}`} label={t("insQaCites")}>
+        <input id={`cit-${q.eventId}`} required value={cites.join(", ")} onChange={(e) => setCites(e.target.value.split(/[\s,]+/).filter(Boolean))} placeholder="p002, p003" />
+      </Field>
+      <button className="primary small" disabled={busy || !alt.trim() || !answer.trim() || !cites.length}>{t("insQaSave")}</button>
+      <p className="hint">{t("insEditHint")}</p>
+    </form>
+  );
+  const quote = quoted && <span className="ins-quoted">{t("insAnswering")} <span lang="und">{quoted}</span></span>;
+
+  if (chat) {
+    return (
+      <div className="ins-room">
+        <header>
+          <b>{t("insStudent")}</b>
+          <small>{where}</small>
+        </header>
+        <div className="ins-msgs">
+          <p className="ins-msg">{quote}<span lang="und">{body}</span><small>{fmtWhen(q.occurredAt)}</small></p>
+          {q.replyText && <p className="ins-msg out"><span lang="und">{q.replyText}</span><small>{t("insSent")}</small></p>}
+          {teacher && q.replied && q.chapterId && <button type="button" className="small ins-after" aria-expanded={qaOpen} onClick={openQa}>{t("insAddQaEveryone")}</button>}
+        </div>
+        <ErrorAlert error={error} />
+        <p role="status" className="muted fine">{msg}</p>
+        {qaForm}
+        {teacher && (q.replied && !open
+          ? <button type="button" className="small" onClick={() => { setOpen(true); setTimeout(() => replyRef.current?.focus(), 0); }}>{t("replyAgain")}</button>
+          : replyForm)}
+      </div>
+    );
+  }
+
   return (
     <li className="card">
-      <p><strong lang="und">{q.questionText}</strong></p>
+      {quote && <p className="fine">{quote}</p>}
+      <p><strong lang="und">{body}</strong></p>
       <p className="row fine"><span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("waiting")}</span><span className="muted">{fmtWhen(q.occurredAt)}</span></p>
       {q.replyText && <p className="muted">{t("insYourReply")} <span lang="und">{q.replyText}</span></p>}
       <ErrorAlert error={error} />
       {teacher && !open && (
         <button type="button" className="small" aria-expanded="false" onClick={() => { setOpen(true); setTimeout(() => replyRef.current?.focus(), 0); }}>
-          {q.replied ? t("replyAgain") : t("reply")}<span className="sr-only">: {q.questionText}</span>
+          {q.replied ? t("replyAgain") : t("reply")}<span className="sr-only">: {body}</span>
         </button>
       )}
-      {teacher && open && (
-        <form onSubmit={send}>
-          <Field id={`r-${q.eventId}`} label={t("replyLabel")}>
-            <textarea ref={replyRef} id={`r-${q.eventId}`} maxLength={1000} required value={text} lang="und" onChange={(e) => { setText(e.target.value); setMsg(""); }} />
-          </Field>
-          {fromAi && <p className="chip warn" role="note">{t("insAiDraft")}{cites.length ? ` · ${t("insCites", { ids: shortId(cites.join(", ")) })}` : ""}</p>}
-          <div className="row">
-            {q.chapterId && <button type="button" className="small" disabled={busy} onClick={() => void suggest()}>{busy ? t("mapRegenBusy") : t("insSuggestReply")}</button>}
-            <button className="primary small" disabled={busy || !text.trim()}>{t("sendReply")}</button>
-            {q.chapterId && <button type="button" className="small" aria-expanded={qaOpen} onClick={() => { setQaOpen(!qaOpen); setAnswer((a) => a || text || q.replyText || ""); setTimeout(() => altRef.current?.focus(), 0); }}>{t("insAddQa")}</button>}
-            <button type="button" className="small ghost" onClick={() => { setOpen(false); setQaOpen(false); }}>{t("close")}</button>
-            <span role="status" className="muted"> {msg}</span>
-          </div>
-        </form>
-      )}
-      {teacher && qaOpen && (
-        <form className="ins-qa" onSubmit={addQa} aria-label={t("insAddQa")}>
-          <p className="hint">{t("insQaHelp")}</p>
-          <Field id={`alt-${q.eventId}`} label={t("insQaAlt")}><input ref={altRef} id={`alt-${q.eventId}`} required maxLength={500} lang="und" value={alt} onChange={(e) => setAlt(e.target.value)} /></Field>
-          <Field id={`ans-${q.eventId}`} label={t("insQaAnswer")}><textarea id={`ans-${q.eventId}`} required maxLength={1000} lang="und" value={answer} onChange={(e) => setAnswer(e.target.value)} /></Field>
-          <Field id={`cit-${q.eventId}`} label={t("insQaCites")}>
-            <input id={`cit-${q.eventId}`} required value={cites.join(", ")} onChange={(e) => setCites(e.target.value.split(/[\s,]+/).filter(Boolean))} placeholder="p002, p003" />
-          </Field>
-          <button className="primary small" disabled={busy || !alt.trim() || !answer.trim() || !cites.length}>{t("insQaSave")}</button>
-          <p className="hint">{t("insEditHint")}</p>
-        </form>
-      )}
+      {teacher && open && replyForm}
+      {qaForm}
     </li>
+  );
+}
+
+const VIEW_KEY = "elearn.studio.questions";
+type QuestionsView = "list" | "chat";
+
+/** Questions one at a time, as a conversation: waiting ones first, then the newest. */
+function QuestionChat({ classCode, data, title, reload }: { classCode: string; data: Insights; title: Title; reload: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const list = useMemo(
+    () => [...data.escalatedQuestions].sort((a, b) => Number(a.replied) - Number(b.replied) || b.occurredAt.localeCompare(a.occurredAt)),
+    [data.escalatedQuestions],
+  );
+  const current = list.find((q) => q.eventId === picked) ?? list[0];
+  const where = (q: Question) => {
+    const para = q.paragraphIds?.[0];
+    return `${title(q.chapterId)} · ${para ? t("insParagraph", { id: shortId(para) }) : t("insNoParagraph")}`;
+  };
+  return (
+    <div className="ins-chat">
+      <ul className="ins-threads" aria-label={t("insAskedTitle")}>
+        {list.map((q) => (
+          <li key={q.eventId}>
+            <button type="button" aria-current={q.eventId === current.eventId} onClick={() => setPicked(q.eventId)}>
+              <span>
+                <b lang="und">{splitQuote(q.questionText).body}</b>
+                <small>{where(q)}</small>
+              </span>
+              <span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("insNew")}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {/* Once the teacher starts on a question it stays open, even as the list re-orders. */}
+      <div onFocusCapture={() => setPicked(current.eventId)}>
+        <QuestionCard key={current.eventId} classCode={classCode} q={current} where={where(current)} onDone={reload} />
+      </div>
+    </div>
   );
 }
 
@@ -563,15 +643,23 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
   }, [data.escalatedQuestions, title]);
   const waiting = data.escalatedQuestions.filter((q) => !q.replied).length;
   const paged = usePaged(groups, PER_PAGE);
+  const [view, setView] = useState<QuestionsView>(() => (typeof window !== "undefined" && window.localStorage.getItem(VIEW_KEY) === "chat" ? "chat" : "list"));
+  const show = (next: QuestionsView) => {
+    setView(next);
+    try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* private browsing: the choice just does not stick */ }
+  };
   return (
     <section className="ins-panel" aria-labelledby="in">
       <div className="ins-panel-head">
         <div>
           <h2 id="in">{t("insAskedTitle")}</h2>
-          <p>{t("insAskedHint", { n: waiting })}</p>
+          <p>{t(view === "list" ? "insAskedHint" : "insAskedChatHint", { n: waiting })}</p>
+        </div>
+        <div className="ins-view" role="group" aria-label={t("insView")}>
+          {(["list", "chat"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => show(v)}>{t(v === "list" ? "insViewList" : "insViewChat")}</button>)}
         </div>
       </div>
-      {groups.length === 0 ? <Blank icon="chat" title={t("noQuestions")}><p>{t("questionsEmptyHelp")}</p></Blank> : (
+      {groups.length === 0 ? <Blank icon="chat" title={t("noQuestions")}><p>{t("questionsEmptyHelp")}</p></Blank> : view === "chat" ? <QuestionChat classCode={classCode} data={data} title={title} reload={reload} /> : (
         <ScrollArea label={t("insAskedTitle")} max={640} resetKey={paged.page}>
           {paged.visible.map(([key, g]) => (
             <section key={key} aria-label={g.label} className="ins-group">
@@ -581,7 +669,7 @@ function QuestionsTab({ classCode, data, title, reload }: { classCode: string; d
           ))}
         </ScrollArea>
       )}
-      <Pagination label={t("insAskedTitle")} page={paged.page} pageSize={PER_PAGE} total={groups.length} onPage={paged.setPage} />
+      {view === "list" && <Pagination label={t("insAskedTitle")} page={paged.page} pageSize={PER_PAGE} total={groups.length} onPage={paged.setPage} />}
     </section>
   );
 }

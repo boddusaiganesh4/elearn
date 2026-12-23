@@ -3,11 +3,15 @@ import { db, getJson, type PackRow } from "../db/db";
 import { getLang, t } from "../i18n";
 import { classTone, languageName, subjectIcon } from "../lib/classTheme";
 import { formatBytes } from "../lib/crypto";
-import type { ClassChapter, Content, Manifest } from "../lib/types";
+import { percentRead } from "../lib/progress";
+import { chapterSteps } from "../lib/path";
+import { stepRoute, usePathState } from "../state/path";
+import { saveFile } from "../lib/saveFile";
+import type { ClassChapter, Content, Manifest, Mindmap, Study } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib/srs";
 import { chapterPath } from "../state/router";
-import { loadStudySets } from "../state/reviews";
+import { loadStudySets, openedChapters } from "../state/reviews";
 import { useReplies } from "../state/replies";
 import { useApp } from "../state/app";
 import { go, useLive } from "../state/hooks";
@@ -17,24 +21,9 @@ function coreBytes(m: Manifest): number {
   return m.files.filter((f) => f.role === "client" && !isAudioClip(f.path)).reduce((n, f) => n + f.bytes, 0);
 }
 
-async function shareFile(chapterId: string, version: number): Promise<"shared" | "downloaded"> {
+async function shareFile(chapterId: string, version: number) {
   const bytes = await exportPack(chapterId);
-  const file = new File([bytes.slice().buffer as ArrayBuffer], `${chapterId}-v${version}.zip`, { type: "application/zip" });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: chapterId });
-      return "shared";
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return "shared";
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-  return "downloaded";
+  return saveFile(new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/zip" }), `${chapterId}-v${version}.zip`);
 }
 
 function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: PackRow; index: number }) {
@@ -42,6 +31,9 @@ function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: P
   const [sizes, setSizes] = useState<{ core: number; audio: number } | null>(null);
   const [nativeTitle, setNativeTitle] = useState("");
   const progress = useLive(() => db.progress.get(chapter.chapterId), [chapter.chapterId], undefined);
+  const path = usePathState(pack);
+  const step = progress?.opened ? (path?.resume?.id ?? path?.next) : undefined;
+  const learn = () => go(chapterPath(chapter.chapterId));
   const prog = app.progress[chapter.chapterId];
   const update = app.updates[chapter.chapterId];
   const installing = app.installing.find((p) => p.chapterId === chapter.chapterId);
@@ -75,7 +67,7 @@ function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: P
   const doShare = async () => {
     try {
       const r = await shareFile(chapter.chapterId, pack?.version ?? chapter.version);
-      setMsg(r === "shared" ? t("share.shared") : t("share.downloaded"));
+      setMsg(t(r === "shared" ? "share.shared" : r === "downloaded" ? "share.downloaded" : "share.cancelled"));
     } catch {
       setMsg(t("share.failed"));
     }
@@ -83,7 +75,7 @@ function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: P
 
   const lang = pack?.manifest.targetLanguage ?? app.classRow?.language;
   return (
-    <li className="card chapter-card">
+    <li className={`card chapter-card${pack ? " opens" : ""}`} onClick={(e) => { if (pack && !(e.target as HTMLElement).closest("button, a, input, select")) learn(); }}>
       <div className="chapter-top">
         <span className="chapter-no" aria-hidden="true">{String(index).padStart(2, "0")}</span>
         <div className="chapter-head">
@@ -100,6 +92,16 @@ function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: P
           {pack ? t("chapter.size_installed", { size: formatBytes(pack.manifest.files.filter((f) => f.role === "client" && (pack.audioReady || !isAudioClip(f.path))).reduce((n, f) => n + f.bytes, 0)) }) : sizes ? t("chapter.size_core", { size: formatBytes(sizes.core), audio: formatBytes(sizes.audio) }) : t("chapter.size_all", { size: formatBytes(chapter.clientBytes) })}
         </span>
       </p>
+      {pack && path && progress?.opened && (
+        <ul className="path-mini">
+          {path.steps.map((x) => (
+            <li key={x.id} className={x.done ? "done" : path.next === x.id ? "now" : ""}>
+              {t(`step.short.${x.id}`)}
+              {x.done && <span className="sr-only">, {t("step.done")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {update && (
         <p className="notice-text" role="status">
           {t("chapter.update_text", { size: formatBytes(update.bytes) })}
@@ -128,11 +130,14 @@ function ChapterCard({ chapter, pack, index }: { chapter: ClassChapter; pack?: P
           </button>
         )}
         {pack && (
-          <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={() => go(`/chapter/${chapter.chapterId}`)}>
-            {t("chapter.open")} <Icon name="arrow" size={20} />
+          <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={() => (step && path ? go(stepRoute(chapter.chapterId, path, progress?.lastParagraph)) : learn())}>
+            {step ? `${t("learn.continue")}: ${t(`step.${step}`)}` : t("chapter.open")} <Icon name="arrow" size={20} />
           </button>
         )}
       </div>
+      {pack && step && (
+        <button type="button" className="link-btn see-all" onClick={learn}>{t("learn.see_all")} ›</button>
+      )}
       {pack && ((!pack.audioReady && audioSize > 0) || redistributable) && (
         <div className="more-menu">
           {!pack.audioReady && audioSize > 0 && (
@@ -164,10 +169,10 @@ interface Next {
 }
 interface ReviewDue {
   n: number;
-  due: number;
-  fresh: number;
   min: number;
 }
+
+const reviewTitle = (n: number) => (n === 1 ? t("today.review_one") : t("today.review", { n }));
 
 /** What to do next, built only from data on this phone (plan 4.2): the chapter to carry on with, today's review, and a reply from the teacher. */
 function Today() {
@@ -177,7 +182,7 @@ function Today() {
   const reviewed = useLive(async () => { const r = await db.reviews.orderBy("due").toArray(); return `${r.length}:${Math.max(0, ...r.map((x) => x.reviewedAt))}`; }, [], "");
   const [state, setState] = useState<{ next?: Next; review?: ReviewDue } | null>(null);
   const newPerDay = app.profile.prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY;
-  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${progress.map((p) => `${p.chapterId}:${p.lastParagraph}:${p.lastOpenedAt}`).join()}|${reviewed}|${newPerDay}`;
+  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${progress.map((p) => JSON.stringify([p.chapterId, p.lastParagraph, p.lastOpenedAt, p.seen?.length, p.mapSeen?.length, p.cardsPlace?.at, p.quizPlace?.at, p.quizDone, Object.keys(p.flashRatings).length])).join()}|${reviewed}|${newPerDay}`;
 
   useEffect(() => {
     let live = true;
@@ -187,28 +192,29 @@ function Today() {
       const last = byRecent[0];
       const lastPack = last && app.packs.find((p) => p.chapterId === last.chapterId);
       if (last && lastPack) {
-        const content = await getJson<Content>(lastPack.chapterId, lastPack.version, "content.json");
+        const [content, study, mindmap] = await Promise.all([
+          getJson<Content>(lastPack.chapterId, lastPack.version, "content.json"),
+          getJson<Study>(lastPack.chapterId, lastPack.version, "study.json"),
+          getJson<Mindmap>(lastPack.chapterId, lastPack.version, "mindmap.json"),
+        ]);
         const paragraphs = content?.paragraphs ?? [];
-        const at = paragraphs.findIndex((p) => p.id === last.lastParagraph);
-        const para = paragraphs[at] ?? paragraphs[0];
+        const para = paragraphs.find((p) => p.id === last.lastParagraph) ?? paragraphs[0];
         out.next = {
           title: lastPack.manifest.title,
           quote: content?.title.target ?? "",
           lang: lastPack.manifest.targetLanguage,
           num: Math.max(1, (app.classRow?.index.chapters.findIndex((c) => c.chapterId === lastPack.chapterId) ?? 0) + 1),
-          pct: paragraphs.length && at >= 0 ? Math.round(((at + 1) / paragraphs.length) * 100) : 0,
-          to: chapterPath(lastPack.chapterId, "read", { p: para?.id }),
+          pct: percentRead(last, paragraphs.map((p) => p.id)),
+          to: content && study && mindmap ? stepRoute(lastPack.chapterId, chapterSteps(content, study, mindmap, last), para?.id) : chapterPath(lastPack.chapterId),
         };
       }
       // One review item for everything FSRS says is due today, plus today's new items (plan 6.1).
       const sets = await loadStudySets(app.packs);
       const rows = await db.reviews.toArray();
+      const opened = await openedChapters();
       const now = Date.now();
-      const queue = buildQueue(rows, sets.flatMap((x) => newCandidates(x.pack.chapterId, x.study)), liveKeys(new Map(sets.map((x) => [x.pack.chapterId, x.live]))), now, newPerDay);
-      if (queue.length) {
-        const fresh = queue.filter((q) => !rows.some((r) => r.chapterId === q.chapterId && r.itemId === q.itemId)).length;
-        out.review = { n: queue.length, due: queue.length - fresh, fresh, min: Math.max(1, Math.round((queue.length * 20) / 60)) };
-      }
+      const queue = buildQueue(rows, sets.filter((x) => opened.has(x.pack.chapterId)).flatMap((x) => newCandidates(x.pack.chapterId, x.study)), liveKeys(new Map(sets.map((x) => [x.pack.chapterId, x.live]))), now, newPerDay);
+      if (queue.length) out.review = { n: queue.length, min: Math.max(1, Math.round((queue.length * 20) / 60)) };
       if (live) setState(out);
     })();
     return () => {
@@ -242,10 +248,10 @@ function Today() {
             <section className="card tile-card" aria-labelledby="rev-h">
               <span className="tile-ic" data-tone="review" aria-hidden="true"><Icon name="flashcards" size={26} /></span>
               <div className="tile-text">
-                <h3 id="rev-h">{t("today.review", { n: review.n })}</h3>
-                <p className="muted small">{[...(review.due > 0 ? [t("today.due", { n: review.due })] : []), t("today.new", { n: review.fresh }), t("today.min", { n: review.min })].join(" · ")}</p>
+                <h3 id="rev-h">{reviewTitle(review.n)}</h3>
+                <p className="muted small">{t("today.min", { n: review.min })}</p>
               </div>
-              <button type="button" className="btn ghost wide" onClick={() => go("/review")} aria-label={`${t("today.start")}: ${t("today.review", { n: review.n })}`}>{t("today.start")}</button>
+              <button type="button" className="btn ghost wide" onClick={() => go("/review")} aria-label={`${t("today.start")}: ${reviewTitle(review.n)}`}>{t("today.start")}</button>
             </section>
           )}
           {replies.unseen > 0 && (
@@ -325,7 +331,7 @@ export function Home() {
             {imported.map((p) => (
               <li key={p.chapterId} className="card">
                 <h3>{p.manifest.title}</h3>
-                <button type="button" className="btn wide" onClick={() => go(`/chapter/${p.chapterId}`)}>{t("chapter.open")} <Icon name="arrow" size={20} /></button>
+                <button type="button" className="btn wide" onClick={() => go(chapterPath(p.chapterId))}>{t("chapter.open")} <Icon name="arrow" size={20} /></button>
               </li>
             ))}
           </ul>

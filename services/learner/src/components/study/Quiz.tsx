@@ -1,4 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getProgress, updateProgress } from "../../db/db";
+import { Dialog } from "../Dialog";
+import { PracticeFrame } from "../PracticeFrame";
+import { SourceText } from "../SourcePeek";
 import { t } from "../../i18n";
 import type { QuizItem } from "../../lib/types";
 import { recordEvent, syncNow } from "../../sync/outbox";
@@ -6,20 +10,17 @@ import { useChapter } from "../../state/chapter";
 import { useApp } from "../../state/app";
 import { rateItem } from "../../state/reviews";
 import { quizEase } from "../../lib/srs";
-import { Cites } from "../Markup";
 import { tutorUsedSince } from "../../tutor/usage";
+import { buzz, NavRow, Options, PrevButton, Result } from "./practice";
 
 interface QState {
   selected: string | null;
   attempts: number;
   hintShown: boolean;
-  feedback: string | null;
-  revealed: string | null;
-  done: boolean;
-  correct: boolean;
+  phase: "answer" | "wrong" | "right" | "reveal";
 }
 
-const fresh = (): QState => ({ selected: null, attempts: 0, hintShown: false, feedback: null, revealed: null, done: false, correct: false });
+const fresh = (): QState => ({ selected: null, attempts: 0, hintShown: false, phase: "answer" });
 
 /** An easier item (difficulty easy) that cites a paragraph shared with the missed one. */
 export function easierFollowUp(quiz: QuizItem[], current: number): number {
@@ -28,32 +29,209 @@ export function easierFollowUp(quiz: QuizItem[], current: number): number {
 }
 
 export default function Quiz() {
-  const { data, openParagraph, recordQuizResult } = useChapter();
+  const { data, peek, closeTool, askAbout, recordQuizResult } = useChapter();
   const app = useApp();
   /** Questions already scheduled in this session: FSRS sees each question's first outcome only (plan 6.1). */
   const rated = useRef(new Set<string>());
   const quiz = data.study.quiz;
   const lang = data.content.targetLanguage;
-  const [i, setI] = useState(0);
+  const ids = useMemo(() => quiz.map((q) => q.id), [quiz]);
+  /** The questions of this round in order: all of them or the missed ones, with any easier ones slipped in. */
+  const [queue, setQueue] = useState<string[]>(ids);
+  const [at, setAt] = useState(0);
   const [s, setS] = useState<QState>(fresh);
+  /** Whether the first try of each question was right. */
   const [scores, setScores] = useState<Record<string, boolean>>({});
+  /** What was chosen first, for the questions answered in this round. */
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [finished, setFinished] = useState(false);
+  /** An earlier question being looked at, and a second go at it that does not count ("" until something is picked). */
+  const [view, setView] = useState<number | null>(null);
+  const [redo, setRedo] = useState<string | null>(null);
+  const [why, setWhy] = useState<QuizItem | null>(null);
+  const [resumed, setResumed] = useState(0);
+  const [ready, setReady] = useState(false);
   const started = useRef(Date.now());
   const hintsUsed = useRef(0);
-  const q = quiz[i];
+  const question = useRef<HTMLFieldSetElement>(null);
+  const main = useRef<HTMLButtonElement>(null);
+  const moved = useRef(false);
   const ctx = { classCode: data.classCode, chapterId: data.pack.chapterId, chapterVersion: data.pack.version };
-  const easier = useMemo(() => (s.attempts >= 2 && !s.correct ? easierFollowUp(quiz, i) : -1), [s.attempts, s.correct, quiz, i]);
+
+  // A quiz left halfway carries on at the same question.
+  useEffect(() => {
+    let live = true;
+    void getProgress(ctx.chapterId).then((p) => {
+      if (!live) return;
+      const place = p.quizPlace;
+      if (place) {
+        const round = place.queue?.every((id) => ids.includes(id)) ? place.queue : ids;
+        if (place.at < round.length && (place.at > 0 || round !== ids)) {
+          setQueue(round);
+          setAt(place.at);
+          setScores(place.scores);
+          setPicked(place.picked ?? {});
+          if (place.at > 0) setResumed(place.at + 1);
+        }
+      }
+      setReady(true);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.chapterId]);
+
+  // Focus follows the task: to the result when it appears, to the question after moving.
+  useEffect(() => {
+    if (s.phase !== "answer") main.current?.focus({ preventScroll: true });
+  }, [s.phase]);
+  useEffect(() => {
+    if (moved.current) question.current?.focus({ preventScroll: true });
+  }, [at, view]);
 
   if (!quiz.length) return <p className="muted">{t("quiz.none")}</p>;
+  if (!ready) return <p className="muted" role="status">{t("common.loading")}</p>;
+
+  const byId = (id: string) => quiz.find((x) => x.id === id) as QuizItem;
+
+  const keepPlace = (n: number, round: string[], marks: Record<string, boolean>, chosen: Record<string, string>) =>
+    void updateProgress(ctx.chapterId, (p) => {
+      p.quizPlace = { at: n, queue: round, scores: marks, picked: chosen };
+      p.lastPractice = "quiz";
+    });
 
   const goTo = (n: number) => {
-    setI(n);
+    moved.current = true;
+    setAt(n);
     setS(fresh());
+    setView(null);
+    setRedo(null);
+    setResumed(0);
     started.current = Date.now();
     hintsUsed.current = 0;
   };
 
-  const check = async () => {
+  const startRound = (round: string[], marks: Record<string, boolean>) => {
+    setQueue(round);
+    setScores(marks);
+    setPicked({});
+    setFinished(false);
+    goTo(0);
+    keepPlace(0, round, marks, {});
+  };
+
+  if (finished) {
+    const right = quiz.filter((x) => scores[x.id]).length;
+    const missed = ids.filter((id) => scores[id] === false);
+    return (
+      <PracticeFrame
+        title={t("tile.quiz")}
+        at={1}
+        total={1}
+        count={t("practice.done")}
+        onClose={closeTool}
+        foot={
+          <>
+            {missed.length ? (
+              <button type="button" className="btn" onClick={() => startRound(missed, scores)}>
+                {missed.length === 1 ? t("quiz.practise_one") : t("quiz.practise_missed", { n: missed.length })}
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={closeTool}>{t("study.back")}</button>
+            )}
+            <button type="button" className="link-btn" onClick={() => startRound(ids, {})}>{t("quiz.again")}</button>
+          </>
+        }
+      >
+        <div className="practice-end">
+          <p className="practice-big" role="status">{t("quiz.score", { right, total: quiz.length })}</p>
+          <p className="muted small">{t("quiz.tap_why")}</p>
+        </div>
+        <ul className="why-list">
+          {quiz.map((x, n) => (
+            <li key={x.id}>
+              <button type="button" className="why-row" aria-haspopup="dialog" onClick={() => setWhy(x)}>
+                <span className={`why-mark ${scores[x.id] ? "good" : "look"}`} aria-hidden="true">{scores[x.id] ? "✓" : "↻"}</span>
+                <span className="why-text">
+                  <small className="muted">{t("quiz.n", { n: n + 1 })}</small>
+                  <span lang={lang}>{x.stem}</span>
+                </span>
+                <span className="sr-only">{t(scores[x.id] ? "quiz.right" : "quiz.wrong")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {why && (
+          <Dialog sheet title={t("quiz.why")} onClose={() => setWhy(null)}>
+            <p lang={lang}><strong>{why.stem}</strong></p>
+            <p lang={lang} className="why-answer">✓ {why.options.find((o) => o.id === why.correctOptionId)?.text}</p>
+            <p lang={lang}>{why.explanation}</p>
+            <details>
+              <summary>{t("practice.from")}</summary>
+              <SourceText ids={why.paragraphIds} />
+            </details>
+          </Dialog>
+        )}
+      </PracticeFrame>
+    );
+  }
+
+  const last = at === queue.length - 1;
+
+  if (view !== null) {
+    const q = byId(queue[view]);
+    const mine = picked[q.id] ?? null;
+    const trying = redo !== null;
+    const chosen = trying ? redo || null : mine;
+    const shown = !trying || !!redo;
+    const tag = trying ? "quiz.trying" : !mine ? "quiz.earlier_other" : mine === q.correctOptionId ? "quiz.earlier_right" : "quiz.earlier";
+    return (
+      <PracticeFrame
+        title={t("tile.quiz")}
+        at={view}
+        total={queue.length}
+        onClose={closeTool}
+        foot={
+          <NavRow prev={view > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => { setView(view - 1); setRedo(null); }} /> : undefined}>
+            <button type="button" className="btn" onClick={() => { setView(view + 1 >= at ? null : view + 1); setRedo(null); }}>
+              {view === at - 1 ? t("quiz.back_to", { n: at + 1 }) : t("review.next")}
+            </button>
+          </NavRow>
+        }
+      >
+        <p><span className="badge info">{t(tag)}</span></p>
+        <fieldset ref={question} className="quiz-q" tabIndex={-1}>
+          <legend lang={lang} className="quiz-stem">{q.stem}</legend>
+          <Options
+            name={`earlier-${q.id}`}
+            options={q.options}
+            lang={lang}
+            selected={chosen}
+            onSelect={setRedo}
+            right={shown ? q.correctOptionId : null}
+            wrong={shown && chosen !== q.correctOptionId ? chosen : null}
+            locked={shown}
+          />
+        </fieldset>
+        {shown ? (
+          <>
+            <p className="hint" lang={lang}>{q.explanation}</p>
+            <p className="row">
+              <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{t("practice.from")}</button>
+              <button type="button" className="link-btn" onClick={() => setRedo("")}>{t(trying ? "quiz.try_again" : "quiz.try_it")}</button>
+            </p>
+          </>
+        ) : (
+          <p className="muted small">{t("quiz.pick_again")}</p>
+        )}
+      </PracticeFrame>
+    );
+  }
+
+  const q = byId(queue[at]);
+
+  const check = () => {
     if (!s.selected) return;
     // The right answer is read from the stored JSON only now, never kept in the DOM.
     const correct = s.selected === q.correctOptionId;
@@ -65,104 +243,112 @@ export default function Quiz() {
       rated.current.add(q.id);
       void rateItem(data.pack.chapterId, "quiz", q.id, quizEase(correct, attempts, hintsUsed.current), { short: !!app.profile.prefs.srsShort });
     }
-    if (correct) {
-      setScores((x) => ({ ...x, [q.id]: x[q.id] ?? attempts === 1 }));
-      setS({ ...s, attempts, done: true, correct: true, revealed: q.correctOptionId, feedback: q.explanation });
-      return;
-    }
-    const picked = q.options.find((o) => o.id === s.selected);
-    const note = picked?.ifChosen ?? t("quiz.not_quite");
-    setScores((x) => ({ ...x, [q.id]: x[q.id] ?? false }));
-    if (attempts >= 2) setS({ ...s, attempts, done: true, revealed: q.correctOptionId, feedback: `${note} ${q.explanation}` });
-    else setS({ ...s, attempts, feedback: note });
+    const first = !(q.id in picked);
+    const marks = first ? { ...scores, [q.id]: correct } : scores;
+    const chosen = first ? { ...picked, [q.id]: s.selected } : picked;
+    setScores(marks);
+    setPicked(chosen);
+    buzz(app.profile.prefs.haptics, correct ? "right" : "wrong");
+    const phase = correct ? "right" : attempts >= 2 ? "reveal" : "wrong";
+    // An answered question is behind: leaving now carries on with the next one.
+    if (phase !== "wrong" && last) {
+      void updateProgress(ctx.chapterId, (p) => {
+        p.quizDone = true;
+        p.lastPractice = "quiz";
+        delete p.quizPlace;
+      });
+    } else keepPlace(phase === "wrong" ? at : at + 1, queue, marks, chosen);
+    setS({ ...s, attempts, phase });
   };
 
-  const retry = () => setS((x) => ({ ...x, selected: null, feedback: null }));
-  const lastQuestion = i === quiz.length - 1;
+  const easierAt = s.phase === "reveal" ? easierFollowUp(quiz, ids.indexOf(q.id)) : -1;
+  const easier = easierAt >= 0 && !queue.slice(0, at + 1).includes(ids[easierAt]) ? ids[easierAt] : null;
+  const tryEasier = (id: string) => {
+    const round = [...queue.slice(0, at + 1), id, ...queue.slice(at + 1).filter((x) => x !== id)];
+    setQueue(round);
+    keepPlace(at + 1, round, scores, picked);
+    goTo(at + 1);
+  };
 
-  if (finished) {
-    const right = Object.values(scores).filter(Boolean).length;
-    return (
-      <div className="card">
-        <h3>{t("quiz.finished")}</h3>
-        <p role="status">{t("quiz.score", { right, total: quiz.length })}</p>
-        <button type="button" className="btn" onClick={() => { setScores({}); setFinished(false); goTo(0); }}>
-          {t("quiz.again")}
-        </button>
-      </div>
+  const prev = at > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => { moved.current = true; setView(at - 1); setRedo(null); }} /> : undefined;
+  const links = (
+    <p className="row result-links">
+      <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{t("practice.from")}</button>
+      <button type="button" className="link-btn" onClick={() => askAbout(q.stem)}>{t("practice.ask")}</button>
+    </p>
+  );
+  const note = q.options.find((o) => o.id === s.selected)?.ifChosen ?? t("quiz.not_quite");
+
+  const foot =
+    s.phase === "answer" ? (
+      <NavRow prev={prev}>
+        <button type="button" className="btn" disabled={!s.selected} onClick={check}>{t("quiz.check")}</button>
+      </NavRow>
+    ) : s.phase === "wrong" ? (
+      <Result right={false} title={t("quiz.wrong")}>
+        <p lang={lang}>{note}</p>
+        {links}
+        <NavRow prev={prev}>
+          <button ref={main} type="button" className="btn" onClick={() => setS((x) => ({ ...x, selected: null, phase: "answer" }))}>{t("quiz.try_again")}</button>
+        </NavRow>
+      </Result>
+    ) : (
+      <Result right={s.phase === "right"} title={t(s.phase === "right" ? "quiz.right" : "quiz.reveal")}>
+        {s.phase === "reveal" && <p lang={lang}>{note}</p>}
+        <p lang={lang}>{q.explanation}</p>
+        {links}
+        <NavRow prev={prev}>
+          <button ref={main} type="button" className="btn" onClick={() => (last ? setFinished(true) : goTo(at + 1))}>
+            {t(last ? "quiz.see_score" : "quiz.next")}
+          </button>
+        </NavRow>
+        {easier && (
+          <button type="button" className="link-btn" onClick={() => tryEasier(easier)}>{t("quiz.easier")}</button>
+        )}
+      </Result>
     );
-  }
 
-  const wrongNow = s.feedback !== null && !s.done;
   return (
-    <div className="quiz">
-      <p className="muted small">{t("quiz.progress", { n: i + 1, total: quiz.length })}</p>
-      <fieldset className="card" disabled={s.done}>
-        <legend lang={lang}>{q.stem}</legend>
-        {q.options.map((o) => (
-          <label key={o.id} className={`option ${s.revealed === o.id ? "is-correct" : ""}`}>
-            <input type="radio" name={`q-${q.id}`} value={o.id} checked={s.selected === o.id} onChange={() => setS((x) => ({ ...x, selected: o.id }))} />
-            <span lang={lang}>{o.text}</span>
-            {s.revealed === o.id && <strong className="tag ok"> ✓ {t("quiz.correct_option")}</strong>}
-            {s.done && s.selected === o.id && s.revealed !== o.id && <span className="tag warn"> ✗ {t("quiz.your_choice")}</span>}
-          </label>
-        ))}
+    <PracticeFrame title={t("tile.quiz")} at={at} total={queue.length} onClose={closeTool} foot={foot}>
+      <p className="sr-only">{t("quiz.progress", { n: at + 1, total: queue.length })}</p>
+      {resumed > 0 && (
+        <p className="resume-note muted small">
+          {t("practice.resume_q", { n: resumed })}
+          <button type="button" className="link-btn" onClick={() => startRound(ids, {})}>{t("practice.from_start")}</button>
+        </p>
+      )}
+      <fieldset ref={question} className="quiz-q" tabIndex={-1}>
+        <legend lang={lang} className="quiz-stem">{q.stem}</legend>
+        <Options
+          name={`q-${q.id}`}
+          options={q.options}
+          lang={lang}
+          selected={s.selected}
+          onSelect={(id) => setS((x) => ({ ...x, selected: id }))}
+          right={s.phase === "right" || s.phase === "reveal" ? q.correctOptionId : null}
+          wrong={s.phase === "wrong" || s.phase === "reveal" ? s.selected : null}
+          locked={s.phase !== "answer"}
+        />
       </fieldset>
-      {s.hintShown && (
+      {s.hintShown ? (
         <p className="hint" lang={lang} role="note">
           <strong>{t("quiz.hint")}: </strong>
           {q.hint}
         </p>
-      )}
-      <div className="row" role="group" aria-label={t("quiz.actions")}>
-        {!s.done && !wrongNow && (
-          <>
-            <button type="button" className="btn" disabled={!s.selected} onClick={() => void check()}>
-              {t("quiz.check")}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={s.hintShown}
-              onClick={() => {
-                hintsUsed.current += 1;
-                setS((x) => ({ ...x, hintShown: true }));
-              }}
-            >
-              {t("quiz.hint_btn")}
-            </button>
-          </>
-        )}
-        {wrongNow && (
-          <button type="button" className="btn" onClick={retry}>
-            {t("quiz.try_again")}
+      ) : (
+        s.phase === "answer" && (
+          <button
+            type="button"
+            className="link-btn hint-btn"
+            onClick={() => {
+              hintsUsed.current += 1;
+              setS((x) => ({ ...x, hintShown: true }));
+            }}
+          >
+            {t("quiz.hint_btn")}
           </button>
-        )}
-      </div>
-      {s.feedback && (
-        <div className={`card feedback ${s.correct ? "good" : "bad"}`} role="status" lang={lang}>
-          <p>
-            <strong>{s.correct ? `✓ ${t("quiz.right")}` : `✗ ${t("quiz.wrong")}`}</strong>
-          </p>
-          <p>{s.feedback}</p>
-          <p className="row">
-            <button type="button" className="link-btn" onClick={() => openParagraph(q.paragraphIds[0])}>
-              {t("quiz.look_here")}
-            </button>
-            <Cites ids={q.paragraphIds} />
-          </p>
-        </div>
+        )
       )}
-      {easier >= 0 && (
-        <button type="button" className="btn ghost" onClick={() => goTo(easier)}>
-          {t("quiz.easier")}
-        </button>
-      )}
-      {s.done && (
-        <button type="button" className="btn" onClick={() => (lastQuestion ? setFinished(true) : goTo(i + 1))}>
-          {lastQuestion ? t("quiz.see_score") : t("quiz.next")}
-        </button>
-      )}
-    </div>
+    </PracticeFrame>
   );
 }

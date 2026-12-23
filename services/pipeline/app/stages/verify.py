@@ -1,4 +1,6 @@
 """Verification checks (a)-(e): numbers/units/formulae, equations, locked terms, back-translation; flags in plain English."""
+import re
+
 from app.llm import prompts
 from app.llm.adapter import LlmProvider
 from app.llm.schemas import BackOut
@@ -72,8 +74,32 @@ def back_translate(provider: LlmProvider, language: str, content: dict, flags: F
                           sentence_id=res.id)
 
 
+# "the reaction is shown below", "the following equation": a sentence that points at something on the page.
+_NOUNS = {"equation": r"equation|reaction|formula", "figure": r"figure|diagram|picture|illustration"}
+_POINTS = r"below|above|as follows|as shown|shown here|given here"
+_REFERENCES = {kind: re.compile(rf"\b(?:{n})\b[^.!?]{{0,60}}\b(?:{_POINTS})\b|\b(?:following|below|above)\s+(?:{n})\b", re.I)
+               for kind, n in _NOUNS.items()}
+NEARBY = 3
+
+
+def check_references(content: dict, flags: FlagBook) -> None:
+    """A sentence that says "shown below" needs that equation or picture close by; extraction can lose it."""
+    paragraphs = content["paragraphs"]
+    for i, p in enumerate(paragraphs):
+        if p["kind"] in ("equation", "figure"):
+            continue
+        around = {q["kind"] for q in paragraphs[max(0, i - NEARBY): i + NEARBY + 1]}
+        for s in p["sentences"]:
+            for kind, pattern in _REFERENCES.items():
+                if kind not in around and pattern.search(s["source"]):
+                    what = "an equation" if kind == "equation" else "a picture"
+                    flags.add("low_confidence", f"This sentence points to {what} that is not in the chapter: \"{s['source'][:120]}\". "
+                                                "Compare with the page, and add it or reword the sentence.", sentence_id=s["id"])
+
+
 def run_verify(provider: LlmProvider, language: str, content: dict, glossary: dict, ids: dict, flags: FlagBook) -> None:
     check_numbers(content, flags)
     check_equations(content, ids, flags)
+    check_references(content, flags)
     check_locked_terms(content, glossary, flags)
     back_translate(provider, language, content, flags)

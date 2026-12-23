@@ -17,6 +17,7 @@ export interface ChapterData {
   classCode: string;
 }
 
+/** The three places of a chapter. "chapter" is shown as Read and "study" as Learn. */
 export type Tab = "chapter" | "ask" | "study";
 
 export interface ChapterCtx {
@@ -27,9 +28,12 @@ export interface ChapterCtx {
   setTab: (t: Tab) => void;
   highlight: string | null;
   openParagraph: (paragraphId: string) => void;
+  /** Shows paragraphs in a panel over the current screen, so the place is not lost. */
+  peek: (paragraphIds: string | string[]) => void;
   openTerm: (termId: string, trigger?: HTMLElement | null) => void;
-  askAbout: (question: string) => void;
-  pendingQuestion: { text: string; nonce: number } | null;
+  /** Opens Ask with this part of the chapter quoted above the question box. */
+  askAbout: (quote: string) => void;
+  pendingQuote: { text: string; nonce: number } | null;
   recordQuizResult: (quizId: string, correct: boolean) => void;
   /** The study tool named by the URL, if any. */
   tool: StudyTool | undefined;

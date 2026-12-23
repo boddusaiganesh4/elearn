@@ -5,7 +5,8 @@ import { ApiError, fail } from "@/lib/http";
 import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
 import { activeLock, getChapterRow, toProject } from "@/lib/service/chapters";
-import { allErrors, applySentenceStatus, approvalBlockers, markVerified } from "@/lib/service/draft-rules";
+import { env } from "@/lib/env";
+import { allErrors, applySentenceStatus, approvalBlockers, markVerified, sampleTextErrors } from "@/lib/service/draft-rules";
 import type { Baseline, ChapterProject, Draft, LockView } from "@/lib/types";
 
 const LEASE_MS = 10 * 60 * 1000;
@@ -269,6 +270,13 @@ export async function approve(classCode: string, chapterId: string, actor?: Acto
   if (row.status !== "in_review" && row.status !== "draft_ready") throw fail.conflict(`Only a draft in review can be approved, and this chapter is ${row.status}.`);
   const approvedBy = actor.name;
   const current = await readDraft(classCode, chapterId);
+  const samples = env().allowSampleText ? [] : sampleTextErrors(current);
+  if (samples.length) {
+    throw fail.validation(
+      `Students would see sample text from the test AI in ${samples.length} place${samples.length === 1 ? "" : "s"} . Edit the text, or make the chapter again with the real AI.`,
+      samples.slice(0, 20),
+    );
+  }
   const blockers = approvalBlockers(current);
   if (blockers.length) throw fail.validation("Fix or resolve the flagged items before approving.", blockers);
 

@@ -18,6 +18,11 @@ export function installBackButton(isLocked: () => boolean): () => void {
       dialog.querySelector<HTMLElement>(".dialog-close")?.click();
       return;
     }
+    const bar = [...document.querySelectorAll<HTMLElement>(".actionbar-close")].find((el) => el.getClientRects().length > 0);
+    if (bar) {
+      bar.click();
+      return;
+    }
     if (isLocked()) {
       void App.minimizeApp();
       return;

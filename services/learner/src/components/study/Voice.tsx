@@ -88,7 +88,8 @@ export default function VoiceOnly() {
         </button>
       </div>
       {!mic.supported && <p className="muted small">{t("voice.no_mic")}</p>}
-      <p className="muted small">{t("ask.mic_note")}</p>
+      {mic.denied && <p role="alert" className="error-text">{t("voice.denied")}</p>}
+      {mic.supported && <p className="muted small">{t(mic.noteKey)}</p>}
       <form
         className="ask-row"
         onSubmit={(e) => {

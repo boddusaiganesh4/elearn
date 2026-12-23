@@ -4,7 +4,7 @@ import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode
 import { filterFlags, flagCountByParagraph, flagRows, openBlockers } from "@/lib/web/flags";
 import { plainText, splitMarkers } from "@/lib/web/markers";
 import { clearAllUndo, lensOf, loadUndo, pushUndo, rejectTerm, saveUndo, setTermStatus, stepQueue, termsIn, termUsage, triageQueue, wordDiff } from "@/lib/web/review";
-import { markerErrors } from "@/lib/service/draft-rules";
+import { markerErrors, sampleTextErrors } from "@/lib/service/draft-rules";
 import { withEnglish } from "@/lib/web/english";
 import { goldenDraft } from "./helpers";
 import type { MindNode } from "@/lib/types";
@@ -299,5 +299,15 @@ describe("English view of a draft", () => {
     expect(view.qa.items).toHaveLength(0);
     expect(hidden).toBeGreaterThan(0);
     expect(d.study.summary.text).not.toBe("Plants make food."); // the draft itself is untouched
+  });
+});
+
+describe("sample text from the test AI", () => {
+  it("is found wherever students would read it, and nowhere in a real draft", () => {
+    const draft = goldenDraft();
+    expect(sampleTextErrors(draft)).toEqual([]);
+    draft.study.quiz[0].options[1].text = "[hi] none of these 1";
+    draft.content.paragraphs[0].sentences[0].simple = "[hi-simple] Plants make food.";
+    expect(sampleTextErrors(draft).map((e) => e.path)).toEqual(["/content/paragraphs/0/sentences/0/simple", "/study/quiz/0/options/1/text"]);
   });
 });

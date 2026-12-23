@@ -7,7 +7,7 @@ import type { ClassChapter } from "../lib/types";
 import { AccountError, changePassword, login, logout, myClasses, type Account } from "../api/account";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
-import { syncNow } from "../sync/outbox";
+import { retryNow, syncNow } from "../sync/outbox";
 import { useLive, useOnline } from "./hooks";
 
 /** How long the app can sit in the background before it asks for the fingerprint again. */
@@ -88,6 +88,11 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
   const [progress, setProgress] = useState<Record<string, InstallProgress | "audio">>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
+  // Cleared first, so the same message said twice is shown and read out again.
+  const say = useCallback((message: string) => {
+    setStatus("");
+    window.setTimeout(() => setStatus(message), 30);
+  }, []);
   const classCode = profile.activeClassCode;
   const busy = useRef(new Set<string>());
   // Opened by the fingerprint (or a fresh password sign-in) since the app started or last locked.
@@ -125,11 +130,11 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   useEffect(() => {
     void checkUpdates();
-    void syncNow(classCode);
+    void (online ? retryNow().then(() => syncNow(classCode)) : syncNow(classCode));
   }, [classCode, online, checkUpdates]);
 
   useEffect(() => {
-    const visible = () => document.visibilityState === "visible" && void syncNow(classCode);
+    const visible = () => document.visibilityState === "visible" && void retryNow().then(() => syncNow(classCode));
     document.addEventListener("visibilitychange", visible);
     const timer = window.setInterval(() => void syncNow(classCode), 5 * 60 * 1000);
     return () => {
@@ -324,7 +329,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       unseenReplies: unseen,
       status,
       swWaiting,
-      say: setStatus,
+      say,
       patchProfile,
       signIn,
       signInWith,

@@ -57,13 +57,14 @@ export function Markup({ text, lang, ladder = 0, seen }: MarkupProps) {
   return <span lang={lang}>{nodes}</span>;
 }
 
-export function Cites({ ids }: { ids: string[] }) {
+/** `open` replaces the jump to the reader, for screens that must keep their place. */
+export function Cites({ ids, open }: { ids: string[]; open?: (id: string) => void }) {
   const { openParagraph } = useChapter();
   if (!ids.length) return null;
   return (
     <span className="cites" role="group" aria-label={t("cite.group")}>
       {ids.map((id, i) => (
-        <button key={id} type="button" className="chip cite" onClick={() => openParagraph(id)} aria-label={t("cite.label", { n: i + 1, id: shortId(id) })}>
+        <button key={id} type="button" className="chip cite" onClick={() => (open ?? openParagraph)(id)} aria-label={t("cite.label", { n: i + 1, id: shortId(id) })}>
           {i + 1}
         </button>
       ))}

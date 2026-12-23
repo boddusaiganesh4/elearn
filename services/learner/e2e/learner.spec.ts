@@ -40,6 +40,11 @@ async function openChapter(page: Page): Promise<void> {
   await expect(page.locator("#para-p003")).toBeVisible();
 }
 
+/** The sample tools sit in one closed row on the Learn page. */
+async function openSamples(page: Page): Promise<void> {
+  await page.getByText("Coming later (samples)").click();
+}
+
 async function useV2Registry(page: Page, tamper = false): Promise<void> {
   await page.route("http://localhost:8103/**", async (route) => {
     const url = route.request().url().replace("localhost:8103", "localhost:8113");
@@ -78,16 +83,16 @@ test("join, install, then read, listen, study, quiz and ask with the network blo
   await page.getByLabel("जड़ से पानी खींचना").check();
   await page.getByRole("button", { name: "Check answer" }).click();
   await expect(page.getByText("पानी जड़ से आता है")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Look here" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "From the chapter" })).toBeVisible();
   await expect(page.getByText("Correct answer")).toHaveCount(0);
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByLabel("फूल को रंग देना").check();
   await page.getByRole("button", { name: "Check answer" }).click();
   await expect(page.getByText("Correct answer")).toBeVisible();
-  await page.getByRole("button", { name: /Back to tools/ }).click();
+  await page.getByRole("button", { name: /Back to Learn/ }).click();
 
   await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("पत्तियों का हरा पदार्थ है")).toBeVisible();
   await expect(page.getByText("From your chapter")).toBeVisible();
   await page.getByRole("button", { name: "Source 1: paragraph p3" }).first().click();
@@ -171,9 +176,9 @@ test("escalation sends nothing before consent, then sends the question", async (
   await openChapter(page);
   const q = "हीरा कैसे बनता है";
   await page.getByLabel("Your question").fill(q);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("यह बात इस अध्याय में नहीं है")).toBeVisible();
-  await page.getByRole("button", { name: "Send to teacher" }).click();
+  await page.getByRole("button", { name: "Ask my teacher" }).click();
   await expect(page.getByRole("dialog")).toContainText("Your name and phone number are never sent");
   expect(events.filter((e) => e.includes("questionText"))).toHaveLength(0);
   await page.getByRole("dialog").getByRole("button", { name: "Send to teacher" }).click();
@@ -187,7 +192,7 @@ for (const [code, message] of [["429", "Too many questions right now"], ["503", 
     await openChapter(page);
     await page.route("http://localhost:8104/**", (route) => route.continue({ headers: { ...route.request().headers(), "x-stub-fail": code } }));
     await page.getByLabel("Your question").fill("हीरा कैसे बनता है");
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText(message)).toBeVisible();
   });
 }
@@ -198,7 +203,7 @@ test("offline question without a stored answer shows chapter parts and can be sa
   await openChapter(page);
   await context.setOffline(true);
   await page.getByLabel("Your question").fill("पत्तियों में क्या होता है");
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("I can't answer this offline")).toBeVisible();
   await page.getByRole("button", { name: "Save question for later" }).click();
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
@@ -231,9 +236,10 @@ test("preview screens make no network requests", async ({ page }) => {
   await page.waitForTimeout(800);
   const log = track(page);
   for (const name of [/^Audio dialogue/, /^Subject atlas/, /^Glossary Commons/]) {
+    await openSamples(page);
     await page.getByRole("button", { name }).click();
     await expect(page.getByText(/Preview, sample content/)).toBeVisible();
-    await page.getByRole("button", { name: /Back to tools/ }).click();
+    await page.getByRole("button", { name: /Back to Learn/ }).click();
   }
   expect(log.map((r) => r.url())).toEqual([]);
 });
@@ -242,14 +248,14 @@ test("voice-only mode and English help ladder", async ({ page }) => {
   await join(page);
   await install(page);
   await openChapter(page);
-  await page.getByRole("button", { name: /^Voice-only mode/ }).click();
+  await page.getByRole("button", { name: /^Listen mode/ }).click();
   for (const n of ["Play", "Back a sentence", "Next sentence"]) await expect(page.getByRole("button", { name: n, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask by voice", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Back to tools/ }).click();
+  await page.getByRole("button", { name: /Back to Learn/ }).click();
   await page.getByRole("button", { name: /^English help/ }).click();
   await page.getByLabel(/Level 1/).click();
   await expect(page.getByLabel(/Level 1/)).toBeChecked();
-  await page.getByRole("button", { name: /Back to tools/ }).click();
+  await page.getByRole("button", { name: /Back to Learn/ }).click();
   await expect(page.locator("#para-p002")).toContainText("(photosynthesis)");
 });
 
@@ -285,36 +291,39 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   await openChapter(page);
   // Expanded and up (1280): three panes with keyboard-operable splitters and collapse buttons.
   for (const c of [".panel-chapter", ".panel-ask", ".panel-study"]) await expect(page.locator(c)).toBeVisible();
-  const splitter = page.getByRole("separator", { name: "Resize the Chapter and Ask panels" });
+  const splitter = page.getByRole("separator", { name: "Resize the Read and Ask panels" });
   const before = Number(await splitter.getAttribute("aria-valuenow"));
   await splitter.focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   expect(Number(await splitter.getAttribute("aria-valuenow"))).toBeGreaterThan(before);
-  await page.getByRole("button", { name: "Hide the Study panel" }).click();
+  await page.getByRole("button", { name: "Hide the Learn panel" }).click();
   await expect(page.locator(".panel-study")).toHaveCount(0);
-  await page.getByRole("button", { name: "Show the Study panel" }).click();
+  await page.getByRole("button", { name: "Show the Learn panel" }).click();
   await expect(page.locator(".panel-study")).toBeVisible();
   await page.screenshot({ path: "screenshots/desktop-1280.png" });
   // Medium (700): chapter plus one supporting pane, switched in its header.
   await page.setViewportSize({ width: 700, height: 900 });
+  await page.locator(".panel-study").getByRole("button", { name: /^Ask/ }).click(); // may carry the unread-reply badge
   await expect(page.locator(".panel-ask")).toBeVisible();
   await expect(page.locator(".panel-study")).toBeHidden();
-  await page.locator(".panel-ask").getByRole("button", { name: "Study" }).click();
+  await page.locator(".panel-ask").getByRole("button", { name: "Learn", exact: true }).click();
   await expect(page.locator(".panel-study")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
   await page.screenshot({ path: "screenshots/tablet-700.png" });
   // Compact (390): one pane and a bottom tab bar.
   await page.setViewportSize({ width: 390, height: 800 });
+  // A phone shows the three tips on the first visit to Learn.
+  await page.getByRole("dialog", { name: "Follow your path" }).getByRole("button", { name: "Close" }).click();
   const tabs = page.getByRole("navigation", { name: "Chapter areas" });
-  for (const n of ["Chapter", "Ask", "Study"]) await expect(tabs.getByRole("button", { name: n })).toBeVisible();
-  await tabs.getByRole("button", { name: "Chapter" }).click();
+  for (const n of ["Learn", "Read", "Ask"]) await expect(tabs.getByRole("button", { name: n })).toBeVisible();
+  await tabs.getByRole("button", { name: "Read" }).click();
   await expect(page.locator(".panel-chapter")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
   await page.screenshot({ path: "screenshots/phone-390.png" });
-  await tabs.getByRole("button", { name: "Study" }).click();
+  await tabs.getByRole("button", { name: "Learn" }).click();
   await page.getByRole("button", { name: "Listen", exact: false }).first().click();
-  await tabs.getByRole("button", { name: "Chapter" }).click();
+  await tabs.getByRole("button", { name: "Read" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
   await page.screenshot({ path: "screenshots/phone-player.png" });
 });
@@ -349,7 +358,7 @@ test("every place has an address: deep links, reload and the Back button (plan 3
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/quiz$/);
   await page.reload();
   await expect(page.getByRole("button", { name: "Check answer" })).toBeVisible();
-  await page.getByRole("button", { name: /Back to tools/ }).click();
+  await page.getByRole("button", { name: /Back to Learn/ }).click();
   await expect(page.getByRole("button", { name: /^Quiz/ })).toBeVisible();
   await page.getByRole("button", { name: /^Summary/ }).click();
   await page.goBack();
@@ -449,10 +458,11 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: /^प्रकाश संश्लेषण/ }).first().click();
     await scan("glossary");
     await page.keyboard.press("Escape");
-    for (const tile of [/^Quiz/, /^Flashcards/, /^Key terms/, /^Summary/, /^Voice-only/, /^English help/, /^Audio dialogue/]) {
+    for (const tile of [/^Quiz/, /^Flashcards/, /^Words/, /^Summary/, /^Listen mode/, /^English help/, /^Audio dialogue/]) {
+      if (String(tile).includes("Audio dialogue")) await openSamples(page);
       await page.getByRole("button", { name: tile }).click();
       await scan(String(tile));
-      await page.getByRole("button", { name: /Back to tools/ }).click();
+      await page.getByRole("button", { name: /Back to Learn/ }).click();
     }
     await page.getByRole("button", { name: /^Mind map/ }).click();
     await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
@@ -464,7 +474,7 @@ for (const scheme of ["light", "dark"] as const) {
     await scan("mind map tree");
     await page.getByRole("button", { name: "Close the mind map" }).click();
     await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText("From your chapter")).toBeVisible();
     await scan("ask");
     await page.getByRole("button", { name: "Progress" }).click();
@@ -495,11 +505,12 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await page.getByRole("button", { name: "Check answer" }).click();
   await page.getByRole("button", { name: "Home" }).click();
   // 2 flashcards and 2 quiz questions are new; one wrong first try does not schedule anything yet.
-  await expect(page.getByRole("region", { name: "Today" })).toContainText("Review: 4");
+  await expect(page.getByRole("region", { name: "Today" })).toContainText("Practise 4 questions");
   const today = page.getByRole("region", { name: "Today" });
   await expect(today).toContainText("Continue");
   await today.getByRole("button", { name: /^Continue/ }).click();
-  await expect(page).toHaveURL(/\/read\?p=/);
+  // "Continue" goes to the next unfinished step of the chapter.
+  await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/(read|map|cards|quiz)/);
   await page.getByRole("button", { name: "Progress" }).click();
   await expect(page.getByRole("heading", { name: "Your progress" })).toBeVisible();
   await expect(page.getByRole("meter", { name: "Quiz questions answered correctly" })).toBeVisible();
@@ -632,30 +643,28 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
 
   await page.getByRole("button", { name: "Home" }).click();
   const today = page.getByRole("region", { name: "Today" });
-  await expect(today).toContainText("Review: 4");
-  await expect(today).toContainText("New: 4");
+  await expect(today).toContainText("Practise 4 questions");
   await today.getByRole("button", { name: /^Start review/ }).click();
   await expect(page).toHaveURL(/#\/review$/);
   await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
-  await expect(page.getByText("Left: 4")).toBeVisible();
+  await expect(page.getByText("1 / 4")).toBeVisible();
 
-  // First card: answer hidden until asked; each rating says when the card comes back.
+  // First card: answer hidden until asked, then two choices.
   await expect(page.locator(".review-card")).toContainText("प्रकाश संश्लेषण");
   await expect(page.locator(".review-card")).not.toContainText("पौधे का धूप से भोजन बनाना");
   await page.getByRole("button", { name: "Show answer" }).click();
   await expect(page.locator(".review-answer")).toContainText("पौधे का धूप से भोजन बनाना");
   const ratings = page.getByRole("group", { name: "How well did you remember?" });
-  await expect(ratings.getByRole("button", { name: /^Again/ })).toContainText("1 minute");
-  await expect(ratings.getByRole("button", { name: /^Good/ })).toContainText("10 minutes");
-  await expect(ratings.getByRole("button", { name: /^Good/ })).toBeFocused();
+  await expect(ratings.getByRole("button", { name: "Still learning" })).toBeVisible();
+  await expect(ratings.getByRole("button", { name: "I know it" })).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: "screenshots/review-phone-390.png" });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.keyboard.press("4"); // Easy, by keyboard
+  await page.keyboard.press("2"); // I know it, by keyboard
 
   await page.getByRole("button", { name: "Show answer" }).click();
-  await ratings.getByRole("button", { name: /^Easy/ }).click();
+  await ratings.getByRole("button", { name: "I know it" }).click();
 
   // Quiz: one attempt, then the note for the chosen wrong answer, and when it comes back.
   await page.getByLabel("जड़ से पानी खींचना").check();
@@ -673,7 +682,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
     if (await done.isVisible()) break;
     if (await page.getByRole("button", { name: "Show answer" }).isVisible()) {
       await page.getByRole("button", { name: "Show answer" }).click();
-      await ratings.getByRole("button", { name: /^Easy/ }).click();
+      await ratings.getByRole("button", { name: "I know it" }).click();
       continue;
     }
     const stem = (await page.locator(".review-stem").textContent())?.trim() ?? "";
@@ -686,7 +695,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
 
   // Today is clear; the schedule is on the device.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Today" })).not.toContainText("Review:");
+  await expect(page.getByRole("region", { name: "Today" })).not.toContainText("Practise");
   const rows = await page.evaluate(() => new Promise<{ itemId: string; due: number }[]>((resolve) => {
     const open = indexedDB.open("alp");
     open.onsuccess = () => {
@@ -711,20 +720,21 @@ test("tutor styles: skip a hint to the answer, then check my understanding (plan
   await join(page);
   await install(page);
   await openChapter(page);
-  await page.getByLabel("How should I help?").selectOption("guided_hints");
+  await page.getByRole("button", { name: /Explain simply/ }).click();
+  await page.getByRole("dialog", { name: "How should I help?" }).getByRole("button", { name: /Give me hints/ }).click();
   // A stored answer exists for this question, but hint mode asks the tutor instead of showing the full answer.
   await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(log.getByText("Answered from this chapter")).toBeVisible();
   await log.getByRole("button", { name: "Show me the answer" }).click();
   await expect(log.getByText("Show me the answer.")).toBeVisible();
   await expect(log.getByText("From your chapter")).toBeVisible(); // plain mode may use the stored answer
-  await log.getByRole("button", { name: "Check my understanding" }).click();
+  await log.getByRole("button", { name: "Test me on this" }).last().click();
   await expect(log.getByText("Check my understanding of this.")).toBeVisible();
   await expect(page.getByLabel("Your answer to the tutor's question")).toBeVisible();
   await page.getByLabel("Your answer to the tutor's question").fill("पत्तियों का हरा पदार्थ");
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByLabel("Your question")).toBeVisible();
   expect(sent.map((r) => r.mode)).toEqual(["guided_hints", "check_understanding", "check_understanding"]);
   expect(sent[2].history?.length).toBeGreaterThanOrEqual(4); // the tutor sees its own question and the learner's answer

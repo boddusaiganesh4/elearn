@@ -1,39 +1,22 @@
+/** The Ask tab (plan phase 5, UI §8.1): the tutor as a chat that is kept on the phone, and the way to the teacher. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { db } from "../db/db";
 import { buildAskRequest } from "../api/tutor";
+import { speak } from "../audio/AudioProvider";
+import { db, type ChatMessage } from "../db/db";
 import { t } from "../i18n";
-import { shortId } from "../lib/shortId";
 import { ulid } from "../lib/crypto";
 import type { TutorMode } from "../lib/types";
 import { useApp } from "../state/app";
 import { useChapter } from "../state/chapter";
 import { useLive } from "../state/hooks";
-import { recordEvent, syncNow } from "../sync/outbox";
+import { sendQuestion } from "../state/questions";
 import { answerQuestion, type AnswerResult } from "../tutor/answer";
+import { stripMarkers } from "../tutor/search";
 import { noteTutorAsked } from "../tutor/usage";
+import { closeSheet, Dialog } from "./Dialog";
+import { Icon } from "./Icon";
 import { Cites, Markup } from "./Markup";
-import { Dialog } from "./Dialog";
 import { useSpeechRecognition } from "./voice";
-
-interface Msg {
-  id: string;
-  role: "learner" | "tutor";
-  text: string;
-  label?: string;
-  cites: string[];
-  followUps: string[];
-  canEscalate: boolean;
-  question?: string;
-  tutorAnswerShown: boolean;
-  allowSave?: boolean;
-  sent?: boolean;
-  saved?: boolean;
-  markers: boolean;
-  hits?: string[];
-  /** Tutor mode the message was produced in (tutor messages only). */
-  mode?: TutorMode;
-  grounded?: boolean;
-}
 
 const MODES: { value: TutorMode; key: string }[] = [
   { value: "new_to_this", key: "ask.mode.new" },
@@ -41,194 +24,185 @@ const MODES: { value: TutorMode; key: string }[] = [
   { value: "exam_revision", key: "ask.mode.exam" },
   { value: "check_understanding", key: "ask.mode.check" },
 ];
-
-function snippet(data: ReturnType<typeof useChapter>["data"], pid: string, level: "standard" | "simple"): string {
-  const p = data.content.paragraphs.find((x) => x.id === pid);
-  return p ? p.sentences.map((s) => s[level]).join(" ").replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, "$1") : "";
-}
+/** A long chat keeps its latest messages. */
+const KEEP = 100;
 
 export function Ask() {
   const ch = useChapter();
   const { data, level } = ch;
   const app = useApp();
+  const chapterId = data.pack.chapterId;
   const lang = data.content.targetLanguage;
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  /** Null until the saved chat has been read, so it is never overwritten by an empty one. */
+  const [msgs, setMsgs] = useState<ChatMessage[] | null>(null);
   const [text, setText] = useState("");
+  const [quote, setQuote] = useState<string | null>(null);
   const [mode, setMode] = useState<TutorMode>("new_to_this");
   const [busy, setBusy] = useState(false);
-  /** The tutor asked a recall question (check my understanding): the next message is the learner's answer to it. */
+  /** The tutor asked a recall question: the next message is the learner's answer to it. */
   const [answering, setAnswering] = useState(false);
-  const [consentFor, setConsentFor] = useState<Msg | null>(null);
+  const [consentFor, setConsentFor] = useState<ChatMessage | null>(null);
+  const [sheet, setSheet] = useState<"style" | "menu" | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const handledNonce = useRef(0);
-  const turns = useRef<{ role: "learner" | "tutor"; text: string }[]>([]);
-  const replies = useLive(() => db.replies.toArray(), [], []);
-  const pending = useLive(() => db.pending.where("chapterId").equals(data.pack.chapterId).toArray(), [data.pack.chapterId], []);
-  const savedLevel = level === "simple" ? "simple" : "standard";
-  const ctx = { classCode: data.classCode, chapterId: data.pack.chapterId, chapterVersion: data.pack.version };
+  /** Raised when the learner stops waiting: an answer that arrives late is dropped. */
+  const turn = useRef(0);
+  const count = useRef<number | null>(null);
+  const pending = useLive(() => db.pending.where("chapterId").equals(chapterId).toArray(), [chapterId], []);
+  const unseen = useLive(() => db.replies.filter((r) => !r.seen).count(), [], 0);
+  const ctx = { classCode: data.classCode, chapterId, chapterVersion: data.pack.version };
+  const list = msgs ?? [];
 
-  const push = useCallback((m: Omit<Msg, "id">) => setMsgs((prev) => [...prev, { ...m, id: ulid() }]), []);
+  useEffect(() => {
+    let live = true;
+    void db.conversations.get(chapterId).then((c) => live && setMsgs((now) => [...(c?.messages ?? []), ...(now ?? [])]));
+    return () => {
+      live = false;
+    };
+  }, [chapterId]);
+  useEffect(() => {
+    if (msgs) void db.conversations.put({ chapterId, messages: msgs.slice(-KEEP), updatedAt: new Date().toISOString() });
+  }, [msgs, chapterId]);
+
+  const push = useCallback((m: Omit<ChatMessage, "id">) => setMsgs((prev) => [...(prev ?? []), { ...m, id: ulid() }]), []);
+  const change = (id: string, patch: Partial<ChatMessage>) => setMsgs((prev) => prev?.map((m) => (m.id === id ? { ...m, ...patch } : m)) ?? prev);
 
   const render = useCallback(
-    (question: string, r: AnswerResult, mode: TutorMode): void => {
+    (question: string, r: AnswerResult, used: TutorMode): void => {
       if (r.kind === "stored") {
-        push({ role: "tutor", text: r.item.answer, label: t("ask.from_chapter"), cites: r.item.paragraphIds, followUps: [], canEscalate: false, question, tutorAnswerShown: true, markers: true, grounded: true });
-        turns.current.push({ role: "tutor", text: r.item.answer.replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, "$1") });
+        push({ role: "tutor", text: r.item.answer, cites: r.item.paragraphIds, question, grounded: true });
       } else if (r.kind === "tutor") {
         const { response } = r;
-        void db.answers.put({ answerId: response.answerId, chapterId: data.pack.chapterId, question, response, createdAt: new Date().toISOString() });
+        void db.answers.put({ answerId: response.answerId, chapterId, question, response, createdAt: new Date().toISOString() });
         push({
           role: "tutor",
           text: response.answer,
-          label: response.grounded ? t("ask.answered_from") : undefined,
           cites: response.paragraphIds,
           followUps: response.followUps ?? [],
           canEscalate: response.canEscalate,
-          question,
-          tutorAnswerShown: response.grounded,
-          markers: true,
-          mode,
           grounded: response.grounded,
+          live: true,
+          question,
+          mode: used,
         });
-        turns.current.push({ role: "tutor", text: response.answer.replace(/\[\[[a-z0-9-]+\|([^\]]*)\]\]/g, "$1") });
       } else {
         const message = r.reason === "offline" ? t("ask.offline_nohit") : r.reason === "busy" ? t("ask.busy") : t("ask.resting");
-        push({
-          role: "tutor",
-          text: message,
-          cites: r.paragraphIds,
-          hits: r.paragraphIds,
-          followUps: [],
-          canEscalate: true,
-          question,
-          tutorAnswerShown: false,
-          allowSave: r.reason === "offline",
-          markers: false,
-        });
+        push({ role: "tutor", text: message, cites: r.paragraphIds, fallback: r.reason, canEscalate: true, question });
       }
     },
-    [push, data.pack.chapterId],
+    [push, chapterId],
   );
 
-  /** Asks the tutor. `use` overrides the chosen mode for one turn; `shown` is what the learner's bubble says. */
+  /** Asks the tutor. `use` overrides the chosen style for one turn; `shown` is what the learner's bubble says. */
   const ask = useCallback(
-    async (raw: string, use?: TutorMode, shown?: string) => {
+    async (raw: string, { use, shown, about }: { use?: TutorMode; shown?: string; about?: string } = {}) => {
       const question = raw.trim().slice(0, 500);
       if (!question || busy) return;
-      const turnMode = use ?? (answering ? "check_understanding" : mode);
+      const used = use ?? (answering ? "check_understanding" : mode);
+      const mine = ++turn.current;
+      const turns = list
+        .filter((m) => !m.fallback)
+        .map((m) => ({ role: m.role, text: stripMarkers(m.role === "learner" ? (m.question ?? m.text) : m.text) }));
       setBusy(true);
       setAnswering(false);
-      push({ role: "learner", text: shown ?? question, cites: [], followUps: [], canEscalate: false, tutorAnswerShown: false, markers: false });
-      const request = buildAskRequest({ ...ctx, question, mode: turnMode, level, turns: turns.current });
-      turns.current.push({ role: "learner", text: question });
-      noteTutorAsked(data.pack.chapterId);
+      push({ role: "learner", text: shown ?? question, question, quote: about });
+      const request = buildAskRequest({ ...ctx, question, mode: used, level, turns });
+      noteTutorAsked(chapterId);
       try {
         const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
-        render(question, result, turnMode);
+        if (mine !== turn.current) return;
+        render(question, result, used);
         // A recall question from the tutor waits for the learner's answer (not after the tutor's verdict on one).
-        if (turnMode === "check_understanding" && !answering && result.kind === "tutor" && result.response.grounded) setAnswering(true);
+        if (used === "check_understanding" && !answering && result.kind === "tutor" && result.response.grounded) setAnswering(true);
       } finally {
-        setBusy(false);
+        if (mine === turn.current) setBusy(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, mode, answering, level, data.index, render, push, data.pack.version],
+    [busy, mode, answering, level, data.index, render, push, msgs, data.pack.version],
   );
 
-  useEffect(() => {
-    if (ch.pendingQuestion && ch.pendingQuestion.nonce !== handledNonce.current) {
-      handledNonce.current = ch.pendingQuestion.nonce;
-      void ask(ch.pendingQuestion.text);
-    }
-  }, [ch.pendingQuestion, ask]);
+  const stop = () => {
+    turn.current++;
+    setBusy(false);
+  };
 
+  // "Ask about this" from the text, the map or a quiz puts that part above the box; the learner says what to do with it.
   useEffect(() => {
-    logRef.current?.scrollTo?.({ top: logRef.current.scrollHeight });
-  }, [msgs.length]);
+    if (ch.pendingQuote && ch.pendingQuote.nonce !== handledNonce.current) {
+      handledNonce.current = ch.pendingQuote.nonce;
+      setQuote(ch.pendingQuote.text);
+    }
+  }, [ch.pendingQuote]);
+
+  /** What was typed (or a ready chip) together with the quoted part. */
+  const askAboutQuote = (words: string) => {
+    if (!quote) return void ask(words);
+    void ask(`${words}: “${quote.length > 400 ? `${quote.slice(0, 400)}…` : quote}”`, { shown: words, about: quote });
+    setQuote(null);
+  };
+
+  // A message added while the chat is open comes into view.
+  useEffect(() => {
+    if (!msgs) return;
+    const before = count.current;
+    count.current = msgs.length;
+    if (before !== null && msgs.length > before) logRef.current?.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+  }, [msgs]);
+  useEffect(() => {
+    if (busy) logRef.current?.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+  }, [busy]);
 
   const conn = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } }).connection;
   const metered = !!conn?.saveData || conn?.type === "cellular";
 
   const askPending = useCallback(async () => {
-    for (const q of await db.pending.where("chapterId").equals(data.pack.chapterId).toArray()) {
+    for (const q of await db.pending.where("chapterId").equals(chapterId).toArray()) {
       await ask(q.question);
       if (q.id !== undefined) await db.pending.delete(q.id);
     }
-  }, [ask, data.pack.chapterId]);
+  }, [ask, chapterId]);
 
   useEffect(() => {
-    if (app.online && pending.length && !metered && !busy) void askPending();
+    if (msgs && app.online && pending.length && !metered && !busy) void askPending();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.online, pending.length]);
+  }, [app.online, pending.length, !!msgs]);
 
   const speech = useSpeechRecognition(lang === "hi" ? "hi-IN" : "en-IN", (said: string) => setText(said));
 
   const confirmSend = async () => {
-    if (!consentFor?.question) return;
-    await recordEvent(
-      "question_escalated",
-      { questionText: consentFor.question, consent: true, tutorAnswerShown: consentFor.tutorAnswerShown, ...(consentFor.cites.length ? { paragraphIds: consentFor.cites } : {}) },
-      ctx,
-    );
-    setMsgs((prev) => prev.map((m) => (m.id === consentFor.id ? { ...m, sent: true } : m)));
-    setConsentFor(null);
-    app.say(t("ask.sent"));
-    void syncNow(data.classCode);
+    const m = consentFor;
+    if (!m?.question) return;
+    const ok = await sendQuestion(ctx, { text: m.question, paragraphIds: m.cites, tutorAnswerShown: !!m.grounded });
+    closeSheet(() => setConsentFor(null));
+    if (!ok) return app.say(t("flag.no_class"));
+    change(m.id, { sent: true });
+    app.say(t(app.online ? "ask.sent" : "teacher.waiting"));
   };
 
-  const suggestions = [
-    ...data.qa.items.slice(0, 3).map((i) => i.questions[0]),
-    ...(msgs.filter((m) => m.followUps.length).slice(-1)[0]?.followUps ?? []),
-  ].filter(Boolean);
-
-  const lastTutorId = msgs.filter((m) => m.role === "tutor").slice(-1)[0]?.id;
-
-  const markSeen = async () => {
-    await db.replies.toCollection().modify({ seen: true });
-  };
-  useEffect(() => {
-    if (replies.some((r) => !r.seen)) void markSeen();
-  }, [replies]);
+  const suggestions = data.qa.items.slice(0, 3).map((i) => i.questions[0]).filter(Boolean);
+  const lastTutorId = list.filter((m) => m.role === "tutor").slice(-1)[0]?.id;
+  const style = MODES.find((m) => m.value === mode) ?? MODES[0];
 
   return (
     <div className="ask">
-      <details className="card summary-card" open>
-        <summary>{t("ask.summary")}</summary>
-        <p>
-          <Markup text={data.study.summary.text} lang={lang} />
-        </p>
-        <Cites ids={data.study.summary.paragraphIds} />
-      </details>
-
-      {replies.length > 0 && (
-        <section className="card" aria-label={t("ask.replies")}>
-          <h3>{t("ask.replies")}</h3>
-          {replies.map((r) => (
-            <p key={r.eventId} lang={lang} className="reply">
-              <span className="badge ok">{t("ask.teacher_says")}</span> {r.text}
-            </p>
-          ))}
-        </section>
-      )}
-
-      <div className="chips" role="group" aria-label={t("ask.suggestions")}>
-        {suggestions.map((q) => (
-          <button key={q} type="button" className="chip" lang={lang} onClick={() => void ask(q)}>
-            {shortId(q)}
+      <div className="ask-head">
+        <div className="seg" role="group" aria-label={t("ask.who")}>
+          <button type="button" className="seg-btn" aria-pressed="true">
+            {t("ask.tutor")}
           </button>
-        ))}
+          <button type="button" className="seg-btn" aria-pressed="false" onClick={() => ch.openTool("teacher")}>
+            {t("ask.my_teacher")}
+            {unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
+          </button>
+        </div>
+        {list.length > 0 && (
+          <button type="button" className="icon-btn ghost" onClick={() => setSheet("menu")} aria-label={t("ask.options")}>
+            <Icon name="more" />
+          </button>
+        )}
       </div>
-
-      <label className="inline-field">
-        <span>{t("ask.mode")}</span>
-        <select value={mode} onChange={(e) => setMode(e.target.value as TutorMode)}>
-          {MODES.map((m) => (
-            <option key={m.value} value={m.value}>
-              {t(m.key)}
-            </option>
-          ))}
-        </select>
-      </label>
 
       {pending.length > 0 && app.online && metered && (
         <div className="card notice">
@@ -241,113 +215,198 @@ export function Ask() {
       {pending.length > 0 && !app.online && <p className="muted small">{t("ask.pending_count", { n: pending.length })}</p>}
 
       <div className="log" role="log" aria-live="polite" aria-label={t("ask.conversation")} ref={logRef}>
-        {msgs.length === 0 && <p className="muted">{t("ask.empty")}</p>}
-        {msgs.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
-            <p className="msg-who">{m.role === "learner" ? t("ask.you") : t("ask.tutor")}</p>
-            <p lang={m.role === "learner" || !m.markers ? (m.markers ? lang : undefined) : lang} className="msg-text">
-              {m.markers ? <Markup text={m.text} lang={lang} /> : m.text}
-            </p>
-            {m.hits && m.hits.length > 0 && (
-              <ul className="hits">
-                {m.hits.map((pid) => (
-                  <li key={pid}>
-                    <Cites ids={[pid]} />
-                    <span lang={lang}>{snippet(data, pid, savedLevel).slice(0, 140)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {m.role === "tutor" && !m.hits && m.cites.length > 0 && <Cites ids={m.cites} />}
-            {m.label && <p className="msg-foot">{m.label}</p>}
-            {m.followUps.length > 0 && (
-              <div className="chips">
-                {m.followUps.map((f) => (
-                  <button key={f} type="button" className="chip" lang={lang} onClick={() => void ask(f)}>
-                    {f}
-                  </button>
-                ))}
-              </div>
-            )}
-            {m.role === "tutor" && m.question && m.grounded && m.id === lastTutorId && (
-              <div className="msg-actions">
-                {m.mode === "guided_hints" && (
-                  <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask(m.question ?? "", "new_to_this", t("ask.show_answer_bubble"))}>
-                    {t("ask.show_answer")}
-                  </button>
-                )}
-                {m.mode !== "check_understanding" && app.online && (
-                  <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask(m.question ?? "", "check_understanding", t("ask.check_bubble"))}>
-                    {t("ask.check_me")}
-                  </button>
-                )}
-              </div>
-            )}
-            {m.role === "tutor" && m.question && (
-              <div className="msg-actions">
-                {m.allowSave && (
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={m.saved}
-                    onClick={async () => {
-                      await db.pending.add({ chapterId: data.pack.chapterId, question: m.question ?? "", createdAt: new Date().toISOString() });
-                      setMsgs((prev) => prev.map((x) => (x.id === m.id ? { ...x, saved: true } : x)));
-                      app.say(t("ask.saved_status"));
-                    }}
-                  >
-                    {m.saved ? t("ask.saved") : t("ask.save_later")}
-                  </button>
-                )}
-                {m.canEscalate && (
-                  <button type="button" className="btn ghost" disabled={m.sent} onClick={() => setConsentFor(m)}>
-                    {m.sent ? t("ask.sent_short") : t("ask.send_teacher")}
-                  </button>
-                )}
-              </div>
-            )}
+        {msgs && list.length === 0 && !busy && (
+          <div className="ask-empty">
+            <Icon name="ask" size={44} />
+            <p className="big">{t("ask.empty_title")}</p>
+            <p className="muted">{t("ask.empty")}</p>
+            {speech.supported && <p className="muted small">{t(speech.noteKey)}</p>}
           </div>
-        ))}
-        {busy && <p className="muted" role="status">{t("ask.thinking")}</p>}
+        )}
+        {list.map((m) =>
+          m.role === "learner" ? (
+            <div key={m.id} className="msg learner">
+              <span className="sr-only">{t("ask.you")}: </span>
+              {m.quote && <blockquote className="msg-quote" lang={lang}>{m.quote}</blockquote>}
+              <p className="msg-text" lang={lang}>{m.text}</p>
+            </div>
+          ) : (
+            <div key={m.id} className="msg tutor">
+              <span className="sr-only">{t("ask.tutor")}: </span>
+              <p className="msg-text" lang={m.fallback ? undefined : lang}>
+                {m.fallback ? m.text : <Markup text={m.text} lang={lang} />}
+              </p>
+              {m.fallback && m.cites?.[0] && (
+                <blockquote className="msg-quote" lang={lang}>
+                  {stripMarkers(data.content.paragraphs.find((p) => p.id === m.cites?.[0])?.sentences.map((s) => s[level === "simple" ? "simple" : "standard"]).join(" ") ?? "")}
+                </blockquote>
+              )}
+              {!!m.cites?.length && <Cites ids={m.cites} />}
+              {m.grounded && <p className="msg-foot">{t(m.live ? "ask.answered_from" : "ask.from_chapter")}</p>}
+              {!m.fallback && (
+                <div className="msg-links">
+                  {m.grounded && (
+                    <button type="button" className="link-btn" onClick={() => speak(stripMarkers(m.text), lang)}>
+                      <Icon name="listen" size={18} /> {t("read.listen")}
+                    </button>
+                  )}
+                  {m.grounded && m.mode !== "check_understanding" && app.online && (
+                    <button type="button" className="link-btn" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "check_understanding", shown: t("ask.check_bubble") })}>
+                      <Icon name="quiz" size={18} /> {t("ask.check_me")}
+                    </button>
+                  )}
+                  {m.grounded && (
+                    <button type="button" className="link-btn" disabled={m.sent} onClick={() => setConsentFor(m)}>
+                      <Icon name="user" size={18} /> {m.sent ? t("ask.sent_short") : t("ask.send_teacher")}
+                    </button>
+                  )}
+                </div>
+              )}
+              {m.mode === "guided_hints" && m.grounded && m.id === lastTutorId && (
+                <button type="button" className="btn ghost wide" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "new_to_this", shown: t("ask.show_answer_bubble") })}>
+                  {t("ask.show_answer")}
+                </button>
+              )}
+              {m.fallback === "offline" && (
+                <button
+                  type="button"
+                  className="btn ghost wide"
+                  disabled={m.saved}
+                  onClick={async () => {
+                    await db.pending.add({ chapterId, question: m.question ?? "", createdAt: new Date().toISOString() });
+                    change(m.id, { saved: true });
+                    app.say(t("ask.saved_status"));
+                  }}
+                >
+                  {m.saved ? t("ask.saved") : t("ask.save_later")}
+                </button>
+              )}
+              {!m.grounded && m.canEscalate && (
+                <button type="button" className="btn ghost wide" disabled={m.sent} onClick={() => setConsentFor(m)}>
+                  {m.sent ? t("ask.sent_short") : t("ask.send_teacher")}
+                </button>
+              )}
+              {!!m.followUps?.length && m.id === lastTutorId && (
+                <div className="chips">
+                  {m.followUps.slice(0, 2).map((f) => (
+                    <button key={f} type="button" className="chip" lang={lang} disabled={busy} onClick={() => void ask(f)}>
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ),
+        )}
+        {busy && (
+          <p className="muted ask-busy" role="status">
+            {t("ask.thinking")}{" "}
+            <button type="button" className="link-btn" onClick={stop}>
+              {t("ask.stop")}
+            </button>
+          </p>
+        )}
       </div>
 
+      {msgs && list.length === 0 && !quote && (
+        <div className="suggestions" role="group" aria-label={t("ask.suggestions")}>
+          {suggestions.map((q) => (
+            <button key={q} type="button" className="sugg" lang={lang} onClick={() => void ask(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
       <form
-        className="ask-form"
+        className="ask-composer"
         onSubmit={(e) => {
           e.preventDefault();
-          const q = text;
+          const words = text.trim();
+          if (!words) return;
           setText("");
-          void ask(q);
+          askAboutQuote(words);
         }}
       >
-        <label htmlFor="ask-input">{answering ? t("ask.input_answer") : t("ask.input")}</label>
-        <div className="ask-row">
-          <input id="ask-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} autoComplete="off" lang={lang} />
+        {quote && (
+          <>
+            <div className="replybar">
+              <div>
+                <span className="one" lang={lang}>{quote}</span>
+              </div>
+              <button type="button" className="icon-btn ghost" onClick={() => setQuote(null)} aria-label={t("ask.unquote")}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="chips">
+              <button type="button" className="chip" disabled={busy} onClick={() => askAboutQuote(t("ask.explain"))}>
+                {t("ask.explain")}
+              </button>
+              <button type="button" className="chip" disabled={busy} onClick={() => askAboutQuote(t("ask.example"))}>
+                {t("ask.example")}
+              </button>
+            </div>
+          </>
+        )}
+        <button type="button" className="chip style-btn" onClick={() => setSheet("style")} aria-haspopup="dialog">
+          {t(style.key)} ▾
+        </button>
+        {answering && <p className="small">{t("ask.input_answer")}</p>}
+        <div className="chat-line">
+          <input ref={inputRef} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} aria-label={answering ? t("ask.input_answer") : t("ask.input")} placeholder={t("ask.placeholder")} autoComplete="off" lang={lang} />
           {speech.supported && (
-            <button type="button" className="btn ghost" onClick={speech.listening ? speech.stop : speech.start} aria-pressed={speech.listening}>
-              {speech.listening ? t("ask.mic_stop") : t("ask.mic")}
+            <button type="button" className="icon-btn ghost" onClick={speech.listening ? speech.stop : speech.start} aria-pressed={speech.listening} aria-label={t(speech.listening ? "ask.mic_stop" : "ask.mic")}>
+              <Icon name="voice" />
             </button>
           )}
-          <button type="submit" className="btn" disabled={busy || !text.trim()}>
-            {t("ask.go")}
+          <button type="submit" className="chat-go" disabled={busy || !text.trim()} aria-label={t("ask.go")}>
+            <Icon name="arrow" />
           </button>
         </div>
-        {speech.supported && <p className="muted small">{t("ask.mic_note")}</p>}
-        <p className="muted small">{app.online ? t("ask.hint_online") : t("ask.hint_offline")}</p>
+        {speech.listening && <p className="muted small">{t(speech.noteKey)}</p>}
+        {speech.denied && <p role="alert" className="error-text">{t("voice.denied")}</p>}
+        {!app.online && <p className="muted small">{t("ask.hint_offline")}</p>}
       </form>
 
+      {sheet === "style" && (
+        <Dialog sheet title={t("ask.mode")} onClose={() => setSheet(null)}>
+          <div className="attach-list">
+            {MODES.map((m) => (
+              <button key={m.value} type="button" aria-pressed={mode === m.value} onClick={() => { setMode(m.value); closeSheet(() => setSheet(null)); }}>
+                <b>{t(m.key)}</b>
+                <span>{t(`${m.key}.note`)}</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+      {sheet === "menu" && (
+        <Dialog sheet title={t("ask.options")} onClose={() => setSheet(null)}>
+          <p>{t("ask.clear_note")}</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              stop();
+              setAnswering(false);
+              setMsgs([]);
+              closeSheet(() => setSheet(null));
+            }}
+          >
+            {t("ask.clear")}
+          </button>
+        </Dialog>
+      )}
       {consentFor && (
-        <Dialog title={t("consent.title")} onClose={() => setConsentFor(null)}>
+        <Dialog sheet title={t("consent.title")} onClose={() => setConsentFor(null)}>
           <p>{t("consent.body")}</p>
           <blockquote lang={lang} className="quote">{consentFor.question}</blockquote>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={() => void confirmSend()}>
-              {t("consent.send")}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => setConsentFor(null)}>
-              {t("consent.cancel")}
-            </button>
-          </div>
+          <button type="button" className="btn" onClick={() => void confirmSend()}>
+            {t("consent.send")}
+          </button>
+          <button type="button" className="btn ghost" onClick={() => closeSheet(() => setConsentFor(null))}>
+            {t("consent.cancel")}
+          </button>
         </Dialog>
       )}
     </div>

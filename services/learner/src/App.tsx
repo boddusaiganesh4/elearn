@@ -18,6 +18,8 @@ import { Settings } from "./routes/Settings";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
 import { go, useRoute } from "./state/router";
+import { useSizeClass } from "./state/hooks";
+import { followSystemBars } from "./lib/systemBars";
 
 function applyPrefs(profile: Profile): void {
   const el = document.documentElement;
@@ -32,6 +34,7 @@ function applyPrefs(profile: Profile): void {
 function Shell() {
   const app = useApp();
   const route = useRoute();
+  const compact = useSizeClass() === "compact";
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
   const account = app.profile.account;
@@ -48,6 +51,15 @@ function Shell() {
   const lockedRef = useRef(app.locked);
   lockedRef.current = app.locked;
   useEffect(() => installBackButton(() => lockedRef.current), []);
+  useEffect(() => followSystemBars(), []);
+  // Short confirmations ("Link copied") are shown for a few seconds; the same line is what screen readers hear.
+  const [toast, setToast] = useState(false);
+  useEffect(() => {
+    if (!app.status) return setToast(false);
+    setToast(true);
+    const timer = window.setTimeout(() => setToast(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [app.status]);
 
   const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : t(`nav.${route.name}`);
   useEffect(() => {
@@ -64,7 +76,8 @@ function Shell() {
 
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
   // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
-  const bare = (!signedIn && !open) || route.name === "oauth";
+  // Inside a chapter a phone has the chapter's own top bar.
+  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && route.name === "chapter");
   const view = route.name === "reset" ? (
     <Reset token={route.token} />
   ) : route.name === "oauth" ? (
@@ -145,7 +158,7 @@ function Shell() {
         </nav>
       )}
       </div>
-      <p className="sr-only" role="status" aria-live="polite">{app.status}</p>
+      <p className={toast ? "toast" : "sr-only"} role="status" aria-live="polite">{app.status}</p>
       {offerFingerprint && <FingerprintOffer />}
       {joined && !offerFingerprint && !app.profile.sharePrompted && (
         <Dialog title={t("share.prompt_title")} onClose={() => void updateProfile({ sharePrompted: true })}>

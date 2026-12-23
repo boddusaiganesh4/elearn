@@ -20,6 +20,8 @@ export function env() {
     insightsMinGroup: Math.max(1, Math.floor(num(process.env.INSIGHTS_MIN_GROUP, 5))),
     /** Learner events (and their replies) are deleted after this many days. */
     eventsRetentionDays: Math.max(1, Math.floor(num(process.env.EVENTS_RETENTION_DAYS, 180))),
+    /** Sample text may only be approved where the AI is the test one (development and automated tests). */
+    allowSampleText: process.env.LLM_PROVIDER === "fake" || process.env.ALLOW_SAMPLE_TEXT === "1",
     /** "production" refuses the built-in local admin password and needs real mail settings for reset links. */
     production: process.env.STUDIO_MODE === "production",
     /** Where the studio is served (for links in emails and the Secure cookie flag). */

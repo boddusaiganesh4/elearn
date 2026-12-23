@@ -9,14 +9,14 @@ import type { MindNode } from "../lib/types";
 describe("router (plan 3a)", () => {
   it("parses chapter tabs, tools and validated params", () => {
     expect(parseHash("#/chapter/how-plants/read?p=p003&level=simple")).toMatchObject({ name: "chapter", chapterId: "how-plants", tab: "read", paragraph: "p003", level: "simple" });
-    expect(parseHash("#/chapter/how-plants/map?node=n12")).toMatchObject({ tab: "study", tool: "map", node: "n12" });
+    expect(parseHash("#/chapter/how-plants/map?node=n12")).toMatchObject({ tab: "learn", tool: "map", node: "n12" });
     expect(parseHash("#/chapter/how-plants/glossary?term=t1")).toMatchObject({ tool: "glossary", term: "t1" });
     const bare = parseHash("#/chapter/how-plants");
     expect(bare.name).toBe("chapter");
     expect(bare.tab ?? bare.tool).toBeUndefined();
   });
   it("keeps old ?view= links working", () => {
-    expect(parseHash("#/chapter/how-plants?view=mindmap")).toMatchObject({ tab: "study", tool: "map" });
+    expect(parseHash("#/chapter/how-plants?view=mindmap")).toMatchObject({ tab: "learn", tool: "map" });
     expect(parseHash("#/chapter/how-plants?view=flashcards")).toMatchObject({ tool: "cards" });
   });
   it("rejects unsafe or unknown values and falls back", () => {

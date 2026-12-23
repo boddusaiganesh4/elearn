@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasVoice, useAudio } from "../../audio/AudioProvider";
 import { sentenceItem } from "../../audio/queue";
-import { db } from "../../db/db";
+import { db, updateProgress } from "../../db/db";
 import { t } from "../../i18n";
 import type { MindNode } from "../../lib/types";
 import { useChapter } from "../../state/chapter";
@@ -108,11 +108,27 @@ export default function MapPage() {
   const label = (n: MindNode) => n.label;
   const hidden = useCallback((n: MindNode) => memory && n.depth > 0 && !revealed.has(n.id), [memory, revealed]);
 
+  // The map step is done once it was opened and two of its branches were looked at.
+  const looked = useCallback(
+    (id?: string) => {
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      let branch = id ? byId.get(id) : undefined;
+      while (branch && branch.depth > 1) branch = branch.parentId ? byId.get(branch.parentId) : undefined;
+      const seen = branch?.depth === 1 ? branch.id : undefined;
+      void updateProgress(chapterId, (p) => {
+        p.mapSeen = [...new Set([...(p.mapSeen ?? []), ...(seen ? [seen] : [])])];
+      });
+    },
+    [nodes, chapterId],
+  );
+  useEffect(() => looked(nodeParam), [looked, nodeParam]);
+
   const toggle = useCallback(
     (id: string, open?: boolean) => {
       const n = tree.byId.get(id);
       const kids = tree.children.get(id)?.length ?? 0;
       if (!n || !kids) return;
+      looked(id);
       setExpanded((prev) => {
         const next = new Set(prev);
         const willOpen = open ?? !next.has(id);
@@ -123,7 +139,7 @@ export default function MapPage() {
       });
       canvas.current?.anchor(id);
     },
-    [tree, hidden],
+    [tree, hidden, looked],
   );
 
   const select = useCallback(
@@ -139,6 +155,15 @@ export default function MapPage() {
     setExpanded(next);
     setAnnounce(message);
     window.setTimeout(() => canvas.current?.fit(), 300);
+  };
+
+  const savePicture = async () => {
+    try {
+      const r = await downloadMapImage(canvas.current?.snapshot(), chapterId);
+      if (r) app.say(t(r === "shared" ? "share.shared" : r === "downloaded" ? "mm.saved" : "share.cancelled"));
+    } catch {
+      app.say(t("share.failed"));
+    }
   };
 
   const sel = selected ? tree.byId.get(selected) : undefined;
@@ -197,7 +222,7 @@ export default function MapPage() {
             ))}
           </div>
           {view === "map" && (
-            <button type="button" className="mini-btn" onClick={() => void downloadMapImage(canvas.current?.snapshot(), chapterId)}>
+            <button type="button" className="mini-btn" onClick={() => void savePicture()}>
               <Icon name="download" size={18} />
               <span>{t("mm.download")}</span>
             </button>
@@ -289,7 +314,7 @@ export default function MapPage() {
                   <p className="muted small">{t("mm.subtopics", { n: tree.children.get(sel.id)?.length ?? 0 })}</p>
                 )}
                 <div className="node-actions" lang={document.documentElement.lang}>
-                  <button type="button" className="btn" onClick={() => askAbout(t("mm.ask_prompt", { label: sel.label }))}>
+                  <button type="button" className="btn" onClick={() => askAbout(sel.label)}>
                     <Icon name="ask" size={18} /> {t("mm.ask")}
                   </button>
                   {sel.paragraphIds[0] && (

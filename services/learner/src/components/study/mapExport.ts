@@ -1,3 +1,4 @@
+import { saveFile, type SaveResult } from "../../lib/saveFile";
 import type { Snapshot } from "./MindCanvas";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -40,43 +41,33 @@ export function snapshotToSvg(s: Snapshot, pad = 24): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${esc(colors.bg || "#fff")}"/><g transform="translate(${ox} ${oy})">${edges}${nodes}</g></svg>`;
 }
 
-function save(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** A PNG (2x) of the SVG; throws if the browser cannot rasterise it. */
+async function toPng(svgBlob: Blob): Promise<Blob> {
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("image"));
+    img.src = url;
+  });
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas");
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0);
+  URL.revokeObjectURL(url);
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!png) throw new Error("png");
+  return png;
 }
 
-/** Saves a PNG (2x) of the map; falls back to the SVG if the browser cannot rasterise it. Works offline. */
-export async function downloadMapImage(s: Snapshot | undefined, chapterId: string): Promise<void> {
-  if (!s || !s.nodes.length) return;
-  const svg = snapshotToSvg(s);
-  const svgBlob = new Blob([svg], { type: "image/svg+xml" });
-  try {
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error("image"));
-      img.src = url;
-    });
-    const scale = 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = img.width * scale;
-    canvas.height = img.height * scale;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas");
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(url);
-    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!png) throw new Error("png");
-    save(png, `mind-map-${chapterId}.png`);
-  } catch {
-    save(svgBlob, `mind-map-${chapterId}.svg`);
-  }
+/** Saves a picture of the map; falls back to the SVG if the browser cannot rasterise it. Works offline. */
+export async function downloadMapImage(s: Snapshot | undefined, chapterId: string): Promise<SaveResult | null> {
+  if (!s || !s.nodes.length) return null;
+  const svgBlob = new Blob([snapshotToSvg(s)], { type: "image/svg+xml" });
+  const png = await toPng(svgBlob).catch(() => null);
+  return png ? saveFile(png, `mind-map-${chapterId}.png`) : saveFile(svgBlob, `mind-map-${chapterId}.svg`);
 }

@@ -4,6 +4,7 @@ RULES:
 2. Every wrong option has ifChosen: it names the likely misconception and points the student back to the source paragraph WITHOUT stating the right answer.
 3. hint nudges without answering. explanation says why the right answer is right. difficulty is easy, medium or hard.
 4. Cite only ids that appear below. Do not use outside knowledge. Plain text, no markup.
+5. Never write a paragraph id (such as p001) inside any text: the student cannot see them. Ids go only in paragraphIds.
 {{retry_note}}
 === PROMPT ===
 PARAGRAPHS:

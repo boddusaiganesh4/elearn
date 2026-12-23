@@ -140,6 +140,23 @@ export function approvalBlockers(d: Draft): FieldError[] {
   return errs;
 }
 
+/** What the test AI (LLM_PROVIDER=fake) writes in place of a translation: "[hi] none of these 1". */
+const SAMPLE = /\[(?:hi|kn|ta|te|mr|bn|gu|ml|or|pa|as)(?:-simple)?\]/;
+
+/** Every piece of sample text in what students would get. */
+export function sampleTextErrors(d: Draft): FieldError[] {
+  const errs: FieldError[] = [];
+  const walk = (path: string, value: unknown) => {
+    if (typeof value === "string") {
+      if (SAMPLE.test(value)) errs.push({ path, message: `sample text: ${value.slice(0, 80)}` });
+    } else if (value && typeof value === "object") {
+      for (const [key, child] of Object.entries(value)) walk(`${path}/${key}`, child);
+    }
+  };
+  for (const part of ["content", "glossary", "study", "mindmap", "qa"] as const) walk(`/${part}`, d[part]);
+  return errs;
+}
+
 export function markVerified(d: Draft): Draft {
   const out = structuredClone(d);
   for (const p of out.content.paragraphs) for (const s of p.sentences) if (s.status !== "flagged") s.status = "verified";

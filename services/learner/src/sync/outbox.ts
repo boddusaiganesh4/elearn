@@ -27,11 +27,12 @@ export function backoffDelay(attempts: number, random: () => number = Math.rando
 
 /**
  * Queue one event. Progress events are only created when the learner chose to share progress;
- * question_escalated is always allowed here because the caller has already collected per-question consent.
+ * question_escalated is always allowed here because the caller has already collected per-question consent, and
+ * `consented` says the learner agreed to send this one event.
  */
-export async function recordEvent(type: EventType, payload: Record<string, unknown>, ctx: EventContext): Promise<LearnerEvent | null> {
+export async function recordEvent(type: EventType, payload: Record<string, unknown>, ctx: EventContext, { consented = false } = {}): Promise<LearnerEvent | null> {
   const profile = await getProfile();
-  if (type !== "question_escalated" && !profile.shareProgress) return null;
+  if (type !== "question_escalated" && !consented && !profile.shareProgress) return null;
   if (ctx.classCode === "imported") return null;
   const event: LearnerEvent = {
     eventId: ulid(),
@@ -65,6 +66,11 @@ export interface FlushSummary {
   failed: number;
 }
 
+/** The teacher chat shows where each message is. Ids that are not messages are ignored. */
+async function mark(eventIds: string[], status: "sent" | "failed"): Promise<void> {
+  if (eventIds.length) await db.questions.where("id").anyOf(eventIds).modify({ status });
+}
+
 async function flushOnce(now: number, post: typeof postEvents): Promise<FlushSummary> {
   const summary: FlushSummary = { sent: 0, dropped: 0, failed: 0 };
   for (;;) {
@@ -74,6 +80,8 @@ async function flushOnce(now: number, post: typeof postEvents): Promise<FlushSum
       const result = await post(due.map((r) => r.event));
       const rejected = new Set(result.rejected.map((r) => r.eventId));
       for (const r of result.rejected) await logDebug(`event ${r.eventId} rejected: ${r.reason}`);
+      await mark(due.map((r) => r.eventId).filter((id) => !rejected.has(id)), "sent");
+      await mark([...rejected], "failed");
       await db.outbox.bulkDelete(due.map((r) => r.eventId));
       summary.dropped += rejected.size;
       summary.sent += due.length - rejected.size;
@@ -81,6 +89,7 @@ async function flushOnce(now: number, post: typeof postEvents): Promise<FlushSum
       const permanent = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
       if (permanent) {
         await logDebug(`batch dropped: ${e.code}`);
+        await mark(due.map((r) => r.eventId), "failed");
         await db.outbox.bulkDelete(due.map((r) => r.eventId));
         summary.dropped += due.length;
         continue;
@@ -104,6 +113,11 @@ export function flushOutbox(now: number = Date.now(), post: typeof postEvents = 
   return inFlight;
 }
 
+/** The connection or the app is back: what was waiting out a retry delay may go now. */
+export async function retryNow(): Promise<void> {
+  await db.outbox.toCollection().modify({ nextTryAt: 0 });
+}
+
 export async function pollReplies(classCode: string, learnerId: string): Promise<number> {
   const last = (await db.replies.toArray()).map((r) => r.repliedAt).sort().pop();
   const q = new URLSearchParams({ learnerId });
@@ -113,9 +127,11 @@ export async function pollReplies(classCode: string, learnerId: string): Promise
   const body = (await res.json()) as { replies: { eventId: string; text: string; repliedAt: string }[] };
   let added = 0;
   for (const r of body.replies ?? []) {
-    if (await db.replies.get(r.eventId)) continue;
-    await db.replies.put({ ...r, seen: false });
-    added++;
+    const have = await db.replies.get(r.eventId);
+    // A reply the teacher corrected replaces the old one and counts as new again.
+    const changed = !have || have.text !== r.text;
+    await db.replies.put({ ...r, seen: changed ? false : have.seen, helped: changed ? undefined : have.helped });
+    if (changed) added++;
   }
   return added;
 }

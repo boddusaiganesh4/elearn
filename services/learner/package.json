@@ -12,10 +12,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor-community/text-to-speech": "^8.0.2",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/share": "^8.0.4",
     "@capgo/capacitor-native-biometric": "^8.9.3",
+    "@capgo/capacitor-speech-recognition": "^8.6.0",
     "@fontsource/noto-sans": "^5.3.1",
     "@fontsource/noto-sans-devanagari": "^5.3.2",
     "clsx": "2.1.1",

@@ -272,6 +272,7 @@ def generate_study(provider: LlmProvider, language: str, content: dict, glossary
                    make_qa_validator(valid, taken, terms), "Q&A item", flags)[:MAX_QA]
     qa = ensure_min_qa(qa, content, glossary, flags, taken)
     check_figure_leaks(provider, language, content, quiz, flags)
+    flag_internal_codes(summary, cards, quiz, qa, flags)
     tick(1.0)
     chapter_id = content["chapterId"]
     study = {"schemaVersion": "1.0", "chapterId": chapter_id, "summary": summary, "workedExamples": [],
@@ -314,6 +315,23 @@ def _mindmap(ask, valid, term_ids, content, flags: FlagBook) -> list[dict]:
         note = "RETRY. The map was invalid (" + "; ".join(dropped[:5]) + "). Return exactly one root, 4 to 5 chunks, cited cards."
     flags.add("missing_citation", "The generated mind map was invalid twice; a simple map was built from the chapter text. Please review.")
     return fallback_mindmap(content, content["title"]["target"])
+
+
+_CODE = re.compile(r"(?<![A-Za-z0-9])p\d{3}(?![A-Za-z0-9])")
+
+
+def flag_internal_codes(summary: dict, cards: list[dict], quiz: list[dict], qa: list[dict], flags: FlagBook) -> None:
+    """The prompts forbid paragraph ids in text; one that slips through is shown to the teacher."""
+    texts = [("The summary", [summary["text"]])]
+    texts += [(f"Flashcard \"{c['front'][:60]}\"", [c["front"], c["back"]]) for c in cards]
+    texts += [(f"Quiz question \"{q['stem'][:60]}\"", [q["stem"], q["hint"], q["explanation"]]
+               + [t for o in q["options"] for t in (o["text"], o.get("ifChosen", ""))]) for q in quiz]
+    texts += [(f"Prepared answer \"{i['questions'][0][:60]}\"", [i["answer"]]) for i in qa]
+    for label, parts in texts:
+        codes = sorted({m for part in parts for m in _CODE.findall(part)})
+        if codes:
+            flags.add("low_confidence", f"{label} mentions an internal code ({', '.join(codes)}). "
+                                        "Students cannot see these codes, so reword it.")
 
 
 def check_figure_leaks(provider: LlmProvider, language: str, content: dict, quiz: list[dict], flags: FlagBook) -> None:

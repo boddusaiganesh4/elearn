@@ -1,18 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
-import { Ratings } from "../components/study/Ratings";
+import { PracticeFrame } from "../components/PracticeFrame";
+import { buzz, FlipCard, NavRow, Options, PrevButton, RecallFoot, Result } from "../components/study/practice";
 import { db, updateProgress, type Ease, type ReviewRow } from "../db/db";
 import { t } from "../i18n";
 import { buildQueue, DEFAULT_NEW_PER_DAY, dueBetween, formatInterval, liveKeys, newCandidates, nodeClue, preview, quizEase, type ReviewItem, type SrsOptions } from "../lib/srs";
-import type { Flashcard, MindNode, QuizItem } from "../lib/types";
+import type { MindNode, QuizItem } from "../lib/types";
 import { useApp } from "../state/app";
-import { back, chapterPath, go } from "../state/router";
-import { loadStudySets, rateItem, type ChapterStudy } from "../state/reviews";
+import { back, chapterPath, navigate } from "../state/router";
+import { loadStudySets, openedChapters, rateItem, restoreItem, type ChapterStudy } from "../state/reviews";
 import { recordEvent, syncNow } from "../sync/outbox";
+import { stripMarkers } from "../tutor/search";
 import { tutorUsedSince } from "../tutor/usage";
 
 /** Items rated Again or still in a learning step come back in the same session if they are due within this window. */
 const SAME_SESSION_MS = 30 * 60_000;
+
+/** What one rating changed, so going back can show it again or take it back. */
+interface Done {
+  ease: Ease;
+  prev?: ReviewRow;
+  /** The entry added at the end of the queue so the item comes back. */
+  again?: ReviewItem;
+}
+
+/** A quiz answer already given, kept while the student looks at an earlier item. */
+interface Answer {
+  selected: string;
+  hint: boolean;
+  correct: boolean;
+  ease: Ease;
+}
 
 /** Today's review (plan 6.1): due flashcards, quiz questions and map nodes from every installed chapter, scheduled by FSRS. */
 export function Review() {
@@ -23,7 +42,11 @@ export function Review() {
   const [rows, setRows] = useState<Map<string, ReviewRow>>(new Map());
   const [queue, setQueue] = useState<ReviewItem[] | null>(null);
   const [pos, setPos] = useState(0);
-  const [tally, setTally] = useState({ done: 0, again: 0 });
+  /** An earlier item being looked at again. */
+  const [view, setView] = useState<number | null>(null);
+  const history = useRef<Done[]>([]);
+  const answers = useRef<Record<number, Answer>>({});
+  const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const packKey = app.packs.map((p) => `${p.chapterId}@${p.version}`).join();
 
@@ -32,12 +55,17 @@ export function Review() {
     void (async () => {
       const loaded = await loadStudySets(app.packs);
       const all = await db.reviews.toArray();
+      const opened = await openedChapters();
       if (!live) return;
       const keys = liveKeys(new Map(loaded.map((s) => [s.pack.chapterId, s.live])));
+      const fresh = loaded.filter((s) => opened.has(s.pack.chapterId)).flatMap((s) => newCandidates(s.pack.chapterId, s.study));
       setSets(loaded);
       setRows(new Map(all.map((r) => [`${r.chapterId}:${r.itemId}`, r])));
-      setQueue(buildQueue(all, loaded.flatMap((s) => newCandidates(s.pack.chapterId, s.study)), keys, Date.now(), newPerDay));
+      setQueue(buildQueue(all, fresh, keys, Date.now(), newPerDay));
       setPos(0);
+      setView(null);
+      history.current = [];
+      answers.current = {};
     })();
     return () => {
       live = false;
@@ -46,18 +74,26 @@ export function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packKey]);
 
+  const current = view ?? pos;
   useEffect(() => {
-    if (queue && pos > 0) heading.current?.focus();
-  }, [pos, queue]);
+    if (queue && current > 0) heading.current?.focus({ preventScroll: true });
+  }, [current, queue]);
 
   if (!sets || !queue) return <p className="pad" role="status">{t("common.loading")}</p>;
 
-  const item = queue[pos];
+  const item = queue[current];
   const set = item && sets.find((s) => s.pack.chapterId === item.chapterId);
+  const exit = () => back("/");
 
   const rate = async (ease: Ease) => {
-    if (!item || !set) return;
+    if (!item || !set || busy.current) return;
+    busy.current = true;
+    buzz(app.profile.prefs.haptics, "tap");
     const now = Date.now();
+    const i = current;
+    const old = view === null ? undefined : history.current[i];
+    if (old) await restoreItem(item.chapterId, item.itemId, old.prev);
+    const prev = await db.reviews.get([item.chapterId, item.itemId]);
     const row = await rateItem(item.chapterId, item.kind, item.ref, ease, opts, now);
     setRows((m) => new Map(m).set(`${row.chapterId}:${row.itemId}`, row));
     if (item.kind === "card") {
@@ -68,95 +104,152 @@ export function Review() {
       });
       void syncNow(set.pack.classCode);
     }
-    setTally((x) => ({ done: x.done + 1, again: x.again + (ease === "again" ? 1 : 0) }));
     // Learning steps (minutes) come back later in this session, after the other items.
-    setQueue((q) => (q && row.due - now < SAME_SESSION_MS ? [...q, item] : q));
-    setPos((p) => p + 1);
+    let next = queue;
+    let again = old?.again;
+    const soon = row.due - now < SAME_SESSION_MS;
+    if (again && !soon && next.indexOf(again) >= pos) {
+      next = next.filter((x) => x !== again);
+      again = undefined;
+    } else if (!again && soon) {
+      again = { ...item };
+      next = [...next, again];
+    }
+    history.current[i] = { ease, prev, again };
+    setQueue(next);
+    if (view === null) setPos(pos + 1);
+    else setView(i + 1 >= pos ? null : i + 1);
+    busy.current = false;
   };
 
-  const finished = pos >= queue.length;
-  if (finished) {
+  if (!item || !set) {
     const keys = liveKeys(new Map(sets.map((s) => [s.pack.chapterId, s.live])));
     const now = Date.now();
     const tomorrow = dueBetween([...rows.values()], keys, now, now + 86_400_000);
+    const done = history.current;
+    const missed = [...new Set(queue.slice(0, done.length).filter((_, n) => done[n]?.ease === "again").map((x) => promptOf(x, sets)))];
     return (
       <div className="pad review">
-        <section className="card review-done" aria-labelledby="rv-done">
-          <span className="tile-icon" aria-hidden="true"><Icon name="check" /></span>
-          <h1 id="rv-done" tabIndex={-1} ref={heading}>{queue.length ? t("review.done") : t("review.empty")}</h1>
-          {queue.length > 0 && <p role="status">{t("review.tally", { n: tally.done, again: tally.again })}</p>}
-          <p className="muted">{tomorrow ? t("review.next_count", { n: tomorrow }) : t("review.next_none")}</p>
-          {!sets.length && <p className="muted">{t("review.no_chapters")}</p>}
-          <div className="row">
-            <button type="button" className="btn" onClick={() => back("/")}>{t("review.home")}</button>
+        <PracticeFrame
+          title={t("review.title")}
+          heading="h1"
+          at={1}
+          total={1}
+          count={t("practice.done")}
+          onClose={exit}
+          closeLabel={t("review.exit")}
+          foot={<button type="button" className="btn" onClick={exit}>{t("review.home")}</button>}
+        >
+          <div className="practice-end">
+            <span className="tile-icon" aria-hidden="true"><Icon name="check" /></span>
+            <h2 tabIndex={-1} ref={heading}>{queue.length ? t("review.done") : t("review.empty")}</h2>
+            {queue.length > 0 && <p role="status">{t("review.tally", { n: done.length, again: done.filter((x) => x.ease === "again").length })}</p>}
+            <p className="muted">{tomorrow ? t("review.next_count", { n: tomorrow }) : t("review.next_none")}</p>
+            {!sets.length && <p className="muted">{t("review.no_chapters")}</p>}
+            {sets.length > 0 && !queue.length && !rows.size && <p className="muted">{t("review.no_opened")}</p>}
           </div>
-        </section>
+          {missed.length > 0 && (
+            <>
+              <h3 className="learn-h">{t("review.missed")}</h3>
+              <ul className="weak-list" lang={sets[0]?.lang}>
+                {missed.map((m) => (
+                  <li key={m} className="card">{m}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </PracticeFrame>
       </div>
     );
   }
 
-  const left = queue.length - pos;
+  const prev = current > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => setView(current - 1)} /> : undefined;
+  const frame = (body: ReactNode, foot: ReactNode) => (
+    <PracticeFrame title={t("review.title")} heading="h1" at={current} total={queue.length} onClose={exit} closeLabel={t("review.exit")} foot={foot}>
+      <p className="review-meta muted small">
+        <span className="badge info">{t(`review.kind.${item.kind}`)}</span> <span lang={set.lang}>{set.title}</span>
+      </p>
+      <h2 ref={heading} tabIndex={-1} className="sr-only">{t("review.prompt")}</h2>
+      <div className="review-card">{body}</div>
+    </PracticeFrame>
+  );
+  const key = `${current}:${item.itemId}`;
+
+  if (item.kind === "quiz") {
+    const q = set.study.quiz.find((x) => x.id === item.ref);
+    if (!q) return null;
+    return (
+      <div className="pad review">
+        <QuizReview
+          key={key}
+          q={q}
+          set={set}
+          row={rows.get(`${item.chapterId}:${item.itemId}`)}
+          opts={opts}
+          uiLang={app.profile.uiLang}
+          haptics={app.profile.prefs.haptics}
+          answer={answers.current[current]}
+          earlier={view !== null}
+          onAnswer={(a) => (answers.current[current] = a)}
+          onNext={(ease) => (view === null ? void rate(ease) : setView(view + 1 >= pos ? null : view + 1))}
+          prev={prev}
+          frame={frame}
+        />
+      </div>
+    );
+  }
+
+  let front: ReactNode = null;
+  let answer: ReactNode = null;
+  let paragraphs: string[] = [];
+  if (item.kind === "card") {
+    const c = set.study.flashcards.find((x) => x.id === item.ref);
+    if (!c) return null;
+    front = <p className="flash-text">{c.front}</p>;
+    answer = <p className="flash-text">{c.back}</p>;
+    paragraphs = c.paragraphIds;
+  } else {
+    const n = set.mindmap.nodes.find((x) => x.id === item.ref);
+    const info = n && nodeClue(n, set.mindmap.nodes);
+    if (!n || !info) return null;
+    front = (
+      <>
+        <p className="node-path">{[...info.path, "?"].join(" › ")}</p>
+        <p className="muted small">{n.definition ? t("review.node_from_definition") : t("review.node_from_children")}</p>
+        <ul className="node-clue">{info.clue.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      </>
+    );
+    answer = <NodeAnswer n={n} />;
+    paragraphs = n.paragraphIds;
+  }
   return (
     <div className="pad review">
-      <div className="review-head">
-        <button type="button" className="icon-btn ghost" onClick={() => back("/")} aria-label={t("review.exit")}>
-          <Icon name="close" size={20} />
-        </button>
-        <h1 className="review-title">{t("review.title")}</h1>
-        <span className="chip" role="status" aria-live="polite">{t("review.left", { n: left })}</span>
-      </div>
-      <progress className="review-progress" value={pos} max={queue.length} aria-label={t("review.progress", { n: pos, total: queue.length })} />
-      {set && (
-        <ReviewCard key={`${pos}:${item.itemId}`} item={item} set={set} row={rows.get(`${item.chapterId}:${item.itemId}`)} opts={opts} onRate={rate} headingRef={heading} uiLang={app.profile.uiLang} />
-      )}
+      <RecallReview
+        key={key}
+        set={set}
+        front={front}
+        answer={answer}
+        paragraphs={paragraphs}
+        card={rows.get(`${item.chapterId}:${item.itemId}`)?.card}
+        opts={opts}
+        uiLang={app.profile.uiLang}
+        four={!!app.profile.prefs.fourChoices}
+        earlier={view !== null}
+        onRate={(e) => void rate(e)}
+        prev={prev}
+        frame={frame}
+      />
     </div>
   );
 }
 
-interface CardProps {
-  item: ReviewItem;
-  set: ChapterStudy;
-  row: ReviewRow | undefined;
-  opts: SrsOptions;
-  onRate: (e: Ease) => void;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
-  uiLang: string;
-}
-
-function ReviewCard(props: CardProps) {
-  const { item, set } = props;
-  const kindLabel = t(`review.kind.${item.kind}`);
-  const head = (
-    <p className="review-meta muted small">
-      <span className="badge info">{kindLabel}</span> <span lang={set.lang}>{set.title}</span>
-    </p>
-  );
-  if (item.kind === "quiz") {
-    const q = set.study.quiz.find((x) => x.id === item.ref);
-    return q ? <QuizReview {...props} q={q} head={head} /> : null;
-  }
-  if (item.kind === "card") {
-    const c = set.study.flashcards.find((x) => x.id === item.ref);
-    return c ? <RecallReview {...props} head={head} front={<p className="flash-text">{c.front}</p>} back={<p className="flash-text">{c.back}</p>} paragraph={c.paragraphIds[0]} card={c} /> : null;
-  }
-  const n = set.mindmap.nodes.find((x) => x.id === item.ref);
-  const info = n && nodeClue(n, set.mindmap.nodes);
-  if (!n || !info) return null;
-  return (
-    <RecallReview
-      {...props}
-      head={head}
-      front={
-        <>
-          <p className="node-path">{[...info.path, "?"].join(" › ")}</p>
-          <p className="muted small">{n.definition ? t("review.node_from_definition") : t("review.node_from_children")}</p>
-          <ul className="node-clue">{info.clue.map((c, i) => <li key={i}>{c}</li>)}</ul>
-        </>
-      }
-      back={<NodeAnswer n={n} />}
-      paragraph={n.paragraphIds[0]}
-    />
-  );
+/** The question side of an item, for the list of what to practise again. */
+function promptOf(item: ReviewItem, sets: ChapterStudy[]): string {
+  const set = sets.find((s) => s.pack.chapterId === item.chapterId);
+  if (!set) return "";
+  if (item.kind === "card") return set.study.flashcards.find((x) => x.id === item.ref)?.front ?? "";
+  if (item.kind === "quiz") return set.study.quiz.find((x) => x.id === item.ref)?.stem ?? "";
+  return set.mindmap.nodes.find((x) => x.id === item.ref)?.label ?? "";
 }
 
 function NodeAnswer({ n }: { n: MindNode }) {
@@ -168,102 +261,131 @@ function NodeAnswer({ n }: { n: MindNode }) {
   );
 }
 
-/** Flashcards and map nodes: recall, show the answer, then rate honestly. */
-function RecallReview({ item, set, row, opts, onRate, headingRef, uiLang, head, front, back: answer, paragraph }: CardProps & { head: React.ReactNode; front: React.ReactNode; back: React.ReactNode; paragraph?: string; card?: Flashcard }) {
-  const [shown, setShown] = useState(false);
-  const showBtn = useRef<HTMLButtonElement>(null);
-  const ratings = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (shown) ratings.current?.querySelector<HTMLButtonElement>('[data-ease="good"]')?.focus();
-  }, [shown]);
+/** "From the chapter" outside a chapter screen: the text in a panel, with the way to read it there. */
+function ReviewSource({ set, ids }: { set: ChapterStudy; ids: string[] }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const level = app.profile.prefs.level;
+  const found = set.content.paragraphs.filter((p) => ids.includes(p.id));
+  if (!found.length) return null;
+  const read = () => navigate(chapterPath(set.pack.chapterId, "read", { p: found[0].id }), { replace: !!history.state?.sheet });
   return (
-    <section className="card review-card" aria-labelledby="rv-h">
-      {head}
-      <h2 id="rv-h" tabIndex={-1} ref={headingRef} className="sr-only">{t("review.prompt")}</h2>
-      <div lang={set.lang}>{front}</div>
-      {!shown ? (
-        <button ref={showBtn} type="button" className="btn review-show" aria-expanded="false" onClick={() => setShown(true)}>
-          {t("review.show")}
-        </button>
-      ) : (
-        <>
-          <div className="review-answer" lang={set.lang} role="region" aria-label={t("review.answer")}>{answer}</div>
-          {paragraph && (
-            <button type="button" className="link-btn" onClick={() => go(chapterPath(item.chapterId, "read", { p: paragraph }))}>
-              {t("review.read_here")}
-            </button>
-          )}
-          <Ratings ref={ratings} prev={row?.card} opts={opts} onRate={onRate} uiLang={uiLang} />
-        </>
+    <>
+      <button type="button" className="link-btn from-btn" onClick={() => setOpen(true)}>{t("practice.from")}</button>
+      {open && (
+        <Dialog sheet title={t("peek.title")} onClose={() => setOpen(false)}>
+          {found.map((p) => (
+            <p key={p.id} className="peek-text" lang={level === "source" ? "en" : set.lang}>
+              {p.sentences.map((s) => stripMarkers(level === "source" ? s.source : s[level])).join(" ")}
+            </p>
+          ))}
+          <button type="button" className="btn ghost" onClick={read}>{t("peek.read")}</button>
+        </Dialog>
       )}
-    </section>
+    </>
   );
 }
 
+interface RecallProps {
+  set: ChapterStudy;
+  front: ReactNode;
+  answer: ReactNode;
+  paragraphs: string[];
+  card: ReviewRow["card"] | undefined;
+  opts: SrsOptions;
+  uiLang: string;
+  four: boolean;
+  /** Looked at again after it was rated: it starts turned over, and a new choice replaces the old one. */
+  earlier: boolean;
+  onRate: (e: Ease) => void;
+  prev?: ReactNode;
+  frame: (body: ReactNode, foot: ReactNode) => ReactNode;
+}
+
+/** Flashcards and map nodes: recall, show the answer, then say how it went. */
+function RecallReview({ set, front, answer, paragraphs, card, opts, uiLang, four, earlier, onRate, prev, frame }: RecallProps) {
+  const [shown, setShown] = useState(earlier);
+  return frame(
+    <>
+      <FlipCard flipped={shown} onFlip={() => setShown((v) => !v)} onSwipe={(known) => onRate(known ? "good" : "again")} lang={set.lang}>
+        {shown ? <div className="review-answer">{answer}</div> : front}
+      </FlipCard>
+      {shown && <ReviewSource set={set} ids={paragraphs} />}
+    </>,
+    <RecallFoot flipped={shown} onFlip={() => setShown(true)} onRate={onRate} prev={prev} four={four} card={card} opts={opts} uiLang={uiLang} />,
+  );
+}
+
+interface QuizProps {
+  q: QuizItem;
+  set: ChapterStudy;
+  row: ReviewRow | undefined;
+  opts: SrsOptions;
+  uiLang: string;
+  haptics: boolean | undefined;
+  answer: Answer | undefined;
+  /** Looked at again after it was rated: shown as it was answered. */
+  earlier: boolean;
+  onAnswer: (a: Answer) => void;
+  onNext: (e: Ease) => void;
+  prev?: ReactNode;
+  frame: (body: ReactNode, foot: ReactNode) => ReactNode;
+}
+
 /** Quiz questions: one attempt, then the misconception note for the chosen option, and an automatic rating. */
-function QuizReview({ item, set, row, opts, onRate, headingRef, uiLang, head, q }: CardProps & { head: React.ReactNode; q: QuizItem }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const [hint, setHint] = useState(false);
-  const [result, setResult] = useState<null | { correct: boolean; ease: Ease }>(null);
+function QuizReview({ q, set, row, opts, uiLang, haptics, answer, earlier, onAnswer, onNext, prev, frame }: QuizProps) {
+  const [selected, setSelected] = useState<string | null>(answer?.selected ?? null);
+  const [hint, setHint] = useState(answer?.hint ?? false);
+  const [result, setResult] = useState<Answer | undefined>(answer);
   const started = useRef(Date.now());
   const nextBtn = useRef<HTMLButtonElement>(null);
   const next = useMemo(() => preview(row?.card, Date.now(), opts), [row, opts]);
   useEffect(() => {
-    if (result) nextBtn.current?.focus();
+    if (result) nextBtn.current?.focus({ preventScroll: true });
   }, [result]);
 
   const check = () => {
     if (!selected) return;
     const correct = selected === q.correctOptionId;
-    const ease = quizEase(correct, 1, hint ? 1 : 0);
-    setResult({ correct, ease });
+    const given = { selected, hint, correct, ease: quizEase(correct, 1, hint ? 1 : 0) };
+    setResult(given);
+    onAnswer(given);
+    buzz(haptics, correct ? "right" : "wrong");
     const ctx = { classCode: set.pack.classCode, chapterId: set.pack.chapterId, chapterVersion: set.pack.version };
     void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: selected, correct, hintsUsed: hint ? 1 : 0, timeMs: Date.now() - started.current, tutorUsedFirst: tutorUsedSince(ctx.chapterId, started.current) }, ctx);
-    void updateProgress(item.chapterId, (p) => {
+    void updateProgress(set.pack.chapterId, (p) => {
       p.quizResults = [...p.quizResults, { quizId: q.id, correct, at: new Date().toISOString() }];
     });
     void syncNow(set.pack.classCode);
   };
   const picked = q.options.find((o) => o.id === selected);
 
-  return (
-    <section className="card review-card" aria-labelledby="rv-h">
-      {head}
-      <fieldset className="review-quiz" disabled={!!result}>
-        <legend lang={set.lang}>
-          <h2 id="rv-h" tabIndex={-1} ref={headingRef} className="review-stem">{q.stem}</h2>
-        </legend>
-        {q.options.map((o) => (
-          <label key={o.id} className={`option ${result && o.id === q.correctOptionId ? "is-correct" : ""}`}>
-            <input type="radio" name={`rv-${q.id}`} value={o.id} checked={selected === o.id} onChange={() => setSelected(o.id)} />
-            <span lang={set.lang}>{o.text}</span>
-            {result && o.id === q.correctOptionId && <strong className="tag ok"> ✓ {t("quiz.correct_option")}</strong>}
-            {result && !result.correct && o.id === selected && <span className="tag warn"> ✗ {t("quiz.your_choice")}</span>}
-          </label>
-        ))}
+  return frame(
+    <>
+      <fieldset className="quiz-q">
+        <legend className="quiz-stem review-stem" lang={set.lang}>{q.stem}</legend>
+        <Options name={`rv-${q.id}`} options={q.options} lang={set.lang} selected={selected} onSelect={setSelected} right={result ? q.correctOptionId : null} wrong={result && !result.correct ? selected : null} locked={!!result} />
       </fieldset>
-      {hint && !result && <p className="hint" lang={set.lang} role="note"><strong>{t("quiz.hint")}: </strong>{q.hint}</p>}
-      {!result ? (
-        <div className="row">
-          <button type="button" className="btn" disabled={!selected} onClick={check}>{t("quiz.check")}</button>
-          <button type="button" className="btn ghost" disabled={hint} onClick={() => setHint(true)}>{t("quiz.hint_btn")}</button>
-        </div>
+      {!result && (hint ? (
+        <p className="hint" lang={set.lang} role="note"><strong>{t("quiz.hint")}: </strong>{q.hint}</p>
       ) : (
-        <>
-          <div className={`card feedback ${result.correct ? "good" : "bad"}`} role="status" lang={set.lang}>
-            <p><strong>{result.correct ? `✓ ${t("quiz.right")}` : `✗ ${t("quiz.wrong")}`}</strong></p>
-            {!result.correct && picked?.ifChosen && <p className="misconception"><strong lang={uiLang}>{t("review.why_tempting")}: </strong>{picked.ifChosen}</p>}
-            <p>{q.explanation}</p>
-          </div>
-          <p className="muted small">{t("review.quiz_next", { when: formatInterval(next[result.ease], uiLang) })}</p>
-          <div className="row">
-            <button ref={nextBtn} type="button" className="btn" onClick={() => onRate(result.ease)}>{t("review.next")}</button>
-            {q.paragraphIds[0] && (
-              <button type="button" className="link-btn" onClick={() => go(chapterPath(item.chapterId, "read", { p: q.paragraphIds[0] }))}>{t("review.read_here")}</button>
-            )}
-          </div>
-        </>
-      )}
-    </section>
+        <button type="button" className="link-btn hint-btn" onClick={() => setHint(true)}>{t("quiz.hint_btn")}</button>
+      ))}
+    </>,
+    !result ? (
+      <NavRow prev={prev}>
+        <button type="button" className="btn" disabled={!selected} onClick={check}>{t("quiz.check")}</button>
+      </NavRow>
+    ) : (
+      <Result right={result.correct} title={t(result.correct ? "quiz.right" : "quiz.reveal")}>
+        {!result.correct && picked?.ifChosen && <p className="misconception"><strong lang={uiLang}>{t("review.why_tempting")}: </strong><span lang={set.lang}>{picked.ifChosen}</span></p>}
+        <p lang={set.lang}>{q.explanation}</p>
+        {!earlier && <p className="muted small">{t("review.quiz_next", { when: formatInterval(next[result.ease], uiLang) })}</p>}
+        <ReviewSource set={set} ids={q.paragraphIds} />
+        <NavRow prev={prev}>
+          <button ref={nextBtn} type="button" className="btn" onClick={() => onNext(result.ease)}>{t("review.next")}</button>
+        </NavRow>
+      </Result>
+    ),
   );
 }

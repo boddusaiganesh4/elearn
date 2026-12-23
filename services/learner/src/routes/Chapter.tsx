@@ -1,23 +1,28 @@
 import { Icon } from "../components/Icon";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AboutChapter, Tips } from "../components/ChapterAbout";
+import { SourcePeek } from "../components/SourcePeek";
+import { speak } from "../audio/AudioProvider";
 import { Ask } from "../components/Ask";
 import { Dialog } from "../components/Dialog";
 import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
-import { Study } from "../components/Study";
+import { Learn } from "../components/Learn";
 import { getJson, readyPack, updateProgress } from "../db/db";
 import { t } from "../i18n";
 import type { AudioIndex, Content, Glossary, Mindmap, Qa, ReadingLevel, Study as StudyData } from "../lib/types";
 import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
 import { useReducedMotion, useSizeClass } from "../state/hooks";
-import { back, chapterPath, go, navigate, type Route, type StudyTool } from "../state/router";
+import { back, cameFrom, chapterPath, go, navigate, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
+import { cleanMindmap, cleanQa, cleanStudy } from "../lib/cleanIds";
 import { db } from "../db/db";
 import { useLive } from "../state/hooks";
 
 const MapPage = lazy(() => import("../components/study/MapPage"));
+const TeacherChat = lazy(() => import("../components/TeacherChat"));
 
 async function load(chapterId: string): Promise<ChapterData | null> {
   const pack = await readyPack(chapterId);
@@ -32,17 +37,22 @@ async function load(chapterId: string): Promise<ChapterData | null> {
     getJson<AudioIndex>(chapterId, v, "audio.json"),
   ]);
   if (!content || !glossary || !study || !mindmap || !qa) return null;
+  const lang = content.targetLanguage;
+  const answers = cleanQa(qa, lang);
   return {
-    pack, content, glossary, study, mindmap, qa, audio,
+    pack, content, glossary, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), qa: answers, audio,
     terms: new Map(glossary.terms.map((x) => [x.id, x])),
-    index: buildIndex(content, qa),
+    index: buildIndex(content, answers),
     classCode: pack.classCode,
   };
 }
 
-const tabOf = (route: Route): Tab => (route.tab === "ask" ? "ask" : route.tab === "study" ? "study" : "chapter");
-const segOf = (tab: Tab) => (tab === "chapter" ? "read" : tab);
+const tabOf = (route: Route): Tab => (route.tab === "ask" ? "ask" : route.tab === "read" ? "chapter" : "study");
+const segOf = (tab: Tab): ChapterTab => (tab === "chapter" ? "read" : tab === "study" ? "learn" : "ask");
+/** Side by side on wide screens: the text, the tutor, and Learn. */
 const PANES: Tab[] = ["chapter", "ask", "study"];
+/** The bar at the bottom of a phone, inside a chapter. */
+const TABS: Tab[] = ["study", "chapter", "ask"];
 
 export function ChapterRoute({ route }: { route: Route }) {
   const chapterId = route.chapterId as string;
@@ -61,6 +71,27 @@ export function ChapterRoute({ route }: { route: Route }) {
   const tab = tabOf(route);
   const highlight = route.paragraph ?? null;
   const wide = size !== "compact" && size !== "medium";
+  const [peeked, setPeeked] = useState<string[] | null>(null);
+  const [about, setAbout] = useState(false);
+  const [tips, setTips] = useState(false);
+
+  // On a phone the tabs share the page's scrolling, so each keeps its own place.
+  const view = `${tab}:${route.tool ?? ""}`;
+  const viewRef = useRef(view);
+  const places = useRef<Record<string, number>>({});
+  useEffect(() => {
+    if (size !== "compact") return;
+    const keep = () => {
+      places.current[viewRef.current] = window.scrollY;
+    };
+    window.addEventListener("scroll", keep, { passive: true });
+    return () => window.removeEventListener("scroll", keep);
+  }, [size]);
+  useLayoutEffect(() => {
+    if (viewRef.current === view) return;
+    viewRef.current = view;
+    if (size === "compact") window.scrollTo(0, places.current[view] ?? 0);
+  }, [view, size]);
 
   useEffect(() => {
     let live = true;
@@ -97,17 +128,27 @@ export function ChapterRoute({ route }: { route: Route }) {
     return () => window.clearTimeout(id);
   }, [data, highlight, reduced]);
 
-  const setTab = useCallback((next: Tab) => navigate(chapterPath(chapterId, segOf(next)), { replace: true }), [chapterId]);
+  // Switching tabs does not add to the history; going back to the tab this screen was opened from steps back to it.
+  const setTab = useCallback((next: Tab) => {
+    const to = chapterPath(chapterId, segOf(next));
+    if (cameFrom(to)) history.back();
+    else navigate(to, { replace: true });
+  }, [chapterId]);
   const openParagraph = useCallback((paragraphId: string) => navigate(chapterPath(chapterId, "read", { p: paragraphId })), [chapterId]);
   const openTool = useCallback(
     (tool: StudyTool, params: Record<string, string | undefined> = {}) => navigate(chapterPath(chapterId, tool, params)),
     [chapterId],
   );
-  const closeTool = useCallback(() => back(chapterPath(chapterId, "study")), [chapterId]);
-  const setNodeParam = useCallback(
-    (node: string | undefined) => navigate(chapterPath(chapterId, "map", { node }), { replace: true }),
-    [chapterId],
-  );
+  // Closing the map with a topic open leaves both entries, the topic's and the map's.
+  const closeTool = useCallback(() => back(chapterPath(chapterId, "learn"), cameFrom(chapterPath(chapterId, "map")) ? 2 : 1), [chapterId]);
+  // Opening a topic adds one history entry, so Back closes the topic and keeps the map.
+  const setNodeParam = useCallback((node: string | undefined) => {
+    const to = chapterPath(chapterId, "map", { node });
+    const open = parseHash(window.location.hash).node;
+    if (node) navigate(to, { replace: !!open });
+    else if (cameFrom(to)) history.back();
+    else navigate(to, { replace: true });
+  }, [chapterId]);
 
   const recordQuizResult = useCallback(
     (quizId: string, correct: boolean) => {
@@ -131,12 +172,13 @@ export function ChapterRoute({ route }: { route: Route }) {
             tab, setTab,
             highlight,
             openParagraph,
+            peek: (ids: string | string[]) => setPeeked([ids].flat()),
             openTerm: (id: string, trigger?: HTMLElement | null) => setTerm({ id, trigger: trigger ?? null }),
-            askAbout: (question: string) => {
+            askAbout: (quote: string) => {
               navigate(chapterPath(chapterId, "ask"));
-              setPending({ text: question, nonce: ++nonce.current });
+              setPending({ text: quote, nonce: ++nonce.current });
             },
-            pendingQuestion: pending,
+            pendingQuote: pending,
             recordQuizResult,
             tool: route.tool,
             openTool,
@@ -166,8 +208,13 @@ export function ChapterRoute({ route }: { route: Route }) {
   }
 
   const termData = term ? data.terms.get(term.id) : undefined;
+  const firstVisit = size === "compact" && tab === "study" && !route.tool && !app.profile.tipsSeen;
   const lang = data.content.targetLanguage;
   const support: Tab = tab === "study" ? "study" : "ask";
+  // Cards and quiz on a phone have the whole screen: their own close button, and no bars.
+  const practising = size === "compact" && (route.tool === "cards" || route.tool === "quiz");
+  // The map and the teacher chat have the whole screen on every size.
+  const fullScreen = route.tool === "map" || route.tool === "teacher";
 
   const saveWord = async (id: string) => {
     await updateProgress(chapterId, (p) => {
@@ -220,25 +267,16 @@ export function ChapterRoute({ route }: { route: Route }) {
 
   return (
     <ChapterContext.Provider value={ctx}>
-      <div className="workspace" data-tab={tab} data-support={support} data-size={size} ref={workspace} style={style} hidden={route.tool === "map"}>
-        {size === "compact" && (
-          <nav className="tabbar" aria-label={t("tabs.label")}>
-            {PANES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                id={`tab-${id}`}
-                className={`tab tab-${id}`}
-                aria-current={tab === id ? "page" : undefined}
-                onClick={() => setTab(id)}
-              >
-                <Icon name={id} size={22} />
-                <span>{t(`tab.${id}`)}</span>
-                {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
-              </button>
-            ))}
-          </nav>
-        )}
+      {size === "compact" && !practising && !fullScreen && !(tab === "chapter" && !route.tool) && (
+        <header className="chapter-bar">
+          <button type="button" className="icon-btn ghost" onClick={() => back(route.tool ? chapterPath(chapterId, "learn") : "/")} aria-label={t("common.back")}>
+            <Icon name="back" />
+          </button>
+          <h1>{data.pack.manifest.title}</h1>
+          {!app.online && <span className="net off" role="status">{t("net.offline")}</span>}
+        </header>
+      )}
+      <div className="workspace" data-tab={tab} data-support={support} data-size={size} data-practice={practising || undefined} ref={workspace} style={style} hidden={fullScreen}>
         <section className="panel panel-chapter" aria-label={t("tab.chapter")}>
           <Reader />
         </section>
@@ -248,8 +286,8 @@ export function ChapterRoute({ route }: { route: Route }) {
         ) : (
           <section className="panel panel-ask" aria-labelledby={size === "medium" ? undefined : "pane-ask"} aria-label={size === "medium" ? t("tab.ask") : undefined}>
             {size !== "compact" && paneHead("ask")}
-            {size === "compact" && <h2 className="panel-title">{t("tab.ask")}</h2>}
-            <Ask />
+            {size === "compact" && <h2 className="sr-only">{t("tab.ask")}</h2>}
+            <Ask key={data.pack.chapterId} />
           </section>
         )}
         {wide && <Splitter label={t("pane.resize", { a: t("tab.ask"), b: t("tab.study") })} layout={panes.layout} gap={1} container={workspace} onResize={panes.resize} onSetPair={panes.setPair} />}
@@ -258,18 +296,37 @@ export function ChapterRoute({ route }: { route: Route }) {
         ) : (
           <section className="panel panel-study" aria-labelledby={size === "medium" ? undefined : "pane-study"} aria-label={size === "medium" ? t("tab.study") : undefined}>
             {size !== "compact" && paneHead("study")}
-            {size === "compact" && <h2 className="panel-title">{t("tab.study")}</h2>}
-            <Study />
+            {size === "compact" && !route.tool && <h2 className="sr-only">{t("tab.study")}</h2>}
+            <Learn onAbout={() => setAbout(true)} onTips={() => setTips(true)} />
           </section>
         )}
       </div>
+      {size === "compact" && !practising && route.tool !== "teacher" && (
+        <nav className="tabbar" aria-label={t("tabs.label")}>
+          {TABS.map((id) => (
+            <button key={id} type="button" id={`tab-${id}`} className={`tab tab-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+              <Icon name={id} size={22} />
+              <span>{t(`tab.${id}`)}</span>
+              {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+      {peeked && <SourcePeek ids={peeked} onClose={() => setPeeked(null)} onRead={(id) => { setPeeked(null); navigate(chapterPath(chapterId, "read", { p: id }), { replace: !!history.state?.sheet }); }} />}
+      {about && <AboutChapter onClose={() => setAbout(false)} />}
+      {(tips || firstVisit) && <Tips onClose={() => setTips(false)} />}
       {route.tool === "map" && (
         <Suspense fallback={<div className="map-page" role="status">{t("common.loading")}</div>}>
           <MapPage />
         </Suspense>
       )}
+      {route.tool === "teacher" && (
+        <Suspense fallback={<div className="chat-page" role="status">{t("common.loading")}</div>}>
+          <TeacherChat message={route.message} />
+        </Suspense>
+      )}
       {term && termData && (
-        <Dialog title={termData.localized} trigger={term.trigger} onClose={() => setTerm(null)}>
+        <Dialog sheet title={termData.localized} trigger={term.trigger} onClose={() => setTerm(null)}>
           <p className="muted" lang="en">
             {termData.en} {termData.status === "locked" ? `· ${t("term.locked")}` : ""}
           </p>
@@ -279,10 +336,13 @@ export function ChapterRoute({ route }: { route: Route }) {
             {termData.example}
           </p>
           <div className="dialog-actions">
+            <button type="button" className="btn ghost" onClick={() => speak(termData.localized, lang)}>
+              <Icon name="listen" size={18} /> {t("read.listen")}
+            </button>
             <button type="button" className="btn" onClick={() => void saveWord(termData.id)}>
               {t("terms.save")}
             </button>
-            <button type="button" className="btn ghost" onClick={() => { setTerm(null); openTool("glossary", { term: termData.id }); }}>
+            <button type="button" className="btn ghost" onClick={() => { setTerm(null); navigate(chapterPath(chapterId, "glossary", { term: termData.id }), { replace: !!history.state?.sheet }); }}>
               {t("terms.see_all")}
             </button>
           </div>

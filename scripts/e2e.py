@@ -189,6 +189,8 @@ def main() -> None:
     for i, e in enumerate(events):  # fresh ULIDs each run: event ids are unique across the whole studio database
         e["eventId"] = "".join(alphabet[(stamp >> (5 * k)) % 32] for k in range(9, -1, -1)) + "".join(alphabet[(os.getpid() * 7 + i * 13 + k * 5) % 32] for k in range(16))
         e["classCode"], e["learnerId"] = code, LEARNER
+        # dated now: insights counts only the last two weeks, and the fixture's dates get old
+        e["occurredAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     r1 = http.post(f"{STUDIO}/v1/events", json={"events": events})
     r2 = http.post(f"{STUDIO}/v1/events", json={"events": events})
     step("9 events: 3 accepted then 3 duplicates", r1.json()["accepted"] == 3 and r2.json()["duplicates"] == 3, f"{r1.json()} / {r2.json()}")
