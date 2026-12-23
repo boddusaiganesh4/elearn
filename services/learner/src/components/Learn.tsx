@@ -16,8 +16,8 @@ const Quiz = lazy(() => import("./study/Quiz"));
 const Voice = lazy(() => import("./study/Voice"));
 const Ladder = lazy(() => import("./study/Ladder"));
 const Flashcards = lazy(() => import("./study/Cards").then((m) => ({ default: m.Flashcards })));
-const KeyTerms = lazy(() => import("./study/Cards").then((m) => ({ default: m.KeyTerms })));
-const Summary = lazy(() => import("./study/Cards").then((m) => ({ default: m.Summary })));
+const Words = lazy(() => import("./study/Words"));
+const Summary = lazy(() => import("./study/Summary"));
 const Dialogue = lazy(() => import("./study/Previews").then((m) => ({ default: m.DialoguePreview })));
 const Atlas = lazy(() => import("./study/Previews").then((m) => ({ default: m.AtlasPreview })));
 const Commons = lazy(() => import("./study/Previews").then((m) => ({ default: m.CommonsPreview })));
@@ -30,8 +30,8 @@ type PanelTool = Exclude<StudyTool, "map" | "teacher">;
 const VIEWS: Record<PanelTool, { title: string; node: ReactNode }> = {
   cards: { title: "tile.flashcards", node: <Flashcards /> },
   quiz: { title: "tile.quiz", node: <Quiz /> },
-  glossary: { title: "tile.terms", node: <KeyTerms /> },
-  summary: { title: "tile.summary", node: <Summary /> },
+  glossary: { title: "tile.terms", node: <Words /> },
+  summary: { title: "summary.title", node: <Summary /> },
   voice: { title: "tile.voice", node: <Voice /> },
   ladder: { title: "tile.ladder", node: <Ladder /> },
   dialogue: { title: "tile.dialogue", node: <Dialogue /> },

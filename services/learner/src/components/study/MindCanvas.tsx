@@ -24,8 +24,20 @@ export interface Snapshot {
   colors: { bg: string; surface: string; text: string; border: string };
 }
 
+/** Below this zoom the 14px topic names would be smaller than 13px (UI §5). */
+const READABLE = 13 / 14;
+/** How close to the canvas edge a map that does not fit may start: a phone needs every pixel of width. */
+const EDGE = 8;
+/** A whole-map fit can make the names too small to read: then zoom in to a readable size, from the map's left edge. */
+function readable(v: View, box: Box, vh: number): View {
+  if (v.k >= READABLE) return v;
+  return { ...zoomAt(v, READABLE, 0, vh / 2), x: EDGE - box.x * READABLE };
+}
+
 export interface CanvasApi {
   fit: () => void;
+  /** Like fit, but never so small that the names cannot be read: the main topic stays in view and the rest is a drag away. */
+  home: () => void;
   zoomBy: (factor: number) => void;
   /** The node whose screen position should stay put during the next relayout (null: none). */
   anchor: (id: string | null) => void;
@@ -45,6 +57,7 @@ interface Props {
   hidden: (n: MindNode) => boolean;
   label: (n: MindNode) => string;
   lang: string;
+  onSeeAll: () => void;
 }
 
 interface Plan {
@@ -74,7 +87,7 @@ const colorFor = (tree: Tree, id: string): string => {
   return i < 0 ? "var(--primary)" : `var(--accent-${(i % 6) + 1})`;
 };
 
-export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, setFocusId, onSelect, onToggle, hidden, label, lang }: Props) {
+export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, setFocusId, onSelect, onToggle, hidden, label, lang, onSeeAll }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const measureLayer = useRef<HTMLDivElement>(null);
@@ -180,10 +193,9 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     let v1 = v0;
     if (first.current) {
       v1 = fitView(bounds(target, sizes, visibleIds), vw, vh);
-      // On phones a whole-map fit makes text too small to read: start at a readable zoom, anchored on the left.
-      if (vw < 600 && v1.k < 0.9) v1 = zoomAt(v1, 0.9, 16, vh / 2);
+      v1 = readable(v1, bounds(target, sizes, visibleIds), vh);
       const focus = selected && target.has(selected) ? selected : tree.roots[0]?.id;
-      if (focus) v1 = panIntoView(v1, bounds(target, sizes, [focus]), vw, vh);
+      if (focus) v1 = panIntoView(v1, bounds(target, sizes, [focus]), vw, vh, EDGE);
     } else if (anchorId.current && prev.has(anchorId.current) && target.has(anchorId.current)) {
       // Keep the tapped node where the reader's eye is, then reveal its new children if they landed off screen.
       const a = anchorId.current;
@@ -271,6 +283,15 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         if (!target || !sizes) return;
         const { vw, vh } = viewportSize();
         animateView(fitView(bounds(target, sizes, visibleIds), vw, vh), 240);
+      },
+      home: () => {
+        if (!target || !sizes) return;
+        const { vw, vh } = viewportSize();
+        const box = bounds(target, sizes, visibleIds);
+        let next = readable(fitView(box, vw, vh), box, vh);
+        const root = tree.roots[0]?.id;
+        if (root) next = panIntoView(next, bounds(target, sizes, [root]), vw, vh, EDGE);
+        animateView(next, 240);
       },
       zoomBy: (f: number) => {
         const { vw, vh } = viewportSize();
@@ -583,8 +604,8 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         <button type="button" className="icon-btn" onClick={() => apiRef.current?.zoomBy(1.25)} aria-label={t("mm.zoom_in")} disabled={zoomPct >= Math.round(clampZoom(9) * 100)}>
           <Icon name="plus" size={18} />
         </button>
-        <button type="button" className="icon-btn" onClick={() => apiRef.current?.fit()} aria-label={t("mm.fit")}>
-          <Icon name="fit" size={18} />
+        <button type="button" className="mmc-all" onClick={onSeeAll}>
+          {t("mm.fit")}
         </button>
       </div>
     </div>

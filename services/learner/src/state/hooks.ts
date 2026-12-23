@@ -1,6 +1,7 @@
 import { liveQuery } from "dexie";
 import { MEDIA, sizeClassFor, type SizeClass } from "@design/size-classes";
 import { useCallback, useEffect, useState } from "react";
+import { knownSilent } from "../lib/tts";
 
 /** Subscribe to a Dexie query; re-runs whenever the tables it read change. */
 export function useLive<T>(querier: () => Promise<T> | T, deps: unknown[], initial: T): T {
@@ -11,6 +12,19 @@ export function useLive<T>(querier: () => Promise<T> | T, deps: unknown[], initi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return value;
+}
+
+/** Whether it is certain nothing can be read aloud. Asked again when the browser has finished listing its voices. */
+export function useKnownSilent(lang: string): boolean {
+  const [silent, setSilent] = useState(() => knownSilent(lang));
+  useEffect(() => {
+    const check = () => setSilent(knownSilent(lang));
+    check();
+    if (typeof speechSynthesis === "undefined") return;
+    speechSynthesis.addEventListener?.("voiceschanged", check);
+    return () => speechSynthesis.removeEventListener?.("voiceschanged", check);
+  }, [lang]);
+  return silent;
 }
 
 export function useOnline(): boolean {

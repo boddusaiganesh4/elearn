@@ -27,6 +27,14 @@ export function hasVoice(lang: string): boolean {
   return speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
 }
 
+/** True only when it is certain nothing can be read aloud, so a button for it is better not shown. */
+export function knownSilent(lang: string): boolean {
+  if (native) return missing.has(lang);
+  if (typeof speechSynthesis === "undefined") return true;
+  // A browser lists its voices a little after the page opens; an empty list means "not known yet".
+  return speechSynthesis.getVoices().length > 0 && !hasVoice(lang);
+}
+
 /** Which call is current: a stopped or replaced utterance must not report back. */
 let turn = 0;
 

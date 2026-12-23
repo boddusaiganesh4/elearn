@@ -39,6 +39,8 @@ export interface ChapterCtx {
   tool: StudyTool | undefined;
   openTool: (tool: StudyTool, params?: Record<string, string | undefined>) => void;
   closeTool: () => void;
+  /** Flashcards asked for the saved words only (?only=saved). */
+  only: "saved" | undefined;
   /** Mind-map node named by the URL (?node=). */
   nodeParam: string | undefined;
   setNodeParam: (nodeId: string | undefined) => void;

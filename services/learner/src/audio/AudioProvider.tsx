@@ -48,8 +48,12 @@ const ICON = {
   close: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z",
 };
 
+export function PlayerIcon({ name }: { name: keyof typeof ICON }) {
+  return <Svg d={ICON[name]} />;
+}
+
 const SPEEDS = [0.75, 1, 1.25, 1.5];
-const nextSpeed = (s: number) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length];
+export const nextSpeed = (s: number) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length];
 
 const Ctx = createContext<AudioCtx | null>(null);
 

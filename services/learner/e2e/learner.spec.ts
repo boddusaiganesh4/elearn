@@ -245,6 +245,8 @@ test("preview screens make no network requests", async ({ page }) => {
 });
 
 test("voice-only mode and English help ladder", async ({ page }) => {
+  // Which voices the machine running the tests has must not decide whether there is a Play button.
+  await page.addInitScript(() => { window.speechSynthesis.getVoices = () => [{ lang: "hi-IN" } as SpeechSynthesisVoice]; });
   await join(page);
   await install(page);
   await openChapter(page);
@@ -344,6 +346,9 @@ test("no horizontal overflow across the size-class matrix (plan 3b.4)", async ({
   }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map"));
+  await expect(page.locator(".branch").first()).toBeVisible(); // a phone opens the map as a list
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: "screenshots/matrix/map-360x800.png" });
@@ -385,37 +390,44 @@ test("mind map: full screen, expand and fold, zoom, node details and links (plan
   await inputs.locator(".mmc-toggle").click();
   await expect(inputs).toHaveAttribute("aria-expanded", "true");
   await expect(map.getByRole("treeitem")).toHaveCount(6);
-  await page.getByRole("button", { name: "Expand all" }).click();
+  // Everything that is not used all the time sits behind "Map options".
+  const menu = async (name: string | RegExp) => {
+    await page.getByRole("button", { name: "Map options" }).click();
+    await page.getByRole("dialog").getByRole("button", { name }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await menu("Expand all");
   await expect(map.getByRole("treeitem")).toHaveCount(9);
-  await page.getByRole("button", { name: "Collapse all" }).click();
+  await menu("Collapse all");
   await expect(map.getByRole("treeitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "Show 2 levels" }).click();
+  await menu("Show 2 levels");
   await expect(map.getByRole("treeitem")).toHaveCount(5);
   // Zoom controls (buttons are the alternative to pinch and wheel).
   const pct = page.locator(".zoom-pct");
   const start = await pct.textContent();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(pct).not.toHaveText(start ?? "");
-  await page.getByRole("button", { name: "Fit the map to the screen" }).click();
+  await page.getByRole("button", { name: "See all" }).click();
+  await expect(map.getByRole("treeitem")).toHaveCount(9);
   // Selecting a node opens details and puts it in the URL; reload keeps it.
   await map.getByRole("treeitem", { name: /हरा पदार्थ/ }).click();
   await expect(page).toHaveURL(/map\?node=green$/);
   await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand all" }).click();
+  await menu("Expand all");
   await page.waitForTimeout(500);
   await page.screenshot({ path: "screenshots/map-1280.png" });
-  // "Jump to paragraph" leaves the map for the reader; Back returns to the same node.
-  await page.getByRole("button", { name: "Jump to paragraph" }).click();
+  // "Read in chapter" leaves the map for the reader; Back returns to the same node.
+  await page.getByRole("button", { name: "Read in chapter" }).click();
   await expect(page.locator("#para-p003")).toHaveAttribute("data-highlight", "true");
   await page.goBack();
   await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
-  // Tree and Outline views share the same state.
-  await page.getByRole("button", { name: "Tree", exact: true }).click();
-  await expect(page.getByRole("tree", { name: "Mind map outline" })).toBeVisible();
-  await page.getByRole("button", { name: "Outline", exact: true }).click();
-  await expect(page.locator(".map-outline")).toContainText("क्लोरोफिल");
+  // The same map as a list, with or without every meaning.
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(page.locator(".branch")).toHaveCount(4);
+  await menu(/^Show meanings/);
+  await expect(page.locator(".branch-meanings").filter({ hasText: "क्लोरोफिल" }).first()).toBeVisible();
   // Escape closes the details, then the map.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary")).toHaveCount(0);
@@ -433,9 +445,21 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
   await expect(page.locator(".node-detail.sheet")).toContainText("कहाँ होता है");
   await page.waitForTimeout(400);
   await page.screenshot({ path: "screenshots/map-phone-390.png" });
-  await page.getByRole("button", { name: "Ask about this" }).click();
+  await page.locator(".node-detail").getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page).toHaveURL(/\/ask$/);
   await expect(page.locator(".panel-ask")).toBeVisible();
+
+  // On a phone the map opens as a list; a branch has its own address, and Back leaves it.
+  await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map"));
+  await expect(page.locator(".branch")).toHaveCount(4);
+  await page.locator(".branch").first().click();
+  await expect(page).toHaveURL(/map\?b=/);
+  await expect(page.locator(".topic").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator(".branch")).toHaveCount(4);
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -470,8 +494,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("tree", { name: "Mind map" }).getByRole("treeitem").first().click();
     await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
     await scan("mind map details");
-    await page.getByRole("button", { name: "Tree", exact: true }).click();
-    await scan("mind map tree");
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await scan("mind map list");
     await page.getByRole("button", { name: "Close the mind map" }).click();
     await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
     await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -634,10 +658,10 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
 
   // Memory test: hide labels, reveal one, say it was remembered; it joins the review schedule.
   await page.getByRole("button", { name: /^Mind map/ }).click();
-  await page.getByLabel("Memory test mode").check();
+  await page.getByRole("button", { name: "Test me" }).click();
   await page.evaluate(() => { location.hash = "#/chapter/how-plants-make-food/map?node=place"; });
-  await page.getByRole("button", { name: "Reveal" }).click();
-  await page.getByRole("button", { name: "Yes, I remembered" }).click();
+  await page.getByRole("button", { name: "Show the word" }).click();
+  await page.getByRole("button", { name: "I knew it" }).click();
   await expect(page.getByText("Saved. It will come back in your review.")).toBeVisible();
   await page.getByRole("button", { name: "Close the mind map" }).click();
 

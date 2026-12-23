@@ -6,7 +6,7 @@
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
  *   #/chapter/:id/teacher                     the chat with the teacher, full screen
- *   query: p (paragraph), level, node (mind-map node), term, m (teacher message)
+ *   query: p (paragraph), level, node (mind-map node), b (mind-map branch list), term, m (teacher message), only (cards: saved words)
  *
  * Tab switches replace the history entry; opening something pushes one (plan 3a.3). Each pushed entry remembers the
  * address it was opened from, so "go to Learn" can step back to it instead of adding a second copy.
@@ -34,7 +34,11 @@ export interface Route {
   paragraph?: string;
   level?: "source" | "standard" | "simple";
   node?: string;
+  /** The mind-map branch whose topics are listed. */
+  branch?: string;
   term?: string;
+  /** Flashcards: only the cards of the saved words. */
+  only?: "saved";
   /** The message to open the teacher chat at. */
   message?: string;
 }
@@ -93,6 +97,8 @@ export function parseHash(hash: string): Route {
       if (level === "source" || level === "standard" || level === "simple") r.level = level;
       r.paragraph = id(q.get("p"));
       r.node = id(q.get("node"));
+      r.branch = id(q.get("b"));
+      if (q.get("only") === "saved") r.only = "saved";
       r.term = id(q.get("term"));
       r.message = id(q.get("m"));
       // A link to a paragraph or a reading level is a link into the text.

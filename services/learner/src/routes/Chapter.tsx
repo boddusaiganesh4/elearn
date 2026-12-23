@@ -143,8 +143,8 @@ export function ChapterRoute({ route }: { route: Route }) {
   const closeTool = useCallback(() => back(chapterPath(chapterId, "learn"), cameFrom(chapterPath(chapterId, "map")) ? 2 : 1), [chapterId]);
   // Opening a topic adds one history entry, so Back closes the topic and keeps the map.
   const setNodeParam = useCallback((node: string | undefined) => {
-    const to = chapterPath(chapterId, "map", { node });
-    const open = parseHash(window.location.hash).node;
+    const { node: open, branch: b } = parseHash(window.location.hash);
+    const to = chapterPath(chapterId, "map", { b, node });
     if (node) navigate(to, { replace: !!open });
     else if (cameFrom(to)) history.back();
     else navigate(to, { replace: true });
@@ -181,13 +181,14 @@ export function ChapterRoute({ route }: { route: Route }) {
             pendingQuote: pending,
             recordQuizResult,
             tool: route.tool,
+            only: route.only,
             openTool,
             closeTool,
             nodeParam: route.node,
             setNodeParam,
           }
         : null,
-    [data, level, tab, setTab, highlight, openParagraph, pending, recordQuizResult, route.tool, route.node, openTool, closeTool, setNodeParam, chapterId],
+    [data, level, tab, setTab, highlight, openParagraph, pending, recordQuizResult, route.tool, route.node, route.only, openTool, closeTool, setNodeParam, chapterId],
   );
 
   if (data === undefined) {
@@ -317,7 +318,7 @@ export function ChapterRoute({ route }: { route: Route }) {
       {(tips || firstVisit) && <Tips onClose={() => setTips(false)} />}
       {route.tool === "map" && (
         <Suspense fallback={<div className="map-page" role="status">{t("common.loading")}</div>}>
-          <MapPage />
+          <MapPage branch={route.branch} />
         </Suspense>
       )}
       {route.tool === "teacher" && (
