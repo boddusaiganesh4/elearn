@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { Dictate, Field } from "@/components/common";
 import { kindLabel } from "@/components/ChapterParts";
 import { FigureImage } from "@/components/FigureImage";
+import { PageHead } from "@/components/PageViewer";
 import { Icon } from "@/components/icons";
 import { splitMarkers } from "@/lib/web/markers";
 import { addChild, indent, move, outdent, outlineProblems, patchNode, removeNode } from "@/lib/web/outline";
@@ -110,12 +111,14 @@ export function TextEditor({ draft, update, readOnly, level, target, review, com
   if (review?.changedOnly && paragraphs.length === 0) return <p className="muted" role="status">{t("noChanges")}</p>;
   return (
     <div>
-      {paragraphs.map((p) => {
+      {paragraphs.map((p, n) => {
         const pi = draft.content.paragraphs.indexOf(p);
         const whole = p.sentences.some((s) => s.status === "flagged") ? "flagged" : p.sentences.every((s) => s.status === "verified") ? "verified" : "draft";
         const terms = [...new Set(p.sentences.flatMap((s) => termsIn(s[level])))];
         return (
-          <section key={p.id} id={`para-${p.id}`} className="para" aria-label={`Paragraph ${shortId(p.id)}`}>
+          <Fragment key={p.id}>
+          {p.page !== paragraphs[n - 1]?.page && <PageHead page={p.page} />}
+          <section id={`para-${p.id}`} className="para" aria-label={`Paragraph ${shortId(p.id)}`}>
             <div className="para-head">
               <strong>{shortId(p.id)}</strong>
               {compact ? (
@@ -191,6 +194,7 @@ export function TextEditor({ draft, update, readOnly, level, target, review, com
               );
             })}
           </section>
+          </Fragment>
         );
       })}
     </div>

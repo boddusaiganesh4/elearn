@@ -6,8 +6,11 @@ import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
 import { activeLock, getChapterRow, toProject } from "@/lib/service/chapters";
 import { env } from "@/lib/env";
-import { allErrors, applySentenceStatus, approvalBlockers, markVerified, sampleTextErrors } from "@/lib/service/draft-rules";
-import type { Baseline, ChapterProject, Draft, LockView } from "@/lib/types";
+import { allErrors, applySentenceStatus, approvalBlockers, citationErrors, markerErrors, markVerified, mindmapErrors, sampleTextErrors } from "@/lib/service/draft-rules";
+import { rewritePage } from "@/lib/clients/pipeline";
+import { aiProblem } from "@/lib/service/ai-problem";
+import { UpstreamError } from "@/lib/upstream";
+import type { Baseline, ChapterProject, Draft, LockView, PageMode } from "@/lib/types";
 
 const LEASE_MS = 10 * 60 * 1000;
 
@@ -116,7 +119,10 @@ export async function releaseLock(classCode: string, chapterId: string, holder: 
 
 const EDITABLE = ["draft_ready", "in_review", "approved", "built", "published"];
 
-export async function saveDraft(classCode: string, chapterId: string, headers: { ifMatch: string | null; holder: string | null }, body: unknown): Promise<Draft> {
+type EditHeaders = { ifMatch: string | null; holder: string | null };
+
+/** The checks before any change made in the editor: the lock is ours, the chapter takes edits, the revision is the latest. */
+async function editingAt(classCode: string, chapterId: string, headers: EditHeaders): Promise<number> {
   const row = await getChapterRow(classCode, chapterId);
   const lock = await activeLock(classCode, chapterId);
   if (!lock || !headers.holder || lock.holder !== headers.holder) {
@@ -129,6 +135,11 @@ export async function saveDraft(classCode: string, chapterId: string, headers: {
   if (!EDITABLE.includes(row.status)) throw fail.conflict(`The draft cannot be edited while the chapter is ${row.status}.`);
   const expected = parseIfMatch(headers.ifMatch);
   if (expected !== row.draftRevision) throw fail.conflict(`Someone saved a newer revision (${row.draftRevision}). Reload before saving.`);
+  return expected;
+}
+
+export async function saveDraft(classCode: string, chapterId: string, headers: EditHeaders, body: unknown): Promise<Draft> {
+  const expected = await editingAt(classCode, chapterId, headers);
   const schemaErrors = errorsFor("draft.schema.json", body);
   if (schemaErrors.length) throw fail.validation("The draft does not match the draft schema.", schemaErrors);
   const next = body as Draft;
@@ -156,6 +167,35 @@ function commitRevision(classCode: string, chapterId: string, expected: number, 
       .where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId)));
     return saved;
   });
+}
+
+// ---------------------------------------------------------------- one page again (Explain, Short, Skip)
+
+const MODES: PageMode[] = ["explain", "short", "skip"];
+
+/**
+ * Change what students get from one page of the book. The pipeline makes that page's text, cards and questions again and
+ * the result is stored as a new revision, under the same lock and If-Match rules as a save.
+ */
+export async function rewriteDraftPage(classCode: string, chapterId: string, page: number, headers: EditHeaders, body: unknown): Promise<Draft> {
+  const mode = (body as { mode?: unknown } | null)?.mode as PageMode;
+  if (!MODES.includes(mode)) throw fail.validation('mode must be "explain", "short" or "skip".', [{ path: "/mode", message: "unknown" }]);
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  if (!prev.content.pages?.some((p) => p.n === page)) throw fail.notFound("This chapter has no such page.");
+  let next: Draft;
+  try {
+    next = (await rewritePage(prev.draftId, page, { mode, draft: prev })).draft;
+  } catch (e) {
+    // 404: the pipeline no longer has what it read from the pages. validation_failed: it says why in words a teacher can use.
+    if (e instanceof UpstreamError && e.problem.status === 404) throw fail.notFound(e.problem.detail ?? "This page can no longer be made again.");
+    if (e instanceof UpstreamError && e.problem.code === "validation_failed") throw fail.validation(e.problem.detail ?? "This page cannot be changed.");
+    throw aiProblem(e, "page");
+  }
+  const schemaErrors = errorsFor("draft.schema.json", next);
+  const errors = schemaErrors.length ? schemaErrors : [...citationErrors(next), ...mindmapErrors(next), ...markerErrors(next)];
+  if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return a usable page. Try again.", { errors });
+  return commitRevision(classCode, chapterId, expected, prev, next);
 }
 
 // ---------------------------------------------------------------- quick edits (from Insights)

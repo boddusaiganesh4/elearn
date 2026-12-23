@@ -32,6 +32,7 @@ def render(name: str, language: str, data: dict, **values: str) -> tuple[str, st
     """Return (system, prompt). `data` goes on the DATA: line (the fake provider reads it)."""
     system, prompt = _template(name)
     fill = {"language": LANGUAGE_NAMES.get(language, language), "grade": "10", "retry_note": "",
+            "card_count": "8 to 12", "quiz_count": "6 to 8",
             "data_json": dumps({"lang": language, **data}), **values}
     for key, value in fill.items():
         system = system.replace("{{" + key + "}}", value)

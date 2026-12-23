@@ -2,6 +2,17 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Content pages, Registry API 1.4.0, Studio API 2.17.0 and pipeline "pages" stage (2026-12-23), page by page and original pages (content.schema.json, draft.schema.json, registry.yaml, studio-api.yaml, pipeline.yaml)
+
+Additive for chapters that are not restricted. Every new field is optional. Release order: contracts, registry, studio and pipeline, learner app.
+
+- content.json: `pages[{n, label, title, mode: explain|short|skip, reason?, image?}]` and `paragraphs[].page`. Page pictures are `media/page-NNN.jpg`, so installed apps accept them. Pasted text has no pages.
+- A draft flag kind `page_check` (blocks Approve until resolved).
+- Registry: **files of a pack with `license.redistributable: false` now need a download token** (401 without it); `manifest.json` stays public. Older app versions cannot download such chapters. That is intended.
+- Studio `POST /v1/me/download-token`; `POST .../chapters/{chapterId}/draft/pages/{page}` (Explain, Short or Skip); `GET .../page-pictures/{draftId}/{page}`. New setting `DOWNLOAD_TOKEN_SECRET` for studio and registry.
+- Pipeline: job stage `pages`; `POST /v1/drafts/{draftId}/pages/{page}/rewrite`; `GET /v1/drafts/{draftId}/pages/{page}/picture`.
+- Fixture `golden-pack-v3` (the sample chapter with three pages). `tools/validate_pack.py` checks page numbers and page pictures.
+
 ## Class index, Registry API 1.3.0 and Studio API 2.16.0 (2026-12-23), textbooks, sections and publishing to several classes (class-index.schema.json, registry.yaml, studio-api.yaml)
 
 Additive. Every new field is optional; apps that do not know them ignore them. Release order: contracts, registry, studio, learner app.

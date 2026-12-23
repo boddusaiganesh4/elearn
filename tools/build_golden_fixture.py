@@ -94,7 +94,7 @@ SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" role="img">
 
 def wj(p: Path, obj):
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    p.write_bytes((json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))  # LF on every system: files are hashed
 
 
 OPUS_B64 = (
@@ -122,10 +122,49 @@ def embeddings(content):
     return {"schemaVersion": "1.0", "chapterId": CH, "model": "fixture-random-not-a-real-model", "dimensions": 768, "normalized": True, "vectors": vecs}
 
 
+# A 60 x 80 pale page with a few grey bars, as JPEG bytes, so every machine writes the same pictures.
+PAGE_JPG_B64 = (
+    "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywt"
+    "QFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ0ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09P"
+    "T09PT09PT09PT09PT09PT09PT0//wgARCABQADwDAREAAhEBAxEB/8QAGQABAAMBAQAAAAAAAAAAAAAAAAQCAwEG/8QA"
+    "FQEBAQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhADEAAAAfSQAAABFAAJQBgAAaFwUAALHQRQAamoBFAAJBYEUAsSAAAA"
+    "AAAAAAAAAD//xAAeEAACAgMBAQEBAAAAAAAAAAACABMDARESECAwQP/aAAgBAQABBQL8ZSZSZSZSZS+Jq2atmrZq2atE"
+    "xL3gXgXgXgXgXGMY9gFgFgFgFCvAfGrnVzq51c6uR3z5KTKTKSNhZL+v/8QAFBEBAAAAAAAAAAAAAAAAAAAAYP/aAAgB"
+    "AwEBPwEh/8QAFBEBAAAAAAAAAAAAAAAAAAAAYP/aAAgBAgEBPwEh/8QAIRAAAgEDBQADAAAAAAAAAAAAAQAyMzGREBEg"
+    "ISIDMED/2gAIAQEABj8C+mkWkWkWkWkeEmTJkyfJ1iMMRhiMMRhiMPQ21uW5bluXrhMMwzDMMw+r60i0i0i7H4yP2f/E"
+    "ACIQAAICAQMEAwAAAAAAAAAAAAEA8OER8RAgITBBMUBRcf/aAAgBAQABPyHsxaYtMWmLTFrhACwAsALACwAuR6mOw5zn"
+    "O9Pfgb666666665vM9fvhNpm0zaZtM2kRAGD5EbxaYtMWkSAD5PzP//aAAwDAQACAAMAAAAQttttpJJttttNpJJNpJJt"
+    "pJJNpJtttttttttttttt/8QAFBEBAAAAAAAAAAAAAAAAAAAAYP/aAAgBAwEBPxAh/8QAGREBAQEBAQEAAAAAAAAAAAAA"
+    "ABEhIDBA/9oACAECAQE/EPGIiJxERE9KqrzjGMZxET7f/8QAIxAAAQQCAQQDAQAAAAAAAAAAAAER8fDRIRAgQWFxMDFA"
+    "Uf/aAAgBAQABPxD4b6i+ovqL6i+vQoxFGIoxFGIoxH8kb6VGf3zGiNEaI0RofNt9sI/MawRrBGsEawbCdXcnZ/HnojUE"
+    "agjUEagjUCEFv2C7xzfUX1F9Q4gx3mTXr9n/2Q=="
+)
+PAGES = [
+    {"n": 1, "label": "11", "title": "पौधे भोजन कैसे बनाते हैं", "mode": "explain"},
+    {"n": 2, "label": "12", "title": "पत्तियाँ और हरा पदार्थ", "mode": "explain"},
+    {"n": 3, "label": "13", "title": "खुद करके देखिए", "mode": "skip", "reason": "A page left for the student's own notes."},
+]
+PAGE_OF = {"p001": 1, "p002": 1, "p003": 2, "p004": 2, "p005": 2}
+
+
+def add_pages(content, out: Path):
+    """Golden v3: the same chapter with the book's pages (plan phase 8)."""
+    (out / "media").mkdir(parents=True, exist_ok=True)
+    content["pages"] = []
+    for page in PAGES:
+        name = f"media/page-{page['n']:03d}.jpg"
+        (out / name).write_bytes(base64.b64decode(PAGE_JPG_B64))
+        content["pages"].append({**page, "image": name})
+    for p in content["paragraphs"]:
+        p["page"] = PAGE_OF[p["id"]]
+
+
 def build(version: int, out: Path):
     if out.exists():
         shutil.rmtree(out)
     content = build_content(version)
+    if version == 3:
+        add_pages(content, out)
     glossary = json.loads(json.dumps(GLOSSARY))
     wj(out / "content.json", content)
     wj(out / "glossary.json", glossary)
@@ -134,7 +173,7 @@ def build(version: int, out: Path):
     wj(out / "qa.json", QA)
     wj(out / "embeddings.json", embeddings(content))
     (out / "media").mkdir(parents=True, exist_ok=True)
-    (out / "media" / "leaf-gas-exchange.svg").write_text(SVG, encoding="utf-8")
+    (out / "media" / "leaf-gas-exchange.svg").write_bytes(SVG.encode("utf-8"))
     tracks = []
     for p in content["paragraphs"]:
         for s in p["sentences"]:
@@ -155,7 +194,7 @@ def build(version: int, out: Path):
                 "license": {"name": "Original sample text written for ALP. Not NCERT.", "attribution": "ALP fixture", "redistributable": True},
                 "generator": {"pipelineVersion": "fixture-1", "models": ["fixture"]},
                 "review": {"status": "approved", "approvedBy": "Fixture Teacher", "approvedAt": f"2026-12-0{version}T09:30:00Z"},
-                "changelog": "Initial version." if version == 1 else "Clearer wording of the chlorophyll sentence."}
+                "changelog": {1: "Initial version.", 2: "Clearer wording of the chlorophyll sentence.", 3: "Now page by page, with the pages of the book."}[version]}
     wj(out / "manifest.json", manifest)
 
 
@@ -176,6 +215,8 @@ def main():
     build(2, FX / "golden-pack-v2")
     zip_dir(FX / "golden-pack-v1", FX / "golden-pack-v1.zip")
     zip_dir(FX / "golden-pack-v2", FX / "golden-pack-v2.zip")
+    build(3, FX / "golden-pack-v3")
+    zip_dir(FX / "golden-pack-v3", FX / "golden-pack-v3.zip")
     # negative fixture: tampered file, same manifest
     bad = FX / "_tmp_bad"
     shutil.copytree(FX / "golden-pack-v1", bad, dirs_exist_ok=False) if not bad.exists() else None

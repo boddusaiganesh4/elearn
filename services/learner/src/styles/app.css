@@ -1112,3 +1112,30 @@ button.book-main:disabled { cursor: not-allowed; }
 .book-notes { flex-basis: 100%; }
 .book-notes:empty { display: none; }
 .book-notes > * { margin: 0; }
+
+/* Read, page by page */
+.pagehead { margin: 22px 0 8px; padding-top: 12px; border-top: 2px solid var(--border); }
+.paras > .pagehead:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.pagehead-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pagehead-n { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; color: var(--primary); }
+.pagehead-title { margin: 2px 0 0; color: var(--text2); }
+.reader-page { display: block; margin: 0 auto; min-height: 40px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.figure-open { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; max-width: 100%; }
+
+/* Grid of all pages */
+.page-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.page-grid button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.85rem; }
+.page-grid button[aria-current="page"] { border: 2px solid var(--primary); }
+.page-grid img, .page-blank { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: top; border-radius: 6px; background: #fff; }
+
+/* The original page */
+.page-viewer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); padding: var(--safe-top) 0 var(--safe-bottom); }
+.page-viewer-bar { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 2px 6px; }
+.page-viewer-bar h1 { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; font-size: 1rem; line-height: 1.25; }
+.page-viewer-bar .icon-btn { flex: none; min-width: 44px; min-height: 44px; font-size: 1.4rem; }
+.page-viewer-body { flex: 1; min-height: 0; overflow: auto; background: var(--subtle); text-align: center; }
+.page-viewer-body img { display: block; margin: 0 auto; max-width: none; height: auto; background: #fff; }
+.page-viewer-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px; }
+.page-viewer-foot .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 10px; font-size: 0.9rem; }
+.page-viewer-foot .btn.ghost { white-space: nowrap; }
+.page-viewer-note { margin: 0 12px 8px; text-align: center; }

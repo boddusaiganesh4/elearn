@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0",
+  "chapterId": "how-plants-make-food",
+  "items": [
+    {
+      "id": "what-is-photosynthesis",
+      "questions": [
+        "प्रकाश संश्लेषण क्या है?",
+        "पौधे अपना खाना कैसे बनाते हैं?",
+        "What is photosynthesis?"
+      ],
+      "answer": "[[photosynthesis|प्रकाश संश्लेषण]] वह क्रिया है जिसमें पौधे धूप, पानी और कार्बन डाइऑक्साइड से अपना भोजन बनाते हैं।",
+      "paragraphIds": [
+        "p002"
+      ]
+    },
+    {
+      "id": "what-is-chlorophyll",
+      "questions": [
+        "क्लोरोफिल क्या है?",
+        "पत्तियाँ हरी क्यों होती हैं?",
+        "What is chlorophyll?"
+      ],
+      "answer": "[[chlorophyll|क्लोरोफिल]] पत्तियों का हरा पदार्थ है। यह धूप को पकड़ता है।",
+      "paragraphIds": [
+        "p003"
+      ]
+    }
+  ]
+}

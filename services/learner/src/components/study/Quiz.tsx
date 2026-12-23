@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getProgress, updateProgress } from "../../db/db";
 import { Dialog } from "../Dialog";
+import { fromLabel } from "../pages";
 import { PracticeFrame } from "../PracticeFrame";
 import { SourceText } from "../SourcePeek";
 import { t } from "../../i18n";
@@ -218,7 +219,7 @@ export default function Quiz() {
           <>
             <p className="hint" lang={lang}>{q.explanation}</p>
             <p className="row">
-              <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{t("practice.from")}</button>
+              <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{fromLabel(data.content, q.paragraphIds)}</button>
               <button type="button" className="link-btn" onClick={() => setRedo("")}>{t(trying ? "quiz.try_again" : "quiz.try_it")}</button>
             </p>
           </>
@@ -273,7 +274,7 @@ export default function Quiz() {
   const prev = at > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => { moved.current = true; setView(at - 1); setRedo(null); }} /> : undefined;
   const links = (
     <p className="row result-links">
-      <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{t("practice.from")}</button>
+      <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{fromLabel(data.content, q.paragraphIds)}</button>
       <button type="button" className="link-btn" onClick={() => askAbout(q.stem)}>{t("practice.ask")}</button>
     </p>
   );

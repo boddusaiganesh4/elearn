@@ -60,6 +60,21 @@ class OcrOut(BaseModel):
     text: str
 
 
+class PageBlockOut(BaseModel):
+    kind: str  # heading, text, list_item, figure or equation
+    text: str = ""
+    ref: str | None = None
+
+
+class PageExplainOut(BaseModel):
+    title: str
+    mode: str  # explain, short or skip
+    reason: str = ""
+    blocks: list[PageBlockOut] = Field(default_factory=list)
+    figures: list[FigureOut] = Field(default_factory=list)
+    equations: list[EquationOut] = Field(default_factory=list)
+
+
 class Cited(BaseModel):
     paragraphIds: list[str]
 

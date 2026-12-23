@@ -14,7 +14,7 @@
 .pipe-stage :focus-visible { outline: 3px solid var(--p-teal); outline-offset: 2px; }
 
 /* stages, joined by a line that flows towards the one at work */
-.pipe-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pipe-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .pipe-flow li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; font-size: 0.75rem; line-height: 1.35; color: var(--p-dim); }
 .pipe-flow li:not(:first-child)::before { content: ""; position: absolute; top: 21px; height: 2px; left: calc(-50% - 6px + 26px); right: calc(50% + 26px); background: var(--p-line); }
 .pipe-flow li.done:not(:first-child)::before { background: var(--p-teal); }

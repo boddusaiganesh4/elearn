@@ -3,6 +3,7 @@ import { t } from "../i18n";
 import { useChapter } from "../state/chapter";
 import { Dialog } from "./Dialog";
 import { Markup } from "./Markup";
+import { pageOf } from "./pages";
 
 export function SourceText({ ids }: { ids: string[] }) {
   const { data, level } = useChapter();
@@ -24,13 +25,20 @@ export function SourceText({ ids }: { ids: string[] }) {
   );
 }
 
-export function SourcePeek({ ids, onClose, onRead }: { ids: string[]; onClose: () => void; onRead: (id: string) => void }) {
+export function SourcePeek({ ids, onClose, onRead, onPage }: { ids: string[]; onClose: () => void; onRead: (id: string) => void; onPage: (n: number) => void }) {
+  const { data } = useChapter();
+  const page = pageOf(data.content, ids);
   return (
     <Dialog sheet title={t("peek.title")} onClose={onClose}>
       <SourceText ids={ids} />
       <button type="button" className="btn ghost" onClick={() => onRead(ids[0])}>
         {t("peek.read")}
       </button>
+      {page && (
+        <button type="button" className="btn ghost" onClick={() => onPage(page.n)}>
+          {t("page.original_n", { p: page.label })}
+        </button>
+      )}
     </Dialog>
   );
 }

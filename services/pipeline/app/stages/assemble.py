@@ -21,6 +21,8 @@ def assemble_content(chapter_id: str, language: str, ids: dict, translations: di
     ocr_pages: set[int] = set()
     for p in ids["paragraphs"]:
         para = {"id": p["id"], "kind": p["kind"]}
+        if ids.get("pages"):
+            para["page"] = p["page"]
         if p["kind"] == "heading":
             para["headingLevel"] = p["headingLevel"]
         if p["kind"] == "equation":
@@ -48,7 +50,18 @@ def assemble_content(chapter_id: str, language: str, ids: dict, translations: di
         content["equations"] = out_eq
     if out_fig:
         content["figures"] = out_fig
+    if ids.get("pages"):
+        content["pages"] = [_page(page, translations) for page in ids["pages"]]
     return content
+
+
+def _page(page: dict, translations: dict) -> dict:
+    pair = translations.get(f"page-{page['n']}")
+    title = strip_markers(pair[0]) if pair else page["title"]
+    out = {"n": page["n"], "label": page["label"], "title": nfc(title)[:120], "mode": page["mode"], "image": page["image"]}
+    if page.get("reason"):
+        out["reason"] = page["reason"]
+    return out
 
 
 def _sentence(s: dict, kind: str, translations: dict, terms: list[dict], cap: float, flags: FlagBook) -> dict:

@@ -23,6 +23,7 @@ import { useLive } from "../state/hooks";
 
 const MapPage = lazy(() => import("../components/study/MapPage"));
 const TeacherChat = lazy(() => import("../components/TeacherChat"));
+const PagesViewer = lazy(() => import("../components/study/PagesViewer"));
 
 async function load(chapterId: string): Promise<ChapterData | null> {
   const pack = await readyPack(chapterId);
@@ -214,8 +215,8 @@ export function ChapterRoute({ route }: { route: Route }) {
   const support: Tab = tab === "study" ? "study" : "ask";
   // Cards and quiz on a phone have the whole screen: their own close button, and no bars.
   const practising = size === "compact" && (route.tool === "cards" || route.tool === "quiz");
-  // The map and the teacher chat have the whole screen on every size.
-  const fullScreen = route.tool === "map" || route.tool === "teacher";
+  // The map, the teacher chat and the book pages have the whole screen on every size.
+  const fullScreen = route.tool === "map" || route.tool === "teacher" || route.tool === "pages";
 
   const saveWord = async (id: string) => {
     await updateProgress(chapterId, (p) => {
@@ -302,7 +303,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           </section>
         )}
       </div>
-      {size === "compact" && !practising && route.tool !== "teacher" && (
+      {size === "compact" && !practising && route.tool !== "teacher" && route.tool !== "pages" && (
         <nav className="tabbar" aria-label={t("tabs.label")}>
           {TABS.map((id) => (
             <button key={id} type="button" id={`tab-${id}`} className={`tab tab-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
@@ -313,7 +314,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           ))}
         </nav>
       )}
-      {peeked && <SourcePeek ids={peeked} onClose={() => setPeeked(null)} onRead={(id) => { setPeeked(null); navigate(chapterPath(chapterId, "read", { p: id }), { replace: !!history.state?.sheet }); }} />}
+      {peeked && <SourcePeek ids={peeked} onClose={() => setPeeked(null)} onRead={(id) => { setPeeked(null); navigate(chapterPath(chapterId, "read", { p: id }), { replace: !!history.state?.sheet }); }} onPage={(n) => { setPeeked(null); navigate(chapterPath(chapterId, "pages", { pg: String(n) }), { replace: !!history.state?.sheet }); }} />}
       {about && <AboutChapter onClose={() => setAbout(false)} />}
       {(tips || firstVisit) && <Tips onClose={() => setTips(false)} />}
       {route.tool === "map" && (
@@ -324,6 +325,11 @@ export function ChapterRoute({ route }: { route: Route }) {
       {route.tool === "teacher" && (
         <Suspense fallback={<div className="chat-page" role="status">{t("common.loading")}</div>}>
           <TeacherChat message={route.message} />
+        </Suspense>
+      )}
+      {route.tool === "pages" && (
+        <Suspense fallback={<div className="page-viewer" role="status">{t("common.loading")}</div>}>
+          <PagesViewer pg={route.page} />
         </Suspense>
       )}
       {term && termData && (

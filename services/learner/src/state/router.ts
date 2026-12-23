@@ -7,6 +7,7 @@
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
  *   #/chapter/:id/teacher                     the chat with the teacher, full screen
+ *   #/chapter/:id/pages                       the original pages of the book, full screen (query pg: page number)
  *   query: p (paragraph), level, node (mind-map node), b (mind-map branch list), term, m (teacher message), only (cards: saved words)
  *
  * Tab switches replace the history entry; opening something pushes one (plan 3a.3). Each pushed entry remembers the
@@ -17,7 +18,7 @@ import { flushSync } from "react-dom";
 
 export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review" | "class" | "subject" | "book";
 export type ChapterTab = "learn" | "read" | "ask";
-export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons", "teacher"] as const;
+export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons", "teacher", "pages"] as const;
 export type StudyTool = (typeof TOOLS)[number];
 export const SETTINGS_SECTIONS = ["account", "reading", "study", "language", "storage", "data"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -46,6 +47,8 @@ export interface Route {
   only?: "saved";
   /** The message to open the teacher chat at. */
   message?: string;
+  /** The book page open in the original-page viewer. */
+  page?: string;
 }
 
 /** Old ?view= values from earlier links and the studio preview. */
@@ -98,8 +101,8 @@ export function parseHash(hash: string): Route {
       if (seg === "learn" || seg === "read" || seg === "ask") r.tab = seg;
       else if (seg === "study") r.tab = "learn";
       else if (seg && (TOOLS as readonly string[]).includes(seg)) {
-        // The teacher chat belongs to Ask, so going back lands there.
-        r.tab = seg === "teacher" ? "ask" : "learn";
+        // The teacher chat belongs to Ask and the book pages to Read, so going back lands there.
+        r.tab = seg === "teacher" ? "ask" : seg === "pages" ? "read" : "learn";
         r.tool = seg as StudyTool;
       }
       const legacy = q.get("view");
@@ -115,6 +118,7 @@ export function parseHash(hash: string): Route {
       if (q.get("only") === "saved") r.only = "saved";
       r.term = id(q.get("term"));
       r.message = id(q.get("m"));
+      r.page = id(q.get("pg"));
       // A link to a paragraph or a reading level is a link into the text.
       if (!r.tab && (r.paragraph || r.level)) r.tab = "read";
       return r;
@@ -166,7 +170,7 @@ export function back(fallback: string, steps = 1): void {
 /** Kept for existing callers: a plain push. */
 export const go = (to: string): void => navigate(to);
 
-const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" ? r.tool : undefined);
+const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" || r.tool === "pages" ? r.tool : undefined);
 const bigChange = (a: Route, b: Route) => a.name !== b.name || a.chapterId !== b.chapterId || a.classKey !== b.classKey || a.classCode !== b.classCode || a.bookId !== b.bookId || fullScreen(a) !== fullScreen(b);
 
 export function useRoute(): Route {

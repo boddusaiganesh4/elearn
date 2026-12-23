@@ -3,14 +3,18 @@ import type { Draft, Flag } from "@/lib/types";
 
 /** Pure rules for saving and approving a draft. No I/O, so they are unit-tested directly. */
 
-const BLOCKING: Flag["kind"][] = ["number_mismatch", "equation_mismatch", "missing_citation"];
+const BLOCKING: Flag["kind"][] = ["number_mismatch", "equation_mismatch", "missing_citation", "page_check"];
 const MARKER = /\[\[([a-z0-9]+(?:-[a-z0-9]+)*)\|[^\]]*\]\]/g;
 
 export function paragraphIdSet(d: Draft): Set<string> {
   return new Set(d.content.paragraphs.map((p) => p.id));
 }
 
-/** Source text, ids, chapterId and paragraph structure must never change (v1: no merge or split). */
+/**
+ * Source text, ids, chapterId and paragraph structure must never change (v1: no merge or split). One exception: in a chapter
+ * made page by page the "source" is the AI's English explanation, not the book's words, so the teacher may correct it.
+ * The pages themselves (number, picture, Explain/Short/Skip) change only when a page is made again.
+ */
 export function immutableErrors(prev: Draft, next: Draft): FieldError[] {
   const errs: FieldError[] = [];
   const same = (path: string, a: unknown, b: unknown) => {
@@ -21,6 +25,15 @@ export function immutableErrors(prev: Draft, next: Draft): FieldError[] {
   same("/content/chapterId", prev.chapterId, next.content.chapterId);
   same("/content/targetLanguage", prev.content.targetLanguage, next.content.targetLanguage);
   same("/content/title/source", prev.content.title.source, next.content.title.source);
+  const explained = !!prev.content.pages;
+  const pa = prev.content.pages ?? [];
+  const pb = next.content.pages ?? [];
+  if (pa.length !== pb.length) errs.push({ path: "/content/pages", message: "pages cannot be added or removed" });
+  else {
+    pa.forEach((p, i) => {
+      for (const key of ["n", "label", "mode", "reason", "image"] as const) same(`/content/pages/${i}/${key}`, p[key], pb[i][key]);
+    });
+  }
   const a = prev.content.paragraphs;
   const b = next.content.paragraphs;
   if (a.length !== b.length || a.some((p, i) => p.id !== b[i].id)) {
@@ -29,13 +42,14 @@ export function immutableErrors(prev: Draft, next: Draft): FieldError[] {
   }
   a.forEach((p, i) => {
     const q = b[i];
+    same(`/content/paragraphs/${i}/page`, p.page, q.page);
     same(`/content/paragraphs/${i}/equationId`, p.equationId, q.equationId);
     same(`/content/paragraphs/${i}/figureId`, p.figureId, q.figureId);
     if (p.sentences.length !== q.sentences.length || p.sentences.some((s, j) => s.id !== q.sentences[j].id)) {
       errs.push({ path: `/content/paragraphs/${i}/sentences`, message: "sentence ids cannot be added, removed or reordered" });
       return;
     }
-    p.sentences.forEach((s, j) => same(`/content/paragraphs/${i}/sentences/${j}/source`, s.source, q.sentences[j].source));
+    if (!explained) p.sentences.forEach((s, j) => same(`/content/paragraphs/${i}/sentences/${j}/source`, s.source, q.sentences[j].source));
   });
   return errs;
 }
@@ -112,10 +126,13 @@ export function flagErrors(prev: Draft, next: Draft): FieldError[] {
 /** Edited text goes back to "draft" unless the teacher marks the sentence verified in the same save. */
 export function applySentenceStatus(prev: Draft, next: Draft): Draft {
   const out = structuredClone(next);
-  out.content.paragraphs.forEach((p, i) =>
-    p.sentences.forEach((s, j) => {
-      const old = prev.content.paragraphs[i].sentences[j];
-      const changed = s.standard !== old.standard || s.simple !== old.simple;
+  // By id, not position: making a page again replaces paragraphs.
+  const before = new Map(prev.content.paragraphs.flatMap((p) => p.sentences).map((s) => [s.id, s]));
+  out.content.paragraphs.forEach((p) =>
+    p.sentences.forEach((s) => {
+      const old = before.get(s.id);
+      if (!old) return;
+      const changed = s.source !== old.source || s.standard !== old.standard || s.simple !== old.simple;
       const markedVerifiedNow = s.status === "verified" && old.status !== "verified";
       if (changed && !markedVerifiedNow) s.status = "draft";
     }),

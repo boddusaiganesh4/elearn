@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
 import { call, ensureOk } from "@/lib/upstream";
+import type { Draft, PageMode } from "@/lib/types";
 
 export type PipelineJob = {
   jobId: string;
@@ -44,6 +45,17 @@ export async function getSourcePage(sourceId: string, page: number): Promise<{ t
 export async function getDraftFigure(draftId: string, figureId: string): Promise<{ type: string; data: ArrayBuffer }> {
   const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/figures/${encodeURIComponent(figureId)}`), { idempotent: true, timeoutMs: 30_000 }));
   return { type: res.headers.get("content-type") ?? "image/png", data: await res.arrayBuffer() };
+}
+
+export async function getDraftPagePicture(draftId: string, page: number): Promise<{ type: string; data: ArrayBuffer }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/pages/${page}/picture`), { idempotent: true, timeoutMs: 30_000 }));
+  return { type: res.headers.get("content-type") ?? "image/jpeg", data: await res.arrayBuffer() };
+}
+
+/** Make one page again as Explain, Short or Skip. Spends quota, so no retries; a page takes a few model calls. */
+export async function rewritePage(draftId: string, page: number, body: { mode: PageMode; draft: Draft }): Promise<{ draft: Draft }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/pages/${page}/rewrite`), { ...jsonInit(body), timeoutMs: 180_000 }));
+  return res.json();
 }
 
 export async function getSourceLayout(sourceId: string, page: number): Promise<Record<string, unknown>> {

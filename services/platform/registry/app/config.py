@@ -45,6 +45,7 @@ class Settings:
     strict: bool
     max_pack_mb: int
     repo_root: Path
+    download_secret: str = "dev-download-secret"
 
     @property
     def max_pack_bytes(self) -> int:
@@ -63,4 +64,5 @@ class Settings:
             strict=_flag(env.get("REGISTRY_STRICT", "true")),
             max_pack_mb=int(env.get("MAX_PACK_MB", "100")),
             repo_root=find_repo_root(env),
+            download_secret=env.get("DOWNLOAD_TOKEN_SECRET", "dev-download-secret"),
         )

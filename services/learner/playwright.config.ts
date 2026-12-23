@@ -18,6 +18,8 @@ export default defineConfig({
   webServer: [
     { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 1 --layout class`, url: "http://localhost:8103/v1/health", reuseExistingServer: false },
     { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 2 --port 8113 --layout class`, url: "http://localhost:8113/v1/health", reuseExistingServer: false },
+    // Version 3 has the book's pages.
+    { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 3 --port 8123 --layout class`, url: "http://localhost:8123/v1/health", reuseExistingServer: false },
     { command: `${python} "${shared}/tools/stubs.py" tutor`, url: "http://localhost:8104/v1/health", reuseExistingServer: false },
     { command: `${python} "${shared}/tools/stubs.py" studio-public`, url: "http://localhost:8102/v1/health", reuseExistingServer: false },
     { command: "npx vite preview --port 5105 --strictPort --host 127.0.0.1", url: "http://localhost:5105", reuseExistingServer: true },

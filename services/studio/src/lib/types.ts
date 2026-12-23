@@ -134,8 +134,23 @@ export type Sentence = {
   confidence?: number;
 };
 
+/** One page of the uploaded book. */
+export type PageMode = "explain" | "short" | "skip";
+export type PageInfo = {
+  n: number;
+  /** The page number printed in the book. */
+  label: string;
+  title: string;
+  mode: PageMode;
+  /** English note for the teacher on why the page is short or skipped. */
+  reason?: string;
+  image?: string;
+};
+
 export type Paragraph = {
   id: string;
+  /** The page this paragraph was made from. Absent for pasted text. */
+  page?: number;
   kind: "heading" | "text" | "list_item" | "equation" | "figure";
   headingLevel?: number;
   equationId?: string;
@@ -185,7 +200,7 @@ export type QaItem = { id: string; questions: string[]; answer: string; paragrap
 
 export type Flag = {
   id: string;
-  kind: "low_confidence" | "number_mismatch" | "equation_mismatch" | "term_not_locked" | "missing_citation" | "back_translation_diff" | "ocr_uncertain";
+  kind: "low_confidence" | "number_mismatch" | "equation_mismatch" | "term_not_locked" | "missing_citation" | "back_translation_diff" | "ocr_uncertain" | "page_check";
   sentenceId?: string;
   paragraphId?: string;
   message: string;
@@ -217,6 +232,7 @@ export type Draft = {
     paragraphs: Paragraph[];
     equations?: { id: string; latex: string; mathml?: string; spoken: string[] }[];
     figures?: { id: string; file: string; alt: string; longDescription: string }[];
+    pages?: PageInfo[];
   };
   glossary: { schemaVersion: "1.0"; chapterId: string; glossaryVersion: number; terms: Term[] };
   study: {

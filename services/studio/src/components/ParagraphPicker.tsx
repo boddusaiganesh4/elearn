@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { t } from "@/i18n";
 import { kindLabel } from "@/components/ChapterParts";
 import { FigureImage } from "@/components/FigureImage";
+import { OriginalButton, useBook } from "@/components/PageViewer";
 import { Icon } from "@/components/icons";
 import { plainText } from "@/lib/web/markers";
 import type { Paragraph } from "@/lib/types";
@@ -22,6 +23,8 @@ export function ParagraphPicker({ id, value, paragraphs, language, onChange, dis
   id: string; value: string[]; paragraphs: Paragraph[]; language: string; onChange?: (v: string[]) => void; disabled?: boolean;
 }) {
   const jump = useContext(JumpContext);
+  const book = useBook();
+  const pageOf = (n?: number) => book?.pages.find((p) => p.n === n)?.label;
   const [open, setOpen] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState("");
@@ -49,11 +52,12 @@ export function ParagraphPicker({ id, value, paragraphs, language, onChange, dis
 
       {shown && (
         <blockquote className="src-quote">
-          <p className="src-meta">{shortId(shown.id)} · {kindLabel(shown.kind)}</p>
+          <p className="src-meta">{shortId(shown.id)} · {kindLabel(shown.kind)}{pageOf(shown.page) ? ` · ${t("pageN", { p: pageOf(shown.page)! })}` : ""}</p>
           <p lang="en">{english(shown)}</p>
           <p lang={language}>{plainText(shown.sentences.map((s) => s.standard).join(" "))}</p>
           {shown.kind === "figure" && <FigureImage id={shown.figureId} alt="" />}
           <div className="src-actions">
+            <OriginalButton page={shown.page} />
             {jump && <button type="button" className="small" onClick={() => jump(shown.id)}>{t("sourceOpen")}</button>}
             {editable && <button type="button" className="small danger" onClick={() => toggle(shown.id)}>{t("sourceRemove")}</button>}
           </div>

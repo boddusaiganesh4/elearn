@@ -22,20 +22,25 @@ def dump_json(obj) -> bytes:
     return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+def _media_files(content: dict) -> list[str]:
+    """Figure pictures and page pictures, in the order the content lists them."""
+    return [f["file"] for f in content.get("figures", [])] + [p["image"] for p in content.get("pages", []) if p.get("image")]
+
+
 def _copy_media(draft: dict, media_src: Path, pack_dir: Path) -> None:
-    for fig in draft["content"].get("figures", []):
-        name = Path(fig["file"]).name
+    for file in _media_files(draft["content"]):
+        name = Path(file).name
         source = media_src / name
         if not source.is_file():
-            raise JobFailure("validation_failed", f"figure file {fig['file']} is not available to the pipeline "
+            raise JobFailure("validation_failed", f"picture {file} is not available to the pipeline "
                                                   f"(media for draft {draft['draftId']} not found)")
         (pack_dir / "media").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, pack_dir / "media" / name)
 
 
 def media_missing(draft: dict, media_src: Path) -> list[dict]:
-    return [{"path": f"draft/content/figures/{i}/file", "message": f"{f['file']} is not available to the pipeline"}
-            for i, f in enumerate(draft["content"].get("figures", [])) if not (media_src / Path(f["file"]).name).is_file()]
+    return [{"path": "draft/content", "message": f"{file} is not available to the pipeline"}
+            for file in _media_files(draft["content"]) if not (media_src / Path(file).name).is_file()]
 
 
 def write_pack(pack_dir: Path, draft: dict, license_: dict, version: int, models: list[str], media_src: Path) -> dict:
@@ -89,7 +94,7 @@ def zip_pack(pack_dir: Path, out: Path) -> int:
         for path in files:
             rel = path.relative_to(pack_dir).as_posix()
             info = zipfile.ZipInfo(rel, date_time=ZIP_TIME)
-            info.compress_type = zipfile.ZIP_STORED if rel.endswith((".opus", ".png")) else zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED if rel.endswith((".opus", ".png", ".jpg")) else zipfile.ZIP_DEFLATED
             z.writestr(info, path.read_bytes())
     tmp.replace(out)
     manifest = json.loads((pack_dir / "manifest.json").read_text(encoding="utf-8"))

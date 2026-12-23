@@ -1,10 +1,14 @@
 openapi: 3.1.0
 info:
   title: ALP Registry API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Owner: AI-3 (platform). Port 8103. Stores published packs and serves them as immutable static files.
-    Public reads need no auth. Writes need Authorization Bearer REGISTRY_ADMIN_TOKEN.
+    Public reads need no auth, except files of a restricted pack (below). Writes need Authorization Bearer REGISTRY_ADMIN_TOKEN.
+    A pack whose manifest says license.redistributable false is restricted: manifest.json stays public, every other file needs
+    Authorization Bearer <download token> (studio POST /v1/me/download-token, signed with DOWNLOAD_TOKEN_SECRET, one class,
+    short-lived), is answered 401 without it, and is sent with Cache-Control private. The token's class must be the pack's
+    class (layout v2) or list that pack (layout v1).
     Files with role=server in the manifest are served only with header X-Service-Token (used by tutor-gateway); the public gets 404 for them.
     Every response carries CORS headers for the origins in CORS_ORIGINS.
 servers:
@@ -227,6 +231,7 @@ paths:
     get:
       operationId: getClassPackFile
       summary: Public static file of a class pack (layout v2). Same headers and rules as /packs/...
+      security: [{}, { downloadToken: [] }]
       responses:
         '200':
           description: File bytes
@@ -234,6 +239,7 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '206': { description: Partial content }
+        '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /internal/class-packs/{classCode}/{chapterId}/{version}/{filePath}:
     parameters:
@@ -264,6 +270,8 @@ paths:
       description: |
         Headers: ETag (the file sha256), Cache-Control public, max-age=31536000, immutable, Accept-Ranges bytes, correct Content-Type
         (application/json, audio/ogg for .opus). Support Range requests so interrupted audio downloads resume.
+        Files other than manifest.json of a restricted pack need a download token (401 without one) and are Cache-Control private.
+      security: [{}, { downloadToken: [] }]
       responses:
         '200':
           description: File bytes
@@ -271,6 +279,7 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '206': { description: Partial content }
+        '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /internal/packs/{chapterId}/{version}/{filePath}:
     parameters:
@@ -292,6 +301,7 @@ paths:
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
+    downloadToken: { type: http, scheme: bearer, description: From the studio; only for restricted packs. }
     serviceToken: { type: apiKey, in: header, name: X-Service-Token }
   responses:
     Problem:

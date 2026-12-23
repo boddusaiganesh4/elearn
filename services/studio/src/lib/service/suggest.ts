@@ -4,7 +4,8 @@ import { events } from "@/db/schema";
 import { fail } from "@/lib/http";
 import { suggestNote, suggestReply } from "@/lib/clients/pipeline";
 import { readDraft } from "@/lib/service/draft";
-import { aiProblem, paragraphTexts } from "@/lib/service/mindmap";
+import { aiProblem } from "@/lib/service/ai-problem";
+import { paragraphTexts } from "@/lib/service/mindmap";
 import { getClassRow } from "@/lib/service/classes";
 
 /**

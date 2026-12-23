@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
 
-from ..auth import require_service_token
+from ..auth import download_class, require_service_token
 from ..errors import ProblemError, problem_response
 from ..httputil import (
     UNSATISFIABLE,
@@ -22,6 +22,7 @@ from ..storage import Storage, StoredPack, safe_relative_path
 
 router = APIRouter()
 PUBLIC_CACHE = "public, max-age=31536000, immutable"
+RESTRICTED_CACHE = "private, max-age=31536000, immutable"  # only the person who was allowed may keep a copy
 INTERNAL_CACHE = "private, no-store"
 
 
@@ -45,16 +46,38 @@ def _locate(storage: Storage, chapter_id: str, version: str, file_path: str, int
     return pack, entry["sha256"]
 
 
+def _restricted(pack: StoredPack, file_path: str) -> bool:
+    """Every file of a pack that may not be passed on, except its manifest: the app reads the licence there."""
+    return file_path != "manifest.json" and pack.manifest.get("license", {}).get("redistributable") is False
+
+
+def _check_member(request: Request, pack: StoredPack) -> None:
+    """A restricted pack is only for members of a class that has it. This says nothing about the right to use the book."""
+    code = download_class(request)
+    allowed = False
+    if code and pack.class_code:
+        allowed = code == pack.class_code
+    elif code:  # layout v1: the pack is shared by chapterId, so the token's class must list this very pack
+        index = request.app.state.storage.read_class(code) or {}
+        allowed = any(c.get("manifestUrl") == pack.manifest_url for c in index.get("chapters", []))
+    if not allowed:
+        raise ProblemError(401, "unauthorized", "This chapter is only for students of its class. Sign in to download it.",
+                           headers={"WWW-Authenticate": "Bearer"})
+
+
 def serve(request: Request, chapter_id: str, version: str, file_path: str, *, internal: bool,
           class_code: str | None = None) -> Response:
     pack, sha = _locate(request.app.state.storage, chapter_id, version, file_path, internal, class_code)
+    restricted = not internal and _restricted(pack, file_path)
+    if restricted:
+        _check_member(request, pack)
     target = pack.directory / file_path
     if not target.is_file():
         raise _not_found()
     size = target.stat().st_size
     etag = strong_etag(sha)
     headers = {"ETag": etag, "Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff",
-               "Cache-Control": INTERNAL_CACHE if internal else PUBLIC_CACHE}
+               "Cache-Control": INTERNAL_CACHE if internal else RESTRICTED_CACHE if restricted else PUBLIC_CACHE}
     content_type = "application/octet-stream" if internal else content_type_for(file_path)  # as the contract says
     if content_type == "image/svg+xml":
         headers["Content-Security-Policy"] = "sandbox"

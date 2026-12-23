@@ -172,6 +172,69 @@ def classes_and_textbooks(pdf: Path) -> None:
     step("15 a class the student is not in is refused", r.status_code == 404, r.text[:100])
 
 
+def pages_and_restricted(pdf: Path) -> None:
+    """A chapter made page by page from a book that may not be shared: change a page, publish, download as a member only."""
+    # 16 -------------------------------------------------------------- pages in the draft
+    r = http.post(f"{STUDIO}/v1/classes", headers=TEACHER, json={"name": "Class 7 C Science", "subject": "Science", "grade": 7, "language": "hi", "teacherName": "Mrs. Lakshmi"})
+    step("16 create class", r.status_code == 201, r.text[:120])
+    code = r.json()["classCode"]
+    chapter = f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}"
+    r = http.post(f"{STUDIO}/v1/classes/{code}/chapters", headers=TEACHER, json={"chapterId": CHAPTER, "title": "How plants make food",
+                  "license": {"name": "All rights reserved", "redistributable": False}})
+    step("16 add a chapter that may not be shared", r.status_code == 201, r.text[:160])
+    http.post(f"{chapter}/sources", headers=TEACHER, files={"file": ("sample-chapter.pdf", pdf.read_bytes(), "application/pdf")})
+    http.post(f"{chapter}/draft/generate", headers=TEACHER)
+    st = poll(lambda: chapter_status(code), lambda c: c["status"] in ("draft_ready", "failed"), "16 draft ready")
+    step("16 draft ready", st["status"] == "draft_ready")
+    lock = http.post(f"{chapter}/lock", headers=TEACHER, json={"holder": "e2e-tab"})
+    r = http.get(f"{chapter}/draft", headers=TEACHER)
+    draft = r.json()
+    pages = draft["content"].get("pages", [])
+    step("16 every page is explain, short or skip and has a picture", bool(pages) and all(p["mode"] in ("explain", "short", "skip") and p.get("image") for p in pages),
+         str([(p["label"], p["mode"]) for p in pages]))
+    pic = http.get(f"{chapter}/page-pictures/{draft['draftId']}/1", headers=TEACHER)
+    step("16 the teacher sees the page picture", lock.status_code == 200 and pic.status_code == 200 and pic.content[:3] == b"\xff\xd8\xff", f"{pic.status_code} {len(pic.content)} bytes")
+
+    # 17 -------------------------------------------------------------- the teacher changes a page
+    n = next(p["n"] for p in pages if p["mode"] == "explain")
+    edit_headers = {**TEACHER, "If-Match": r.headers["etag"], "X-Lock-Holder": "e2e-tab"}
+    r = http.post(f"{chapter}/draft/pages/{n}", headers=edit_headers, json={"mode": "short"})
+    step("17 make a page again as short", r.status_code == 200 and next(p for p in r.json()["content"]["pages"] if p["n"] == n)["mode"] == "short", r.text[:200])
+    changed, etag = r.json(), r.headers["etag"]
+    step("17 an old revision is refused", http.post(f"{chapter}/draft/pages/{n}", headers=edit_headers, json={"mode": "explain"}).status_code == 409)
+    for f in changed["flags"]:
+        f["resolved"] = True
+    r = http.put(f"{chapter}/draft", headers={**TEACHER, "If-Match": etag, "X-Lock-Holder": "e2e-tab"}, json=changed)
+    step("17 the teacher checks the flags and saves", r.status_code == 200, r.text[:200])
+    approve_and_build(code)
+    r = http.post(f"{chapter}/publish", headers=TEACHER, json={})
+    step("17 approve, build and publish", r.status_code == 201, r.text[:120])
+
+    # 18 -------------------------------------------------------------- only class members download it
+    ch = http.get(f"{REGISTRY}/v1/classes/{code}").json()["chapters"][0]
+    manifest = http.get(REGISTRY + ch["manifestUrl"]).json()
+    base = ch["manifestUrl"].rsplit("/", 1)[0]
+    picture = f"{REGISTRY}{base}/media/page-001.jpg"
+    listed = any(f["path"] == "media/page-001.jpg" for f in manifest["files"])
+    step("18 the pack has the page pictures and the manifest stays readable", listed and manifest["license"]["redistributable"] is False)
+    step("18 a stranger cannot fetch a page or the text", http.get(picture).status_code == 401 and http.get(f"{REGISTRY}{base}/content.json").status_code == 401)
+    email = f"e2e-pages-{int(time.time())}@school.example"
+    temp = http.post(f"{STUDIO}/v1/classes/{code}/members", headers=TEACHER, json={"email": email, "name": "Ravi", "role": "student"}).json()["temporaryPassword"]
+    signed = http.post(f"{STUDIO}/v1/auth/login", json={"email": email, "password": temp}).json()["token"]
+    student = {"Authorization": f"Bearer {signed}"}
+    r = http.put(f"{STUDIO}/v1/me/password", headers=student, json={"current": temp, "password": "green leaves cook sunlight"})
+    if r.content and "token" in r.json():
+        student = {"Authorization": f"Bearer {r.json()['token']}"}
+    r = http.post(f"{STUDIO}/v1/me/download-token", headers=student, json={"classCode": code})
+    step("18 a student of the class gets a download token", r.status_code == 200, r.text[:120])
+    got = http.get(picture, headers={"Authorization": f"Bearer {r.json()['token']}"})
+    step("18 with it the page downloads, privately cached", got.status_code == 200 and "private" in got.headers.get("cache-control", ""), f"{got.status_code} {got.headers.get('cache-control')}")
+    other = http.get(f"{STUDIO}/v1/classes", headers=TEACHER).json()
+    outside = next((c["classCode"] for c in other if c["classCode"] != code), None)
+    r = http.post(f"{STUDIO}/v1/me/download-token", headers=student, json={"classCode": outside})
+    step("18 no token for a class the student is not in", r.status_code == 404, r.text[:100])
+
+
 def main() -> None:
     # 1 ---------------------------------------------------------------- health
     for name, url in (("pipeline", PIPELINE), ("studio-api", STUDIO), ("registry", REGISTRY), ("tutor-gateway", TUTOR)):
@@ -289,6 +352,7 @@ def main() -> None:
     step("12 learner still on v2", http.get(f"{REGISTRY}/v1/classes/{code}").json()["chapters"][0]["version"] == 2)
 
     classes_and_textbooks(pdf)
+    pages_and_restricted(pdf)
 
     print(f"\nALL {len(results)} CHECKS PASSED")
 

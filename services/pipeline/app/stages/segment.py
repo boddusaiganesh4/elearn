@@ -32,20 +32,21 @@ def _merge(blocks: list[dict], body: float, levels: list[float]) -> list[dict]:
     for b in blocks:
         b = dict(b, headingLevel=_heading_level(b, body, levels))
         prev = merged[-1] if merged else None
+        b["lastPage"] = b["page"]
         mergeable = (
             prev and b["kind"] == "text" and prev["kind"] == "text" and not b["headingLevel"] and not prev["headingLevel"]
             and not b.get("ocr") and abs(prev["size"] - b["size"]) < 0.6 and "y0" in b and "y0" in prev
             and not _LIST.match(b["text"])
         )
         if mergeable:
-            same_page = prev["page"] == b["page"]
+            same_page = prev["lastPage"] == b["page"]
             close = same_page and 0 <= b["y0"] - prev["y1"] < 0.5 * b["size"]
             continued = not same_page and not prev["text"].endswith(_TERMINAL) and b["text"][:1].islower()
             mergeable = close or continued
         if mergeable:
             prev["text"] = f"{prev['text']} {b['text']}"
             prev["y1"] = b["y1"]
-            prev["page"] = b["page"]
+            prev["lastPage"] = b["page"]  # the paragraph keeps the page it starts on
         else:
             merged.append(b)
     return merged
@@ -89,6 +90,10 @@ def build_ids(extracted: dict, fallback_title: str, title: str | None = None) ->
 def _paragraph_for(b: dict, nxt: dict | None, figures: dict) -> dict | None:
     if b["kind"] == "equation":
         return {"kind": "equation", "page": b["page"], "ref": b["ref"], "sentences": [{"source": nfc(b["text"])}]}
+    if b["kind"] == "figure" and b.get("explained"):
+        # Written for this picture by the page stage, so no caption from the book is looked for.
+        return {"kind": "figure", "page": b["page"], "ref": b["ref"],
+                "sentences": [{"source": s} for s in split_sentences(b["text"])] or [{"source": "A picture from the page."}]}
     if b["kind"] == "figure":
         fig = figures[b["ref"]]
         caption = nxt["text"] if nxt and nxt["kind"] == "text" and _CAPTION.match(nxt["text"]) else ""
@@ -100,7 +105,7 @@ def _paragraph_for(b: dict, nxt: dict | None, figures: dict) -> dict | None:
         return None
     if b["headingLevel"]:
         return {"kind": "heading", "headingLevel": b["headingLevel"], "page": b["page"], "sentences": [{"source": b["text"]}]}
-    kind = "list_item" if _LIST.match(b["text"]) else "text"
+    kind = "list_item" if b.get("list") or _LIST.match(b["text"]) else "text"
     text = _LIST.sub("", b["text"], count=1) if kind == "list_item" else b["text"]
     return {"kind": kind, "page": b["page"], "sentences": [{"source": s} for s in split_sentences(text)]}
 

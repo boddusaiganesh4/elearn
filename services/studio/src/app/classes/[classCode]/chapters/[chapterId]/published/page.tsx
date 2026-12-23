@@ -9,6 +9,7 @@ import { ErrorAlert, Loading } from "@/components/common";
 import { FigureBase } from "@/components/FigureImage";
 import { Icon } from "@/components/icons";
 import { Preview } from "@/components/Preview";
+import { BookProvider, pageBase } from "@/components/PageViewer";
 import { Breadcrumb } from "@/components/ui";
 import { ApiProblem, chapterPath, get } from "@/lib/web/api";
 import type { ChapterProject, ClassView, Draft } from "@/lib/types";
@@ -61,7 +62,7 @@ export default function PublishedPage({ params }: { params: Promise<{ classCode:
       ) : (
         <>
           <ErrorAlert error={error} />
-          {!draft ? (error ? null : <Loading />) : <section className="card"><FigureBase.Provider value={`${chapterPath(classCode, chapterId)}/figures/${draft.draftId}`}><Preview draft={draft} /></FigureBase.Provider></section>}
+          {!draft ? (error ? null : <Loading />) : <section className="card"><FigureBase.Provider value={`${chapterPath(classCode, chapterId)}/figures/${draft.draftId}`}><BookProvider base={pageBase(chapterPath(classCode, chapterId), draft)} pages={draft.content.pages}><Preview draft={draft} /></BookProvider></FigureBase.Provider></section>}
         </>
       )}
     </div>

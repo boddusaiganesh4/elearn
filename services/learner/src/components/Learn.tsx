@@ -28,7 +28,7 @@ const Commons = lazy(() => import("./study/Previews").then((m) => ({ default: m.
 /** These draw their own close button, progress and title. */
 const FRAMED: StudyTool[] = ["cards", "quiz"];
 
-type PanelTool = Exclude<StudyTool, "map" | "teacher">;
+type PanelTool = Exclude<StudyTool, "map" | "teacher" | "pages">;
 
 const VIEWS: Record<PanelTool, { title: string; node: ReactNode }> = {
   cards: { title: "tile.flashcards", node: <Flashcards /> },
@@ -42,7 +42,7 @@ const VIEWS: Record<PanelTool, { title: string; node: ReactNode }> = {
   commons: { title: "tile.commons", node: <Commons /> },
 };
 
-const ICON: Record<string, string> = { map: "mindmap", cards: "flashcards", glossary: "terms" };
+const ICON: Record<string, string> = { map: "mindmap", cards: "flashcards", glossary: "terms", pages: "chapter" };
 
 function Tile({ id, title, desc, onOpen, refs }: { id: string; title: string; desc: string; onOpen: () => void; refs: React.MutableRefObject<Record<string, HTMLButtonElement | null>> }) {
   return (
@@ -59,7 +59,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
   const { data, level, tool, openTool, closeTool } = useChapter();
   const app = useApp();
   const audio = useAudio();
-  const view: PanelTool | null = tool && tool !== "map" && tool !== "teacher" ? tool : null;
+  const view: PanelTool | null = tool && tool !== "map" && tool !== "teacher" && tool !== "pages" ? tool : null;
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const last = useRef<StudyTool | null>(null);
   // Returning from a tool (Back button, the close button or the map's exit) puts focus back on what opened it.
@@ -131,6 +131,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
       <section aria-labelledby="more-h">
         <h3 id="more-h" className="learn-h">{t("learn.more")}</h3>
         <div className="tiles">
+          {data.content.pages && <Tile id="pages" refs={refs} title={t("tile.pages")} desc={t("tile.pages.desc", { n: data.content.pages.length })} onOpen={open("pages")} />}
           <Tile id="listen" refs={refs} title={t("tile.listen")} desc={t(data.pack.audioReady ? "tile.listen.pack" : "tile.listen.voice")} onOpen={() => audio.play(buildQueue(data, level), 0)} />
           <Tile id="voice" refs={refs} title={t("tile.voice")} desc={t("tile.voice.desc")} onOpen={open("voice")} />
           <Tile id="glossary" refs={refs} title={t("tile.terms")} desc={`${t("tile.items", { n: data.glossary.terms.length })} · ${t("saved.words", { n: saved.length })}`} onOpen={open("glossary")} />

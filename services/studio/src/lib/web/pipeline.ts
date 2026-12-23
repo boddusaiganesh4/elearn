@@ -1,7 +1,7 @@
 import type { JobView, PageLayout } from "@/lib/types";
 
 /** The draft job's stages, in the order the pipeline runs them. */
-export const STAGES = ["extract", "ids", "translate", "verify", "generate"] as const;
+export const STAGES = ["extract", "pages", "ids", "translate", "verify", "generate"] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const stageIndex = (stage: Stage) => STAGES.indexOf(stage);

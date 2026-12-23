@@ -139,6 +139,19 @@ def validate(root: Path, strict: bool = False):
                 err(f"duplicate sentence id {s['id']}")
             sids.add(s["id"])
 
+    # pages (optional): unique numbers in order, pictures listed, every paragraph on a page that exists
+    pages = content.get("pages", [])
+    numbers = [pg["n"] for pg in pages]
+    if numbers != sorted(set(numbers)):
+        err("pages: n must be unique and in order")
+    for pg in pages:
+        if pg.get("image") and pg["image"] not in listed:
+            err(f"page picture not in manifest: {pg['image']}")
+    known = set(numbers)
+    for p in content["paragraphs"]:
+        if "page" in p and p["page"] not in known:
+            err(f"{p['id']}: page {p['page']} is not listed in pages")
+
     term_ids = {t["id"] for t in gl["terms"]} if gl else set()
 
     def check_text(where, text):

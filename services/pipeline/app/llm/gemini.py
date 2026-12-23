@@ -137,7 +137,8 @@ class GeminiProvider(BaseProvider):
     # ---- raw calls -------------------------------------------------------
     def _generate(self, *, task, tier, system, prompt, schema: type[BaseModel], images, thinking) -> str:
         from google.genai import types
-        parts = [types.Part.from_bytes(data=img, mime_type="image/png") for img in images] + [prompt]
+        parts = [types.Part.from_bytes(data=img, mime_type="image/jpeg" if img[:3] == b"\xff\xd8\xff" else "image/png")
+                 for img in images] + [prompt]
         level = types.ThinkingLevel.HIGH if thinking == "high" else types.ThinkingLevel.LOW
 
         def call(model: str, client) -> str:

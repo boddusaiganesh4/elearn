@@ -150,7 +150,7 @@ def test_percent_is_monotonic_and_stages_advance(tmp_path):
                 break
             time.sleep(0.005)
         assert seen == sorted(seen) and seen[-1] == 100
-        order = ["extract", "ids", "translate", "verify", "generate", "done"]
+        order = ["extract", "pages", "ids", "translate", "verify", "generate", "done"]
         assert [order.index(s) for s in stages] == sorted(order.index(s) for s in stages)
 
 

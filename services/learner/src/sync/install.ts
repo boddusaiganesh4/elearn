@@ -1,11 +1,13 @@
+import { AccountError, downloadToken } from "../api/account";
 import { ApiError, NetworkError, problemFrom, request, sleep } from "../api/http";
+import { tokenOf } from "../state/session";
 import { packBase, registryFile, resolveRegistry } from "../api/config";
 import { db, readyPack, type PackRow } from "../db/db";
 import { contentHash, nowIso, sha256Hex } from "../lib/crypto";
 import type { ClassChapter, Manifest, ManifestFile } from "../lib/types";
 import { readZip, writeZip, ZipError } from "../lib/zip";
 
-export type InstallErrorCode = "hash_mismatch" | "network" | "quota" | "invalid" | "already" | "not_redistributable";
+export type InstallErrorCode = "hash_mismatch" | "network" | "quota" | "invalid" | "already" | "not_redistributable" | "signin";
 
 export class InstallError extends Error {
   readonly code: InstallErrorCode;
@@ -26,6 +28,24 @@ export interface InstallDeps {
   sleepFn?: (ms: number) => Promise<void>;
   onProgress?: (p: InstallProgress) => void;
   backoffMs?: number[];
+  /** Sent with every file of a restricted chapter. */
+  authorization?: string;
+}
+
+/**
+ * A chapter whose licence forbids sharing is given by the registry only to members of its class (plan 3.5). Without a
+ * token the registry decides: it answers 401, and the learner is asked to sign in.
+ */
+async function authorizationFor(manifest: Manifest, classCode: string): Promise<string | undefined> {
+  if (manifest.license.redistributable) return undefined;
+  const session = tokenOf((await db.profile.get(1))?.account);
+  if (!session) return undefined;
+  try {
+    return `Bearer ${await downloadToken(session, classCode)}`;
+  } catch (e) {
+    if (e instanceof AccountError) return undefined;
+    throw e;
+  }
 }
 
 const PATH_RE = /^(content|glossary|study|mindmap|qa|audio|embeddings)\.json$|^audio\/[A-Za-z0-9._-]+\.opus$|^media\/[A-Za-z0-9._-]+$/;
@@ -122,6 +142,7 @@ export async function downloadWithResume(url: string, store: PartialStore, deps:
     const parts: Uint8Array[] = [];
     try {
       const headers: Record<string, string> = received.length ? { Range: `bytes=${received.length}-` } : {};
+      if (deps.authorization) headers.Authorization = deps.authorization;
       const res = await request(url, { headers, timeoutMs: 60000 });
       if (res.status === 416) {
         received = new Uint8Array(0);
@@ -155,6 +176,7 @@ function asInstallError(e: unknown): InstallError {
   if (e instanceof Error && (e.name === "QuotaExceededError" || e.name === "DOMException:QuotaExceededError" || /quota/i.test(e.message))) {
     return new InstallError("quota", "storage is full");
   }
+  if (e instanceof ApiError && e.status === 401) return new InstallError("signin", e.message);
   if (e instanceof NetworkError || e instanceof ApiError) return new InstallError("network", e.message);
   return new InstallError("network", e instanceof Error ? e.message : "install failed");
 }
@@ -265,11 +287,12 @@ export async function installPack(classCode: string, chapter: ClassChapter, deps
     const bytesTotal = plan.download.reduce((n, f) => n + f.bytes, 0);
     let bytesDone = 0;
     let doneFiles = 0;
+    const allowed = plan.download.length ? { ...deps, authorization: await authorizationFor(manifest, classCode) } : deps;
     for (const entry of plan.download) {
       const staged = await db.files.get([chapterId, version, entry.path]);
       if (!staged || staged.sha256 !== entry.sha256) {
         try {
-          await stageFile(chapterId, version, entry, await fetchVerified(chapterId, version, entry, deps, base));
+          await stageFile(chapterId, version, entry, await fetchVerified(chapterId, version, entry, allowed, base));
         } catch (e) {
           if (e instanceof InstallError && e.code === "hash_mismatch") await discardStaged(chapterId, version);
           throw e;
@@ -292,10 +315,11 @@ export async function installAudio(chapterId: string, deps: InstallDeps = {}): P
   const todo = pack.manifest.files.filter((f) => f.role === "client" && isAudioClip(f.path));
   let done = 0;
   try {
+    const allowed = todo.length ? { ...deps, authorization: await authorizationFor(pack.manifest, pack.classCode) } : deps;
     for (const entry of todo) {
       const staged = await db.files.get([chapterId, pack.version, entry.path]);
       if (!staged || staged.sha256 !== entry.sha256) {
-        await stageFile(chapterId, pack.version, entry, await fetchVerified(chapterId, pack.version, entry, deps, pack.baseUrl));
+        await stageFile(chapterId, pack.version, entry, await fetchVerified(chapterId, pack.version, entry, allowed, pack.baseUrl));
       }
       deps.onProgress?.({ doneFiles: ++done, totalFiles: todo.length, bytesDone: 0, bytesTotal: 0 });
     }

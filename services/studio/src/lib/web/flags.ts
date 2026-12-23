@@ -12,7 +12,7 @@ export type FlagRow = {
   blocking: boolean;
 };
 
-const BLOCKING = new Set(["number_mismatch", "equation_mismatch", "missing_citation"]);
+const BLOCKING = new Set(["number_mismatch", "equation_mismatch", "missing_citation", "page_check"]);
 
 /** Flags plus sentences marked "flagged", as one list for the side panel. */
 export function flagRows(d: Draft): FlagRow[] {

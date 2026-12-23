@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Dictate, DictateNote } from "@/components/common";
 import { kindLabel } from "@/components/ChapterParts";
 import { FigureImage } from "@/components/FigureImage";
+import { PageHead } from "@/components/PageViewer";
 import { DiffText, type EditorProps, Marked, type ReviewView, StatusMark, TermPanel, useSentenceUndo } from "@/components/editors";
 import { Icon } from "@/components/icons";
 import { t, type Key } from "@/i18n";
@@ -107,8 +108,10 @@ export function ReviewTable(props: Props) {
       {canEdit && <DictateNote />}
       {rows.length === 0 && <p className="muted" role="status">{changedOnly && !needle && show === "all" ? t("noChanges") : t("noItemsMatch")}</p>}
 
-      {rows.map(({ p, pi, lines }) => (
-        <section key={p.id} id={`para-${p.id}`} className={`rt-row${p.kind === "heading" ? " heading" : ""}`} aria-label={`Paragraph ${shortId(p.id)}`}>
+      {rows.map(({ p, pi, lines }, at) => (
+        <Fragment key={p.id}>
+        {p.page !== rows[at - 1]?.p.page && <PageHead page={p.page} />}
+        <section id={`para-${p.id}`} className={`rt-row${p.kind === "heading" ? " heading" : ""}`} aria-label={`Paragraph ${shortId(p.id)}`}>
           {p.kind === "figure" && <div className="rt-figure"><div><FigureImage id={p.figureId} alt={draft.content.figures?.find((f) => f.id === p.figureId)?.alt ?? ""} lang={lang} /></div></div>}
           {lines.map(({ s, si }, n) => {
             const lens = lensOf(s);
@@ -236,6 +239,7 @@ export function ReviewTable(props: Props) {
             );
           })}
         </section>
+        </Fragment>
       ))}
     </div>
   );

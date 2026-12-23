@@ -11,6 +11,7 @@ import type { JobView, PageBlock, PageLayout, SourceView } from "@/lib/types";
 
 const STAGE_META: Record<Stage, { icon: IconName; label: Key }> = {
   extract: { icon: "scan", label: "pipeRead" },
+  pages: { icon: "file", label: "pipePages2" },
   ids: { icon: "list", label: "pipeNumber" },
   translate: { icon: "translate", label: "pipeTranslate" },
   verify: { icon: "check", label: "pipeVerify" },

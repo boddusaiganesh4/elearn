@@ -1,4 +1,5 @@
 """P5/P6: study material, mind map and Q&A with citation, depth and option-rule validation in code."""
+import math
 import re
 from collections.abc import Callable
 
@@ -12,6 +13,8 @@ from app.util.nfc import nfc
 from app.util.numbers import strip_markers
 
 MAX_FLASHCARDS, MAX_QUIZ, MAX_QA, MAX_TABLES = 12, 8, 20, 3
+# A chapter made page by page gets cards and questions from every part of it, more of them the longer it is.
+MAX_PAGED_FLASHCARDS, MAX_PAGED_QUIZ, PAGES_PER_GROUP = 30, 24, 4
 Validated = tuple[dict | None, list[str]]
 
 
@@ -236,6 +239,65 @@ def ensure_min_qa(items: list[dict], content: dict, glossary: dict, flags: FlagB
     return items
 
 
+# ---- page by page --------------------------------------------------------------------------
+def page_groups(content: dict) -> list[tuple[int, list[dict]]]:
+    """(pages in the group, its paragraphs) for every run of up to four pages that have something to study."""
+    paragraphs = chapter_paragraphs(content)
+    page_of = {p["id"]: p.get("page") for p in content["paragraphs"]}
+    pages = sorted({page_of[p["id"]] for p in paragraphs if page_of[p["id"]]})
+    if not pages:
+        return []
+    size = math.ceil(len(pages) / math.ceil(len(pages) / PAGES_PER_GROUP))
+    out = []
+    for start in range(0, len(pages), size):
+        chunk = set(pages[start:start + size])
+        out.append((len(chunk), [p for p in paragraphs if page_of[p["id"]] in chunk]))
+    return out
+
+
+def cards_and_quiz(provider: LlmProvider, language: str, title: str, paragraphs: list[dict], terms: list[dict], valid: set[str],
+                   cards: int, questions: int, card_ids: set[str], quiz_ids: set[str], flags: FlagBook) -> tuple[list, list]:
+    """Flashcards and quiz questions from these paragraphs only. The id sets are added to, so groups never collide."""
+    if not paragraphs:
+        return [], []
+    term_ids = {t["id"] for t in terms}
+    here = {p["id"] for p in paragraphs}
+    data = {"title": title, "cards": cards, "questions": questions,
+            "terms": [{k: t[k] for k in ("id", "en", "localized", "definition", "paragraphIds")}
+                      for t in terms if here & set(t["paragraphIds"])]}
+    chapter = prompts.chapter_block(paragraphs)
+
+    def ask(name: str, schema, note: str):
+        system, prompt = prompts.render(name, language, data, chapter=chapter, retry_note=note,
+                                        card_count=str(cards), quiz_count=str(questions))
+        return provider.generate_json(task=name, tier="bulk", system=system, prompt=prompt, schema=schema)
+
+    made_cards = run_piece(lambda n: _safe_call(lambda: ask("summary_flashcards", SummaryCardsOut, n).flashcards),
+                           make_flashcard_validator(valid, term_ids, card_ids), "flashcard", flags)[:cards] if cards else []
+    made_quiz = run_piece(lambda n: _safe_call(lambda: ask("quiz", QuizOut, n).questions),
+                          make_quiz_validator(valid, quiz_ids), "quiz question", flags)[:questions] if questions else []
+    return made_cards, made_quiz
+
+
+def _paged(provider: LlmProvider, language: str, content: dict, terms: list[dict], flags: FlagBook) -> tuple[list, list]:
+    groups = page_groups(content)
+    pages = sum(n for n, _ in groups)
+    total_cards = min(MAX_PAGED_FLASHCARDS, max(8, round(pages * 1.4)))
+    total_quiz = min(MAX_PAGED_QUIZ, max(6, pages))
+    cards: list[dict] = []
+    quiz: list[dict] = []
+    card_ids: set[str] = set()
+    quiz_ids: set[str] = set()
+    valid = {p["id"] for p in content["paragraphs"]}
+    for n, paragraphs in groups:
+        more_cards, more_quiz = cards_and_quiz(provider, language, content["title"]["target"], paragraphs, terms, valid,
+                                               math.ceil(total_cards * n / pages), math.ceil(total_quiz * n / pages),
+                                               card_ids, quiz_ids, flags)
+        cards += [c for c in more_cards if c["front"].casefold() not in {x["front"].casefold() for x in cards}]
+        quiz += [q for q in more_quiz if q["stem"].casefold() not in {x["stem"].casefold() for x in quiz}]
+    return cards[:MAX_PAGED_FLASHCARDS], quiz[:MAX_PAGED_QUIZ]
+
+
 # ---- orchestration -------------------------------------------------------------------------
 def generate_study(provider: LlmProvider, language: str, content: dict, glossary: dict, flags: FlagBook,
                    tick: Callable[[float], None] = lambda f: None) -> dict:
@@ -247,8 +309,12 @@ def generate_study(provider: LlmProvider, language: str, content: dict, glossary
     data = {"title": content["title"]["target"],
             "terms": [{k: t[k] for k in ("id", "en", "localized", "definition", "paragraphIds")} for t in terms]}
 
+    paged = bool(content.get("pages"))
+
     def ask(name: str, schema, note: str, tier="bulk"):
-        system, prompt = prompts.render(name, language, data, chapter=chapter, retry_note=note)
+        counts = {"card_count": "0"} if paged and name == "summary_flashcards" else {}
+        system, prompt = prompts.render(name, language, data | ({"cards": 0} if counts else {}), chapter=chapter,
+                                        retry_note=note, **counts)
         return provider.generate_json(task=name, tier=tier, system=system, prompt=prompt, schema=schema)
 
     taken: set[str] = set()
@@ -256,14 +322,17 @@ def generate_study(provider: LlmProvider, language: str, content: dict, glossary
                        make_table_validator(valid, taken), "comparison table", flags)[:MAX_TABLES]
     tick(0.15)
     summary_out = _safe_call_one(lambda: ask("summary_flashcards", SummaryCardsOut, ""))
-    taken = set()
-    cards = run_piece(lambda n: _safe_call(lambda: (ask("summary_flashcards", SummaryCardsOut, n) if n else summary_out).flashcards)
-                      if summary_out else [], make_flashcard_validator(valid, term_ids, taken), "flashcard", flags)[:MAX_FLASHCARDS]
     summary = _summary(summary_out, valid, terms, content, flags)
-    tick(0.35)
-    taken = set()
-    quiz = run_piece(lambda n: _safe_call(lambda: ask("quiz", QuizOut, n).questions),
-                     make_quiz_validator(valid, taken), "quiz question", flags)[:MAX_QUIZ]
+    if paged:
+        cards, quiz = _paged(provider, language, content, terms, flags)
+    else:
+        taken = set()
+        cards = run_piece(lambda n: _safe_call(lambda: (ask("summary_flashcards", SummaryCardsOut, n) if n else summary_out).flashcards)
+                          if summary_out else [], make_flashcard_validator(valid, term_ids, taken), "flashcard", flags)[:MAX_FLASHCARDS]
+        tick(0.35)
+        taken = set()
+        quiz = run_piece(lambda n: _safe_call(lambda: ask("quiz", QuizOut, n).questions),
+                         make_quiz_validator(valid, taken), "quiz question", flags)[:MAX_QUIZ]
     tick(0.55)
     nodes = _mindmap(ask, valid, term_ids, content, flags)
     tick(0.75)

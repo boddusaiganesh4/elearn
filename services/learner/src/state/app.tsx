@@ -76,6 +76,7 @@ function messageFor(e: unknown): string {
     if (e.code === "quota") return t("install.quota");
     if (e.code === "not_redistributable") return t("share.blocked");
     if (e.code === "already") return t("import.already");
+    if (e.code === "signin") return t("install.signin");
   }
   return t("install.failed");
 }

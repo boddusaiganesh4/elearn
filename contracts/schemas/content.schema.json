@@ -13,7 +13,8 @@
     "targetLanguage": { "$ref": "common.schema.json#/$defs/TargetLanguageCode" },
     "paragraphs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Paragraph" } },
     "equations": { "type": "array", "items": { "$ref": "#/$defs/Equation" }, "default": [] },
-    "figures": { "type": "array", "items": { "$ref": "#/$defs/Figure" }, "default": [] }
+    "figures": { "type": "array", "items": { "$ref": "#/$defs/Figure" }, "default": [] },
+    "pages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Page" }, "description": "The pages of the uploaded book, in order. Absent for pasted text and for chapters made before pages were kept." }
   },
   "$defs": {
     "Paragraph": {
@@ -26,6 +27,7 @@
         "headingLevel": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Required when kind is heading." },
         "equationId": { "$ref": "common.schema.json#/$defs/Slug", "description": "Required when kind is equation." },
         "figureId": { "$ref": "common.schema.json#/$defs/Slug", "description": "Required when kind is figure." },
+        "page": { "type": "integer", "minimum": 1, "description": "pages[].n of the page this paragraph was made from (the page it starts on)." },
         "sentences": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Sentence" } }
       }
     },
@@ -51,6 +53,19 @@
         "latex": { "type": "string" },
         "mathml": { "type": "string", "description": "Presentation MathML. Rendered for screen readers." },
         "spoken": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Step-by-step reading in the target language." }
+      }
+    },
+    "Page": {
+      "type": "object",
+      "required": ["n", "label", "title", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "n": { "type": "integer", "minimum": 1, "description": "Position in the uploaded file, starting at 1." },
+        "label": { "type": "string", "minLength": 1, "maxLength": 12, "description": "The page number printed in the book, or n when none was found." },
+        "title": { "type": "string", "maxLength": 120, "description": "What the page is about, in the target language." },
+        "mode": { "type": "string", "enum": ["explain", "short", "skip"], "description": "explain: every idea of the page; short: only the main point; skip: nothing to study (no paragraphs)." },
+        "reason": { "type": "string", "maxLength": 200, "description": "English note for the teacher on why the page is short or skipped." },
+        "image": { "type": "string", "pattern": "^media/[A-Za-z0-9._-]+$", "description": "Picture of the whole page." }
       }
     },
     "Figure": {

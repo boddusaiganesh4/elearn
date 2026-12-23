@@ -16,6 +16,8 @@ from app.util.pdf import PDF_LOCK
 MIN_CHARS_PER_PAGE = 40
 MATH_OPS = set("=→⇌∑∫√≈≤≥×÷±")
 FIGURE_MIN_AREA = 3600  # square points; skips tiny icons
+SLIVER = 40  # points; a picture narrower or shorter than this is part of the design, not an illustration
+BACKGROUND = 0.9  # share of the page above which a picture is the page's background
 _PLAIN_WORD = re.compile(r"^[a-z]{2,}[.,;:]?$")
 
 
@@ -43,6 +45,51 @@ def inspect_pdf(path: Path) -> tuple[int, int, int]:
         text = "".join(page.get_text() for page in doc)
         suspicious = sum(1 for c in text if c == "\ufffd" or "\ue000" <= c <= "\uf8ff")
         return doc.page_count, len("".join(text.split())), suspicious
+
+
+def decoration(doc: "pymupdf.Document") -> set[bytes]:
+    """Pictures that come back on most pages of the file: watermarks, borders, logos."""
+    seen: dict[bytes, int] = {}
+    for sheet in doc:
+        for digest in {image["digest"] for image in sheet.get_image_info(hashes=True)}:
+            seen[digest] = seen.get(digest, 0) + 1
+    return {digest for digest, pages in seen.items() if pages >= 3 and pages > doc.page_count / 2}
+
+
+def is_illustration(image: dict, bounds: "pymupdf.Rect", repeated) -> bool:
+    """A picture a student should see: not an icon, a sliver, the page's background or something on most pages."""
+    rect = pymupdf.Rect(image["bbox"])
+    area = rect.width * rect.height
+    return (area >= FIGURE_MIN_AREA and min(rect.width, rect.height) >= SLIVER and image.get("digest") not in repeated
+            and area < BACKGROUND * bounds.width * bounds.height)
+
+
+_NUMBER = re.compile(r"^\d{1,3}$")
+
+
+def printed_page_numbers(doc: "pymupdf.Document") -> list[str]:
+    """The number printed on each page, found in the top or bottom margin and agreed by most pages.
+
+    A book chapter rarely starts at page 1. Only the difference between the printed number and the position in the file
+    that most pages share is believed; without one, the position is used.
+    """
+    offsets: dict[int, int] = {}
+    for n, sheet in enumerate(doc, start=1):
+        height = sheet.rect.height
+        found = set()
+        for _x0, y0, _x1, y1, text, *_ in sheet.get_text("blocks"):
+            if y0 > height * 0.1 and y1 < height * 0.9:
+                continue
+            words = text.split()
+            for word in words[:1] + words[-1:]:
+                if _NUMBER.match(word):
+                    found.add(int(word) - n)
+        for offset in found:
+            offsets[offset] = offsets.get(offset, 0) + 1
+    offset, votes = max(offsets.items(), key=lambda kv: (kv[1], -abs(kv[0])), default=(0, 0))
+    if votes < max(2, doc.page_count / 3):
+        offset = 0
+    return [str(n + offset) if n + offset >= 1 else str(n) for n in range(1, doc.page_count + 1)]
 
 
 def looks_like_equation(text: str) -> bool:
@@ -108,8 +155,11 @@ def _describe_page(provider: LlmProvider, language: str, png: bytes, equations: 
 
 
 def extract(provider: LlmProvider, src_dir: Path, meta: dict, language: str, media_dir: Path,
-            tick: Callable[[float], None] = lambda f: None) -> dict:
-    """Return {"blocks", "equations", "figures", "pages"}; figure PNGs are written to media_dir."""
+            tick: Callable[[float], None] = lambda f: None, describe: bool = True) -> dict:
+    """Return {"blocks", "equations", "figures", "pages"}; figure PNGs are written to media_dir.
+
+    With describe off, equations and figures are not described here: the page-by-page stage does it in its own call.
+    """
     kind = meta["kind"]
     if kind == "txt":
         text = (src_dir / "original.txt").read_bytes().decode("utf-8-sig")
@@ -123,23 +173,26 @@ def extract(provider: LlmProvider, src_dir: Path, meta: dict, language: str, med
     figures: list[dict] = []
     with PDF_LOCK:
         doc = pymupdf.open(src_dir / "original.pdf")
+        repeated = decoration(doc)
+        labels = printed_page_numbers(doc)
     try:
         for index in range(1, doc.page_count + 1):
             tick(index / doc.page_count)
             with PDF_LOCK:
                 page = doc[index - 1]
-            page_eq, page_fig = _extract_page(page, index, blocks, equations, figures, media_dir, provider)
-            if page_eq or page_fig:
+            page_eq, page_fig = _extract_page(page, index, blocks, equations, figures, media_dir, provider, repeated)
+            if describe and (page_eq or page_fig):
                 with PDF_LOCK:
                     png = page.get_pixmap(dpi=110).tobytes("png")
                 _apply_description(_describe_page(provider, language, png, page_eq, page_fig), page_eq, page_fig)
     finally:
         with PDF_LOCK:
             doc.close()
-    return {"blocks": blocks, "equations": equations, "figures": figures, "pages": meta["pages"]}
+    return {"blocks": blocks, "equations": equations, "figures": figures, "pages": meta["pages"], "labels": labels}
 
 
-def _extract_page(page, index: int, blocks: list, equations: list, figures: list, media_dir: Path, provider):
+def _extract_page(page, index: int, blocks: list, equations: list, figures: list, media_dir: Path, provider,
+                  repeated: set[bytes]):
     page_eq: list[dict] = []
     page_fig: list[dict] = []
     with PDF_LOCK:
@@ -150,10 +203,12 @@ def _extract_page(page, index: int, blocks: list, equations: list, figures: list
             scan = page.get_pixmap(dpi=200).tobytes("png")
         blocks.extend(_blocks_from_plain(_ocr_text(scan, provider), index, True))
         return page_eq, page_fig
+    with PDF_LOCK:
+        wanted = [pymupdf.Rect(i["bbox"]) for i in page.get_image_info(hashes=True) if is_illustration(i, page.rect, repeated)]
     for b in raw:
         if b["type"] == 1:
             rect = pymupdf.Rect(b["bbox"])
-            if rect.width * rect.height < FIGURE_MIN_AREA:
+            if not any(max(abs(a - z) for a, z in zip(rect, w, strict=True)) < 1 for w in wanted):
                 continue
             ref = f"figure-{len(figures) + 1}"
             media_dir.mkdir(parents=True, exist_ok=True)
@@ -168,6 +223,8 @@ def _extract_page(page, index: int, blocks: list, equations: list, figures: list
         text, size = _block_text(b)
         if not text:
             continue
+        if _NUMBER.match(text) and (b["bbox"][1] < page.rect.height * 0.1 or b["bbox"][3] > page.rect.height * 0.9):
+            continue  # the printed page number: it is the page's label, not part of the text
         entry = {"page": index, "text": text, "size": size, "kind": "text", "y0": b["bbox"][1], "y1": b["bbox"][3], "ocr": False}
         if looks_like_equation(text):
             ref = f"equation-{len(equations) + 1}"

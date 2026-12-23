@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { t } from "@/i18n";
 import { FigureImage } from "@/components/FigureImage";
+import { PageHead, useBook } from "@/components/PageViewer";
 import { Empty, Rich, Segmented } from "@/components/tabs/kit";
 import { FlipCard } from "@/components/tabs/Flashcards";
 import { QuizTry } from "@/components/tabs/Quiz";
@@ -22,6 +23,8 @@ export function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level
   const eq = (id?: string) => draft.content.equations?.find((e) => e.id === id);
   const fig = (id?: string) => draft.content.figures?.find((f) => f.id === id);
   const textLang = level === "source" ? "en" : target;
+  const book = useBook();
+  const sections = byPage(draft.content);
   const title = level === "source" ? draft.content.title.source : draft.content.title.target;
   // Many chapters open with a heading that repeats the title; show it once.
   const first = draft.content.paragraphs[0];
@@ -34,7 +37,17 @@ export function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level
     <div className="reader">
       {mode === "low" && <p className="hint" role="note">{t("previewNoImages")}</p>}
       {!titleRepeated && !print && <h3 lang={textLang}>{title}</h3>}
-      {draft.content.paragraphs.map((p, i) => {
+      {sections.map(({ head, p }, i) => (
+        <Fragment key={p?.id ?? `page-${head!.n}`}>
+          {head && (book ? <PageHead page={head.n} /> : <p className="pg-head"><strong>{t("pageN", { p: head.label })}</strong></p>)}
+          {head?.mode === "skip" && <p className="muted">{t("pageSkipped")}</p>}
+          {p && render(p, i)}
+        </Fragment>
+      ))}
+    </div>
+  );
+
+  function render(p: Draft["content"]["paragraphs"][number], i: number) {
         if (print && titleRepeated && i === 0) return null;
         const text = p.sentences.map((s) => s[level]).join(" ");
         if (p.kind === "heading") {
@@ -71,9 +84,19 @@ export function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level
         return p.kind === "list_item"
           ? <ul key={p.id} id={`prev-${p.id}`}><li><Rich text={text} draft={draft} lang={textLang} /></li></ul>
           : <p key={p.id} id={`prev-${p.id}`}><Rich text={text} draft={draft} lang={textLang} /></p>;
-      })}
-    </div>
-  );
+  }
+}
+
+/** The paragraphs in order, each page's first one carrying its page; a page with no text still gets its own entry. */
+function byPage({ paragraphs, pages }: Draft["content"]) {
+  type Page = NonNullable<Draft["content"]["pages"]>[number];
+  type Para = Draft["content"]["paragraphs"][number];
+  if (!pages) return paragraphs.map((p) => ({ head: undefined as Page | undefined, p: p as Para | undefined }));
+  return pages.flatMap((page) => {
+    const mine = paragraphs.filter((p) => p.page === page.n);
+    if (!mine.length) return [{ head: page as Page | undefined, p: undefined as Para | undefined }];
+    return mine.map((p, i) => ({ head: (i === 0 ? page : undefined) as Page | undefined, p: p as Para | undefined }));
+  });
 }
 
 export function Guide({ draft, top = 3 }: { draft: Draft; top?: 2 | 3 }) {

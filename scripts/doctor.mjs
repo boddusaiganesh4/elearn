@@ -84,7 +84,7 @@ if (provider === "gemini") {
   note(keys ? "ok" : "fail", "Gemini keys", keys ? `${keys} set` : "none set");
 }
 const prod = setting("STUDIO_MODE") === "production";
-for (const name of ["SERVICE_TOKEN", "REGISTRY_ADMIN_TOKEN"]) {
+for (const name of ["SERVICE_TOKEN", "REGISTRY_ADMIN_TOKEN", "DOWNLOAD_TOKEN_SECRET"]) {
   const v = setting(name);
   const dev = !v || v.startsWith("dev-");
   note(!dev ? "ok" : prod ? "fail" : "warn", name, !v ? "not set (a development default is used)" : dev ? "still a development value" : "set");

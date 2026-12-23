@@ -1,6 +1,6 @@
 import { ApiError, fail } from "@/lib/http";
 import { regenerateBranch } from "@/lib/clients/pipeline";
-import { UpstreamError } from "@/lib/upstream";
+import { aiProblem } from "@/lib/service/ai-problem";
 import { readDraft } from "@/lib/service/draft";
 import { plainText } from "@/lib/web/markers";
 import type { Draft, MindNode } from "@/lib/types";
@@ -10,15 +10,6 @@ export const paragraphTexts = (draft: Draft) =>
   draft.content.paragraphs
     .map((p) => ({ id: p.id, text: p.sentences.map((s) => plainText(s.standard)).filter((x) => x.trim()).join(" ") }))
     .filter((p) => p.text);
-
-/** Map a pipeline failure to the studio's problem: quota (429 with retry), unusable output (422), anything else 503. */
-export function aiProblem(e: unknown, what: string): ApiError {
-  if (e instanceof UpstreamError && e.problem.status === 429) {
-    return new ApiError(429, "quota_exhausted", `The AI service has used today's quota. Try again later or write the ${what} yourself.`, { retryAfterSeconds: e.problem.retryAfterSeconds });
-  }
-  if (e instanceof UpstreamError && e.problem.status === 422) return new ApiError(422, "schema_mismatch", `The AI did not return a usable ${what}. Try again or write it yourself.`);
-  return new ApiError(503, "upstream_unavailable", "The AI service is not available right now. Try again in a minute.");
-}
 
 export type BranchProposal = { branchId: string; before: MindNode[]; after: MindNode[] };
 

@@ -11,13 +11,14 @@ from pathlib import Path
 
 from app.jobs.context import JobContext, JobFailure
 from app.jobs.store import read_json, write_json
+from app.stages.pages import render_pages
 from app.util.contracts import errors_for
 from app.util.nfc import nfc
 
 DRAFT_PREFIX = "draft-prepared-"
 MODEL_NAME = "prepared-sample"  # recorded in the pack manifest instead of a model id
 # (stage, first percent, last percent, share of the time)
-DRAFT_STAGES = (("extract", 1, 14, 0.40), ("ids", 15, 24, 0.05), ("translate", 25, 58, 0.25),
+DRAFT_STAGES = (("extract", 1, 14, 0.20), ("pages", 15, 39, 0.20), ("ids", 40, 41, 0.05), ("translate", 42, 58, 0.25),
                 ("verify", 60, 74, 0.10), ("generate", 75, 99, 0.20))
 
 
@@ -48,7 +49,7 @@ def run_prepared_draft(ctx: JobContext, folder: Path) -> None:
     req, store = ctx.request, ctx.store
     meta = read_json(folder / "prepared.json")
     for stage, start, end, share in DRAFT_STAGES:
-        walk(ctx, stage, start, end, meta["seconds"] * share, meta["pages"] if stage == "extract" else 10)
+        walk(ctx, stage, start, end, meta["seconds"] * share, meta["pages"] if stage in ("extract", "pages") else 10)
     draft = read_json(folder / "draft.json")
     draft["draftId"] = DRAFT_PREFIX + ctx.job_id.lower()
     for doc in (draft, draft["content"], draft["glossary"], draft["study"], draft["mindmap"], draft["qa"]):
@@ -63,5 +64,11 @@ def run_prepared_draft(ctx: JobContext, folder: Path) -> None:
         target = store.draft_media_dir(draft["draftId"])
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(media, target)
+    pages = draft["content"].get("pages")
+    if pages:  # the page pictures are drawn from the uploaded file, so a prepared draft only has to name the pages
+        images = render_pages(store.source_dir(req["sourceId"]), {"kind": "pdf"}, store.draft_media_dir(draft["draftId"]))
+        for page in pages:
+            if 1 <= page["n"] <= len(images):
+                page["image"] = images[page["n"] - 1]
     write_json(store.draft_path(draft["draftId"]), draft)
     store.update(ctx.job_id, status="succeeded", stage="done", percent=100, result={"draftId": draft["draftId"]})

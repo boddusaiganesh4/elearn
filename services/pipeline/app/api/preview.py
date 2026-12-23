@@ -7,15 +7,13 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.errors import ProblemError
 from app.jobs.store import read_json, write_json
-from app.stages.extract import FIGURE_MIN_AREA, MIN_CHARS_PER_PAGE, _block_text, looks_like_equation
+from app.stages.extract import MIN_CHARS_PER_PAGE, _block_text, decoration, is_illustration, looks_like_equation
 from app.util.pdf import PDF_LOCK
 
 router = APIRouter()
 PREVIEW_WIDTH = 900  # pixels; sharp enough for the page viewer, about 100 KB as JPEG
 MAX_BLOCKS = 60
 EXCERPT = 90
-SLIVER = 40  # points; a picture narrower or shorter than this is part of the design, not an illustration
-BACKGROUND = 0.9  # share of the page above which a picture is the page's background
 
 
 def _source(request: Request, source_id: str) -> tuple[dict, object]:
@@ -60,15 +58,6 @@ def page_picture(source_id: str, page: int, request: Request) -> FileResponse:
     return FileResponse(cached, media_type="image/jpeg")
 
 
-def decoration(doc: "pymupdf.Document") -> set[bytes]:
-    """Pictures that come back on most pages of the file: watermarks, borders, logos."""
-    seen: dict[bytes, int] = {}
-    for sheet in doc:
-        for digest in {image["digest"] for image in sheet.get_image_info(hashes=True)}:
-            seen[digest] = seen.get(digest, 0) + 1
-    return {digest for digest, pages in seen.items() if pages >= 3 and pages > doc.page_count / 2}
-
-
 def page_layout(sheet: "pymupdf.Page", number: int, repeated: frozenset[bytes] | set[bytes] = frozenset()) -> dict:
     """The text and illustrations on a page, as fractions of the page (x, y, width, height), decoration left out."""
     raw = sheet.get_text("dict")["blocks"]
@@ -94,10 +83,7 @@ def page_layout(sheet: "pymupdf.Page", number: int, repeated: frozenset[bytes] |
 
     if not scanned:  # a scanned page has no blocks of its own: it is read as one picture
         for image in sheet.get_image_info(hashes=True):
-            rect = pymupdf.Rect(image["bbox"])
-            area = rect.width * rect.height
-            if (area >= FIGURE_MIN_AREA and min(rect.width, rect.height) >= SLIVER and image["digest"] not in repeated
-                    and area < BACKGROUND * bounds.width * bounds.height):
+            if is_illustration(image, bounds, repeated):
                 add("figure", image["bbox"])
         for b, text, size in texts:
             if not re.sub(r"\W", "", text):

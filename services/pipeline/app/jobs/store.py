@@ -73,6 +73,9 @@ class Store:
     def draft_path(self, draft_id: str) -> Path:
         return self.root / "drafts" / f"{draft_id}.json"
 
+    def draft_pages_path(self, draft_id: str) -> Path:
+        return self.root / "drafts" / f"{draft_id}.pages.json"
+
     def draft_media_dir(self, draft_id: str) -> Path:
         return self.root / "drafts" / f"{draft_id}.media"
 

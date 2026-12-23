@@ -117,6 +117,30 @@ test("update v1 to v2 downloads exactly manifest.json and content.json", async (
   expect(files).toEqual(["how-plants-make-food/2/content.json", "how-plants-make-food/2/manifest.json"]);
 });
 
+test("a chapter with book pages reads page by page and opens the original page offline", async ({ page, context }) => {
+  await page.route("http://localhost:8103/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("localhost:8103", "localhost:8123") }) }));
+  await join(page);
+  await install(page);
+  await context.setOffline(true);
+  await openChapter(page);
+
+  // Read is grouped by page, and the skipped page says so.
+  await expect(page.getByRole("button", { name: "Original page 11", exact: true })).toBeVisible();
+  await expect(page.getByText("Your teacher skipped this page.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Page 11 · 1 of 3" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Original page 12", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Page 12 of the book" })).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("img", { name: "Page 13 of the book" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Explain this page" })).toBeDisabled();
+  await page.getByRole("button", { name: "All pages" }).click();
+  await page.getByRole("dialog", { name: "All pages" }).getByRole("button", { name: /Page 12/ }).click();
+  await page.getByRole("button", { name: "Explain this page" }).click();
+  await expect(page.locator("#para-p003")).toBeVisible();
+  await expect(page.getByRole("img", { name: /of the book/ })).toHaveCount(0);
+});
+
 test("a tampered update fails and the old version stays usable", async ({ page }) => {
   await join(page);
   await install(page);

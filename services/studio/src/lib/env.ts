@@ -8,6 +8,8 @@ export function env() {
   return {
     registryUrl: (process.env.REGISTRY_URL ?? "http://localhost:8103").replace(/\/$/, ""),
     registryAdminToken: process.env.REGISTRY_ADMIN_TOKEN ?? "dev-registry-admin",
+    /** Signs the download tokens for restricted chapters; the registry holds the same value. */
+    downloadTokenSecret: process.env.DOWNLOAD_TOKEN_SECRET ?? "dev-download-secret",
     pipelineUrl: (process.env.PIPELINE_URL ?? "http://localhost:8101").replace(/\/$/, ""),
     maxUploadMb: num(process.env.MAX_UPLOAD_MB, 50),
     corsOrigins: (process.env.CORS_ORIGINS ?? "http://localhost:5102,http://localhost:5105")

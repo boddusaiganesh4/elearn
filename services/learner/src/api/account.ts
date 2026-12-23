@@ -73,6 +73,13 @@ export async function myClasses(token: string): Promise<MyClass[]> {
   return (await res.json()) as MyClass[];
 }
 
+/** A short-lived token the registry asks for before giving a restricted chapter of this class. */
+export async function downloadToken(token: string, classCode: string): Promise<string> {
+  const res = await request(`${EVENTS_URL}/v1/me/download-token`, json({ classCode }, token));
+  if (!res.ok) throw await fail(res);
+  return ((await res.json()) as { token: string }).token;
+}
+
 export async function changePassword(token: string, current: string, password: string): Promise<void> {
   const res = await request(`${EVENTS_URL}/v1/me/password`, { ...json({ current, password }, token), method: "PUT" });
   if (!res.ok) throw await fail(res);

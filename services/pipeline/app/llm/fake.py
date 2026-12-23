@@ -140,10 +140,43 @@ class FakeProvider(BaseProvider):
 
     def _task_summary_flashcards(self, data, lang, paras) -> dict:
         body = paras[:2] or paras
+        wanted = data.get("cards", 12)
         cards = [{"id": f"card-{t['id']}", "front": f"{t['localized']} ({t['en']})", "back": t.get("definition") or t["localized"],
-                  "termId": t["id"], "paragraphIds": t.get("paragraphIds") or [body[0]["id"]]} for t in data.get("terms", [])[:12]]
+                  "termId": t["id"], "paragraphIds": [i for i in t.get("paragraphIds") or [] if i in {p["id"] for p in paras}] or [body[0]["id"]]}
+                 for t in data.get("terms", [])[:wanted]]
+        if "cards" in data:  # asked for a number of cards: fill up from the paragraphs
+            cards += [{"id": f"card-{p['id']}", "front": f"[{lang}] What does part {int(p['id'][1:])} say?", "back": _snippet(p["text"], 100),
+                       "paragraphIds": [p["id"]]} for p in paras[: max(0, wanted - len(cards))]]
         text = " ".join(_snippet(p["text"], 200) for p in body)
         return {"summary": {"text": text, "paragraphIds": [p["id"] for p in body]}, "flashcards": cards}
+
+    def _task_explain_page(self, data, lang, _paras) -> dict:
+        """The page's own text as the explanation, so a sample book keeps its sentences; pictures stay where they were."""
+        blocks = data.get("blocks", [])
+        words = [b for b in blocks if b["kind"] in ("text", "heading")]
+        first = words[0]["text"].lower() if words else ""
+        pictures = [b for b in blocks if b["kind"] in ("figure", "equation")]
+        mode = data.get("mode") or ("skip" if not words and not pictures else
+                                    "short" if first.startswith(("exercise", "let us enhance", "questions")) else "explain")
+        heading = next((b["text"] for b in words if b["kind"] == "heading"), " ".join((words[0]["text"] if words else "").split()[:6]))
+        kept = [] if mode == "skip" else words[:3] if mode == "short" else blocks
+        out, caption = [], None
+        for i, b in enumerate(kept):
+            if b is caption:
+                continue
+            text = b.get("text", "")
+            if b["kind"] == "figure":
+                after = kept[i + 1] if i + 1 < len(kept) else {}
+                caption = after if after.get("text", "").lower().startswith("fig") else None
+                text = caption["text"] if caption else f"Figure {b['ref'].split('-')[1]}."
+            out.append({"kind": b["kind"], "ref": b.get("ref"), "text": text})
+        eqs = [{"ref": b["ref"], "latex": b["text"],
+                "mathml": "<math><mtext>" + b["text"].replace("&", "&amp;").replace("<", "&lt;") + "</mtext></math>",
+                "spoken": [b["text"]]} for b in blocks if b["kind"] == "equation"]
+        figs = [{"ref": b["ref"], "alt": f"[{lang}] Figure", "longDescription": f"[{lang}] A figure on page {data['page']}."}
+                for b in blocks if b["kind"] == "figure"]
+        return {"title": heading or f"Page {data['page']}", "mode": mode, "reason": "" if mode == "explain" else "Nothing new to study.",
+                "blocks": out, "figures": figs, "equations": eqs}
 
     def _task_comparison(self, _data, _lang, _paras) -> dict:
         return {"tables": []}
@@ -151,7 +184,7 @@ class FakeProvider(BaseProvider):
     def _task_quiz(self, data, lang, paras) -> dict:
         letters = "abc"
         questions = []
-        for i, p in enumerate(paras[:6]):
+        for i, p in enumerate(paras[:data.get("questions", 6)]):
             correct_at = i % 3
             texts = {correct_at: _snippet(p["text"], 80)}
             texts.update({k: f"[{lang}] none of these {k}" for k in range(3) if k != correct_at})

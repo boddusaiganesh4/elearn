@@ -238,6 +238,55 @@ paths:
               schema: { type: string, format: binary }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/{draftId}/pages/{page}/picture:
+    parameters:
+      - { name: draftId, in: path, required: true, schema: { type: string } }
+      - { name: page, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: getDraftPagePicture
+      summary: The picture of one page of the book, as this draft ships it.
+      responses:
+        '200':
+          description: The page
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/{draftId}/pages/{page}/rewrite:
+    parameters:
+      - { name: draftId, in: path, required: true, schema: { type: string } }
+      - { name: page, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: rewritePage
+      summary: Make one page again as Explain, Short or Skip. Synchronous; nothing is stored.
+      description: >-
+        The caller sends the draft as it is now. The answer is the whole draft with that page's paragraphs, flashcards and
+        quiz questions replaced, and page_check flags on anything else that pointed at the old paragraphs. Paragraph ids of
+        removed text are never used again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, draft]
+              properties:
+                mode: { type: string, enum: [explain, short, skip] }
+                draft: { $ref: '../schemas/draft.schema.json' }
+      responses:
+        '200':
+          description: The changed draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft]
+                properties:
+                  draft: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/mindmap/branch:
     post:
       operationId: regenerateMindmapBranch
@@ -476,7 +525,7 @@ components:
         jobId: { type: string }
         kind: { type: string, enum: [draft, build] }
         status: { type: string, enum: [queued, running, succeeded, failed, paused_quota, cancelled] }
-        stage: { type: string, enum: [extract, ids, translate, verify, generate, audio, embed, package, done] }
+        stage: { type: string, enum: [extract, pages, ids, translate, verify, generate, audio, embed, package, done] }
         percent: { type: integer, minimum: 0, maximum: 100 }
         createdAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
         updatedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }

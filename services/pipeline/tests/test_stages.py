@@ -146,7 +146,7 @@ def test_invalid_study_pieces_are_dropped_with_flags_and_fallbacks(tmp_path):
     chunks = [n for n in draft["mindmap"]["nodes"] if n["depth"] == 1]
     assert len(chunks) in (4, 5) and all(n["paragraphIds"] for n in draft["mindmap"]["nodes"])
     approved = approve(draft)
-    with running(tmp_path / "e") as c2:
+    with running(tmp_path / "d") as c2:  # the same data folder: the draft's page pictures are there
         done = wait_job(c2, c2.post("/v1/jobs", json=build_request(approved)).json()["jobId"])
         assert done["status"] == "succeeded"
 

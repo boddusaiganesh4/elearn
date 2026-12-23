@@ -21,7 +21,7 @@
         "type": "object", "required": ["id", "kind", "message"], "additionalProperties": false,
         "properties": {
           "id": { "$ref": "common.schema.json#/$defs/Slug" },
-          "kind": { "type": "string", "enum": ["low_confidence", "number_mismatch", "equation_mismatch", "term_not_locked", "missing_citation", "back_translation_diff", "ocr_uncertain"] },
+          "kind": { "type": "string", "enum": ["low_confidence", "number_mismatch", "equation_mismatch", "term_not_locked", "missing_citation", "back_translation_diff", "ocr_uncertain", "page_check"] },
           "sentenceId": { "$ref": "common.schema.json#/$defs/SentenceId" },
           "paragraphId": { "$ref": "common.schema.json#/$defs/ParagraphId" },
           "message": { "type": "string" },

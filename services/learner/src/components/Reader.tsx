@@ -2,7 +2,7 @@
  * The Read tab: the chapter and nothing else. Tapping a sentence shows what can be done with it; reading options, listening
  * and the chapter menu are in the top bar; the bar at the bottom moves part by part. Sound never starts on its own.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Share } from "@capacitor/share";
 import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
@@ -23,6 +23,7 @@ import { AboutChapter } from "./ChapterAbout";
 import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Markup, SourceTerms } from "./Markup";
+import { PageGrid, PageHead } from "./pages";
 
 const LEVELS: ReadingLevel[] = ["source", "standard", "simple"];
 const REASONS = ["confusing", "wrong_word", "wrong_audio", "other"] as const;
@@ -70,7 +71,7 @@ function EquationBlock({ eq, lang }: { eq: Equation; lang: string }) {
   );
 }
 
-function FigureBlock({ fig, lang, chapterId, version }: { fig: Figure; lang: string; chapterId: string; version: number }) {
+function FigureBlock({ fig, lang, chapterId, version, original }: { fig: Figure; lang: string; chapterId: string; version: number; original?: { label: string; open: () => void } }) {
   const [src, setSrc] = useState<string | undefined>();
   useEffect(() => {
     let url: string | undefined;
@@ -86,7 +87,13 @@ function FigureBlock({ fig, lang, chapterId, version }: { fig: Figure; lang: str
   }, [chapterId, version, fig.file]);
   return (
     <figure className="figure">
-      {src ? <img src={src} alt={fig.alt} lang={lang} loading="lazy" width={240} height={160} /> : <div className="skeleton" aria-hidden="true" />}
+      {!src ? <div className="skeleton" aria-hidden="true" /> : original ? (
+        // Tapping a picture shows it where it is printed in the book.
+        <button type="button" className="figure-open" onClick={original.open} title={t("page.picture", { p: original.label })}>
+          <img src={src} alt={fig.alt} lang={lang} loading="lazy" width={240} height={160} />
+          <span className="sr-only">{t("page.picture", { p: original.label })}</span>
+        </button>
+      ) : <img src={src} alt={fig.alt} lang={lang} loading="lazy" width={240} height={160} />}
       <details>
         <summary>{t("figure.describe")}</summary>
         <p lang={lang}>{fig.longDescription}</p>
@@ -117,8 +124,9 @@ interface ParagraphProps {
 }
 
 function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect }: ParagraphProps) {
-  const { data, highlight } = useChapter();
+  const { data, highlight, openTool } = useChapter();
   const audio = useAudio();
+  const page = data.content.pages?.find((x) => x.n === p.page);
   const lang = data.content.targetLanguage;
   const seen = new Set<string>();
   const shownLevel: ReadingLevel = ladder === 3 ? "source" : level;
@@ -179,7 +187,7 @@ function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect 
         <Tag className={p.kind === "heading" ? "para-heading" : undefined}>{p.sentences.map(renderSentence)}</Tag>
       )}
       {eq && <EquationBlock eq={eq} lang={lang} />}
-      {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} />}
+      {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} original={page && { label: page.label, open: () => openTool("pages", { pg: String(page.n) }) }} />}
       {/* Checked paragraphs are the normal case and are said once beside the title; only an unchecked one is marked here. */}
       {!verified && (
         <p className="verified-mark warn">
@@ -215,7 +223,7 @@ export function Reader() {
   const paragraphs = data.content.paragraphs;
   const [compare, setCompare] = useState<ReadingLevel | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"aa" | "menu" | "report" | "more" | "about" | null>(null);
+  const [panel, setPanel] = useState<"aa" | "menu" | "report" | "more" | "about" | "pages" | null>(null);
   /** A report waiting for the learner's yes, because sharing is off. */
   const [asking, setAsking] = useState<Reason | null>(null);
   const [part, setPart] = useState(0);
@@ -416,6 +424,18 @@ export function Reader() {
   const allChecked = paragraphs.every((p) => p.sentences.every((s) => s.status === "verified"));
   const last = part >= paragraphs.length - 1;
 
+  const pages = data.content.pages;
+  const herePage = pages?.findIndex((x) => x.n === paragraphs[part]?.page) ?? -1;
+  const openPage = (n: number) => openTool("pages", { pg: String(n) });
+  const sentencePage = pages?.find((x) => x.n === sentence?.p.page);
+  /** The pages that start before this paragraph: its own, and any with no text in between. */
+  const pagesBefore = (i: number) => {
+    const from = i === 0 ? 0 : paragraphs[i - 1].page ?? 0;
+    const to = paragraphs[i]?.page ?? Infinity;
+    return (pages ?? []).filter((x) => x.n > from && x.n <= to);
+  };
+  const heads = (i: number) => pagesBefore(i).map((x) => <PageHead key={x.n} page={x} onOriginal={() => openPage(x.n)} />);
+
   return (
     <div className="reader" data-focus={prefs.focusRead ? "on" : undefined}>
       <div className={`reader-chrome${away ? " away" : ""}`}>
@@ -452,6 +472,11 @@ export function Reader() {
             </button>
           ))}
         </div>
+        {pages && herePage >= 0 && (
+          <button type="button" className="link-btn reader-page" onClick={() => setPanel("pages")}>
+            {t("page.where", { p: pages[herePage].label, n: herePage + 1, total: pages.length })}
+          </button>
+        )}
         {level === "source" && <p className="muted small reader-note">{t("audio.source_note")}</p>}
       </div>
 
@@ -462,8 +487,12 @@ export function Reader() {
           </h2>
         )}
         {paragraphs.map((p, i) => (
-          <ParagraphView key={p.id} p={p} n={i + 1} level={level} compare={compare} ladder={ladder} selected={selected} here={i === part} onSelect={setSelected} />
+          <Fragment key={p.id}>
+            {heads(i)}
+            <ParagraphView p={p} n={i + 1} level={level} compare={compare} ladder={ladder} selected={selected} here={i === part} onSelect={setSelected} />
+          </Fragment>
         ))}
+        {heads(paragraphs.length)}
         <div className="card read-end" data-end>
           <p className="read-end-title">{t("read.finished")}</p>
           {data.study.flashcards.length > 0 && (
@@ -500,6 +529,11 @@ export function Reader() {
             <button type="button" onClick={() => { askAbout(quoted()); setSelected(null); }}>
               <Icon name="ask" />{t("read.ask")}
             </button>
+            {sentencePage && (
+              <button type="button" onClick={() => openPage(sentencePage.n)} aria-label={t("page.original_n", { p: sentencePage.label })}>
+                <Icon name="chapter" />{t("page.button")}
+              </button>
+            )}
             <button type="button" onClick={() => setPanel("report")}>
               <Icon name="help" />{t("read.report")}
             </button>
@@ -562,10 +596,23 @@ export function Reader() {
               <Icon name="download" size={18} /> {t("audio.download", { size: formatBytes(audioBytes) })}
             </button>
           )}
+          {pages && (
+            <button type="button" className="btn ghost" onClick={() => setPanel("pages")}>{t("tile.pages")}</button>
+          )}
           <button type="button" className="btn ghost" onClick={() => setPanel("about")}>{t("chapter.about")}</button>
         </Dialog>
       )}
       {panel === "about" && <AboutChapter onClose={() => setPanel(null)} />}
+      {panel === "pages" && (
+        <PageGrid
+          current={paragraphs[part]?.page}
+          onClose={() => setPanel(null)}
+          onPick={(n) => {
+            setPanel(null);
+            navigate(chapterPath(chapterId, "pages", { pg: String(n) }), { replace: !!history.state?.sheet });
+          }}
+        />
+      )}
       {panel === "report" && (
         <Dialog sheet title={t("read.report_title")} onClose={() => setPanel(null)}>
           {REASONS.map((r) => (

@@ -32,8 +32,19 @@ export interface Sentence {
   status: "draft" | "flagged" | "verified";
   confidence?: number;
 }
+/** One page of the uploaded book. */
+export interface PageInfo {
+  n: number;
+  /** The page number printed in the book. */
+  label: string;
+  title: string;
+  mode: "explain" | "short" | "skip";
+  image?: string;
+}
 export interface Paragraph {
   id: string;
+  /** The page this paragraph was made from. */
+  page?: number;
   kind: "heading" | "text" | "list_item" | "equation" | "figure";
   headingLevel?: number;
   equationId?: string;
@@ -59,6 +70,7 @@ export interface Content {
   paragraphs: Paragraph[];
   equations?: Equation[];
   figures?: Figure[];
+  pages?: PageInfo[];
 }
 export interface GlossaryTerm {
   id: string;

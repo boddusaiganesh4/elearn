@@ -13,6 +13,7 @@ export const RISK: Record<string, number> = {
   number_mismatch: 0,
   equation_mismatch: 0,
   missing_citation: 1,
+  page_check: 1,
   flagged_sentence: 2,
   low_confidence: 3,
   back_translation_diff: 4,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Blank } from "@/components/Blank";
 import { Icon, type IconName } from "@/components/icons";
+import { QuestionPage } from "@/components/QuestionPage";
 import { Breadcrumb, MenuButton, Modal, Pagination, ScrollArea, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
 import { plainText } from "@/lib/web/markers";
 import { t } from "@/i18n";
@@ -557,6 +558,7 @@ function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Q
         <header>
           <b>{t("insStudent")}</b>
           <small>{where}</small>
+          <QuestionPage classCode={classCode} chapterId={q.chapterId} paragraphId={q.paragraphIds?.[0]} />
         </header>
         <div className="ins-msgs">
           <p className="ins-msg">{quote}<span lang="und">{body}</span><small>{fmtWhen(q.occurredAt)}</small></p>
@@ -577,7 +579,7 @@ function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Q
     <li className="card">
       {quote && <p className="fine">{quote}</p>}
       <p><strong lang="und">{body}</strong></p>
-      <p className="row fine"><span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("waiting")}</span><span className="muted">{fmtWhen(q.occurredAt)}</span></p>
+      <p className="row fine"><span className={`chip ${q.replied ? "ok" : "warn"}`}>{q.replied ? t("replied") : t("waiting")}</span><span className="muted">{fmtWhen(q.occurredAt)}</span><QuestionPage classCode={classCode} chapterId={q.chapterId} paragraphId={q.paragraphIds?.[0]} /></p>
       {q.replyText && <p className="muted">{t("insYourReply")} <span lang="und">{q.replyText}</span></p>}
       <ErrorAlert error={error} />
       {teacher && !open && (

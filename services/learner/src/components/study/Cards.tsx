@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, getProgress, updateProgress, type Ease, type ReviewRow } from "../../db/db";
 import { PracticeFrame } from "../PracticeFrame";
+import { fromLabel } from "../pages";
 import { t } from "../../i18n";
 import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
@@ -217,7 +218,7 @@ export function Flashcards() {
         <p className="flash-text">{flipped ? card.back : card.front}</p>
       </FlipCard>
       {flipped && card.paragraphIds.length > 0 && (
-        <button type="button" className="link-btn from-btn" onClick={() => peek(card.paragraphIds)}>{t("practice.from")}</button>
+        <button type="button" className="link-btn from-btn" onClick={() => peek(card.paragraphIds)}>{fromLabel(data.content, card.paragraphIds)}</button>
       )}
     </PracticeFrame>
   );
