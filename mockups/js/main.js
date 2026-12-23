@@ -3,9 +3,13 @@
   const M = window.M;
   const { S, screens, sheets, acts } = M;
   const app = document.querySelector('.app');
+  const device = document.querySelector('.device');
+  const scaler = document.querySelector('.scaler');
+  let scale = 1;
   const scrolls = {};
   let last = { screen: null, sheet: null, bar: false };
 
+  const BAR = { original: 'read', map: 'learn', cards: 'learn', quiz: 'learn', words: 'learn', summary: 'learn', listen: 'learn', sample: 'learn', player: 'read', teacher: 'ask' };
   const render = () => {
     const r = M.route();
     const old = app.querySelector('.scroll');
@@ -15,13 +19,20 @@
     html.dataset.contrast = S.contrast ? 'high' : '';
     html.dataset.motion = S.calm ? 'calm' : '';
 
+    // Arriving at the textbook viewer goes to the page asked for.
+    if (r.name === 'original' && last.screen !== r.screen) M.viewAt = +r.arg || 1;
     const screen = (screens[r.name] || screens.home)(r.arg);
     let sheet = '';
     if (r.sheet && sheets[r.sheet]) {
       const [title, body] = sheets[r.sheet](r.sheetArg);
       sheet = M.sheet(title, body);
     }
-    app.innerHTML = (S.offline ? '<div class="offline">No internet. Downloaded chapters still work.</div>' : '') + screen + sheet;
+    const bar_ = BAR[r.arg === 'teacher' ? 'teacher' : r.name];
+    const desk = r.name === 'studio';
+    if (device.classList.contains('desk') !== desk) { device.classList.toggle('desk', desk); fit(); }
+    if (r.name !== 'home' && !desk) S.notify = false;
+    const notice = S.notify && r.name === 'home' ? `<button class="notif" data-act="openNotice"><span class="tile-ic">${M.icon('bell')}</span><span><small>eLearn · now</small><b>New chapter from Priya Menon</b><small>${M.titleOf('magnets')} · Class 6 Science</small></span></button>` : '';
+    app.innerHTML = notice + (S.offline && !desk ? '<div class="offline">No internet. Downloaded chapters still work.</div>' : '') + screen + (bar_ ? M.tabs(bar_) : '') + sheet;
 
     // A sheet or action bar that was already open must not slide in again on every change.
     if (r.sheet && last.sheet === r.sheet) app.querySelectorAll('.scrim').forEach(el => el.classList.add('still'));
@@ -32,19 +43,48 @@
     if (S.spacing !== 1) app.querySelectorAll('.para').forEach(p => { p.style.lineHeight = S.spacing ? '2.35' : '1.6'; });
     const sc = app.querySelector('.scroll');
     if (sc) {
-      if (sc.hasAttribute('data-bottom') && S.chat.length) sc.scrollTop = sc.scrollHeight;
+      if (sc.hasAttribute('data-bottom') && (S.chat.length || sc.dataset.bottom === 'always')) sc.scrollTop = sc.scrollHeight;
       else if (sc.dataset.key) sc.scrollTop = scrolls[sc.dataset.key] || 0;
       if (r.name === 'read') watchRead(sc);
     }
+    if (r.name === 'original') M.watchPages();
     if (r.name === 'read' && S.player.playing && S.player.follow) {
       const el = app.querySelector('.sent.playing');
       if (el) el.scrollIntoView({ block: 'nearest' });
     }
     markIndex();
+    if (M.desk) M.desk(desk);
   };
   window.APP = { render };
 
   // Read page: the top bar and level row hide while scrolling down; reaching the end completes the step.
+  let partLock = 0;
+  const units = () => [...app.querySelectorAll(M.CH.content.pages ? '.bookpage' : '.para')];
+  const showPart = i => {
+    S.part = i;
+    units().forEach((p, k) => p.classList.toggle('here', k === i));
+    const bar = app.querySelector('.partbar');
+    if (!bar) return;
+    const n = M.units();
+    bar.querySelector('[data-partlabel]').textContent = `${M.CH.content.pages ? 'Page' : 'Part'} ${i + 1} of ${n}`;
+    bar.querySelector('[data-partfill]').style.width = (i + 1) / n * 100 + '%';
+    const [prev, next] = bar.querySelectorAll('.btn');
+    prev.disabled = i === 0;
+    next.firstChild.textContent = i === n - 1 ? 'Finish ' : 'Next ';
+  };
+  acts.part = d => {
+    const sc = app.querySelector('.scroll');
+    const all = units();
+    partLock = Date.now() + 900;
+    if (S.part + +d >= all.length) { S.step.read = true; sc.querySelector('[data-end]').scrollIntoView({ block: 'end', behavior: 'smooth' }); return; }
+    showPart(Math.max(0, S.part + +d));
+    const p = all[S.part];
+    sc.scrollTo({ top: p.offsetTop - 12, behavior: 'smooth' });
+    const first = p.matches('.para') ? p : p.querySelector('.para');
+    sc.querySelectorAll('.para').forEach(o => { o.classList.remove('flash'); o.classList.toggle('focus', S.focus && o === first); });
+    if (S.focus && first) S.focusAt = +first.dataset.pi;
+    if (p.matches('.para')) { p.classList.add('flash'); setTimeout(() => p.classList.remove('flash'), 1100); }
+  };
   const watchRead = sc => {
     let y = sc.scrollTop, lock = 0;
     const chrome = app.querySelector('.chrome');
@@ -53,6 +93,12 @@
       y = sc.scrollTop;
       const end = sc.querySelector('[data-end]');
       if (end && end.getBoundingClientRect().top < sc.getBoundingClientRect().bottom - 80) S.step.read = true;
+      if (Date.now() > partLock) {
+        const all = units();
+        const top = sc.getBoundingClientRect().top + 60;
+        const at = sc.scrollHeight - sc.clientHeight - sc.scrollTop < 4 ? all.length - 1 : all.findIndex(p => p.getBoundingClientRect().bottom > top);
+        if (at >= 0 && at !== S.part) showPart(at);
+      }
       if (S.focus) {
         const mid = sc.getBoundingClientRect().top + sc.clientHeight * 0.35;
         sc.querySelectorAll('.para').forEach(p => {
@@ -76,15 +122,22 @@
     if (!el || el.disabled || el.hasAttribute('data-locked')) return;
     if (el.hasAttribute('data-back')) M.back();
     else if (el.dataset.sheet) M.openSheet(el.dataset.sheet);
-    else if (el.dataset.tab) M.go(el.dataset.tab, true);
+    else if (el.dataset.tab) M.tabGo(el.dataset.tab);
     else if (el.dataset.go) M.go(el.dataset.go, !!M.route().sheet);
     else if (acts[el.dataset.act]) acts[el.dataset.act](el.dataset.arg, el);
   });
   app.addEventListener('keydown', e => {
     if (e.key === 'Escape') M.back();
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act],[role="button"][data-sheet]')) { e.preventDefault(); e.target.click(); }
   });
   app.addEventListener('input', e => {
+    if (e.target.dataset.input === 'draft') {
+      // No re-render while typing: only swap the microphone for the send button.
+      S.draft = e.target.value;
+      app.querySelector('[data-mic]').hidden = !!S.draft.trim();
+      app.querySelector('[data-send]').hidden = !S.draft.trim();
+      return;
+    }
     if (e.target.dataset.input !== 'search') return;
     S.wordSearch = e.target.value;
     render();
@@ -96,11 +149,8 @@
     e.preventDefault();
     const f = e.target;
     if (f.dataset.form === 'ask') acts.ask(f.q.value);
-    else if (f.dataset.form === 'teacher') {
-      if (!f.q.value.trim()) { M.toast('Write your question first'); return; }
-      M.addThread(f.q.value.trim(), null, f.prev && f.prev.value);
-      M.go('ask:teacher', true);
-      M.toast(S.offline ? 'Will be sent when you are online' : 'Sent to your teacher');
+    else if (f.dataset.form === 'chat') {
+      if (f.q.value.trim()) acts.sendChat(f.q.value.trim());
     } else if (f.dataset.form === 'reply') {
       if (!f.r.value.trim()) { M.toast('Write a reply first'); return; }
       acts.reply(f.r.value.trim(), f.dataset.id);
@@ -113,14 +163,20 @@
     drag = null;
     const card = e.target.closest('[data-swipe]');
     const canvas = !e.target.closest('.node,.zoom') && e.target.closest('[data-canvas]');
+    const msg = e.target.closest('[data-msg]');
     if (card && S.cards.flipped) drag = { card, x: e.clientX, y: e.clientY };
+    else if (msg) drag = { msg, x: e.clientX, y: e.clientY };
     else if (canvas) { drag = { canvas, x: e.clientX, y: e.clientY }; canvas.classList.add('drag'); canvas.setPointerCapture(e.pointerId); }
   });
   app.addEventListener('pointermove', e => {
     if (!drag) return;
     const scale = scaleNow();
     const dx = (e.clientX - drag.x) / scale, dy = (e.clientY - drag.y) / scale;
-    if (drag.card) {
+    if (drag.msg) {
+      const side = dx > 12 && dx > Math.abs(dy) * 1.5;
+      if (side && !drag.msg.hasPointerCapture(e.pointerId)) drag.msg.setPointerCapture(e.pointerId);
+      drag.msg.style.transform = side ? `translateX(${Math.min(dx, 72)}px)` : '';
+    } else if (drag.card) {
       if (Math.abs(dx) > 8 && !drag.card.hasPointerCapture(e.pointerId)) drag.card.setPointerCapture(e.pointerId);
       drag.card.style.transform = Math.abs(dx) > 8 ? `translateX(${dx}px) rotate(${dx / 30}deg)` : '';
     } else {
@@ -130,7 +186,12 @@
   });
   const endDrag = e => {
     if (!drag) return;
-    if (drag.card) {
+    if (drag.msg) {
+      const moved = !!drag.msg.style.transform;
+      const dx = (e.clientX - drag.x) / scaleNow();
+      drag.msg.style.transform = '';
+      if (moved) { swiped = true; setTimeout(() => { swiped = false; }, 50); if (dx > 56 && e.type === 'pointerup') acts.replyTo(drag.msg.dataset.msg); }
+    } else if (drag.card) {
       const dx = (e.clientX - drag.x) / scaleNow();
       drag.card.style.transform = '';
       if (Math.abs(dx) > 90) { swiped = true; setTimeout(() => { swiped = false; }, 50); acts.rate(dx > 0 ? 'know' : 'learn'); }
@@ -141,23 +202,22 @@
   window.addEventListener('pointercancel', endDrag);
 
   // ---------- the phone frame ----------
-  const device = document.querySelector('.device');
-  const scaler = document.querySelector('.scaler');
-  let scale = 1;
   const scaleNow = () => (window.innerWidth <= 760 ? 1 : scale);
-  const fit = () => {
-    scale = Math.min(1, (window.innerHeight - 24) / 1001);
+  function fit() {
+    const desk = device.classList.contains('desk');
+    const [w, h] = desk ? [1296, 854] : [468, 1001];
+    scale = Math.min(1, (window.innerHeight - 24) / h, (document.querySelector('.viewport').clientWidth - 24) / w);
     device.style.transform = `scale(${scale})`;
-    scaler.style.width = 468 * scale + 'px';
-    scaler.style.height = 1001 * scale + 'px';
-  };
+    scaler.style.width = w * scale + 'px';
+    scaler.style.height = h * scale + 'px';
+  }
   window.addEventListener('resize', fit);
   document.querySelector('[data-sys="back"]').addEventListener('click', () => M.back());
   document.querySelector('[data-sys="home"]').addEventListener('click', () => M.go('home'));
 
   // ---------- screen list, grouped by the plan's sections ----------
   let offlineSwitch = false;
-  const reset = () => { M.audio.stop(); Object.assign(S, M.fresh()); M.setLang(M.chosen || 'en'); };
+  const reset = () => { M.audio.stop(); Object.assign(S, M.fresh()); window.MAGNETS.restore(); M.load('food'); M.setLang(M.chosen || 'en'); };
   const offlineButton = () => document.querySelector('[data-tool="offline"]').setAttribute('aria-pressed', String(S.offline));
   const read5 = () => { S.step.read = true; };
   const done = n => { S.step = { read: n > 0, map: n > 1, cards: n > 2, quiz: n > 3 }; };
@@ -165,7 +225,50 @@
   const qa = id => M.CH.qa.items.find(i => i.id === id);
   const hindi = () => M.setLang('hi');
   const chatOn = () => { S.chat = [{ me: true, text: qa('what-is-chlorophyll').questions[0] }, { text: qa('what-is-chlorophyll').answer, pid: 'p003', q: qa('what-is-chlorophyll').questions[0], follow: window.EXTRA[S.lang].follow.slice(0, 1) }]; };
+  const magnets = (steps = 0) => () => { M.openChapter('magnets'); S.ch2 = 'started'; S.audio2 = true; done(steps); };
+  // the teacher's website starts fresh in the state asked for
+  const teacher = preset => () => { S.pub = ['published', 'insights'].includes(preset) ? 'new' : 'none'; S.tc.preset = preset; };
   const LIST = [
+    ['4.3 Classes to chapter (new)', [
+      ['Home: my classes', 'home', () => done(2)],
+      ['Class 6 – A: subjects', 'class:c6'],
+      ['Science: textbooks', 'subject:c6.sci'],
+      ['Textbook: chapters', 'book:curiosity'],
+      ['Chapter 4: download', 'learn', () => M.openChapter('magnets')],
+      ['Chapter 4: your path', 'learn', magnets(1)],
+      ['Chapter 4: read', 'read', magnets(0)],
+      ['Chapter 4: flashcards', 'cards', magnets(2)],
+      ['Chapter 4: quiz', 'quiz', magnets(3)],
+      ['Chapter 4: mind map', 'map', magnets(1)],
+      ['Science Club: subjects', 'class:club'],
+      ['Join a class', 'home~join', () => done(2)]
+    ]],
+    ['4.5 The textbook’s pages (new)', [
+      ['Read: page by page', 'read', magnets(0)],
+      ['Read: a shortened page', 'read', () => { magnets(0)(); S.part = 13; M.toPage = 14; }],
+      ['Original page', 'original:4', magnets(0)],
+      ['All pages', 'original:4~pages', magnets(0)],
+      ['Teacher skips a page', 'read', () => { magnets(0)(); S.tc.modes[3] = 'skip'; M.toPage = 3; }]
+    ]],
+    ['4.4 Teacher’s website (additions marked New)', [
+      ['Dashboard', 'studio:dashboard', teacher('dashboard')],
+      ['Classes', 'studio:classes', teacher('classes')],
+      ['New class: pick the textbook', 'studio:newclass', teacher('newclass')],
+      ['Class: chapter board', 'studio:class', teacher('class')],
+      ['Class: textbook view', 'studio:class.book', teacher('book')],
+      ['1 Add the chapter', 'studio:class.add', teacher('add')],
+      ['2 Add the PDF', 'studio:chapter.pages', teacher('file')],
+      ['3 Making the chapter', 'studio:chapter.pages', teacher('making')],
+      ['4 Check it page by page', 'studio:chapter.pages', teacher('pages')],
+      ['4 Flashcards', 'studio:chapter.flashcards', teacher('cards')],
+      ['4 Quiz', 'studio:chapter.quiz', teacher('quiz')],
+      ['4 The original page', 'studio:viewer.8', teacher('viewer')],
+      ['5 Approve', 'studio:chapter.pages', teacher('approve')],
+      ['6 Build', 'studio:chapter.pages', teacher('build')],
+      ['7 Publish', 'studio:chapter.pages', teacher('publish')],
+      ['Published', 'studio:chapter.pages', teacher('published')],
+      ['Student gets it', 'home', () => { done(2); S.notify = true; }]
+    ]],
     ['6.8 Chapter language (new)', [
       ['Choose a language', 'read~language'],
       ['Read in Hindi', 'read', hindi],
@@ -175,13 +278,12 @@
       ['Mind map in Hindi', 'map', hindi]
     ]],
     ['6.1 Home and chapter card', [
-      ['Home', 'home', () => done(2)],
       ['Card: not downloaded', 'home', () => { S.ch2 = 'none'; S.audio2 = false; }],
       ['Card: just downloaded', 'home', () => { S.ch2 = 'ready'; done(0); }],
       ['Card: teacher updated it', 'home', () => { S.update = true; done(1); }],
       ['Card menu', 'home~cardmenu'],
       ['Loading', 'home', () => { S.loading = true; }],
-      ['No chapters yet', 'home', () => { S.noChapters = true; }]
+      ['Not in a class yet', 'home', () => { S.noClasses = true; }]
     ]],
     ['6.2 Learn', [
       ['Learn: your path', 'learn', () => done(2)],
@@ -236,10 +338,13 @@
       ['Ask about a sentence', 'ask', () => { S.quoted = M.plain(M.para('p002').sentences[1].standard); }],
       ['Offline', 'ask', () => { S.offline = true; S.chat = [{ me: true, text: 'Why do leaves turn yellow?' }, { offline: true }]; }],
       ['Send to teacher?', 'ask~consent:1', chatOn],
-      ['My teacher', 'ask:teacher'],
-      ['A reply', 'thread:t1'],
-      ['New question', 'newq'],
-      ['8.3 Teacher’s view', 'teacherview']
+      ['My teacher: chat', 'teacher'],
+      ['Chat: first time', 'teacher', () => { S.threads = []; }],
+      ['Chat: replying', 'teacher', () => { S.replyTo = 't1.r'; S.draft = 'So when does it use the food?'; }],
+      ['Chat: add a paragraph', 'teacher~attach'],
+      ['Chat: message options', 'teacher~msg:t1.r'],
+      ['Chat: offline', 'teacher', () => { S.offline = true; M.addThread('Where does the oxygen go?'); }],
+      ['8.3 Teacher replies (website)', 'studio:insights', teacher('insights')]
     ]],
     ['9 Progress and settings', [
       ['Progress', 'progress', () => { done(2); S.cards.res = Object.fromEntries(M.CH.study.flashcards.slice(0, 6).map(c => [c.id, 'know'])); }],
@@ -265,6 +370,7 @@
     current = a.dataset.i;
     last = {};
     M.go(hash);
+    if (M.toPage) { const el = document.getElementById('pg-' + M.toPage); if (el) el.scrollIntoView({ block: 'start' }); M.toPage = null; }
     document.querySelector('.index').classList.remove('open');
   });
   window.LIST = LIST;
@@ -278,7 +384,7 @@
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.themeSet) theme(t.dataset.themeSet);
-    else if (t.dataset.tool === 'offline') { S.offline = !S.offline; offlineSwitch = S.offline; if (!S.offline) S.threads.forEach(x => { if (x.status === 'waiting') x.status = 'sent'; }); t.setAttribute('aria-pressed', String(S.offline)); render(); }
+    else if (t.dataset.tool === 'offline') { S.offline = !S.offline; offlineSwitch = S.offline; if (!S.offline) S.threads.forEach(x => { if (x.status === 'waiting') x.status = 'sent'; });  t.setAttribute('aria-pressed', String(S.offline)); render(); }
     else if (t.dataset.tool === 'size') { S.textSize = (S.textSize + 1) % 4; render(); }
     else if (t.dataset.tool === 'reset') { offlineSwitch = false; M.chosen = 'en'; reset(); offlineButton(); current = null; M.go('home'); }
     else if (t.dataset.tool === 'close') document.querySelector('.index').classList.remove('open');

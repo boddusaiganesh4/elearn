@@ -1,0 +1,69 @@
+/* Only what the plan adds to the teacher app. Everything else comes from the app's own stylesheets. */
+
+/* "New" marks, switched off with the "Mark what is new" tick */
+.new-tag { display: none; font-style: normal; font-size: 0.6875rem; font-weight: 700; line-height: 1.4; padding: 0 7px; border-radius: 999px; background: var(--accent-4); color: var(--surface); vertical-align: middle; white-space: nowrap; }
+.show-new .new-tag { display: inline-block; }
+.show-new .is-new { outline: 2px dashed var(--accent-4); outline-offset: 1px; }
+.show-new .ch-tabs button.is-new, .show-new li.is-new { outline-offset: -2px; }
+
+/* dialogs are drawn open over the page */
+.mock-backdrop { position: fixed; inset: 0; z-index: 60; background: var(--scrim); display: grid; place-items: center; padding: 16px; }
+.mock-backdrop dialog.modal { position: static; margin: 0; max-height: calc(100vh - 32px); overflow: auto; }
+.mock-backdrop .sv-thumbs, .mock-backdrop .sv-main { max-height: calc(100vh - 230px); overflow: auto; }
+
+.mock-only { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.mock-bar { position: fixed; right: 12px; bottom: 12px; z-index: 80; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--elev-2); }
+
+/* the Pages tab */
+.pg-mini { width: 30px; aspect-ratio: 1071 / 1415; flex: none; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
+.pg-choose { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 14px; }
+.pg-page { padding: 2px; background: #fff; border-radius: 8px; }
+.pg-page img { display: block; width: 100%; aspect-ratio: 1071 / 1415; }
+.pg-figure > img, .pg-inline { display: block; max-width: 100%; max-height: 180px; margin-bottom: 6px; border-radius: 8px; background: #fff; }
+.chapter-page .fx-label .icon-btn { min-height: 24px; width: 24px; vertical-align: middle; }
+.pg-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--subtle); font-weight: 600; }
+.pg-head button { margin-left: auto; }
+.pg-preview { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 8px; padding: 4px 8px; border-radius: 8px; background: var(--subtle); font-size: 0.8125rem; font-weight: 600; }
+.reader figure { margin: 0 0 12px; }
+.reader figure img { max-width: 100%; border-radius: 8px; background: #fff; }
+.pg-publish { display: grid; gap: 4px; margin-bottom: 12px; padding: 8px; border-radius: 8px; font-size: 0.875rem; }
+.pg-publish label { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 400; }
+
+/* making: what was decided for each page */
+.pipe-mode { font-style: normal; font-size: 0.6875rem; font-weight: 700; }
+.pipe-strip img, .pipe-figures img { background: #fff; }
+.pipe-figures img { display: block; width: 100%; height: 56px; object-fit: contain; border-radius: 6px; }
+
+/* class page: the textbook view */
+.tb-book { margin-bottom: 12px; }
+.tb-book label { margin: 0; }
+.tb-book select { width: auto; }
+.chapters-head .seg button { min-height: 36px; }
+
+/* insights: questions as a chat */
+.tc-chat { display: grid; grid-template-columns: minmax(220px, 0.36fr) minmax(0, 1fr); gap: 14px; }
+.tc-chat .ld-list { list-style: none; margin: 0; padding: 4px; display: grid; gap: 4px; align-content: start; border: 1px solid var(--border); border-radius: 12px; max-height: 420px; overflow: auto; }
+.tc-chat .ld-list button { display: flex; width: 100%; gap: 8px; align-items: center; justify-content: space-between; text-align: left; border-color: transparent; font-weight: 400; }
+.tc-chat .ld-list button[aria-current="true"] { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+.tc-chat .ld-text { display: grid; min-width: 0; }
+.tc-chat .ld-title { font-weight: 600; font-size: 0.875rem; }
+.tc-chat .ld-sub { color: var(--text-2); font-size: 0.8125rem; }
+.tc-room { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; min-height: 320px; }
+.tc-room header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.tc-room header small { color: var(--text-2); }
+.tc-room header button { margin-left: auto; }
+.tc-msgs { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--subtle); }
+.tc-msg { max-width: 70%; margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--surface); box-shadow: var(--elev-1); }
+.tc-msg.out { align-self: flex-end; background: var(--primary-container); color: var(--on-primary-container); }
+.tc-msg.in { align-self: flex-start; }
+.tc-msg small { display: block; font-size: 0.75rem; opacity: 0.75; }
+.tc-after { align-self: flex-end; margin: 0; }
+.tc-compose { padding: 10px 14px; border-top: 1px solid var(--border); }
+.tc-compose textarea { margin-bottom: 8px; }
+.ins-group textarea { margin-bottom: 8px; }
+@media (max-width: 720px) { .tc-chat { grid-template-columns: 1fr; } }
+
+/* the making screen has one stage more than today */
+@container (min-width: 421px) { .pipe-flow { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* page entries carry a picture, so they need more room in the sideways list */
+@container review (max-width: 619px) { .chapter-page .pg-tab .ld-list li { width: 204px; } }

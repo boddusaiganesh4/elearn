@@ -38,3 +38,6 @@ local.properties
 
 # Local sample PDFs
 TestBook.pdf
+
+# Textbook pages rendered for the mockup: NCERT material, never commit
+mockups/book/

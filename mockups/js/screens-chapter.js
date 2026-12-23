@@ -1,65 +1,37 @@
 // Plan sections 6.1 to 6.7: chapter card, Learn, Read, audio, Words, Summary, Listen mode.
 (function () {
   const M = window.M;
-  const { CH, S, icon, rich, plain, esc, paras, paraText, sentences, term, item, toggle, seg, top, more, btnIcon, tabs, homeNav, mainBtn, fromChapter, screens, sheets, acts } = M;
+  const { CH, S, icon, rich, plain, esc, paras, paraText, sentences, term, item, toggle, seg, top, more, btnIcon, tabs, mainBtn, fromChapter, screens, sheets, acts } = M;
 
   const { lang, langName, enName } = M;
   const title2 = () => CH.content.title.target;
-  const subtitle = hindi => S.lang === 'en' ? '<div class="small muted">English · हिन्दी</div>' : `<div ${lang} class="small muted">${hindi}</div>`;
+
+  // A chapter made from a textbook is read page by page; others part by part.
+  const units = () => CH.content.pages ? CH.content.pages.length : paras().length;
+  const unitName = () => CH.content.pages ? 'page' : 'part';
+  M.units = units;
 
   // ---------- which step is next ----------
   const STEPS = [
-    { id: 'read', name: 'Read', card: 'Read', sub: () => S.step.read ? '5 of 5 parts' : '0 of 5 parts', next: 'Read · 5 parts · about 2 min', go: 'read' },
-    { id: 'map', name: 'Mind map', card: 'Map', sub: () => S.step.map ? 'Seen' : 'See how the ideas connect', next: 'Mind map · 4 branches · about 2 min', go: 'map' },
-    { id: 'cards', name: 'Flashcards', card: 'Cards', sub: () => `${knownCards()} of ${CH.study.flashcards.length} known`, next: 'Flashcards · 8 cards · about 3 min', go: 'cards' },
-    { id: 'quiz', name: 'Quiz', card: 'Quiz', sub: () => S.step.quiz ? `${Object.values(S.quiz.first).filter(Boolean).length} of 6 right first time` : '6 questions', next: 'Quiz · 6 questions · about 4 min', go: 'quiz' }
+    { id: 'read', name: 'Read', card: 'Read', sub: () => `${S.step.read ? units() : 0} of ${units()} ${unitName()}s`, next: () => `Read · ${units()} ${unitName()}s · about ${Math.ceil(paras().length / 3)} min`, go: 'read' },
+    { id: 'map', name: 'Mind map', card: 'Map', sub: () => S.step.map ? 'Seen' : 'See how the ideas connect', next: () => `Mind map · ${CH.mindmap.nodes.filter(n => n.depth === 1).length} branches · about 2 min`, go: 'map' },
+    { id: 'cards', name: 'Flashcards', card: 'Cards', sub: () => `${knownCards()} of ${CH.study.flashcards.length} known`, next: () => `Flashcards · ${CH.study.flashcards.length} cards · about 3 min`, go: 'cards' },
+    { id: 'quiz', name: 'Quiz', card: 'Quiz', sub: () => S.step.quiz ? `${Object.values(S.quiz.first).filter(Boolean).length} of ${CH.study.quiz.length} right first time` : `${CH.study.quiz.length} questions`, next: () => `Quiz · ${CH.study.quiz.length} questions · about 4 min`, go: 'quiz' }
   ];
   const knownCards = () => Object.values(S.cards.res).filter(r => r === 'know').length;
   const nextStep = () => STEPS.find(s => !S.step[s.id]);
   M.nextStep = nextStep;
+  const half = k => !!S[k].queue && S[k].at > 0 && S[k].at < S[k].queue.length;
+  // The practice the student left halfway, the latest one first.
+  const resume = () => [S.last, 'cards', 'quiz'].find(k => k && half(k));
+  const resumeName = { cards: 'Flashcards', quiz: 'Quiz' };
   M.STEPS = STEPS;
 
-  // ---------- 6.1 Home and the chapter card ----------
-  const chapterCard = () => {
-    const n = nextStep();
-    const started = S.ch2 === 'started';
-    const dots = `<div class="path-mini">${STEPS.map(s => `<span class="${S.step[s.id] ? 'done' : started && n && n.id === s.id ? 'now' : ''}">${S.step[s.id] ? '✓ ' : ''}${s.card}</span>`).join('')}</div>`;
-    let action;
-    if (S.ch2 === 'none') action = `<p class="small muted" style="margin:10px 0">161 KB with audio</p>${mainBtn(`${icon('download')} Download`, 'data-act="download"', 'tonal')}`;
-    else if (S.ch2 === 'loading') action = `<div class="bar blue" style="margin:14px 0 8px"><i style="width:${S.ch2Pct}%"></i></div>${mainBtn('Downloading…', 'disabled', 'tonal')}`;
-    else if (S.ch2 === 'ready') action = `<p class="small" style="margin:10px 0;color:var(--ok);font-weight:700">✓ Ready. Works without internet.</p>${mainBtn('Start', 'data-act="startChapter"')}`;
-    else action = `${dots}${mainBtn(n ? `Continue: ${n.name}` : 'Practise again', `data-go="${n ? n.go : 'cards'}"`)}`;
-    return `<article class="card">
-      <div class="row"><div class="grow"><b>Food from sunlight</b>${subtitle(title2())}</div>
-        ${S.ch2 === 'none' || S.ch2 === 'loading' ? '' : more('cardmenu')}</div>
-      ${S.update ? `<p class="tag info" style="margin-top:8px">Your teacher updated this chapter</p><p class="small muted">“I made paragraph 3 simpler.”</p>` : ''}
-      ${action}
-    </article>`;
-  };
-
-  screens.home = () => {
-    const bell = `<button class="iconbtn" data-act="openReply" aria-label="Teacher replies">${icon('bell')}${M.unread() ? `<span class="dotn">${M.unread()}</span>` : ''}</button>`;
-    const head = `<div class="top solo"><div class="brand">${window.BRAND} eLearn <em>AI</em></div>${bell}</div>`;
-    if (S.loading) return head + `<div class="scroll stack" aria-label="Loading"><div class="skel" style="height:66px"></div><div class="skel" style="height:76px"></div><div class="skel" style="height:190px"></div><div class="skel" style="height:190px"></div></div>` + homeNav('home');
-    const cls = `<div class="class-line"><span class="tile-ic">${icon('dna', 28)}</span><div class="grow"><b class="big">Class 10 Biology – A</b><div class="small muted">Priya Menon</div></div></div>`;
-    if (S.noChapters) return head + `<div class="scroll stack">${cls}<div class="empty"><span class="art">${icon('chapter', 44)}</span><p class="big">No chapter yet</p><p class="muted">Your teacher has not shared a chapter. You will see it here.</p>${mainBtn('Check again', 'data-act="checkAgain"')}</div></div>` + homeNav('home');
-    return head + `<div class="scroll stack" data-key="home">
-      ${cls}
-      <button class="practice-line" data-go="review"><span class="tile-ic" style="--t:var(--a3)">${icon('flashcards')}</span><span class="grow"><b>Practise 10 questions</b><br><span class="small muted">about 3 min</span></span>${icon('chevron-right')}</button>
-      ${M.unread() ? `<button class="practice-line" data-act="openReply" style="background:var(--surface)"><span class="tile-ic" style="--t:var(--a5)">${icon('ask')}</span><span class="grow"><b>Your teacher replied</b><br><span class="small muted" ${lang}>${esc(S.threads.find(t => t.unread).q)}</span></span>${icon('chevron-right')}</button>` : ''}
-      <div class="eyebrow">Chapters</div>
-      ${chapterCard()}
-      <article class="card">
-        <div class="row"><div class="grow"><b>How plants make food</b>${subtitle('पौधे भोजन कैसे बनाते हैं')}</div>${more('cardmenu')}</div>
-        <div class="path-mini">${STEPS.map(s => `<span class="done">✓ ${s.card}</span>`).join('')}</div>
-        ${mainBtn('Practise again', 'data-act="otherChapter"', 'line')}
-      </article>
-      <button class="dashed" data-act="importFile">${icon('folder')} Add a chapter from a file</button>
-    </div>` + homeNav('home');
-  };
+  // ---------- 6.1 the chapter card menu (Home itself is in screens-library.js) ----------
+  M.resume = resume;
   sheets.cardmenu = () => ['This chapter', `<div class="list">
     ${item('ladder', 'Chapter language', langName(), 'data-sheet="language"', 3)}
-    ${item('download', S.audio2 ? 'Audio is on this phone' : 'Download audio', S.audio2 ? '161 KB' : '161 KB, then works offline', 'data-act="getAudio"', 5)}
+    ${item('download', S.audio2 ? 'Audio is on this phone' : 'Download audio', S.audio2 ? CH.size : `${CH.size}, then works offline`, 'data-act="getAudio"', 5)}
     ${item('share', 'Share chapter', 'Send it to a friend', 'data-act="share"', 2)}
     ${item('trash', 'Delete from this phone', 'Your progress is kept', 'data-sheet="delete"', 6)}
   </div>`];
@@ -68,46 +40,56 @@
 
   Object.assign(acts, {
     download() {
-      S.ch2 = 'loading'; S.ch2Pct = 8;
+      if (S.offline) { M.toast('No internet. Try again when you are online.'); return; }
+      const id = S.chapter;
+      let pct = 8;
+      M.patch(id, { ch2: 'loading', ch2Pct: pct });
       const t = setInterval(() => {
-        S.ch2Pct += 23;
-        if (S.ch2Pct >= 100) { clearInterval(t); S.ch2 = 'ready'; S.audio2 = true; }
+        pct += 23;
+        M.patch(id, pct >= 100 ? { ch2: 'ready', audio2: true } : { ch2Pct: pct });
+        if (pct >= 100) { clearInterval(t); if (M.route().name === 'learn') M.patch(id, { ch2: 'started' }); }
         M.render();
       }, 320);
+      M.render();
     },
     startChapter() { S.ch2 = 'started'; S.tipsSeen = false; S.tip = 0; M.go('learn'); },
-    checkAgain() { S.noChapters = false; M.toast('1 new chapter'); },
-    otherChapter() { M.toast('This mockup opens one full chapter: Food from sunlight'); },
     importFile() { M.toast('Opens the phone’s file picker'); },
     getAudio() { S.audio2 = true; M.back(); M.toast('Audio is ready for offline listening'); },
     share() { M.back(); M.toast('Opens Android’s share sheet'); },
     deleteChapter() { M.back(); S.ch2 = 'none'; S.audio2 = false; M.audio.stop(); M.toast('Chapter deleted'); },
     openReply() {
-      const t = S.threads.find(x => x.unread) || S.threads.find(x => x.reply);
-      if (t) M.go('thread:' + t.id); else M.go('ask:teacher');
+      M.go('teacher');
     }
   });
 
   // ---------- 6.2 Learn ----------
   screens.learn = () => {
+    if (S.ch2 === 'ready') S.ch2 = 'started';
+    const got = S.ch2 === 'started';
     const n = nextStep();
-    const stopped = S.cards.queue && S.cards.at > 0 && S.cards.at < S.cards.queue.length;
-    const rows = STEPS.map(s => `<button class="step ${S.step[s.id] ? 'done' : n && n.id === s.id ? 'now' : ''}" data-go="${s.go}">
+    const left = resume();
+    const stopped = half('cards');
+    const quizStopped = half('quiz');
+    const rows = STEPS.map(s => `<button class="step ${S.step[s.id] ? 'done' : got && n && n.id === s.id ? 'now' : ''}" data-go="${s.go}" ${got ? '' : 'disabled'}>
         <span class="dot">${icon(S.step[s.id] ? 'check' : { read: 'chapter', map: 'mindmap', cards: 'flashcards', quiz: 'quiz' }[s.id])}</span>
-        <span class="box grow"><b>${s.name}</b><br><span class="small muted">${s.id === 'cards' && stopped ? `You stopped at card ${S.cards.at + 1}. Continue?` : s.sub()}</span></span></button>`).join('');
+        <span class="box grow"><b>${s.name}</b><br><span class="small muted">${s.id === 'cards' && stopped ? `You stopped at card ${S.cards.at + 1}. Continue?` : s.id === 'quiz' && quizStopped ? `You stopped at question ${S.quiz.at + 1}. Continue?` : s.sub()}</span></span></button>`).join('');
     const tile = (ic, t, s, attrs, tone) => `<button class="tile" ${attrs}><span class="tile-ic" style="--t:var(--a${tone})">${icon(ic)}</span><span><b>${t}</b><small>${s}</small></span></button>`;
-    return top('Food from sunlight', { actions: more('learnmenu') }) + `<div class="scroll stack" data-key="learn">
-      <div class="hero"><div class="eyebrow">${n ? 'Next' : 'All steps done'}</div><div class="big">${n ? n.next : 'Well done. Keep it fresh.'}</div>
-        ${mainBtn(n ? (n.id === 'cards' && stopped ? 'Continue' : 'Start') : 'Daily practice', `data-go="${n ? n.go : 'review'}"`)}</div>
+    const getIt = `<div class="eyebrow">Chapter ${M.whereIs(S.chapter).ch.n}</div><div class="big">Get this chapter once, then study without internet</div>${S.ch2 === 'loading' ? `<div class="bar" style="margin-top:14px"><i style="width:${S.ch2Pct}%"></i></div><p class="small" style="margin-top:8px">Downloading…</p>` : mainBtn(`${icon('download')} Download · ${CH.size}`, 'data-act="download"')}`;
+    return top(title2(), { actions: got ? more('learnmenu') : '' }) + `<div class="scroll stack" data-key="learn-${S.chapter}">
+      ${M.chapterCrumbs()}
+      <div class="hero">${!got ? getIt : left
+        ? `<div class="eyebrow">Continue where you stopped</div><div class="big">${resumeName[left]} · ${left === 'cards' ? 'card' : 'question'} ${S[left].at + 1} of ${S[left].queue.length}</div>${mainBtn('Continue', `data-go="${left}"`)}`
+        : `<div class="eyebrow">${n ? 'Next' : 'All steps done'}</div><div class="big">${n ? n.next() : 'Well done. Keep it fresh.'}</div>${mainBtn(n ? 'Start' : 'Daily practice', `data-go="${n ? n.go : 'review'}"`)}`}</div>
       <div><div class="eyebrow">Your path</div>${rows}</div>
-      <div class="eyebrow">More ways to learn</div>
+      ${got ? `<div class="eyebrow">More ways to learn</div>
       <div class="grid2">
         ${tile('listen', 'Listen mode', 'No reading needed', 'data-go="listen"', 5)}
         ${tile('terms', `Words · ${CH.glossary.terms.length}`, `${S.words.length} saved`, 'data-go="words"', 4)}
         ${tile('summary', 'Summary', 'about 1 min', 'data-go="summary"', 1)}
         ${tile('ladder', 'Language', langName(), 'data-sheet="language"', 3)}
+        ${CH.content.pages ? tile('file', 'Textbook pages', `The ${CH.content.pages.length} original pages`, 'data-go="original:1" style="grid-column:1/-1"', 6) : ''}
         ${S.lang === 'en' ? '' : `<button class="tile" data-sheet="english" style="grid-column:1/-1"><span class="tile-ic" style="--t:var(--a2)">${icon('terms')}</span><span><b>English help</b><small>${S.ladder ? `Level ${S.ladder}` : 'Off'}</small></span></button>`}
-      </div>
+      </div>` : ''}
       <div class="list">
         <button class="item" data-act="soon" aria-expanded="${S.soonOpen}"><span class="grow"><b>Coming later (samples)</b><small>Made-up examples, not your lessons</small></span><span>${S.soonOpen ? '▾' : '▸'}</span></button>
         ${S.soonOpen ? item('listen', 'Audio dialogue', 'Sample', 'data-go="sample:dialogue"', 5) + item('mindmap', 'Subject atlas', 'Sample', 'data-go="sample:atlas"', 4) + item('terms', 'Glossary Commons', 'Sample', 'data-go="sample:commons"', 2) : ''}
@@ -124,6 +106,7 @@
   sheets.about = () => ['About this chapter', `<div class="list">
     <div class="item"><span class="grow"><b>Made by your teacher</b><small>Checked by your teacher ✓</small></span></div>
     <div class="item"><span class="grow"><b>Updated today</b><small>Version 1</small></span></div>
+    ${CH.content.paragraphs[0].page ? '<div class="item"><span class="grow"><b>Follows your textbook</b><small>Curiosity, chapter 4, book pages 61–78</small></span></div>' : ''}
     <div class="item"><span class="grow"><b>You may share it</b><small>Teacher-authored licence</small></span></div></div>`];
   Object.assign(acts, {
     soon() { S.soonOpen = !S.soonOpen; M.render(); },
@@ -163,11 +146,20 @@
   };
   const shownLevel = () => S.lang !== 'en' && S.ladder === 3 ? 'source' : S.level;
 
+  const partbar = () => {
+    const n = units();
+    const middle = `<small data-partlabel>${CH.content.pages ? 'Page' : 'Part'} ${S.part + 1} of ${n}</small><div class="bar blue"><i data-partfill style="width:${(S.part + 1) / n * 100}%"></i></div>`;
+    return `<div class="partbar"><button class="btn line" data-act="part" data-arg="-1" ${S.part === 0 ? 'disabled' : ''}>${icon('back', 18)} Previous</button>
+      ${CH.content.pages ? `<button class="grow tc goto" data-sheet="pages" aria-label="Go to a page">${middle}</button>` : `<div class="grow tc">${middle}</div>`}
+      <button class="btn line" data-act="part" data-arg="1">${S.part === n - 1 ? 'Finish' : 'Next'} ${icon('chevron-right', 18)}</button></div>`;
+  };
+  M.partbar = partbar;
+
   screens.read = () => {
     const level = shownLevel();
     const lv = level === 'source' ? 'lang="en"' : String(lang);
     let idx = -1;
-    const body = paras().map((p, pi) => {
+    const part = (p, pi) => {
       const heading = p.kind === 'heading';
       let inner;
       if (S.compare) {
@@ -176,31 +168,45 @@
       } else {
         inner = p.sentences.map(s => { idx++; return `<span class="sent ${S.sel === s.id ? 'sel' : ''} ${S.player.i === idx ? 'playing' : ''}" data-act="sel" data-arg="${s.id}" ${lv}>${sentenceText(s, level)}</span>`; }).join(' ');
       }
-      const eq = p.id === EXTRA_AFTER ? `<div class="eq"><div class="eyebrow">Equation (sample of the design)</div><div class="f">6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂</div><button class="link" data-sheet="steps">Step by step</button></div>` : '';
-      return `<div class="para ${S.focus && S.focusAt === pi ? 'focus' : ''} ${S.flashPara === p.id ? 'flash' : ''}" id="${p.id}" data-pi="${pi}">${heading ? `<h3>${inner}</h3>` : inner}</div>${eq}`;
-    }).join('');
+      const eq = CH.eq && p.id === EXTRA_AFTER ? `<div class="eq"><div class="eyebrow">Equation (sample of the design)</div><div class="f">6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂</div><button class="link" data-sheet="steps">Step by step</button></div>` : '';
+      const block = heading ? `<h3>${inner}</h3>` : p.kind === 'figure' ? `<figure class="fig">${M.picture(p)}<figcaption>${inner}</figcaption></figure>`
+        : p.kind === 'diagram' ? `<figure class="fig">${CH.figures[p.svgName]}<figcaption>${inner}</figcaption></figure>`
+        : p.kind === 'activity' ? `<div class="activity"><div class="eyebrow">Try it yourself</div>${inner}</div>` : inner;
+      return `<div class="para ${S.focus && S.focusAt === pi ? 'focus' : ''} ${S.flashPara === p.id ? 'flash' : ''}" id="${p.id}" data-pi="${pi}">${block}</div>${eq}`;
+    };
+    // Each textbook page: what was made from it, and the way to the page itself.
+    let at = 0;
+    const bookPage = pg => {
+      const parts = CH.shownOn(pg);
+      const mode = CH.modeOf(pg.n);
+      const html = parts.map(p => part(p, at++)).join('');
+      return `<section class="bookpage" id="pg-${pg.n}">
+        <header class="pagehead"><span><small>Book page ${pg.book}</small><b>${pg.title}</b></span><button class="chip" data-go="original:${pg.n}">${icon('file', 18)} Original</button></header>
+        ${mode === 'summary' ? `<p class="short"><span class="tag info">Short version</span> ${pg.note || ''}</p>` : mode === 'skip' ? '<p class="small muted">Your teacher skipped this page. You can still open the original.</p>' : pg.note ? `<p class="short">${pg.note}</p>` : ''}
+        ${html}</section>`;
+    };
+    const body = CH.content.pages ? CH.content.pages.map(bookPage).join('') : paras().map(part).join('');
 
     const playing = S.player.playing;
     const actions = btnIcon('Aa', 'Reading options', 'data-sheet="aa"') + btnIcon(playing ? 'focus' : 'play', playing ? 'Pause' : 'Listen to the chapter', 'data-act="listenAll"') + more('readmenu');
     const chrome = `<div class="chrome">
-      <div class="top">${btnIcon('back', 'Back', 'data-back')}<h1>Food from sunlight <span style="color:var(--ok)" title="Checked by your teacher">✓</span></h1>${actions.replace(icon('focus'), '<span style="font-weight:700;font-size:18px">❚❚</span>')}</div>
-      <div class="levelbar"><div class="row" style="gap:8px"><button class="chip" data-sheet="language" aria-label="Chapter language: ${langName()}">${icon('ladder', 18)} ${langName()} ▾</button><div class="grow">${seg([['standard', 'Standard'], ['simple', 'Simple']], S.level, 'level')}</div></div>
-        <div class="progressline"><div class="bar blue"><i style="width:${S.step.read ? 100 : 60}%"></i></div>${S.step.read ? '5' : '3'} of 5</div></div>
+      <div class="top">${btnIcon('back', 'Back', 'data-back')}<h1>${title2()} <span style="color:var(--ok)" title="Checked by your teacher">✓</span></h1>${actions.replace(icon('focus'), '<span style="font-weight:700;font-size:18px">❚❚</span>')}</div>
+      <div class="levelbar"><div class="row" style="gap:8px"><button class="chip" data-sheet="language" aria-label="Chapter language: ${langName()}">${icon('ladder', 18)} ${langName()} ▾</button><div class="grow">${seg([['standard', 'Standard'], ['simple', 'Simple']], S.level, 'level')}</div></div></div>
     </div>`;
     const sel = S.sel && sentences().find(s => s.id === S.sel);
-    const bar = sel ? `<div class="actionbar"><button data-act="listenSel">${icon('play')}Listen</button><button data-act="askSel">${icon('ask')}Ask</button><button data-sheet="report">${icon('help')}Report</button><button data-sheet="sentmore"><span style="font-size:22px;line-height:1">⋯</span>More</button></div>` : '';
-    const end = `<div class="card tc stack" data-end><div class="big">You finished reading.</div><p class="muted">Remember it better with 8 quick cards.</p>${mainBtn('Start flashcards', 'data-go="cards"')}<button class="link" data-go="learn">Choose something else</button></div>`;
+    const bar = sel ? `<div class="actionbar"><button data-act="listenSel">${icon('play')}Listen</button><button data-act="askSel">${icon('ask')}Ask</button><button data-sheet="report">${icon('help')}Report</button>${CH.content.pages ? `<button data-act="origSel">${icon('file')}Page</button>` : ''}<button data-sheet="sentmore"><span style="font-size:22px;line-height:1">⋯</span>More</button></div>` : '';
+    const end = `<div class="card tc stack" data-end><div class="big">You finished reading.</div><p class="muted">Remember it better with ${CH.study.flashcards.length} quick cards.</p>${mainBtn('Start flashcards', 'data-go="cards"')}<button class="link" data-go="learn">Choose something else</button></div>`;
     const backTo = S.returnTo ? `<div class="mini" style="justify-content:center;border:0;background:none;box-shadow:none;margin:0 0 4px">${mainBtn(`${icon('back')} Back to ${S.returnTo}`, 'data-act="returnBack"', 'tonal')}</div>` : '';
     return chrome + `<div class="scroll read ${S.focus ? 'focusing' : ''}" data-key="read">
       <h2 class="read-title" ${lv}>${level === 'source' ? CH.content.title.source : title2()}</h2>
-      ${body}${end}</div>` + backTo + (bar || mini()) + tabs('read');
+      ${body}${end}</div>` + backTo + (bar || mini() + partbar()) + tabs('read');
   };
   const label = l => ({ source: 'English', standard: 'Standard', simple: 'Simple' }[l]);
 
   // ---------- 6.4 Audio ----------
   const mini = () => {
     if (S.player.i < 0) return '';
-    if (!S.audio2) return `<div class="mini">${mainBtn(`${icon('download')} Download audio (161 KB)`, 'data-act="needAudio"', 'tonal')}</div>`;
+    if (!S.audio2) return `<div class="mini">${mainBtn(`${icon('download')} Download audio (${CH.size})`, 'data-act="needAudio"', 'tonal')}</div>`;
     const s = sentences()[S.player.i];
     return `<div class="mini"><button class="playbtn" data-act="toggle" aria-label="${S.player.playing ? 'Pause' : 'Play'}">${S.player.playing ? '<b>❚❚</b>' : icon('play')}</button>
       <button class="txt" data-go="player" ${lang}>${esc(plain(s.standard))}</button>
@@ -226,7 +232,7 @@
     sel(id) { S.sel = S.sel === id ? null : id; S.flashPara = null; S.focusAt = +document.querySelector(`[data-arg="${id}"]`).closest('.para').dataset.pi; M.render(); },
     level(v) { S.level = v; if (S.ladder === 3) S.ladder = 0; M.render(); },
     setLanguage(code) {
-      const l = window.LANGS.find(x => x.code === code);
+      const l = CH.langs.find(x => x.code === code);
       const isNew = !S.langs.includes(code);
       M.setLang(code);
       M.chosen = code;
@@ -237,7 +243,7 @@
     listenSel() { const i = sentences().findIndex(s => s.id === S.sel); S.sel = null; if (!S.audio2) { S.player.i = i; M.render(); } else M.audio.play(i); },
     needAudio() { S.audio2 = true; M.render(); M.toast('Audio is ready'); },
     askSel() { const s = sentences().find(x => x.id === S.sel); S.quoted = plain(s[S.level === 'source' ? 'standard' : S.level]); S.sel = null; M.go('ask'); },
-    returnBack() { const to = { quiz: 'quiz', 'mind map': 'map', answer: 'ask', cards: 'cards', summary: 'summary' }[S.returnTo]; S.returnTo = null; S.flashPara = null; M.go(to); },
+    returnBack() { const to = { quiz: 'quiz', 'mind map': 'map', answer: 'ask', chat: 'teacher', cards: 'cards', summary: 'summary' }[S.returnTo]; S.returnTo = null; S.flashPara = null; M.go(to); },
     toggle() { M.audio.toggle(); }, next() { M.audio.next(); }, prev() { M.audio.prev(); }, speed() { M.audio.speed(); },
     stop() { M.audio.stop(); M.render(); },
     repeat() { S.player.repeat = !S.player.repeat; M.render(); },
@@ -252,16 +258,22 @@
       <div class="row"><button class="btn tonal grow" data-act="sayWord">${icon('listen')} Listen</button><button class="btn grow" data-act="save" data-arg="${id}">${icon('star')} ${saved ? 'Saved ✓' : 'Save'}</button></div>
       <button class="link" data-act="uses" data-arg="${id}">See every place it is used</button>`];
   };
-  sheets.source = pid => ['From the chapter', `<div class="quote" ${lang}>${paraText(pid)}</div>${mainBtn('Open in the chapter', `data-act="openPara" data-arg="${pid}"`, 'tonal')}`];
+  sheets.source = ref => {
+    const [pid, ch] = ref.split('@');
+    const content = M.DATA[ch || S.chapter].content;
+    const found = (content.all || content.paragraphs).find(x => x.id === pid);
+    return [found.page ? `From book page ${found.page}` : 'From the chapter', `<div class="quote" ${lang}>${M.paraTextOf(ch || S.chapter, pid)}</div>${mainBtn('Open in the chapter', `data-act="openPara" data-arg="${ref}"`, 'tonal')}
+      ${found.page ? mainBtn(`${icon('file')} View original page`, `data-act="seeOriginal" data-arg="${found.pdf}@${ch || S.chapter}"`, 'line') : ''}`];
+  };
   sheets.report = () => ['What is the problem?', `<div class="list">${['This is confusing', 'Wrong word', 'Wrong audio', 'Something else'].map(r => item('', r, '', `data-act="report" data-arg="${r}"`)).join('')}</div>
     <p class="small muted">${S.share ? 'Your teacher sees which sentence, not your name.' : 'Sharing is off. Sending this will share only this one note.'}</p>`];
   sheets.sentmore = () => ['More', `<div class="list">${item('share', 'Share this sentence', 'Text and chapter name', 'data-act="share"', 2)}${item('copy', 'Copy text', '', 'data-act="copy"', 1)}</div>`];
-  sheets.readmenu = () => ['Read', `<div class="list">${item('arrow', 'Go to the start', '', 'data-act="toStart"', 1)}${item('info', 'About this chapter', '', 'data-sheet="about"', 4)}</div>`];
-  sheets.steps = () => ['Step by step', `<ol class="stack" ${lang} style="margin:0;padding-left:22px">${window.EXTRA[S.lang].steps.map(x => `<li>${x}</li>`).join('')}</ol>`];
+  sheets.readmenu = () => ['Read', `<div class="list">${CH.content.pages ? item('file', 'Textbook pages', 'The original pages', 'data-go="original:1"', 6) : ''}${item('arrow', 'Go to the start', '', 'data-act="toStart"', 1)}${item('info', 'About this chapter', '', 'data-sheet="about"', 4)}</div>`];
+  sheets.steps = () => ['Step by step', `<ol class="stack" ${lang} style="margin:0;padding-left:22px">${CH.extra[S.lang].steps.map(x => `<li>${x}</li>`).join('')}</ol>`];
   sheets.aa = () => ['Reading options', `
     <div><div class="eyebrow">Text size</div>${seg([[0, 'A-'], [1, 'A'], [2, 'A+'], [3, 'A++']], S.textSize, 'size')}</div>
     <div><div class="eyebrow">Line spacing</div>${seg([[0, 'Tight'], [1, 'Normal'], [2, 'Wide']], S.spacing, 'spacing')}</div>
-    <div class="quote" ${lang} style="line-height:${[1.55, 1.95, 2.4][S.spacing]}">${window.EXTRA[S.lang].sample}</div>
+    <div class="quote" ${lang} style="line-height:${[1.55, 1.95, 2.4][S.spacing]}">${CH.extra[S.lang].sample}</div>
     <div class="list">
       ${toggle('Focus reading', 'One paragraph bright, the rest dimmed', S.focus, 'focus')}
       ${toggle('Show two versions together', 'Changed words are marked', S.compare, 'compare')}
@@ -271,7 +283,7 @@
       ${toggle('Calm mode', 'No movement', S.calm, 'calm')}
     </div>`];
   sheets.language = () => ['Chapter language', `<p class="small muted">Changes the text, audio, words, cards, quiz, mind map and tutor. Buttons and menus stay as they are. Your progress is kept.</p>
-    <div class="list">${window.LANGS.map(l => l.off
+    <div class="list">${CH.langs.map(l => l.off
     ? `<div class="item" aria-disabled="true" style="opacity:.55"><span class="grow"><b>${l.native}</b><small>${l.name} · not added by your teacher yet</small></span></div>`
     : item('', l.native, `${l.name === l.native ? '' : `${l.name} · `}${S.langs.includes(l.code) ? 'On this phone' : `Download · ${l.size}`}`, `data-act="setLanguage" data-arg="${l.code}" aria-pressed="${S.lang === l.code}"`, 1, S.lang === l.code ? icon('check') : '<span></span>')).join('')}</div>`];
   sheets.english = () => ['English help', `<p class="small muted">Adds more English to the chapter, step by step.</p><div class="list">${[
@@ -281,15 +293,19 @@
     sayWord() { M.toast('Says the word with the phone’s voice'); },
     save(id) { S.words = S.words.includes(id) ? S.words.filter(x => x !== id) : [...S.words, id]; M.render(); },
     uses(id) { const p = term(id).paragraphIds[0]; M.back(); setTimeout(() => acts.openPara(p), 60); },
-    openPara(pid) {
+    openPara(ref) {
+      const [pid, ch] = ref.split('@');
       const from = M.route().name;
-      const name = { quiz: 'quiz', map: 'mind map', ask: 'answer', thread: 'answer', cards: 'cards', summary: 'summary' }[from];
+      if (ch) M.openChapter(ch);
+      const name = { quiz: 'quiz', map: 'mind map', ask: 'answer', teacher: 'chat', cards: 'cards', summary: 'summary' }[from];
       if (name) S.returnTo = name;
       S.flashPara = pid;
       M.go('read', true);
-      setTimeout(() => { const el = document.getElementById(pid); if (el) el.scrollIntoView({ block: 'center' }); }, 30);
+      // If the teacher shortened that part away, go to its page instead.
+      const pdf = (CH.content.all || []).find(x => x.id === pid);
+      setTimeout(() => { const el = document.getElementById(pid) || (pdf && document.getElementById('pg-' + pdf.pdf)); if (el) el.scrollIntoView({ block: 'center' }); }, 30);
     },
-    report() { S.sel = null; M.back(); M.toast(S.share ? 'Sent to your teacher' : 'This one note was sent'); },
+    report(reason) { const s = sentences().find(x => x.id === S.sel); M.addNote(`You told your teacher: “${reason}”`, s && s.pid); S.sel = null; M.back(); M.toast(S.share ? 'Sent to your teacher' : 'This one note was sent'); },
     copy() { S.sel = null; M.back(); M.toast('Text copied'); },
     toStart() { M.back(); setTimeout(() => { const s = document.querySelector('.scroll'); if (s) s.scrollTop = 0; }, 60); },
     size(v) { S.textSize = +v; M.render(); }, spacing(v) { S.spacing = +v; M.render(); },
@@ -299,9 +315,8 @@
   });
 
   // ---------- 6.5 Words ----------
-  const toPractise = ['chlorophyll', 'oxygen'];
   screens.words = () => {
-    const list = CH.glossary.terms.filter(t => (S.wordFilter === 'all' || (S.wordFilter === 'saved' ? S.words : toPractise).includes(t.id))
+    const list = CH.glossary.terms.filter(t => (S.wordFilter === 'all' || (S.wordFilter === 'saved' ? S.words : CH.toPractise).includes(t.id))
       && (!S.wordSearch || (t.en + t.localized).toLowerCase().includes(S.wordSearch.toLowerCase())));
     return top('Words') + `<div class="scroll stack" data-key="words">
       <input class="input" data-input="search" placeholder="Search a word" aria-label="Search a word" value="${esc(S.wordSearch)}">
@@ -318,12 +333,12 @@
 
   // ---------- 6.6 Summary ----------
   screens.summary = () => {
-    const steps = window.EXTRA[S.lang].worked;
+    const steps = CH.extra[S.lang].worked;
     const table = CH.study.comparisonTables[0];
     return top('Chapter in one minute') + `<div class="scroll stack" data-key="summary">
       <div class="card stack"><button class="btn tonal" data-act="listenSummary">${icon('listen')} Listen</button>
-        <p ${lang} style="line-height:1.95">${rich(CH.study.summary.text)}</p>${fromChapter('p002', 'From the chapter: 4 parts')}</div>
-      <div class="card stack"><div class="eyebrow">Worked example (sample of the design)</div>
+        <p ${lang} style="line-height:1.95">${rich(CH.study.summary.text)}</p>${fromChapter(CH.study.summary.paragraphIds[0], `From the chapter: ${CH.study.summary.paragraphIds.length} parts`)}</div>
+      <div class="card stack"><div class="eyebrow">${CH.extra[S.lang].workedTitle || 'Worked example (sample of the design)'}</div>
         ${steps.slice(0, S.example).map((s, i) => `<div class="row" style="align-items:flex-start"><span class="tag info">${i + 1}</span><p ${lang}>${s}</p></div>`).join('')}
         ${S.example < steps.length ? `<button class="btn line" data-act="example">Show next step</button>` : `<button class="link" data-act="exampleReset">Start again</button>`}</div>
       <div class="eyebrow" ${lang}>${table.title}</div>
@@ -352,7 +367,7 @@
     return top('Listen mode') + `<div class="scroll col" data-key="listen">${body}</div><div class="foot">
       <div class="pair2"><button class="btn tonal" data-sheet="voiceask">${icon('voice')} Ask by voice</button><button class="btn tonal" data-act="voiceQuiz">${icon('quiz')} ${S.listenQuiz === null ? 'Quiz by voice' : 'Stop quiz'}</button></div></div>`;
   };
-  const voiceQ = () => CH.qa.items.find(i => i.id === 'what-is-chlorophyll').questions[0];
+  const voiceQ = () => CH.extra[S.lang].voiceQ || CH.qa.items.find(i => i.id === 'what-is-chlorophyll').questions[0];
   sheets.voiceask = () => ['Ask by voice', `<div class="tc stack"><span class="art" style="margin:0 auto">${icon('voice', 44)}</span><p class="big" ${lang}>“${voiceQ()}”</p>
     <p class="small muted">Your voice is turned into text by your phone’s speech service.</p>${mainBtn('Ask this', 'data-act="voiceSend"')}<button class="link" data-go="ask">Type instead</button></div>`];
   Object.assign(acts, {

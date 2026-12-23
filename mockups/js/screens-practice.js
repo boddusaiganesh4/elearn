@@ -2,7 +2,8 @@
 (function () {
   const M = window.M;
   const { CH, S, icon, esc, clean, term, item, toggle, seg, top, more, btnIcon, practiceTop, mainBtn, fromChapter, screens, sheets, acts } = M;
-  const { lang, enName } = M;
+  const { lang, enName, prevBtn } = M;
+  const navRow = (prev, main) => `<div class="navrow">${prev}${main}</div>`;
   const cardBy = id => CH.study.flashcards.find(c => c.id === id);
   const quizBy = id => CH.study.quiz.find(q => q.id === id);
   const frontOf = c => {
@@ -30,14 +31,14 @@
     return practiceTop(K.at, K.queue.length) + `<div class="scroll col" data-key="cards-${K.at}">
       <div class="flip ${K.flipped ? 'on' : ''}" data-act="flip" data-swipe="1" role="button" tabindex="0" aria-label="Turn the card">
         <div class="inner">
-          <div class="face" aria-hidden="${K.flipped}">${frontOf(c)}<p class="small muted">Tap to turn</p></div>
+          <div class="face" aria-hidden="${K.flipped}">${c.page ? `<span class="tag">Book page ${c.page}</span>` : ''}${frontOf(c)}<p class="small muted">Tap to turn</p></div>
           <div class="face back" aria-hidden="${!K.flipped}"><p class="big" ${lang}>${c.back}</p>${fromChapter(c.paragraphIds[0], 'From the chapter')}</div>
         </div>
       </div>
       <div class="row" style="justify-content:space-between;min-height:48px;margin-top:6px">
         <span class="small muted">${K.flipped ? 'Swipe left or right, or use the buttons' : ''}</span>
-        ${K.hist.length ? '<button class="link" data-act="undo">Undo</button>' : ''}</div>
-    </div><div class="foot">${foot}</div>`;
+        </div>
+    </div><div class="foot">${navRow(K.hist.length ? prevBtn('undo', 'Previous card') : '', foot)}</div>`;
   };
   const cardsEnd = () => {
     const K = S.cards;
@@ -62,6 +63,7 @@
       if (r === 'learn' && !K.again[id]) { K.again[id] = 1; K.queue.push(id); K.hist[K.hist.length - 1].added = true; }
       K.at++;
       K.flipped = false;
+      S.last = 'cards';
       if (K.at >= K.queue.length) S.step.cards = true;
       if (navigator.vibrate) navigator.vibrate(15);
       M.render();
@@ -80,7 +82,7 @@
   });
 
   // ---------- 7.3 Quiz ----------
-  const newQuiz = ids => ({ queue: ids || CH.study.quiz.map(q => q.id), at: 0, pick: null, tries: 0, state: 'answer', hint: false, first: ids ? S.quiz.first : {} });
+  const newQuiz = ids => ({ queue: ids || CH.study.quiz.map(q => q.id), at: 0, pick: null, tries: 0, state: 'answer', hint: false, first: ids ? S.quiz.first : {}, picked: {}, view: null, redo: null });
   M.newQuiz = newQuiz;
   const easierThan = q => CH.study.quiz.find(o => o.id !== q.id && o.difficulty === 'easy' && o.paragraphIds.some(p => q.paragraphIds.includes(p)));
 
@@ -97,21 +99,39 @@
   screens.quiz = () => {
     if (!S.quiz.queue) S.quiz = newQuiz();
     const Q = S.quiz;
+    if (Q.view !== null) return earlier();
     if (Q.at >= Q.queue.length) return quizEnd();
+    const prev = Q.at ? prevBtn('prevQ', 'Previous question') : '';
     const q = quizBy(Q.queue[Q.at]);
     const picked = q.options.find(o => o.id === Q.pick);
     const links = `<div class="row wrap">${fromChapter(q.paragraphIds[0])}<button class="link" data-act="askTutor" data-arg="${q.id}">${icon('ask', 18)} Ask tutor</button></div>`;
     let bottom;
-    if (Q.state === 'answer') bottom = `<div class="foot">${mainBtn('Check', `data-act="check" ${Q.pick ? '' : 'disabled'}`)}</div>`;
-    else if (Q.state === 'wrong') bottom = `<div class="result look" role="status"><h3>↻ Not yet. Look again</h3><p ${lang}>${clean(picked.ifChosen || '')}</p>${links}${mainBtn('Try again', 'data-act="retry"')}</div>`;
+    if (Q.state === 'answer') bottom = `<div class="foot">${navRow(prev, mainBtn('Check', `data-act="check" ${Q.pick ? '' : 'disabled'}`))}</div>`;
+    else if (Q.state === 'wrong') bottom = `<div class="result look" role="status"><h3>↻ Not yet. Look again</h3><p ${lang}>${clean(picked.ifChosen || '')}</p>${links}${navRow(prev, mainBtn('Try again', 'data-act="retry"'))}</div>`;
     else {
       const right = Q.state === 'right';
       const easier = !right && easierThan(q);
       bottom = `<div class="result ${right ? 'good' : 'look'}" role="status"><h3>${right ? '✓ Right' : '↻ Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${links}
-        ${mainBtn(Q.at === Q.queue.length - 1 ? 'See how you did' : 'Next question', 'data-act="nextQ"')}${easier ? `<button class="link" data-act="easier" data-arg="${easier.id}">Try an easier one</button>` : ''}</div>`;
+        ${navRow(prev, mainBtn(Q.at === Q.queue.length - 1 ? 'See how you did' : 'Next question', 'data-act="nextQ"'))}${easier ? `<button class="link" data-act="easier" data-arg="${easier.id}">Try an easier one</button>` : ''}</div>`;
     }
-    return practiceTop(Q.at, Q.queue.length) + `<div class="scroll" data-key="quiz-${Q.at}"><p class="q" ${lang}>${q.stem}</p>${options(q, Q, 'pick')}
+    return practiceTop(Q.at, Q.queue.length) + `<div class="scroll" data-key="quiz-${Q.at}">${q.page ? `<span class="tag">Book page ${q.page}</span>` : ''}<p class="q" ${lang}>${q.stem}</p>${options(q, Q, 'pick')}
       ${Q.state === 'answer' ? (Q.hint ? `<div class="hintbox" ${lang}>${clean(q.hint)}</div>` : `<button class="link" data-act="hint">💡 Hint</button>`) : ''}</div>` + bottom;
+  };
+  // A question already answered: shows the right answer, and can be tried again without changing the score.
+  const earlier = () => {
+    const Q = S.quiz;
+    const q = quizBy(Q.queue[Q.view]);
+    const mine = Q.picked[q.id];
+    const trying = Q.redo !== null;
+    const shown = trying ? (Q.redo ? { state: 'reveal', pick: Q.redo } : { state: 'answer', pick: null }) : { state: 'reveal', pick: mine };
+    const right = shown.pick === q.correctOptionId;
+    const back = Q.view === Q.at - 1 ? `Back to question ${Q.at + 1}` : 'Next';
+    return practiceTop(Q.view, Q.queue.length) + `<div class="scroll" data-key="earlier-${Q.view}">
+      <p style="margin:4px 0"><span class="tag info">${trying ? 'Trying it again' : mine ? (Q.first[q.id] ? '✓ You got this right' : '↻ You answered this') : 'Answered earlier'}</span></p>
+      <p class="q" ${lang}>${q.stem}</p>${options(q, shown, 'redoPick')}
+      ${shown.state === 'reveal' ? `<div class="hintbox" ${lang}>${trying ? (right ? '✓ Right. ' : '↻ Not this one. ') : ''}${clean(q.explanation)}</div>
+        <div class="row wrap">${fromChapter(q.paragraphIds[0])}<button class="link" data-act="redo">${trying ? 'Try again' : 'Try it again'}</button></div>` : '<p class="small muted">Pick an answer. Your score does not change.</p>'}
+    </div><div class="foot">${navRow(Q.view ? prevBtn('prevQ', 'Previous question') : '', mainBtn(back, 'data-act="forwardQ"'))}</div>`;
   };
   const quizEnd = () => {
     const Q = S.quiz;
@@ -132,11 +152,17 @@
       const q = quizBy(Q.queue[Q.at]);
       const ok = Q.pick === q.correctOptionId;
       Q.tries++;
+      S.last = 'quiz';
+      if (Q.tries === 1) Q.picked[q.id] = Q.pick;
       if (Q.tries === 1) Q.first[q.id] = ok;
       Q.state = ok ? 'right' : Q.tries >= 2 ? 'reveal' : 'wrong';
       if (navigator.vibrate) navigator.vibrate(ok ? 25 : [20, 60, 20]);
       M.render();
     },
+prevQ() { const Q = S.quiz; Q.view = (Q.view === null ? Q.at : Q.view) - 1; Q.redo = null; M.render(); },
+    forwardQ() { const Q = S.quiz; Q.view = Q.view + 1 >= Q.at ? null : Q.view + 1; Q.redo = null; M.render(); },
+    redo() { S.quiz.redo = ''; M.render(); },
+    redoPick(id) { if (S.quiz.redo !== '') return; S.quiz.redo = id; M.render(); },
     retry() { S.quiz.state = 'answer'; S.quiz.pick = null; M.render(); },
     hint() { S.quiz.hint = true; M.render(); },
     nextQ() { const Q = S.quiz; Q.at++; Q.pick = null; Q.tries = 0; Q.state = 'answer'; Q.hint = false; if (Q.at >= Q.queue.length) S.step.quiz = true; M.render(); },
@@ -147,43 +173,54 @@
   });
 
   // ---------- 7.4 Daily review: same frame, label says which chapter ----------
-  const reviewQueue = [0, 1, 2, 3, 4].flatMap(i => [{ quiz: CH.study.quiz[i] }, { card: CH.study.flashcards[i] }]);
+  const reviewQueue = () => [0, 1, 2, 3, 4].flatMap(i => [{ quiz: CH.study.quiz[i] }, { card: CH.study.flashcards[i] }]);
   screens.review = () => {
     const R = S.review;
-    if (R.at >= reviewQueue.length) return practiceTop(1, 1, 'Done') + `<div class="scroll"><div class="empty"><span class="art">${icon('check', 46)}</span><p class="big">Practice done for today</p><p class="muted">10 questions. 3 will come back tomorrow.</p></div></div>
+    if (R.at >= reviewQueue().length) return practiceTop(1, 1, 'Done') + `<div class="scroll"><div class="empty"><span class="art">${icon('check', 46)}</span><p class="big">Practice done for today</p><p class="muted">10 questions. 3 will come back tomorrow.</p></div></div>
       <div class="foot">${mainBtn('Back to home', 'data-go="home"')}<button class="link" data-act="reviewAgain">Show this practice again</button></div>`;
-    const it = reviewQueue[R.at];
-    const tag = `<p style="margin:4px 0 8px"><span class="tag info">Food from sunlight</span></p>`;
+    const it = reviewQueue()[R.at];
+    const tag = `<p style="margin:4px 0 8px"><span class="tag info">${CH.content.title.target}</span></p>`;
     if (it.card) {
       const c = it.card;
-      return practiceTop(R.at, reviewQueue.length) + `<div class="scroll col" data-key="rv-${R.at}">${tag}
+      return practiceTop(R.at, reviewQueue().length) + `<div class="scroll col" data-key="rv-${R.at}">${tag}
         <div class="flip ${R.flipped ? 'on' : ''}" data-act="rflip" role="button" tabindex="0" aria-label="Turn the card"><div class="inner">
           <div class="face">${frontOf(c)}<p class="small muted">Tap to turn</p></div><div class="face back"><p class="big" ${lang}>${c.back}</p>${fromChapter(c.paragraphIds[0])}</div></div></div></div>
-        <div class="foot">${R.flipped ? `<div class="pair2"><button class="btn learn" data-act="rnext">↻ Still learning</button><button class="btn good" data-act="rnext">✓ I know it</button></div>` : mainBtn('Show answer', 'data-act="rflip"')}</div>`;
+        <div class="foot">${navRow(R.at ? prevBtn('rprev', 'Previous question') : '', R.flipped ? `<div class="pair2"><button class="btn learn" data-act="rnext">↻ Still learning</button><button class="btn good" data-act="rnext">✓ I know it</button></div>` : mainBtn('Show answer', 'data-act="rflip"'))}</div>`;
     }
     const q = it.quiz;
     const ok = R.pick === q.correctOptionId;
-    return practiceTop(R.at, reviewQueue.length) + `<div class="scroll" data-key="rv-${R.at}">${tag}<p class="q" ${lang}>${q.stem}</p>${options(q, R, 'rpick')}</div>` +
-      (R.state === 'answer' ? `<div class="foot">${mainBtn('Check', `data-act="rcheck" ${R.pick ? '' : 'disabled'}`)}</div>`
-        : `<div class="result ${ok ? 'good' : 'look'}"><h3>${ok ? '✓ Right' : '↻ Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}${mainBtn('Next', 'data-act="rnext"')}</div>`);
+    const prev = R.at ? prevBtn('rprev', 'Previous question') : '';
+    return practiceTop(R.at, reviewQueue().length) + `<div class="scroll" data-key="rv-${R.at}">${tag}<p class="q" ${lang}>${q.stem}</p>${options(q, R, 'rpick')}</div>` +
+      (R.state === 'answer' ? `<div class="foot">${navRow(prev, mainBtn('Check', `data-act="rcheck" ${R.pick ? '' : 'disabled'}`))}</div>`
+        : `<div class="result ${ok ? 'good' : 'look'}"><h3>${ok ? '✓ Right' : '↻ Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}${navRow(prev, mainBtn('Next', 'data-act="rnext"'))}</div>`);
+  };
+  // Answers already given are shown again when the student goes back.
+  const reviewGo = at => {
+    const R = S.review;
+    const answers = R.answers || {};
+    if (R.pick) answers[R.at] = R.pick;
+    const it = reviewQueue()[at];
+    const pick = answers[at] || null;
+    S.review = { at, pick, answers, flipped: false, state: !pick || !it.quiz ? 'answer' : pick === it.quiz.correctOptionId ? 'right' : 'reveal' };
+    M.render();
   };
   Object.assign(acts, {
     rflip() { S.review.flipped = !S.review.flipped; const f = document.querySelector('.flip'); if (f) f.classList.toggle('on'); setTimeout(M.render, 240); },
     rpick(id) { if (S.review.state !== 'answer') return; S.review.pick = id; M.render(); },
-    rcheck() { S.review.state = S.review.pick === reviewQueue[S.review.at].quiz.correctOptionId ? 'right' : 'reveal'; M.render(); },
-    rnext() { S.review = { at: S.review.at + 1, pick: null, state: 'answer', flipped: false }; M.render(); },
+    rcheck() { S.review.state = S.review.pick === reviewQueue()[S.review.at].quiz.correctOptionId ? 'right' : 'reveal'; M.render(); },
+    rnext() { reviewGo(S.review.at + 1); },
+    rprev() { reviewGo(S.review.at - 1); },
     reviewAgain() { S.review = { at: 0, pick: null, state: 'answer', flipped: false }; M.render(); }
   });
 
   // ---------- 7.5 Mind map ----------
-  const nodes = CH.mindmap.nodes;
-  const byId = id => nodes.find(n => n.id === id);
-  const kids = id => nodes.filter(n => n.parentId === id);
+  const nodes = () => CH.mindmap.nodes;
+  const byId = id => nodes().find(n => n.id === id);
+  const kids = id => nodes().filter(n => n.parentId === id);
   const tones = { c1: 1, c2: 2, c3: 3, c4: 4 };
   const toneOf = n => n.id === 'root' ? 1 : tones[n.depth === 1 ? n.id : n.parentId] || 1;
-  const weak = ['p003', 'p005'];
   const FILTERS = [['all', 'All'], ['exam', 'Important for exams'], ['weak', 'Topics to practise'], ['terms', 'Key words only']];
-  const passes = n => S.map.filter === 'all' || (S.map.filter === 'exam' ? n.examImportant : S.map.filter === 'terms' ? n.termId : n.paragraphIds.some(p => weak.includes(p)));
+  const passes = n => S.map.filter === 'all' || (S.map.filter === 'exam' ? n.examImportant : S.map.filter === 'terms' ? n.termId : n.paragraphIds.some(p => CH.weak.includes(p)));
   const visible = n => passes(n) || kids(n.id).some(visible);
   const hidden = n => S.map.test && n.depth > 0 && !S.map.shown.includes(n.id);
   const nameOf = n => hidden(n) ? '••••••' : n.label;
@@ -275,14 +312,14 @@
       }
     },
     zoom(d) { S.map.z = Math.max(0.9, Math.min(1.6, S.map.z + 0.15 * +d)); M.render(); },
-    seeAll() { S.map.open = nodes.map(n => n.id); S.map.x = 26; S.map.y = 24; S.map.z = 0.9; S.step.map = true; M.render(); },
+    seeAll() { S.map.open = nodes().map(n => n.id); S.map.x = 26; S.map.y = 24; S.map.z = 0.9; S.step.map = true; M.render(); },
     showTopic(id) { S.map.shown.push(id); M.render(); },
     recall() { M.toast('Saved. It will come back in your practice.'); },
     testMe() { S.map.test = !S.map.test; S.map.shown = []; M.render(); },
     filter(v) { S.map.filter = v; if (M.route().sheet) M.back(); else M.render(); },
-    expandAll() { S.map.open = nodes.map(n => n.id); S.map.view = 'map'; M.back(); },
+    expandAll() { S.map.open = nodes().map(n => n.id); S.map.view = 'map'; M.back(); },
     collapseAll() { S.map.open = ['root']; S.map.x = 26; S.map.y = 40; S.map.view = 'map'; M.back(); },
-    levels(v) { S.map.open = nodes.filter(n => n.depth < +v - 1 || n.depth === 0 && +v > 1).map(n => n.id); if (+v === 1) S.map.open = []; if (+v === 2) S.map.open = ['root']; if (+v === 3) S.map.open = nodes.map(n => n.id); S.map.view = 'map'; S.map.x = 26; M.back(); },
+    levels(v) { S.map.open = +v === 1 ? [] : +v === 2 ? ['root'] : nodes().map(n => n.id); S.map.view = 'map'; S.map.x = 26; M.back(); },
     meanings() { S.map.meanings = !S.map.meanings; S.map.view = 'list'; S.map.branch = null; M.back(); },
     savePicture() { M.back(); M.toast('Picture ready to save or share'); },
     hearTopic(pid) { M.audio.play(M.sentences().findIndex(s => s.pid === pid)); M.toast('Playing this topic'); },

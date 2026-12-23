@@ -3,9 +3,12 @@
   const CH = window.CH;
 
   const fresh = () => ({
+    chapter: 'food', recent: 'food', saved: {},   // the open chapter, the last one studied, and the rest
+    pub: 'new', noClasses: false, notify: false,  // chapter 4: none (not published) | new | seen
+    tc: { modes: {}, screen: null, preset: null, notify: true },   // the teacher's website (teacher.html)
     lang: 'en', langs: ['en'],         // chapter language, and the ones saved on the phone
     ch2: 'started',          // the chapter card on Home: none | loading | ready | started
-    ch2Pct: 0, audio2: true, update: false, noChapters: false, loading: false,
+    ch2Pct: 0, audio2: true, update: false, loading: false,
     offline: false, four: false, share: true, contrast: false, calm: false, textSize: 1, spacing: 1,
     level: 'standard', compare: false, focus: false, focusAt: 1, ladder: 0, sel: null, returnTo: null, flashPara: null,
     step: { read: false, map: false, cards: false, quiz: false },
@@ -16,10 +19,13 @@
     words: ['chlorophyll'], wordFilter: 'all', wordSearch: '',
     map: { view: 'list', branch: null, open: ['root'], filter: 'all', test: false, shown: [], meanings: false, x: 26, y: 40, z: 1 },
     chat: [], askStyle: 'simple', asking: false, quoted: null,
+    last: null,               // the practice used most recently
+    part: 0,                  // the paragraph being read
+    seq: 10, notes: [], draft: '', replyTo: null, attach: null, newFrom: null,   // chat with the teacher
     threads: [
-      { id: 't1', q: 'What does a leaf do at night?', status: 'answered', when: 'today', unread: true, about: 'p005',
+      { id: 't1', ch: 'food', q: 'What does a leaf do at night?', status: 'answered', day: 'Yesterday', at: '17:40', seq: 1, replyDay: 'Today', replyAt: '09:12', rseq: 3, unread: true, about: 'p005',
         reply: 'There is no sunlight at night, so the leaf does not make food. In the next class we will see this with an experiment.' },
-      { id: 't2', q: 'How far is the leaf from the root?', status: 'sent', when: 'yesterday', about: 'p003' }
+      { id: 't2', ch: 'food', q: 'How far is the leaf from the root?', status: 'sent', day: 'Yesterday', at: '18:05', seq: 2 }
     ],
     player: { i: -1, playing: false, speed: 1, repeat: false, follow: true, sleep: 'Off' },
     example: 1, listenQuiz: null
@@ -37,7 +43,8 @@
   const clean = t => t.replace(/अनुच्छेद p\d{3}( और p\d{3})?/g, 'पाठ के इस हिस्से');
 
   const paras = () => CH.content.paragraphs;
-  const para = id => paras().find(p => p.id === id);
+  // A card or question may point at a part the teacher has shortened away, so look through all of them.
+  const para = id => (CH.content.all || paras()).find(p => p.id === id);
   const sentences = () => paras().flatMap(p => p.sentences.map(s => ({ ...s, pid: p.id })));
   const paraText = (id, level = 'standard') => para(id).sentences.map(s => plain(s[level])).join(' ');
   const term = id => CH.glossary.terms.find(t => t.id === id);
@@ -51,10 +58,18 @@
     return { name, arg, screen: screen || 'home', sheet: sn || null, sheetArg: sa };
   };
   const render = () => window.APP && window.APP.render();
+  const trail = [];   // the screen at each history depth
   const go = (to, replace) => {
-    if (replace) history.replaceState({ d: depth }, '', '#' + to);
-    else history.pushState({ d: ++depth }, '', '#' + to);
+    if (replace) history.replaceState({ d: depth, c: S.chapter }, '', '#' + to);
+    else history.pushState({ d: ++depth, c: S.chapter }, '', '#' + to);
+    trail[depth] = to;
+    trail.length = depth + 1;
     render();
+  };
+  const tabGo = to => {
+    const behind = trail.lastIndexOf(to, depth - 1);
+    if (depth > 0 && behind >= 0) history.go(behind - depth);
+    else go(to, true);
   };
   const back = () => {
     if (depth > 0) history.back();
@@ -62,7 +77,13 @@
   };
   // Only one sheet at a time: a second one replaces the first.
   const openSheet = s => go(route().screen + '~' + s, !!route().sheet);
-  window.addEventListener('popstate', () => { depth = (history.state && history.state.d) || 0; render(); });
+  // Back also returns to the chapter that screen belonged to.
+  window.addEventListener('popstate', () => {
+    const st = history.state || {};
+    depth = st.d || 0;
+    if (st.c && window.M.useChapter) window.M.useChapter(st.c);
+    render();
+  });
 
   // ---------- audio: the recorded sentences from the chapter ----------
   const player = new Audio();
@@ -72,7 +93,7 @@
     if (!s) { S.player.playing = false; render(); return; }
     S.player.i = i;
     S.player.playing = true;
-    player.src = `audio/${s.id}.${S.lang === 'en' ? 'en' : 'standard'}.opus`;
+    player.src = `audio/${CH.audioDir}${s.id}.${S.lang === 'en' ? 'en' : 'standard'}.opus`;
     player.playbackRate = S.player.speed;
     player.play().catch(() => { S.player.playing = false; render(); });
     render();
@@ -106,7 +127,7 @@
   };
   // Marks text with the chapter language, for fonts, line height and screen readers.
   const lang = { toString: () => `lang="${S.lang}"` };
-  const langName = () => window.LANGS.find(l => l.code === S.lang).native;
+  const langName = () => CH.langs.find(l => l.code === S.lang).native;
   // The English name of a key word, when the chapter itself is not in English.
   const enName = t => t.localized.toLowerCase() === t.en ? '' : t.en;
 
@@ -129,6 +150,7 @@
   const seg = (options, value, act) => `<div class="seg">${options.map(([v, l]) => `<button aria-pressed="${String(v) === String(value)}" data-act="${act}" data-arg="${v}">${l}</button>`).join('')}</div>`;
   const sheet = (title, body) => `<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="grab"></div><header><h2>${title}</h2>${btnIcon('close', 'Close', 'data-back')}</header><div class="in">${body}</div></div></div>`;
   const fromChapter = (pid, label = 'From the chapter') => `<button class="link" data-sheet="source:${pid}">${icon('chapter', 18)} ${label}</button>`;
+  const prevBtn = (act, label) => `<button class="btn line prev" data-act="${act}" aria-label="${label}">${icon('back', 20)}<small>Previous</small></button>`;
   const mainBtn = (label, attrs, cls = '') => `<button class="btn block ${cls}" ${attrs}>${label}</button>`;
 
   let toastTimer;
@@ -146,7 +168,7 @@
 
   window.M = {
     CH, S, fresh, setLang, lang, langName, enName, esc, icon, rich, plain, clean, paras, para, paraText, sentences, term, audio,
-    route, go, back, openSheet, render, top, tabs, homeNav, practiceTop, item, toggle, seg, sheet, btnIcon, more, fromChapter, mainBtn, toast, unread,
+    route, go, tabGo, back, openSheet, render, top, tabs, homeNav, practiceTop, item, toggle, seg, sheet, btnIcon, more, fromChapter, mainBtn, prevBtn, toast, unread,
     screens: {}, sheets: {}, acts: {}
   };
 })();

@@ -17,11 +17,16 @@ Added the same day, at your request: a **chapter language** choice (section 6.8)
 The features work, but the app shows all of them at once and never tells the student what to do next. Four changes fix most of that:
 
 1. **One clear path per chapter:** Read → Mind map → Flashcards → Quiz. Nothing is locked, and one big button always says what is next.
-2. **One full-screen practice screen** shared by flashcards, quiz and daily review: progress at the top, one task in the middle, one main button at the bottom.
+2. **One practice screen** shared by flashcards, quiz and daily review: progress at the top, one task in the middle, one main button at the bottom.
 3. **A quiet reading page.** The text starts near the top. Actions appear when the student taps a sentence, not under every paragraph.
-4. **A real "My teacher" page.** Each question shows whether it was sent and answered, with the student's question above the teacher's reply.
+4. **"My teacher" is a chat,** like any messaging app. Each message shows whether it was sent, and each reply quotes the question it answers.
 
-One new feature comes with the redesign: the student **chooses the language of the chapter**, starting in English (section 6.8).
+Two new features come with the redesign:
+
+- The student **chooses the language of the chapter**, starting in English (section 6.8).
+- Chapters are found by **class → subject → textbook → chapter** (section 4.3), and the teacher adds a textbook chapter from a PDF and publishes it (section 4.4).
+  Unlike the rest of this plan, this needs server changes.
+- A chapter is explained **page by page**, and every part opens the **original textbook page** (section 4.5).
 
 Suggested order: fix what is broken, then navigation, reading, practice, ask and teacher, mind map, and finally home and progress (section 11).
 
@@ -110,20 +115,22 @@ Today: `Chapter | Ask | Study`. New: **`Learn | Read | Ask`**.
 - **Read** is only the text and the audio.
 - **Ask** has two parts: **Tutor** and **My teacher**.
 
-Practice (flashcards, quiz, review, mind map, listen mode) opens **full screen without the bottom tabs**. Back always returns to the page it was opened from.
+**The `Learn | Read | Ask` bar stays on every screen inside a chapter,** including mind map, flashcards, quiz, words, summary, listen mode and the teacher chat.
+A student can always tap Learn and choose something else; the place in the cards or quiz is saved. Daily review mixes chapters, so it has no chapter bar.
+Back returns to the page the screen was opened from.
 
 ```
 Home ── chapter card ──> Learn (path) ──> Read ───────> end of chapter ──> next step
                            │
-                           ├──> Mind map     (full screen)
-                           ├──> Flashcards   (full screen) ─┐
-                           ├──> Quiz         (full screen) ─┼──> result ──> next step
-                           ├──> Daily review (full screen) ─┘
+                           ├──> Mind map
+                           ├──> Flashcards ─────────────────┐
+                           ├──> Quiz ───────────────────────┼──> result ──> next step
+                           ├──> Daily review ───────────────┘
                            ├──> Words · Summary · Listen mode · English help
                            └──> Ask ──> Tutor | My teacher
 ```
 
-"Continue" on Home goes directly to the next unfinished step.
+"Continue" on Home goes directly to the next unfinished step. **Tapping the chapter card itself opens Learn**, with every choice.
 
 ### 4.2 Where every current feature goes
 
@@ -164,6 +171,108 @@ Home ── chapter card ──> Learn (path) ──> Read ───────
 | Audio download, share chapter, delete chapter | Chapter card > ⋮ |
 | Import a chapter file | Home > "Add a chapter from a file" at the bottom |
 | Audio dialogue, Subject atlas, Glossary Commons | One closed row at the bottom of Learn: "Coming later (samples)" |
+
+### 4.3 Classes, subjects, textbooks and chapters (new)
+
+Today a class is one subject, and Home has a dropdown to switch between classes. A school student has one class with many subjects, so the path becomes:
+
+```
+Home ──> Class 6 – A ──> Science ──> Curiosity (textbook) ──> 4 Exploring Magnets ──> Learn
+  │       (subjects)     (textbooks)   (chapters)
+  └── "Continue learning" card ────────────────────────────────────────────────────> Learn
+```
+
+| Screen | Shows |
+|---|---|
+| **Home** | A "New from your teacher" card when a chapter is published, **Continue learning** (the last chapter), **My classes**, then today's practice and teacher replies |
+| **Class** | The class teacher, and one tile per subject: icon, colour, teacher, chapters ready, a "New" mark |
+| **Subject** | The subject teacher with a **Message** button, and the textbooks, each with a cover and progress |
+| **Textbook** | Every chapter of the book in order with its number. Each row says one thing: done, on this phone, **New**, tap to download, or not added by your teacher yet |
+
+Rules:
+
+- **One tap back to study.** Home's Continue card goes straight to the chapter. The class path is for browsing, not the daily route.
+- **The path is always shown and every part is tappable:** "Class 6 – A › Science › Chapter 4" above the chapter.
+- **Chapters not yet published stay in the list,** greyed with a lock, so the student sees the whole book and where they are in it.
+- **A "New" mark follows the path** from Home to class, subject, textbook and chapter, until the chapter is opened.
+- Home, Progress and Settings stay at the bottom on the class, subject and textbook screens.
+- Each chapter keeps its own progress, language, saved words and chat with the tutor.
+- "Join a class with a code" is on Home. The downloaded chapter shows the printed **book page** beside the text, so a student can follow in the paper book.
+
+### 4.4 The teacher adds and publishes a chapter (new)
+
+**The teacher's website is not redesigned.** It keeps its sidebar, dashboard, class list, chapter board, the seven steps of a chapter
+(Sources → Draft → Review → Approve → Build → Preview → Publish), its three panels and Class insights. The plan only adds to these screens.
+`mockups/teacher.html` uses the website's own stylesheets and marks each addition **New**.
+
+| Screen today | What is added |
+|---|---|
+| Create a class | **Section** (A, B) and **Textbook** |
+| Class: chapter board | A **Board \| Textbook** switch. Textbook lists every chapter of the book: Not added, its stage, or Published with "21 of 32 students have it" |
+| Add chapter | **Chapter of the textbook**, which fills in the title and id. For restricted material, a note that students will see the textbook pages |
+| Sources step and making | A stage that explains each page; each page is marked Explain or Short as it is done |
+| Review & Editor | A first tab, **Pages** (section 4.5), with the book page beside what students get. The outline is grouped by page |
+| Chapter Text, Glossary, Quiz, Flashcards, Preview as Student | The book page number on each item, and **Original** to open it in the existing file viewer |
+| AI Flag Review | Page checks appear here, and block **Approve** like any other flag |
+| Publish | **Also publish to** another class, a **tell students** tick, and how many students have the chapter |
+| Class insights: What did they ask | A **List \| Chat** switch (section 8.3) and the textbook page of each question |
+
+1. **Add:** pick the chapter of the textbook, upload its PDF, **Generate draft**.
+2. **Check:** page by page on the Pages tab, then the other tabs as today. Anything the system is unsure of is a flag, and must be resolved before **Approve**.
+3. **Publish:** approve, build, say what changed, choose the classes, publish. The button says how many students will get it.
+4. **The student** sees the "New from your teacher" card, downloads once, and studies offline.
+
+**How "Class 6 – A" gets its subjects.** The teacher's website keeps one class per subject ("Class 6 – A Science"), as today. Classes with the same
+school, grade and section are shown to the student as one class with several subjects (section 4.3). That is why **Section** is added.
+
+**Two things in the mockup need server work that does not exist yet:** the count of students who have the chapter (phones report no download event today),
+and a notification for a new chapter (there is no push messaging).
+
+**Textbook rights.** NCERT books are marked "not to be republished". Before this is used with real students, decide what a teacher may upload and what students may
+receive, and keep textbook files out of the public repository. The mockup's text for chapter 4 is its own wording. Its page pictures and cut-out figures
+are real pages of the book: they are made on this computer by `mockups/render-book.py` and are not in the repository.
+
+### 4.5 Page by page: what the student reads, and the original page (new)
+
+The teacher uploads the **whole chapter as one PDF** (18 pages for "Exploring Magnets"). The system goes through **every page** and writes what the
+student needs in order to understand it. It does not copy the page.
+
+**What each page becomes**
+
+| The teacher sees it as | The student gets | Used for |
+|---|---|---|
+| **Explain** | Simple explanations, the page's pictures with a few words on what each one shows, and the steps of an activity | Teaching pages |
+| **Short** | A few sentences with the main point | Stories, riddles, exercises, projects |
+| **Skip** | A one-line note that nothing here needs studying | Covers, blank or note-taking pages |
+
+The system suggests one of the three for each page and **the teacher can change it** before publishing. In the mockup 13 pages are explained and
+5 are short; the teacher can switch any of them.
+
+**In the app**
+
+- **Read** is grouped by textbook page. Each group shows its page number and an **Original** button. The top bar says "Page 3 of 18" and opens a grid of all pages.
+- **Original pages:** the whole chapter opens inside the app **at exactly that page**, with zoom, Previous and Next, a grid of all pages, and
+  **Explain this page**, which goes back to the same place in Read. Back returns to where the student was.
+- The same way in from a tapped sentence, a tapped picture, the source of a tutor answer, a tile on Learn and Read > ⋮.
+- Skipped and shortened pages can **always be opened** in the original, so nothing is hidden from the student.
+- **Flashcards and quiz cover the whole chapter,** not one page. Each card and question says which book page it comes from. Skipped pages add none.
+- The pages are part of the chapter download, so they open offline.
+
+**What the system does today, and what is needed**
+
+| Today | Needed |
+|---|---|
+| Keeps the textbook's sentences and translates them (Standard and Simple) | A step that writes explanations for each page, explains its pictures, and suggests Explain, Short or Skip |
+| At most **12 flashcards and 8 quiz questions** per chapter | A number that grows with the chapter and draws from every page (the mockup has 21 and 16) |
+| Knows each paragraph's page while making the chapter, then drops it | Keep the page number in the chapter, with each page's title and choice (a change to the chapter contract) |
+| Cuts out pictures and describes them | Check the cut-outs on real textbooks; the mockup's were cut by hand |
+| Draws page pictures for the teacher's preview | Put those page pictures in the chapter download |
+
+**Page pictures rather than the PDF file.** For this chapter the pictures are 3.2 MB and the PDF is 7.5 MB. Pictures look the same as the pages,
+open at any page at once, and need no PDF reader added to the app. The student cannot select or search the text in them; the explanations in Read can be.
+
+**Accuracy.** Explanations written by AI can be wrong in ways a translation is not. The teacher checks them page by page beside the original,
+and the student can always compare. No AI wrote the mockup's explanations; they were prepared by hand.
 
 ---
 
@@ -215,6 +324,8 @@ Translated versions of these need a review by a native reader before release.
 
 ### 6.1 Downloaded chapter card (Home)
 
+On Home this is the **Continue learning** card (section 4.3), with the subject and chapter number above the title. Other chapters are listed in their textbook.
+
 ```
 ┌──────────────────────────────────────┐
 │ 02  Food from sunlight            ⋮  │   ⋮ = language, download audio, share, delete
@@ -225,6 +336,7 @@ Translated versions of these need a review by a native reader before release.
 ```
 
 - The card has one button. Today it can have three.
+- **Tapping anywhere else on the card opens Learn.** A small "See everything in this chapter ›" line says so.
 - Right after download, the button becomes **"Start"** without moving the page. A short line confirms: "Ready. Works without internet."
 - An update shows as "Your teacher updated this chapter", with what changed when the teacher wrote a note.
 
@@ -252,6 +364,7 @@ MORE WAYS TO LEARN
 
 - **Any step can be opened at any time.** The arrow is a suggestion, not a lock.
 - A step is done when: Read = all parts seen; Map = opened, with at least two branches looked at; Cards = every card tried once; Quiz = finished once.
+- **Going back to what you were doing:** if cards or a quiz were left halfway, the top card says "Continue where you stopped: Flashcards · card 3 of 8" instead of "Next", and Home's button does the same. The step's row in the path also goes back to that card.
 - First visit only: three short tips, with Skip. After that, "How this works" is in ⋮.
 
 ### 6.3 Read
@@ -259,7 +372,6 @@ MORE WAYS TO LEARN
 ```
 ←  Food from sunlight  ✓      Aa  ▶  ⋮
 [ English ▾ ]  [  Standard  | Simple  ]
-━━━━━━━━━━━━━━━────────────  3 of 5
 How plants make food
 
 Plants make their own food using
@@ -269,6 +381,7 @@ sunlight, water and carbon dioxide.
 ┌──────────────────────────────────────┐
 │ ▶ Listen   💬 Ask   ⚑ Report   ⋯    │   appears after tapping a sentence
 └──────────────────────────────────────┘
+[ ‹ Previous ]   Part 2 of 5   [ Next › ]    shown at other times
 ```
 
 - **Goal:** the first line of the chapter starts in the top quarter of the screen.
@@ -277,6 +390,7 @@ sunlight, water and carbon dioxide.
 - Changing the level keeps the same sentence in view.
 - **Aa panel:** text size, spacing, contrast, focus reading (one paragraph bright, the rest dimmed), English help, two versions together.
 - **Show two versions together** stacks the pair sentence by sentence and marks the words that changed.
+- **Previous and Next paragraph:** a slim bar above the tabs, `‹ Previous · Part 2 of 5 · Next ›`, jumps between paragraphs and marks where the student is. Scrolling works as before and keeps the count right.
 - **End of chapter:** "You finished reading. Remember it better with 8 quick cards." `[Start flashcards]` and "Choose something else".
 - Arriving from a quiz, map or answer shows a **"Back to quiz"** button until it is used or closed.
 
@@ -355,6 +469,8 @@ Flashcards, quiz and daily review use the same frame, so a student learns it onc
 [             main button              ]
 ```
 
+- **Previous** sits beside the main button from the second item on. In the quiz it opens the earlier question with its answer, which can be tried again without changing the score.
+  On flashcards it returns to the last card so the choice can be changed. It replaces Undo.
 - ✕ or Back leaves at once and the place is saved: "You stopped at card 3. Continue?" No guilt message.
 - "From the chapter" opens the paragraph in a panel **on top of** the task, so the place is never lost.
 - The end screen always has the same three parts: how it went, what to practise, and the next step.
@@ -376,7 +492,7 @@ Flashcards, quiz and daily review use the same frame, so a student learns it onc
 - Tap anywhere on the card, or the button, to turn it. The card fills most of the screen.
 - **Two choices:** "Still learning" (saved as *Again*) and "I know it" (saved as *Good*). Swiping left or right does the same. The review timing keeps working.
 - Students who want Hard and Easy switch on "Show four choices" in Settings.
-- **Undo** for the last card, because a mis-tap is easy.
+- **Previous** returns to the last card, because a mis-tap is easy.
 - "Still learning" cards come back at the end of the same session.
 - End: "You know 6 of 8. These 2 need another look", with the two cards listed and `[Practise these 2]`. Below: "They will come back in your daily practice tomorrow."
 
@@ -455,41 +571,51 @@ Food from sunlight                              ┌─────────�
 - The conversation is still there after leaving, also offline. "Clear chat" is in ⋮.
 - While waiting: "Looking in your chapter…" with a moving placeholder and Stop. Offline: "No internet. Here are the closest parts", and `[Ask when I am online]`.
 
-### 8.2 Ask > My teacher
+### 8.2 Ask > My teacher: a chat
+
+My teacher opens **full screen and looks like any messaging app**, because students already know how to use one.
 
 ```
-MY QUESTIONS                       [ + Ask my teacher ]
-┌──────────────────────────────────────┐
-│ What does a leaf do at night?        │
-│ ● Answered · today                   │
-├──────────────────────────────────────┤
-│ How far is the leaf from the root?   │
-│ ✓ Sent · yesterday                   │
-├──────────────────────────────────────┤
-│ Where does the oxygen go?            │
-│ ◷ Will be sent when you are online   │
-└──────────────────────────────────────┘
+←  (PM)  Priya Menon                         ⋮
+         Your teacher · Biology 10 – A
+      🔒 Your teacher sees your messages and
+         the chapter, not your name.
+                 Yesterday
+                    ┌─ Paragraph 5 ──────────────┐
+                    │ What does a leaf do at     │
+                    │ night?          17:40  ✓   │
+                    └────────────────────────────┘
+                   Today · New reply
+┌─ You: What does a leaf do at… ─┐
+│ There is no sunlight at night, │
+│ so the leaf does not make      │
+│ food.                  09:12   │
+└────────────────────────────────┘
+[ 👍 That helped ]  [ I still have a doubt ]
 
-Open a question:
-   You        What does a leaf do at night?
-              About: paragraph 4 ›
-   Priya Menon   (the teacher's reply)
-   Did this help?   [ Yes ]   [ I still have a doubt ]
+[ ＋ ]  [ Message                      ]  [ 🎤 ]
 ```
 
-- **Always available.** Today a question can be sent only when the tutor's answer offers it. Add a direct "Ask my teacher" button. The clear consent step stays.
-- **Honest status:** Waiting to send, Sent, Answered. "Sent" appears only when the server has accepted it. No "seen" label until the server can really report it.
-- The bell and the Home tile open **that exact question**.
-- "I still have a doubt" starts a new question that quotes the old one, so it works with today's server.
-- "Report" on a sentence appears here too: "You told your teacher this sentence is confusing."
+- Student's messages on the right, teacher's on the left, day labels, times, and a "New reply" marker.
+- **Status under each message:** ◷ waiting (offline), ✓ sent. ✓ appears only when the server has accepted it. No "typing", "online" or "seen" unless the server can really report it.
+- **Reply to a message:** swipe it right, or tap it and choose Reply. The reply shows the quoted message.
+- **＋** attaches a paragraph of the chapter. The teacher sees it with the question.
+- **🎤** turns speech into text that can be checked before sending. It does not send a voice recording.
+- "That helped" adds 👍 and sends no new question. "I still have a doubt" replies to that message.
+- The privacy line stays at the top of the chat. Sending from a tutor answer still asks first.
+- "Report" on a sentence appears in the chat too: "You told your teacher: this is confusing."
+- The bell and the Home tile open the chat at the new reply.
+
+**With today's server** each student message is one question with one reply, so this chat needs no server change. A teacher **writing first**, sending a second reply, or sharing pictures or voice would need one. It is not an instant chat: replies arrive when the teacher answers.
 
 ### 8.3 What the teacher sees
 
-The Class insights page already lists questions, drafts a reply and can add the answer to the chapter. Small additions:
+The Class insights page already lists questions, drafts a reply and can add the answer to the chapter. Keep that list, and add a **List | Chat** switch. Chat shows:
 
-- Show the paragraph the question is about beside the reply box.
-- After replying, offer **"Also add this to the chapter for everyone"** (this exists; make it the visible next step).
-- Keep questions without a name, as today, and say so on both sides.
+- A list of questions, newest first, marked New or Replied, each "Student · no name".
+- Opening one shows the question with its paragraph, a reply box at the bottom and "Draft with AI".
+- After replying, offer **"Add this answer to the chapter for everyone"** (this exists; make it the visible next step).
+- Questions stay without a name, as today, and both sides say so.
 
 ### 8.4 Students and other students
 
@@ -537,6 +663,20 @@ This week
 - Conversation: per chapter, including answers that came from the chapter itself.
 - The chapter language, and which languages are downloaded.
 
+**For classes, textbooks and publishing** (sections 4.3 and 4.4). These need the server, unlike most of this plan:
+
+| Part | Change |
+|---|---|
+| Data | Each class stays **one subject with its teacher**, as today, and gains a **section** and one or more **textbooks** with numbered **chapters**. Classes with the same school, grade and section are grouped for students. There are no section or textbook fields today |
+| Moving existing data | Current classes keep their chapters and progress. Until a section is filled in, each shows to students as its own class |
+| Class index sent to phones | Include subjects, textbooks and chapter numbers, so the screens work offline |
+| Learner app | Class, Subject and Textbook screens; the class dropdown goes; a "New" mark until opened |
+| Teacher website | The additions in section 4.4, on the screens it has today |
+| Chapter contents (section 4.5) | Page number on each paragraph and picture; a list of pages with title and Explain, Short or Skip; page pictures in the download |
+| Chapter making (section 4.5) | Page-by-page explanations and picture explanations; more cards and questions, from every page |
+| Learner app (section 4.5) | Read grouped by page, the original-page viewer, page grid |
+| Notifications | A push message for a new chapter is not built today; the "New" card works without it |
+
 **Addresses:** keep every current link working. `/study` opens Learn. Panels add a history step so Back closes them.
 
 **Android parts needed:** save and share files, text-to-speech, speech input with permission, vibration, system bar style. Choose maintained plugins and test each on the phone.
@@ -560,9 +700,12 @@ Each phase leaves a working app that can be tried on your phone.
 | **6. Mind map, words, summary, Listen mode** | Sections 6.5 to 6.7 and 7.5 | Medium | No text under 13 in the map; every map feature is still there |
 | **7. Home, progress, finish** | Card, progress page, empty and offline states, light mode, Hindi text | Medium | All checks in section 12 pass |
 | **8. Chapter languages** | Section 6.8: contracts, pipeline, teacher review, download, switch | Large | A teacher publishes English and Hindi; a student switches offline and keeps their progress |
+| **9. Classes, textbooks, publishing** | Sections 4.3 and 4.4: data model, class index, three student screens, teacher flow | Large | A teacher publishes a textbook chapter to a class; a student finds it under its subject and textbook and studies it offline |
+| **10. Page by page, original pages** | Section 4.5: contract, chapter making, teacher page review, Read by page, page viewer | Large | Every page of an uploaded chapter is explained, shortened or skipped; offline, a student opens the original page from any part of it |
 
 Phases 2 and 4 change the student's experience the most. Phase 8 also changes the server and the teacher website. To have English chapters sooner, move it up:
-from phase 2 on, the screens should read the language from one place.
+from phase 2 on, the screens should read the language from one place. Phase 9 also changes the server; decide early whether it comes before phase 2, because Home depends on it.
+Phase 10 changes how a chapter is made, so try it on one real chapter first and have a teacher judge the explanations before building the screens.
 
 ---
 
@@ -575,6 +718,7 @@ from phase 2 on, the screens should read the language from one place.
 3. Do the quiz and practise what you got wrong.
 4. Find the topic "oxygen" in the mind map.
 5. Send a question to your teacher and find the reply.
+6. Open the textbook page that the explanation of a picture came from.
 
 Goal: at least four of five finish each task alone. The same test on today's app first gives a fair comparison.
 
@@ -596,6 +740,9 @@ Goal: at least four of five finish each task alone. The same test on today's app
 |---|---|
 | Tab names `Learn / Read / Ask`? | Yes |
 | English as the default chapter language? | Yes, as you asked |
+| Show unpublished chapters, locked, in the textbook list? | Yes, so the student sees the whole book |
+| May teachers upload textbook pages such as NCERT's, and may students see the original pages in the app? | **Decide before real use** (sections 4.4 and 4.5) |
+| Should the system skip unneeded pages on its own? | No: it suggests, the teacher decides, and the original page stays open to the student |
 | Offer a language only after the teacher has checked it? | Yes |
 | Two flashcard choices, with four in Settings? | Yes |
 | Mind map opens as a list on phones? | Yes, and it remembers the last choice |
@@ -624,6 +771,11 @@ Goal: at least four of five finish each task alone. The same test on today's app
 - [W3C: dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements)
 
 **Search results only** (the page was blocked or not opened)
+- [DIKSHA mobile app features](https://diksha.gov.in/help/getting-started/diksha-mobile-app/app-feature.html) and [release notes](https://diksha.gov.in/help/release-notes/pdf/DIKSHA-Release-Notes-V-5.2.0.pdf)
+- [Google Classroom: redesigned home page](https://workspaceupdates.googleblog.com/2026/07/redesigned-google-classroom-homepage-with-tailored-views-based-on-users-role.html)
+- [Nielsen Norman Group: breadcrumbs](https://www.nngroup.com/articles/breadcrumbs/) and [Baymard: hierarchy on mobile](https://baymard.com/blog/implementing-mobile-hierarchy-breadcrumbs)
+- [Khan Academy: course progress at a glance](https://support.khanacademy.org/hc/en-us/articles/48487691680653-Update-See-your-course-progress-at-a-glance-in-Khan-Academy-Reimagined)
+- [Google: designing engaging apps for children](https://developers.google.com/building-for-kids/designing-engaging-apps)
 - [Quizlet flashcards](https://quizlet.com/features/flashcards)
 - [Independent teardown of Brilliant's lessons](https://github.com/zhipengzhu1-dotcom/10-18-2026-Organic-Chemistry/issues/8)
 - [MindNode outline mode](https://www.macstories.net/reviews/mindnode-for-ipad-and-iphone-adds-editable-outline-mode/) and [XMind on a phone](https://theappgroove.com/posts/mind-mapping-on-a-phone-screen-why-xmind-s-mobile-mode-is-better-than/)
