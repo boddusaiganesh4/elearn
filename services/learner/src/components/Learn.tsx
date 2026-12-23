@@ -1,5 +1,7 @@
 import { Icon } from "./Icon";
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { LanguagePicker } from "./LanguagePicker";
+import { languageName } from "../lib/chapterLanguage";
 import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
 import { db } from "../db/db";
@@ -42,7 +44,7 @@ const VIEWS: Record<PanelTool, { title: string; node: ReactNode }> = {
   commons: { title: "tile.commons", node: <Commons /> },
 };
 
-const ICON: Record<string, string> = { map: "mindmap", cards: "flashcards", glossary: "terms", pages: "chapter" };
+const ICON: Record<string, string> = { language: "globe", map: "mindmap", cards: "flashcards", glossary: "terms", pages: "chapter" };
 
 function Tile({ id, title, desc, onOpen, refs }: { id: string; title: string; desc: string; onOpen: () => void; refs: React.MutableRefObject<Record<string, HTMLButtonElement | null>> }) {
   return (
@@ -56,7 +58,8 @@ function Tile({ id, title, desc, onOpen, refs }: { id: string; title: string; de
 
 /** A chapter's start page: what to do next, the four steps, and every other way to learn. */
 export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => void }) {
-  const { data, level, tool, openTool, closeTool } = useChapter();
+  const { data, level, tool, openTool, closeTool, setLanguage } = useChapter();
+  const [picking, setPicking] = useState(false);
   const app = useApp();
   const audio = useAudio();
   const view: PanelTool | null = tool && tool !== "map" && tool !== "teacher" && tool !== "pages" ? tool : null;
@@ -132,10 +135,11 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
         <h3 id="more-h" className="learn-h">{t("learn.more")}</h3>
         <div className="tiles">
           {data.content.pages && <Tile id="pages" refs={refs} title={t("tile.pages")} desc={t("tile.pages.desc", { n: data.content.pages.length })} onOpen={open("pages")} />}
-          <Tile id="listen" refs={refs} title={t("tile.listen")} desc={t(data.pack.audioReady ? "tile.listen.pack" : "tile.listen.voice")} onOpen={() => audio.play(buildQueue(data, level), 0)} />
+          <Tile id="listen" refs={refs} title={t("tile.listen")} desc={t(data.pack.audioReady && data.audio ? "tile.listen.pack" : "tile.listen.voice")} onOpen={() => audio.play(buildQueue(data, level), 0)} />
           <Tile id="voice" refs={refs} title={t("tile.voice")} desc={t("tile.voice.desc")} onOpen={open("voice")} />
           <Tile id="glossary" refs={refs} title={t("tile.terms")} desc={`${t("tile.items", { n: data.glossary.terms.length })} · ${t("saved.words", { n: saved.length })}`} onOpen={open("glossary")} />
           <Tile id="summary" refs={refs} title={t("tile.summary")} desc={t("tile.summary.desc")} onOpen={open("summary")} />
+          {data.classLanguage !== "en" && <Tile id="language" refs={refs} title={t("language.title")} desc={languageName(data.content.targetLanguage)} onOpen={() => setPicking(true)} />}
           {data.content.targetLanguage !== "en" && <Tile id="ladder" refs={refs} title={t("tile.ladder")} desc={t("ladder.l", { n: app.profile.prefs.ladder })} onOpen={open("ladder")} />}
         </div>
       </section>
@@ -164,6 +168,9 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
         <button type="button" className="link-btn" onClick={onTips}>{t("chapter.how")}</button>
         <button type="button" className="link-btn" onClick={onAbout}>{t("chapter.about")}</button>
       </p>
+      {picking && (
+        <LanguagePicker current={data.language} classLanguage={data.classLanguage} english={data.hasEnglish} onPick={setLanguage} onClose={() => setPicking(false)} />
+      )}
     </div>
   );
 }

@@ -20,7 +20,8 @@ export function withEnglish(draft: Draft): { view: Draft; available: boolean; hi
   };
   const view: Draft = {
     ...draft,
-    content: { ...draft.content, targetLanguage: "en" },
+    content: { ...draft.content, targetLanguage: "en", ...(draft.content.pages
+      ? { pages: draft.content.pages.map((p) => ({ ...p, title: en.pages?.find((x) => x.n === p.n)?.title ?? "" })) } : {}) },
     glossary: { ...draft.glossary, terms: draft.glossary.terms.map((g) => {
       const e = en.glossary?.find((x) => x.id === g.id);
       if (!e && g.definition) hidden++;
@@ -38,6 +39,11 @@ export function withEnglish(draft: Draft): { view: Draft; available: boolean; hi
       comparisonTables: pick(draft.study.comparisonTables ?? [], en.comparisonTables, (s, e) => ({ ...s, title: e.title, columns: e.columns, rows: e.rows })),
     },
     qa: { ...draft.qa, items: pick(draft.qa.items, en.qa, (s, e) => ({ ...s, questions: e.questions, answer: e.answer })) },
+    // Titles and names fall back to nothing rather than to the class language.
+    mindmap: { ...draft.mindmap, nodes: draft.mindmap.nodes.map((n) => {
+      const e = en.mindmap?.find((x) => x.id === n.id);
+      return { ...n, label: e?.label ?? "", definition: e?.definition, example: e?.example };
+    }) },
   };
   if (!en.summary) hidden++;
   return { view, available: true, hidden };

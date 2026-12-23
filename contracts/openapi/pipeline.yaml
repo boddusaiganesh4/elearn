@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.7.0
+  version: 1.8.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.
@@ -284,6 +284,39 @@ paths:
                 properties:
                   draft: { $ref: '../schemas/draft.schema.json' }
         '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/{draftId}/english:
+    parameters:
+      - { name: draftId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: makeEnglish
+      summary: Make the English that is missing or out of date in a draft. Synchronous; nothing is stored.
+      description: >-
+        The caller sends the draft as it is now. The answer is the same draft with draft.english filled for every item
+        that had none or was listed in english.stale; those are removed from stale. Other English is left as it is, and
+        class-language text is never changed. Items the model could not do stay missing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft]
+              properties:
+                draft: { $ref: '../schemas/draft.schema.json' }
+      responses:
+        '200':
+          description: The draft with its English brought up to date
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft, made]
+                properties:
+                  draft: { $ref: '../schemas/draft.schema.json' }
+                  made: { type: array, items: { type: string }, description: The items that got English, as kind:id. }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }

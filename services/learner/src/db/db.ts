@@ -24,6 +24,8 @@ export interface Prefs {
   fourChoices?: boolean;
   /** A short vibration on answers; on unless switched off. */
   haptics?: boolean;
+  /** The language chapters open in, where the teacher added English. English when not set. */
+  chapterLanguage?: "en" | "class";
 }
 export interface Profile {
   id: 1;
@@ -109,6 +111,8 @@ export interface ProgressRow {
   lastPractice?: "cards" | "quiz";
   /** Mind-map branches looked at. Present (even empty) once the map has been opened. */
   mapSeen?: string[];
+  /** The language chosen for this chapter; the setting's default applies until then. */
+  language?: "en" | "class";
 }
 /** A question the learner sent to the teacher, kept so the chat can show it with its reply. */
 export interface QuestionRow {

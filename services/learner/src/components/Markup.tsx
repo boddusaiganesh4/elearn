@@ -29,8 +29,9 @@ export function Markup({ text, lang, ladder = 0, seen }: MarkupProps) {
     const first = !seen?.has(termId);
     if (first) seen?.add(termId);
     const english = term?.en ?? "";
-    const showEn = !!term && (ladder === 1 || ladder === 2 || (locked && first));
-    const englishFirst = ladder === 2 && !!term;
+    const help = !!term && lang !== "en"; // "English help" has nothing to add to English
+    const showEn = help && (ladder === 1 || ladder === 2 || (locked && first));
+    const englishFirst = help && ladder === 2;
     nodes.push(
       <button
         key={`b${n++}`}

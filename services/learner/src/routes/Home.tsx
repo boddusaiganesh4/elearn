@@ -33,7 +33,7 @@ function useReviewDue(): ReviewDue | undefined {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const sets = await loadStudySets(app.packs);
+      const sets = await loadStudySets(app.packs, app.profile.prefs.chapterLanguage);
       const rows = await db.reviews.toArray();
       const seen = await openedChapters();
       const queue = buildQueue(rows, sets.filter((x) => seen.has(x.pack.chapterId)).flatMap((x) => newCandidates(x.pack.chapterId, x.study)), liveKeys(new Map(sets.map((x) => [x.pack.chapterId, x.live]))), Date.now(), newPerDay);

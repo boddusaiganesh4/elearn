@@ -58,6 +58,12 @@ export async function rewritePage(draftId: string, page: number, body: { mode: P
   return res.json();
 }
 
+/** Write the English a draft is missing. Spends quota, so no retries; a whole chapter takes a while. */
+export async function makeEnglish(draftId: string, draft: Draft): Promise<{ draft: Draft; made: string[] }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/english`), { ...jsonInit({ draft }), timeoutMs: 300_000 }));
+  return res.json();
+}
+
 export async function getSourceLayout(sourceId: string, page: number): Promise<Record<string, unknown>> {
   const res = await ensureOk(await call(url(`/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}/layout`), { idempotent: true, timeoutMs: 30_000 }));
   return res.json();

@@ -2,6 +2,16 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## English as a chapter language, Pipeline API 1.8.0, Studio API 2.18.0 and Tutor Gateway API 1.2.0 (2026-12-23) (common, content, study, glossary, mindmap, qa, draft and tutor schemas; pipeline.yaml, studio-api.yaml, tutor-gateway.yaml)
+
+Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.
+
+- content.json: `sentences[].sourceSimple` and `english{pages?, figures?, equations?}`. study.json, glossary.json, mindmap.json and qa.json: an `english` block matched by id. All of them are written only when the teacher has checked the English of the whole chapter; `content.english` (even empty) says so.
+- draft.json `english` now also holds `sentences`, `mindmap`, `pages`, `figures`, `equations`, `stale` and `checked`. The item shapes moved to common.schema.json (`English*`).
+- Tutor `AskRequest.answerLanguage`. **Deploy the gateway before the app:** an older gateway refuses the unknown field.
+- Studio `POST .../chapters/{chapterId}/draft/english`; pipeline `POST /v1/drafts/{draftId}/english`.
+- Fixture `golden-pack-v4` (golden-pack-v3 with checked English). `tools/validate_pack.py` checks that the English is complete and matches by id.
+
 ## Content pages, Registry API 1.4.0, Studio API 2.17.0 and pipeline "pages" stage (2026-12-23), page by page and original pages (content.schema.json, draft.schema.json, registry.yaml, studio-api.yaml, pipeline.yaml)
 
 Additive for chapters that are not restricted. Every new field is optional. Release order: contracts, registry, studio and pipeline, learner app.

@@ -7,7 +7,8 @@ import { errorsFor } from "@/lib/schemas";
 import { activeLock, getChapterRow, toProject } from "@/lib/service/chapters";
 import { env } from "@/lib/env";
 import { allErrors, applySentenceStatus, approvalBlockers, citationErrors, markerErrors, markVerified, mindmapErrors, sampleTextErrors } from "@/lib/service/draft-rules";
-import { rewritePage } from "@/lib/clients/pipeline";
+import { makeEnglish, rewritePage } from "@/lib/clients/pipeline";
+import { applyEnglishRules } from "@/lib/english";
 import { aiProblem } from "@/lib/service/ai-problem";
 import { UpstreamError } from "@/lib/upstream";
 import type { Baseline, ChapterProject, Draft, LockView, PageMode } from "@/lib/types";
@@ -149,8 +150,11 @@ export async function saveDraft(classCode: string, chapterId: string, headers: E
   return commitRevision(classCode, chapterId, expected, prev, next);
 }
 
-/** Store next as a new revision on top of expected; the chapter goes back to in_review (it needs approving again). */
-function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft): Promise<Draft> {
+/**
+ * Store next as a new revision on top of expected; the chapter goes back to in_review (it needs approving again).
+ * Every change goes through here, so this is where English that no longer matches the text is marked (lib/english.ts).
+ */
+function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft, made: string[] = []): Promise<Draft> {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .select()
@@ -159,7 +163,7 @@ function commitRevision(classCode: string, chapterId: string, expected: number, 
       .for("update");
     if (fresh.draftRevision !== expected) throw fail.conflict(`Someone saved a newer revision (${fresh.draftRevision}). Reload before saving.`);
     const revision = fresh.draftRevision + 1;
-    const saved: Draft = { ...applySentenceStatus(prev, next), revision, review: { status: "in_review" } };
+    const saved: Draft = { ...applySentenceStatus(prev, applyEnglishRules(prev, next, made)), revision, review: { status: "in_review" } };
     await tx.insert(drafts).values({ classCode, chapterId, revision, body: saved as unknown as Record<string, unknown> });
     await tx
       .update(chapters)
@@ -196,6 +200,26 @@ export async function rewriteDraftPage(classCode: string, chapterId: string, pag
   const errors = schemaErrors.length ? schemaErrors : [...citationErrors(next), ...mindmapErrors(next), ...markerErrors(next)];
   if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return a usable page. Try again.", { errors });
   return commitRevision(classCode, chapterId, expected, prev, next);
+}
+
+// ---------------------------------------------------------------- English beside the class language
+
+/** Write the English that is missing or out of date with the AI; only draft.english changes. */
+export async function makeDraftEnglish(classCode: string, chapterId: string, headers: EditHeaders): Promise<Draft> {
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  if (prev.content.targetLanguage === "en") throw fail.validation("This chapter is already in English.");
+  let result: { draft: Draft; made: string[] };
+  try {
+    result = await makeEnglish(prev.draftId, prev);
+  } catch (e) {
+    throw aiProblem(e, "English");
+  }
+  if (!result.made.length) throw new ApiError(422, "schema_mismatch", "The AI did not return usable English. Try again or write it yourself.");
+  const next: Draft = { ...prev, english: result.draft.english };
+  const errors = errorsFor("draft.schema.json", next);
+  if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return usable English. Try again.", { errors });
+  return commitRevision(classCode, chapterId, expected, prev, next, result.made);
 }
 
 // ---------------------------------------------------------------- quick edits (from Insights)

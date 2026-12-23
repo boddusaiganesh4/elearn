@@ -7,6 +7,9 @@ import type { ClassChapter } from "../lib/types";
 import { go } from "../state/hooks";
 import { useChapterItem, type ChapterItem } from "../state/chapterItem";
 import { isAudioClip } from "../sync/install";
+import { useState } from "react";
+import { languageName } from "../lib/chapterLanguage";
+import { LanguagePicker } from "./LanguagePicker";
 import { Icon } from "./Icon";
 
 export function InstallNotes({ item }: { item: ChapterItem }) {
@@ -34,12 +37,18 @@ export function InstallNotes({ item }: { item: ChapterItem }) {
 /** Audio download and sharing: what a downloaded chapter offers besides opening it. */
 export function ChapterExtras({ item, chapter }: { item: ChapterItem; chapter: ClassChapter }) {
   const app = useApp();
+  const [picking, setPicking] = useState(false);
   const { pack, audioSize, redistributable, prog } = item;
   if (!pack) return null;
   return (
     <>
-      {((!pack.audioReady && audioSize > 0) || redistributable) && (
+      {((!pack.audioReady && audioSize > 0) || redistributable || item.hasEnglish) && (
         <div className="more-menu">
+          {item.hasEnglish && (
+            <button type="button" className="btn ghost pill lang-btn" aria-haspopup="dialog" onClick={() => setPicking(true)}>
+              <Icon name="globe" size={20} /> {t("language.button", { name: languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage) })}
+            </button>
+          )}
           {!pack.audioReady && audioSize > 0 && (
             <button type="button" className="btn ghost pill" disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)}>
               <Icon name="listen" size={20} /> {t("audio.download", { size: formatBytes(audioSize) })}
@@ -53,6 +62,9 @@ export function ChapterExtras({ item, chapter }: { item: ChapterItem; chapter: C
         </div>
       )}
       {!redistributable && <p className="muted small">{t("share.blocked")}</p>}
+      {picking && (
+        <LanguagePicker current={item.language} classLanguage={pack.manifest.targetLanguage} english={item.hasEnglish} onPick={item.setLanguage} onClose={() => setPicking(false)} />
+      )}
     </>
   );
 }

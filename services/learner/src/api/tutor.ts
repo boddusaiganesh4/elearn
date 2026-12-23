@@ -9,6 +9,8 @@ export interface AskRequest {
   question: string;
   mode: TutorMode;
   readingLevel: TutorLevel;
+  /** Sent only when the chapter is read in English; left out means the class language. */
+  answerLanguage?: "en";
   history?: { role: "learner" | "tutor"; text: string }[];
 }
 
@@ -26,6 +28,7 @@ export function buildAskRequest(args: {
   mode: TutorMode;
   level: ReadingLevel;
   turns: TurnLike[];
+  english?: boolean;
 }): AskRequest {
   const req: AskRequest = {
     classCode: args.classCode,
@@ -35,6 +38,7 @@ export function buildAskRequest(args: {
     mode: args.mode,
     readingLevel: args.level === "source" ? "standard" : args.level,
   };
+  if (args.english) req.answerLanguage = "en";
   const history = args.turns.slice(-6).map((t) => ({ role: t.role, text: t.text.slice(0, 1000) }));
   if (history.length) req.history = history;
   return req;

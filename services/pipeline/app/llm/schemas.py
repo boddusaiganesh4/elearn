@@ -226,6 +226,38 @@ class EnglishSummary(BaseModel):
     text: str = ""
 
 
+class EnglishNode(BaseModel):
+    id: str
+    label: str = ""
+    definition: str = ""
+    example: str = ""
+
+
+class EnglishPage(BaseModel):
+    id: str
+    title: str = ""
+
+
+class EnglishFigure(BaseModel):
+    id: str
+    alt: str = ""
+    longDescription: str = ""
+
+
+class EnglishEquation(BaseModel):
+    id: str
+    spoken: list[str] = Field(default_factory=list)
+
+
+class EnglishSimpleItem(BaseModel):
+    id: str
+    text: str = ""
+
+
+class EnglishSimpleOut(BaseModel):
+    items: list[EnglishSimpleItem] = Field(default_factory=list)
+
+
 class EnglishOut(BaseModel):
     summary: EnglishSummary | None = None
     flashcards: list[EnglishCard] = Field(default_factory=list)
@@ -234,3 +266,7 @@ class EnglishOut(BaseModel):
     comparisonTables: list[EnglishTable] = Field(default_factory=list)
     qa: list[EnglishQa] = Field(default_factory=list)
     glossary: list[EnglishTerm] = Field(default_factory=list)
+    mindmap: list[EnglishNode] = Field(default_factory=list)
+    pages: list[EnglishPage] = Field(default_factory=list)
+    figures: list[EnglishFigure] = Field(default_factory=list)
+    equations: list[EnglishEquation] = Field(default_factory=list)

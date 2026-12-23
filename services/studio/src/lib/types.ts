@@ -207,8 +207,16 @@ export type Flag = {
   resolved?: boolean;
 };
 
-/** English versions made by the pipeline for the studio's English switch (draft.schema.json "english"); matched to the items by id. */
+/** The chapter in English (draft.schema.json "english"): made by the pipeline, checked by the teacher, matched to the items by id. */
 export type DraftEnglish = {
+  sentences?: { id: string; simple: string }[];
+  mindmap?: { id: string; label: string; definition?: string; example?: string }[];
+  pages?: { n: number; title: string }[];
+  figures?: { id: string; alt: string; longDescription: string }[];
+  equations?: { id: string; spoken: string[] }[];
+  /** Keys (section:id) whose class-language text changed after their English was written. */
+  stale?: string[];
+  checked?: boolean;
   glossary?: { id: string; definition: string; example?: string }[];
   summary?: { text: string };
   flashcards?: { id: string; front: string; back: string }[];

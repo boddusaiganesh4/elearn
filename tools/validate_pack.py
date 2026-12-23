@@ -46,6 +46,48 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def check_english(content, glossary, study, mindmap, qa, err):
+    """English is all or nothing: with content.english every item has its English, matched by id; without it there is none."""
+    english = content.get("english")
+    sentences = [(p, s) for p in content["paragraphs"] for s in p["sentences"]]
+    blocks = [("glossary.json", glossary), ("study.json", study), ("mindmap.json", mindmap), ("qa.json", qa)]
+    if english is None:
+        for name, doc in blocks:
+            if doc and "english" in doc:
+                err(f"{name}: has english but content.english is missing")
+        if any("sourceSimple" in s for _, s in sentences):
+            err("content.json: sourceSimple without content.english")
+        return
+    for name, doc in blocks:
+        if doc and "english" not in doc:
+            err(f"{name}: english is missing")
+    for p, s in sentences:
+        if p["kind"] != "equation" and not s.get("sourceSimple"):
+            err(f"sentence {s['id']}: no sourceSimple")
+
+    def same(where, wanted, got, key="id"):
+        a, b = [x[key] for x in wanted], [x[key] for x in got]
+        if sorted(a, key=str) != sorted(b, key=str):
+            err(f"english {where}: ids differ (missing {sorted(set(a) - set(b), key=str)}, unknown {sorted(set(b) - set(a), key=str)})")
+
+    same("pages", content.get("pages", []), english.get("pages", []), "n")
+    same("figures", content.get("figures", []), english.get("figures", []))
+    same("equations", content.get("equations", []), english.get("equations", []))
+    if glossary and "english" in glossary:
+        same("glossary", [t for t in glossary["terms"] if t["definition"]], glossary["english"]["terms"])
+    if study and "english" in study:
+        for key in ("flashcards", "quiz", "workedExamples", "comparisonTables"):
+            same(key, study.get(key, []), study["english"].get(key, []))
+        options = {q["id"]: [o["id"] for o in q["options"]] for q in study["quiz"]}
+        for q in study["english"]["quiz"]:
+            if q["id"] in options and [o["id"] for o in q["options"]] != options[q["id"]]:
+                err(f"english quiz {q['id']}: option ids differ")
+    if mindmap and "english" in mindmap:
+        same("mindmap", mindmap["nodes"], mindmap["english"]["nodes"])
+    if qa and "english" in qa:
+        same("qa", qa["items"], qa["english"]["items"])
+
+
 def validate(root: Path, strict: bool = False):
     errors, warnings = [], []
     err, warn = errors.append, warnings.append
@@ -223,6 +265,7 @@ def validate(root: Path, strict: bool = False):
                 err(f"mindmap {n['id']}: depth-2 node needs definition and example")
             if n.get("termId") and n["termId"] not in term_ids:
                 err(f"mindmap {n['id']}: unknown termId")
+    check_english(content, gl, study, mm, qa, err)
     au = docs.get("audio.json")
     if au:
         seen = set()

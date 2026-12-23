@@ -14,7 +14,16 @@
     "paragraphs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Paragraph" } },
     "equations": { "type": "array", "items": { "$ref": "#/$defs/Equation" }, "default": [] },
     "figures": { "type": "array", "items": { "$ref": "#/$defs/Figure" }, "default": [] },
-    "pages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Page" }, "description": "The pages of the uploaded book, in order. Absent for pasted text and for chapters made before pages were kept." }
+    "pages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Page" }, "description": "The pages of the uploaded book, in order. Absent for pasted text and for chapters made before pages were kept." },
+    "english": {
+      "type": "object", "additionalProperties": false,
+      "description": "Present (even when empty) only when the teacher has checked the English of the whole chapter. English is then a chapter language: Standard is sentences[].source, Simple is sentences[].sourceSimple, and study.json, glossary.json, mindmap.json and qa.json each carry an english block.",
+      "properties": {
+        "pages": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishPage"}},
+        "figures": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishFigure"}},
+        "equations": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishEquation"}}
+      }
+    }
   },
   "$defs": {
     "Paragraph": {
@@ -37,7 +46,8 @@
       "additionalProperties": false,
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/SentenceId" },
-        "source": { "type": "string", "description": "Original English. Never edited after ingest." },
+        "source": { "type": "string", "description": "Original English, or in a chapter made page by page the English explanation, which the teacher may correct." },
+        "sourceSimple": { "type": "string", "description": "The same in simpler English. Set only when content.english is present." },
         "standard": { "$ref": "common.schema.json#/$defs/InlineTermText" },
         "simple": { "$ref": "common.schema.json#/$defs/InlineTermText" },
         "status": { "type": "string", "enum": ["draft", "flagged", "verified"], "description": "verified means a teacher approved this sentence. Learner UI shows a badge only for verified." },

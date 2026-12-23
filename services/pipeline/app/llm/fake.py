@@ -253,6 +253,9 @@ class FakeProvider(BaseProvider):
     def _task_leak_check(self, _data, _lang, _paras) -> dict:
         return {"leaks": []}
 
+    def _task_english_simple(self, data, _lang, _paras) -> dict:
+        return {"items": [{"id": s["id"], "text": f"[en-simple] {s['source']}"} for s in data["sentences"]]}
+
     def _task_english_study(self, data, _lang, _paras) -> dict:
         """Echo every item with an [en] prefix: same ids and shapes, so the checks in the stage are exercised."""
         mark = lambda text: f"[en] {text}" if text else ""  # noqa: E731
@@ -264,6 +267,12 @@ class FakeProvider(BaseProvider):
                         "options": [{"id": o["id"], "text": mark(o["text"]),
                                      **({"ifChosen": mark(o["ifChosen"])} if o.get("ifChosen") else {})} for o in q["options"]]}
                        for q in data.get("quiz", [])]
+        out["mindmap"] = [{"id": n["id"], "label": mark(n["label"])[:60], "definition": mark(n.get("definition", "")),
+                           "example": mark(n.get("example", ""))} for n in data.get("mindmap", [])]
+        out["pages"] = [{"id": p["id"], "title": mark(p["title"])} for p in data.get("pages", [])]
+        out["figures"] = [{"id": f["id"], "alt": mark(f["alt"])[:125], "longDescription": mark(f["longDescription"])}
+                          for f in data.get("figures", [])]
+        out["equations"] = [{"id": e["id"], "spoken": [mark(x) for x in e["spoken"]]} for e in data.get("equations", [])]
         out["workedExamples"] = [{"id": w["id"], "title": mark(w["title"]), "steps": [mark(s) for s in w["steps"]]}
                                  for w in data.get("workedExamples", [])]
         out["comparisonTables"] = [{"id": x["id"], "title": mark(x["title"]), "columns": [mark(c) for c in x["columns"]],

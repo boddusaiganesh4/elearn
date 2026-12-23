@@ -141,6 +141,51 @@ test("a chapter with book pages reads page by page and opens the original page o
   await expect(page.getByRole("img", { name: /of the book/ })).toHaveCount(0);
 });
 
+test("a student switches between English and Hindi offline and keeps the place and progress", async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route("http://localhost:8103/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("localhost:8103", "localhost:8133") }) }));
+  await join(page);
+  await install(page);
+  await context.setOffline(true);
+  await page.getByRole("button", { name: /^Open chapter/ }).click();
+  const close = page.getByRole("dialog").getByRole("button", { name: /Close|Skip/ }).first();
+  await close.click();
+  const tabs = page.getByRole("navigation", { name: "Chapter areas" });
+
+  // English is the default, with its own two levels.
+  await tabs.getByRole("button", { name: "Read" }).click();
+  await expect(page.locator("#para-p002")).toContainText("Plants make their own food");
+  await expect(page.getByRole("button", { name: "Source", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Simple", exact: true }).click();
+  await expect(page.locator("#para-p002")).toContainText("Plants make food with sunlight");
+
+  // One quiz question answered in English.
+  await tabs.getByRole("button", { name: "Learn" }).click();
+  await page.getByRole("button", { name: /^Quiz/ }).first().click();
+  await page.getByLabel("It catches sunlight").check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: /^Next/ }).click();
+  await expect(page.getByText("Where does photosynthesis mostly happen?")).toBeVisible();
+  await page.getByRole("button", { name: /Back to Learn|Close/ }).first().click();
+
+  // Switch to Hindi: the same place, with the same progress.
+  await tabs.getByRole("button", { name: "Read" }).click();
+  await page.getByRole("button", { name: "Chapter language: English" }).click();
+  await page.getByRole("dialog", { name: "Chapter language" }).getByRole("button", { name: /हिन्दी/ }).click();
+  await expect(page.locator("#para-p002")).toContainText("धूप, पानी और हवा की एक गैस");
+  await tabs.getByRole("button", { name: "Learn" }).click();
+  await page.getByRole("button", { name: /^Quiz/ }).first().click();
+  await expect(page.getByText("प्रकाश संश्लेषण मुख्य रूप से कहाँ होता है?")).toBeVisible();
+  await page.getByRole("button", { name: /Back to Learn|Close/ }).first().click();
+
+  // The choice is remembered, and switching back works without the network.
+  await tabs.getByRole("button", { name: "Read" }).click();
+  await expect(page.locator("#para-p002")).toContainText("धूप, पानी और हवा की एक गैस");
+  await page.getByRole("button", { name: "Chapter language: हिन्दी" }).click();
+  await page.getByRole("dialog", { name: "Chapter language" }).getByRole("button", { name: /^English/ }).click();
+  await expect(page.locator("#para-p002")).toContainText("Plants make food with sunlight");
+});
+
 test("a tampered update fails and the old version stays usable", async ({ page }) => {
   await join(page);
   await install(page);

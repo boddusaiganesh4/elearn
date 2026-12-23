@@ -40,7 +40,7 @@ export default function ListenMode() {
   }, [playingAt]);
   const playing = playingAt >= 0 && audio.playing;
   const noVoice = useKnownSilent(lang);
-  const silent = !data.pack.audioReady && noVoice;
+  const silent = !(data.pack.audioReady && data.audio) && noVoice;
 
   // Something this screen is reading aloud (a quiz question, an answer) stops when the screen is left.
   const speaking = useRef(false);
@@ -61,7 +61,7 @@ export default function ListenMode() {
 
   const ask = async (question: string) => {
     setStatus(t("voice.thinking"));
-    const request = buildAskRequest({ ...ctx, question, mode: "new_to_this", level, turns: [] });
+    const request = buildAskRequest({ ...ctx, question, mode: "new_to_this", level, turns: [], english: data.language === "en" });
     const r = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
     if (r.kind === "stored") say(r.item.answer);
     else if (r.kind === "tutor") say(r.response.answer);

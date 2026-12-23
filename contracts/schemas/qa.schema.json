@@ -19,6 +19,7 @@
           "paragraphIds": { "$ref": "common.schema.json#/$defs/ParagraphIdList" }
         }
       }
-    }
+    },
+    "english": {"type": "object", "required": ["items"], "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishQa"}}}, "description": "The same prepared answers in English, matched by id. Only with content.english."}
   }
 }

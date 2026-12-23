@@ -250,6 +250,10 @@ function ReadingSection() {
         <SelectRow label={t("settings.level")} value={prefs.level} onChange={(v) => void setPrefs({ level: v as ReadingLevel })}>
           {(["source", "standard", "simple"] as const).map((l) => <option key={l} value={l}>{t(`level.${l}`)}</option>)}
         </SelectRow>
+        <SelectRow label={t("settings.chapter_lang")} value={prefs.chapterLanguage ?? "en"} onChange={(v) => void setPrefs({ chapterLanguage: v as "en" | "class" })}>
+          <option value="en">{t("language.english")}</option>
+          <option value="class">{t("language.class")}</option>
+        </SelectRow>
         <SegRow legend={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => ({ v, label: t(`settings.size.${v}`) }))} onChange={(v) => void setPrefs({ textSize: v })} />
         <SegRow legend={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => ({ v, label: t(`settings.line.${v}`) }))} onChange={(v) => void setPrefs({ lineSpacing: v })} />
         <SegRow legend={t("settings.measure")} value={prefs.measure ?? 1} options={([0, 1, 2] as const).map((v) => ({ v, label: t(`settings.measure.${v}`) }))} onChange={(v) => void setPrefs({ measure: v })} />

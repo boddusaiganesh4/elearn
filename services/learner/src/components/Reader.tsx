@@ -24,8 +24,12 @@ import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Markup, SourceTerms } from "./Markup";
 import { PageGrid, PageHead } from "./pages";
+import { LanguagePicker } from "./LanguagePicker";
+import { languageName } from "../lib/chapterLanguage";
 
 const LEVELS: ReadingLevel[] = ["source", "standard", "simple"];
+/** Where the teacher added English, "source" is chosen with the language button instead. */
+const TWO_LEVELS: ReadingLevel[] = ["standard", "simple"];
 const REASONS = ["confusing", "wrong_word", "wrong_audio", "other"] as const;
 type Reason = (typeof REASONS)[number];
 type Sentence = Paragraph["sentences"][number];
@@ -211,19 +215,23 @@ function cameFromName(): string | null {
 }
 
 export function Reader() {
-  const { data, level, setLevel, openTool, askAbout, tab, highlight } = useChapter();
+  const { data, level, setLevel, setLanguage, openTool, askAbout, tab, highlight } = useChapter();
   const app = useApp();
   const audio = useAudio();
   const compact = useSizeClass() === "compact";
   const listRef = useRef<HTMLDivElement>(null);
   const prefs = app.profile.prefs;
-  const ladder = prefs.ladder;
   const lang = data.content.targetLanguage;
+  // "English help" is for reading in the class language.
+  const ladder = lang === "en" ? 0 : prefs.ladder;
+  const levels = data.hasEnglish ? TWO_LEVELS : LEVELS;
+  const bilingual = data.classLanguage !== "en";
   const chapterId = data.pack.chapterId;
   const paragraphs = data.content.paragraphs;
-  const [compare, setCompare] = useState<ReadingLevel | null>(null);
+  const [picked, setCompare] = useState<ReadingLevel | null>(null);
+  const compare = picked && picked !== level && levels.includes(picked) ? picked : null;
   const [selected, setSelected] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"aa" | "menu" | "report" | "more" | "about" | "pages" | null>(null);
+  const [panel, setPanel] = useState<"aa" | "menu" | "report" | "more" | "about" | "pages" | "language" | null>(null);
   /** A report waiting for the learner's yes, because sharing is off. */
   const [asking, setAsking] = useState<Reason | null>(null);
   const [part, setPart] = useState(0);
@@ -235,7 +243,7 @@ export function Reader() {
   const sentence = paragraphs.flatMap((p) => p.sentences.map((s) => ({ s, p }))).find((x) => x.s.id === selected);
   const visible = () => !!listRef.current?.offsetParent;
 
-  useEffect(() => setSelected(null), [tab, level]);
+  useEffect(() => setSelected(null), [tab, level, data.language]);
   useEffect(() => setReturnTo(highlight ? cameFromName() : null), [highlight]);
 
   useEffect(() => {
@@ -465,12 +473,20 @@ export function Reader() {
             <span aria-hidden="true" className="more-dots">⋮</span>
           </button>
         </div>
-        <div role="group" aria-label={t("level.label")} className="seg levels">
-          {LEVELS.map((l) => (
-            <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>
-              {t(`level.${l}`)}
+        <div className="level-row">
+          {bilingual && (
+            <button type="button" className="btn ghost lang-chip" aria-haspopup="dialog" aria-label={t("language.button", { name: languageName(lang) })} onClick={() => setPanel("language")}>
+              <span lang={lang}>{languageName(lang)}</span>
+              <span aria-hidden="true">▾</span>
             </button>
-          ))}
+          )}
+          <div role="group" aria-label={t("level.label")} className="seg levels">
+            {levels.map((l) => (
+              <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>
+                {t(`level.${l}`)}
+              </button>
+            ))}
+          </div>
         </div>
         {pages && herePage >= 0 && (
           <button type="button" className="link-btn reader-page" onClick={() => setPanel("pages")}>
@@ -562,6 +578,9 @@ export function Reader() {
 
       {panel === "aa" && (
         <Dialog sheet title={t("read.options")} onClose={() => setPanel(null)}>
+          {bilingual && (
+            <button type="button" className="btn ghost" onClick={() => setPanel("language")}>{t("language.button", { name: languageName(lang) })}</button>
+          )}
           <Choice label={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => [v, t(`settings.size.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, textSize: v } })} />
           <Choice label={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => [v, t(`settings.line.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, lineSpacing: v } })} />
           <Toggle label={t("read.focus")} help={t("read.focus_help")} on={!!prefs.focusRead} onChange={(v) => void updateProfile({ prefs: { ...prefs, focusRead: v } })} />
@@ -569,7 +588,7 @@ export function Reader() {
             <span>{t("compare.with")}</span>
             <select value={compare ?? ""} onChange={(e) => setCompare((e.target.value || null) as ReadingLevel | null)}>
               <option value="">{t("compare.off")}</option>
-              {LEVELS.filter((l) => l !== level).map((l) => (
+              {levels.filter((l) => l !== level).map((l) => (
                 <option key={l} value={l}>{t(`level.${l}`)}</option>
               ))}
             </select>
@@ -577,7 +596,7 @@ export function Reader() {
           {lang !== "en" && (
             <label className="choice">
               <span>{t("tile.ladder")}</span>
-              <select value={ladder} onChange={(e) => void updateProfile({ prefs: { ...prefs, ladder: Number(e.target.value) as 0 | 1 | 2 | 3 } })}>
+              <select value={prefs.ladder} onChange={(e) => void updateProfile({ prefs: { ...prefs, ladder: Number(e.target.value) as 0 | 1 | 2 | 3 } })}>
                 {[0, 1, 2, 3].map((l) => <option key={l} value={l}>{t("ladder.l", { n: l })}</option>)}
               </select>
             </label>
@@ -603,6 +622,9 @@ export function Reader() {
         </Dialog>
       )}
       {panel === "about" && <AboutChapter onClose={() => setPanel(null)} />}
+      {panel === "language" && (
+        <LanguagePicker current={data.language} classLanguage={data.classLanguage} english={data.hasEnglish} onPick={setLanguage} onClose={() => setPanel(null)} />
+      )}
       {panel === "pages" && (
         <PageGrid
           current={paragraphs[part]?.page}

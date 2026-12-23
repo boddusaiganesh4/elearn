@@ -158,7 +158,7 @@ export function approvalBlockers(d: Draft): FieldError[] {
 }
 
 /** What the test AI (LLM_PROVIDER=fake) writes in place of a translation: "[hi] none of these 1". */
-const SAMPLE = /\[(?:hi|kn|ta|te|mr|bn|gu|ml|or|pa|as)(?:-simple)?\]/;
+const SAMPLE = /\[(?:en|hi|kn|ta|te|mr|bn|gu|ml|or|pa|as)(?:-simple)?\]/;
 
 /** Every piece of sample text in what students would get. */
 export function sampleTextErrors(d: Draft): FieldError[] {
@@ -171,6 +171,7 @@ export function sampleTextErrors(d: Draft): FieldError[] {
     }
   };
   for (const part of ["content", "glossary", "study", "mindmap", "qa"] as const) walk(`/${part}`, d[part]);
+  if (d.english?.checked) walk("/english", d.english); // only checked English reaches students
   return errs;
 }
 

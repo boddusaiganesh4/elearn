@@ -219,6 +219,7 @@
           }
         }
       }
-    }
+    },
+    "english": {"type": "object", "required": ["summary", "flashcards", "quiz"], "additionalProperties": false, "properties": {"summary": {"$ref": "common.schema.json#/$defs/EnglishSummary"}, "flashcards": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishCard"}}, "quiz": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishQuiz"}}, "workedExamples": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishExample"}}, "comparisonTables": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/EnglishTable"}}}, "description": "The same items in English, matched by id. Only with content.english."}
   }
 }

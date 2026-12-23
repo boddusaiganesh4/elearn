@@ -92,6 +92,30 @@ def edit_one_sentence(code: str, suffix: str) -> int:
     return put.json()["revision"]
 
 
+def english_review(code: str) -> None:
+    """Plan phase 9: the teacher checks the English before approving. Changed class-language text is marked, written again,
+    then ticked as read; only then does the pack carry it."""
+    chapter = f"{STUDIO}/v1/classes/{code}/chapters/{CHAPTER}"
+
+    def read() -> tuple[dict, dict]:
+        r = http.get(f"{chapter}/draft", headers=TEACHER)
+        return r.json(), {**TEACHER, "If-Match": r.headers["etag"], "X-Lock-Holder": "e2e-tab"}
+
+    draft, headers = read()
+    english = draft.get("english") or {}
+    step("4 the draft comes with English to check", bool(english.get("sentences")) and bool(english.get("summary")) and not english.get("checked"), ", ".join(sorted(english)))
+    draft["study"]["summary"]["text"] += " (\u0928\u092f\u093e)"
+    r = http.put(f"{chapter}/draft", headers=headers, json=draft)
+    step("4 changing the class text marks its English out of date", r.status_code == 200 and "summary" in r.json()["english"].get("stale", []), r.text[:160] if r.status_code != 200 else str(r.json()["english"].get("stale")))
+    _, headers = read()
+    r = http.post(f"{chapter}/draft/english", headers=headers)
+    step("4 write the missing English", r.status_code == 200 and not r.json()["english"].get("stale"), r.text[:160] if r.status_code != 200 else "no longer out of date")
+    draft, headers = read()
+    draft["english"]["checked"] = True
+    r = http.put(f"{chapter}/draft", headers=headers, json=draft)
+    step("4 the teacher ticks the English as checked", r.status_code == 200 and r.json()["english"].get("checked") is True, r.text[:160] if r.status_code != 200 else f"revision {r.json()['revision']}")
+
+
 def sign_in() -> str:
     r = http.post(f"{STUDIO}/v1/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
     if r.status_code != 200:
@@ -269,6 +293,7 @@ def main() -> None:
     # 4 ---------------------------------------------------------------- lock, edit, save
     rev = edit_one_sentence(code, " (checked)")
     step("4 lock, edit with If-Match, revision increments", rev == 2, f"revision {rev}")
+    english_review(code)
 
     # 5 ---------------------------------------------------------------- approve, build
     approve_and_build(code)
@@ -297,6 +322,10 @@ def main() -> None:
         (tmp / "v1" / p).write_bytes(data)
     out = subprocess.run([sys.executable, str(ROOT / "tools" / "validate_pack.py"), str(tmp / "v1"), "--strict"], capture_output=True, text=True)
     step("7 validate_pack --strict on the downloaded pack", out.returncode == 0, out.stdout.strip().splitlines()[-1])
+    parts = {name: json.loads((tmp / "v1" / f"{name}.json").read_text(encoding="utf-8")) for name in ("content", "study", "glossary", "mindmap", "qa")}
+    without = [name for name, part in parts.items() if "english" not in part]
+    simple = [s.get("sourceSimple") for p in parts["content"]["paragraphs"] if p["kind"] != "equation" for s in p["sentences"]]
+    step("7 the pack carries the checked English inside the same files", not without and bool(simple) and all(simple), f"missing in {without}" if without else f"{len(simple)} simple sentences")
 
     # 8 ---------------------------------------------------------------- scripted learner: install and tutor
     step("8 learner installed every client file with matching hashes", v1["version"] == 1)
@@ -307,6 +336,9 @@ def main() -> None:
     r = http.post(f"{TUTOR}/v1/tutor/ask", json={**ask, "question": "Who won the cricket world cup in 2011?"})
     step("8 out-of-chapter question: grounded=false, canEscalate", r.status_code == 200 and not r.json()["grounded"] and r.json()["canEscalate"])
     step("8 offline Q&A exists in the pack", len(qa["items"]) >= 2, f"{len(qa['items'])} items")
+    r = http.post(f"{TUTOR}/v1/tutor/ask", json={**ask, "question": "What is chlorophyll?", "answerLanguage": "en"})
+    answer = r.json().get("answer", "") if r.status_code == 200 else ""
+    step("8 tutor answers in English when asked to", r.status_code == 200 and r.json()["grounded"] and bool(answer) and not any("\u0900" <= c <= "\u097f" for c in answer), r.text[:120])
 
     # 9 ---------------------------------------------------------------- events
     events = json.loads((ROOT / "contracts" / "fixtures" / "events.example.json").read_text(encoding="utf-8"))["events"]

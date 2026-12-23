@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tiny stdlib-only stand-ins for the services you depend on, so you never wait for another AI.
 
-  python tools/stubs.py registry   [--pack-version 1|2|3] # port 8103
+  python tools/stubs.py registry   [--pack-version 1|2|3|4] # port 8103
   python tools/stubs.py tutor                              # port 8104
   python tools/stubs.py studio-public                      # port 8102 (POST /v1/events, GET replies, student sign-in)
 
@@ -236,7 +236,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("service", choices=["registry", "tutor", "studio-public"])
     ap.add_argument("--port", type=int)
-    ap.add_argument("--pack-version", type=int, default=1, choices=[1, 2, 3])
+    ap.add_argument("--pack-version", type=int, default=1, choices=[1, 2, 3, 4])
     ap.add_argument("--layout", default="v1", choices=["v1", "class"], help="manifestUrl in the class index: /packs (v1) or /class-packs (v2)")
     ARGS = ap.parse_args()
     handler, port = {"registry": (Registry, 8103), "tutor": (Tutor, 8104), "studio-public": (StudioPublic, 8102)}[ARGS.service]

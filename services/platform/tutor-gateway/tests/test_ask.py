@@ -42,6 +42,18 @@ def test_english_question_is_answered_from_the_hindi_chapter(harness, openapi) -
     assert response.json()["grounded"] is True and response.json()["paragraphIds"] == ["p003"]
 
 
+def test_answer_language_english_answers_from_the_english_source(harness, openapi) -> None:
+    hindi = harness.ask("What is chlorophyll?").json()
+    english = harness.ask("What is chlorophyll?", answerLanguage="en")
+    openapi.check(english, ASK, "post")
+    body = english.json()
+    assert body["grounded"] is True and body["paragraphIds"] == ["p003"]
+    assert "chlorophyll" in body["answer"] and not DEVANAGARI.search(body["answer"])
+    assert DEVANAGARI.search(hindi["answer"])  # the two are not served from one cache entry
+    refused = harness.ask(OUT_OF_CHAPTER, answerLanguage="en").json()
+    assert refused["grounded"] is False and refused["answer"].startswith("This is not in this chapter.")
+
+
 def test_out_of_chapter_question_is_refused_with_zero_model_calls(harness, openapi) -> None:
     for question in (OUT_OF_CHAPTER, "भारत की राजधानी क्या है?"):
         response = harness.ask(question)

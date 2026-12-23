@@ -13,6 +13,8 @@ import { JumpContext } from "@/components/ParagraphPicker";
 import { Preview } from "@/components/Preview";
 import { BookProvider, pageBase } from "@/components/PageViewer";
 import { PagesEditor } from "@/components/tabs/Pages";
+import { EnglishEditor } from "@/components/tabs/English";
+import { applyEnglishRules, englishState } from "@/lib/english";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
 import { PipelineView } from "@/components/PipelineView";
@@ -35,7 +37,7 @@ import { classRoleOf, useMe } from "@/lib/web/me";
 import type { Baselines, ChapterProject, ClassView, Draft, PageMode, SourceView } from "@/lib/types";
 import { shortId } from "@/lib/web/labels";
 
-const TABS = ["pages", "text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "audio", "preview"] as const;
+const TABS = ["pages", "text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "english", "audio", "preview"] as const;
 type Tab = (typeof TABS)[number];
 const PANELS = ["sources", "review", "outputs"] as const;
 type Panel = (typeof PANELS)[number];
@@ -45,16 +47,16 @@ const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.prob
 
 const TILES: [Tab, Key][] = [
   ["pages", "tabPages"], ["text", "tileText"], ["glossary", "tileGlossary"], ["mindmap", "tileMindmap"], ["summary", "tileSummary"], ["quiz", "tileQuiz"],
-  ["flashcards", "tileFlashcards"], ["qa", "tileQa"], ["tables", "tileTables"], ["audio", "tileAudio"],
+  ["flashcards", "tileFlashcards"], ["qa", "tileQa"], ["tables", "tileTables"], ["english", "tileEnglish"], ["audio", "tileAudio"],
 ];
 const TAB_LABEL: Record<Tab, Key> = {
   pages: "tabPages", text: "tabText", glossary: "tileGlossary", mindmap: "tileMindmap", summary: "tileSummary", quiz: "tileQuiz",
-  flashcards: "tileFlashcards", qa: "tabQa", tables: "tileTables", audio: "tileAudio", preview: "tabPreview",
+  flashcards: "tileFlashcards", qa: "tabQa", tables: "tileTables", english: "tileEnglish", audio: "tileAudio", preview: "tabPreview",
 };
 
 const TAB_ICON: Record<Tab, IconName> = {
   pages: "file", text: "classes", glossary: "glossary", mindmap: "nodes", summary: "file", quiz: "help",
-  flashcards: "bolt", qa: "chat", tables: "grid", audio: "headphones", preview: "eye",
+  flashcards: "bolt", qa: "chat", tables: "grid", english: "translate", audio: "headphones", preview: "eye",
 };
 
 const STEP_ORDER = ["stepSources", "stepDraft", "stepReview", "stepApprove", "stepBuild", "stepPreview", "stepPublish"] as const;
@@ -99,6 +101,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [edited, setEdited] = useState<Set<Tab>>(new Set());
   const [busy, setBusy] = useState(false);
   const [remaking, setRemaking] = useState<number | null>(null);
+  const [writingEnglish, setWritingEnglish] = useState(false);
   const [published, setPublished] = useState<PublishResult | null>(null);
   const [sources, setSources] = useState<SourceView[]>([]);
   const [viewing, setViewing] = useState<SourceView | null>(null);
@@ -122,7 +125,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const processing = status === "drafting" || (watching && (status === "draft_ready" || status === "in_review"));
   const reviewable = status === "draft_ready" || status === "in_review";
   const canEdit = (reviewable || editing) && !isReviewer;
-  const readOnly = !canEdit || !lock.mine || remaking !== null;
+  const readOnly = !canEdit || !lock.mine || remaking !== null || writingEnglish;
 
   // ---------------------------------------------------------------- loading
   const loadChapter = useCallback(async () => {
@@ -232,8 +235,10 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   function update(fn: (d: Draft) => void) {
     if (readOnly || !draftRef.current) return;
-    const next = structuredClone(draftRef.current);
-    fn(next);
+    const edit = structuredClone(draftRef.current);
+    fn(edit);
+    // The same rule the server applies, so the screen shows at once which English no longer matches.
+    const next = applyEnglishRules(draftRef.current, edit);
     draftRef.current = next;
     setDraft(next);
     dirty.current++;
@@ -263,6 +268,23 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       setEdited((s) => new Set(s).add("pages"));
       void loadChapter();
     } finally { setRemaking(null); }
+  }
+
+  /** Write the missing and out-of-date English with the AI. Our own edits are saved first; the result is a new revision. */
+  async function writeEnglish() {
+    if (readOnly) return;
+    setWritingEnglish(true);
+    try {
+      await flush();
+      if (dirty.current) throw new Error(t("unsaved"));
+      const r = await api<Draft>(`${base}/draft/english`, { method: "POST", headers: { "If-Match": `"${revRef.current}"`, "X-Lock-Holder": holder.current } });
+      draftRef.current = r.data;
+      revRef.current = r.data.revision;
+      setDraft(r.data);
+      setSave("saved");
+      setEdited((s) => new Set(s).add("english"));
+      void loadChapter();
+    } finally { setWritingEnglish(false); }
   }
 
   // ---------------------------------------------------------------- workflow actions
@@ -364,6 +386,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   const tileState = (tile: Tab): { text: string; cls: string } => {
     if (tile === "audio") return { text: t("statusBuiltLater"), cls: "" };
+    if (tile === "english") return draft && englishState(draft).checked ? { text: t("statusChecked"), cls: "ok" } : { text: t("statusNeedsReview"), cls: "warn" };
     if (edited.has(tile)) return { text: t("statusEdited"), cls: "sel" };
     const needs = tile === "pages" ? !!draft?.flags.some((f) => f.kind === "page_check" && !f.resolved) : tile === "text" ? blockers > 0 : tile === "glossary" ? !!draft?.glossary.terms.some((x) => x.status === "proposed") : tile === "mindmap" ? !!draft && outlineProblems(draft.mindmap.nodes).length > 0 : false;
     return needs ? { text: t("statusNeedsReview"), cls: "warn" } : { text: t("statusGenerated"), cls: "ok" };
@@ -371,7 +394,10 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   // A chapter made from pasted text, or before pages were kept, has no Pages tab.
   const paged = !!draft?.content.pages;
-  const tabs = TABS.filter((id) => id !== "pages" || paged);
+  // A chapter whose class language is English has nothing to add.
+  const bilingual = !!draft && draft.content.targetLanguage !== "en";
+  const offered = (id: Tab) => (id === "pages" ? paged : id === "english" ? bilingual : true);
+  const tabs = TABS.filter(offered);
   // While the sources are folded to their pill, the editor is wide enough to lay the text out as a table.
   const folded = wide && panes.layout.collapsed[0];
 
@@ -435,6 +461,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         {tab === "flashcards" && <FlashcardEditor {...common} />}
         {tab === "qa" && <QaEditor {...common} />}
         {tab === "tables" && <TablesEditor {...common} />}
+        {tab === "english" && bilingual && <EnglishEditor {...common} busy={writingEnglish} onMake={writeEnglish} />}
         {tab === "audio" && <AudioScript draft={draft} />}
         {tab === "preview" && <Preview draft={draft} />}
       </JumpContext.Provider>
@@ -643,6 +670,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                     {!isReviewer && (
                       <>
                         <p className="muted">{t("buildHelp")}</p>
+                        {bilingual && <p className="muted" role="note">{t(englishState(draft).checked ? "enIncluded" : "enNotIncluded")}</p>}
                         <button className="primary ch-main" disabled={busy} onClick={() => void build()}><Icon name="tools" size={18} /> {t("buildButton")}</button>
                       </>
                     )}
@@ -675,7 +703,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
           {hasDraft && (
             <OutputState active={tab} onOpen={openOutput}
-              outputs={[...TILES.filter(([id]) => id !== "pages" || paged).map(([id, label]) => ({ id, label: t(label), state: tileState(id) })), { id: "preview", label: t("tilePreview") }]} />
+              outputs={[...TILES.filter(([id]) => offered(id)).map(([id, label]) => ({ id, label: t(label), state: tileState(id) })), { id: "preview", label: t("tilePreview") }]} />
           )}
         </aside>
         )}

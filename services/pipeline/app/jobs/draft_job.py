@@ -68,7 +68,7 @@ def run_draft(ctx: JobContext) -> None:
     ctx.progress("generate", 75)
     flags = FlagBook(verified["flags"])
     generated = generate_study(provider, language, verified["content"], verified["glossary"], flags, ctx.ticker("generate", 75, 99))
-    english = generate_english(provider, language, generated["study"], generated["qa"], verified["glossary"])
+    english = generate_english(provider, {"content": verified["content"], "glossary": verified["glossary"], **generated})
     draft_id = f"draft-{ctx.job_id.lower()}"
     draft = {"schemaVersion": "1.0", "draftId": draft_id, "chapterId": chapter_id, "revision": 1,
              "content": verified["content"], "glossary": verified["glossary"], **generated,

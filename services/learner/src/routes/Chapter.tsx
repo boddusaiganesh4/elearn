@@ -2,13 +2,13 @@ import { Icon } from "../components/Icon";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AboutChapter, Tips } from "../components/ChapterAbout";
 import { SourcePeek } from "../components/SourcePeek";
-import { speak } from "../audio/AudioProvider";
+import { speak, useAudio } from "../audio/AudioProvider";
 import { Ask } from "../components/Ask";
 import { Dialog } from "../components/Dialog";
 import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
 import { Learn } from "../components/Learn";
-import { getJson, readyPack, updateProgress } from "../db/db";
+import { getJson, readyPack, updateProgress, type PackRow } from "../db/db";
 import { t } from "../i18n";
 import type { AudioIndex, Content, Glossary, Mindmap, Qa, ReadingLevel, Study as StudyData } from "../lib/types";
 import { useApp } from "../state/app";
@@ -17,6 +17,7 @@ import { useReducedMotion, useSizeClass } from "../state/hooks";
 import { back, cameFrom, chapterPath, go, navigate, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
+import { hasEnglish, inEnglish, readsEnglish, type ChapterLanguage, type ChapterText } from "../lib/chapterLanguage";
 import { cleanMindmap, cleanQa, cleanStudy } from "../lib/cleanIds";
 import { db } from "../db/db";
 import { useLive } from "../state/hooks";
@@ -25,26 +26,46 @@ const MapPage = lazy(() => import("../components/study/MapPage"));
 const TeacherChat = lazy(() => import("../components/TeacherChat"));
 const PagesViewer = lazy(() => import("../components/study/PagesViewer"));
 
-async function load(chapterId: string): Promise<ChapterData | null> {
+interface Files extends ChapterText {
+  pack: PackRow;
+  audio: AudioIndex | undefined;
+  /** The language chosen for this chapter, if the student chose one. */
+  chosen: ChapterLanguage | undefined;
+}
+
+async function load(chapterId: string): Promise<Files | null> {
   const pack = await readyPack(chapterId);
   if (!pack) return null;
   const v = pack.version;
-  const [content, glossary, study, mindmap, qa, audio] = await Promise.all([
+  const [content, glossary, study, mindmap, qa, audio, progress] = await Promise.all([
     getJson<Content>(chapterId, v, "content.json"),
     getJson<Glossary>(chapterId, v, "glossary.json"),
     getJson<StudyData>(chapterId, v, "study.json"),
     getJson<Mindmap>(chapterId, v, "mindmap.json"),
     getJson<Qa>(chapterId, v, "qa.json"),
     getJson<AudioIndex>(chapterId, v, "audio.json"),
+    db.progress.get(chapterId),
   ]);
   if (!content || !glossary || !study || !mindmap || !qa) return null;
+  return { pack, content, glossary, study, mindmap, qa, audio, chosen: progress?.language };
+}
+
+/** The chapter in the language it is read in. */
+function inChosenLanguage(files: Files, fallback: ChapterLanguage | undefined): ChapterData {
+  const english = readsEnglish(files.content, files.chosen, fallback);
+  const { content, glossary, study, mindmap, qa } = english ? inEnglish(files) : files;
   const lang = content.targetLanguage;
   const answers = cleanQa(qa, lang);
   return {
-    pack, content, glossary, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), qa: answers, audio,
+    pack: files.pack, content, glossary, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), qa: answers,
+    // The recorded clips are in the class language; English is read by the phone's voice.
+    audio: english ? undefined : files.audio,
     terms: new Map(glossary.terms.map((x) => [x.id, x])),
     index: buildIndex(content, answers),
-    classCode: pack.classCode,
+    classCode: files.pack.classCode,
+    language: english ? "en" : "class",
+    classLanguage: files.content.targetLanguage,
+    hasEnglish: hasEnglish(files.content),
   };
 }
 
@@ -59,8 +80,13 @@ export function ChapterRoute({ route }: { route: Route }) {
   const chapterId = route.chapterId as string;
   const app = useApp();
   const size = useSizeClass();
-  const [data, setData] = useState<ChapterData | null | undefined>(undefined);
-  const [level, setLevel] = useState<ReadingLevel>(route.level ?? app.profile.prefs.level);
+  const [files, setFiles] = useState<Files | null | undefined>(undefined);
+  const fallback = app.profile.prefs.chapterLanguage;
+  const data = useMemo(() => files && inChosenLanguage(files, fallback), [files, fallback]);
+  const audio = useAudio();
+  const [chosenLevel, setLevel] = useState<ReadingLevel>(route.level ?? app.profile.prefs.level);
+  // Where there is English, "source" is the English chapter language, not a level of the class language.
+  const level: ReadingLevel = chosenLevel === "source" && data?.hasEnglish ? "standard" : chosenLevel;
   const [term, setTerm] = useState<{ id: string; trigger: HTMLElement | null } | null>(null);
   const [pending, setPending] = useState<{ text: string; nonce: number } | null>(null);
   const reduced = useReducedMotion();
@@ -96,7 +122,7 @@ export function ChapterRoute({ route }: { route: Route }) {
 
   useEffect(() => {
     let live = true;
-    void load(chapterId).then((d) => live && setData(d));
+    void load(chapterId).then((d) => live && setFiles(d));
     return () => {
       live = false;
     };
@@ -127,7 +153,27 @@ export function ChapterRoute({ route }: { route: Route }) {
       el?.focus({ preventScroll: true });
     }, 60);
     return () => window.clearTimeout(id);
-  }, [data, highlight, reduced]);
+  }, [data?.pack.version, chapterId, highlight, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setLanguage = useCallback((next: ChapterLanguage) => {
+    // The paragraph on screen stays where it is, although the text around it changes length.
+    const here = [...document.querySelectorAll<HTMLElement>(".paras .para")].find((el) => el.offsetParent && el.getBoundingClientRect().bottom > 160);
+    const top = here?.getBoundingClientRect().top ?? 0;
+    audio.stop();
+    setFiles((f) => f && { ...f, chosen: next });
+    void updateProgress(chapterId, (p) => {
+      p.language = next;
+    });
+    if (here) {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+        const same = document.getElementById(here.id);
+        const box = same?.closest<HTMLElement>(".panel");
+        const moved = (same?.getBoundingClientRect().top ?? top) - top;
+        if (box && box.scrollHeight > box.clientHeight) box.scrollTop += moved;
+        else window.scrollBy(0, moved);
+      }));
+    }
+  }, [chapterId, audio]);
 
   // Switching tabs does not add to the history; going back to the tab this screen was opened from steps back to it.
   const setTab = useCallback((next: Tab) => {
@@ -158,7 +204,7 @@ export function ChapterRoute({ route }: { route: Route }) {
       const hay = `${q?.stem ?? ""} ${q?.options.map((o) => o.text).join(" ") ?? ""}`.toLowerCase();
       const term = data.glossary.terms.some((x) => x.status === "locked" && (hay.includes(x.localized.toLowerCase()) || hay.includes(x.en.toLowerCase())));
       void updateProgress(chapterId, (p) => {
-        p.quizResults = [...p.quizResults, { quizId, correct, at: new Date().toISOString(), ladder: app.profile.prefs.ladder, term }];
+        p.quizResults = [...p.quizResults, { quizId, correct, at: new Date().toISOString(), ladder: data.language === "en" ? 0 : app.profile.prefs.ladder, term }];
       });
     },
     [data, chapterId, app.profile.prefs.ladder],
@@ -170,6 +216,7 @@ export function ChapterRoute({ route }: { route: Route }) {
         ? {
             data, level,
             setLevel,
+            setLanguage,
             tab, setTab,
             highlight,
             openParagraph,
@@ -189,7 +236,7 @@ export function ChapterRoute({ route }: { route: Route }) {
             setNodeParam,
           }
         : null,
-    [data, level, tab, setTab, highlight, openParagraph, pending, recordQuizResult, route.tool, route.node, route.only, openTool, closeTool, setNodeParam, chapterId],
+    [data, level, setLanguage, tab, setTab, highlight, openParagraph, pending, recordQuizResult, route.tool, route.node, route.only, openTool, closeTool, setNodeParam, chapterId],
   );
 
   if (data === undefined) {
@@ -299,7 +346,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           <section className="panel panel-study" aria-labelledby={size === "medium" ? undefined : "pane-study"} aria-label={size === "medium" ? t("tab.study") : undefined}>
             {size !== "compact" && paneHead("study")}
             {size === "compact" && !route.tool && <h2 className="sr-only">{t("tab.study")}</h2>}
-            <Learn onAbout={() => setAbout(true)} onTips={() => setTips(true)} />
+            <Learn key={data.language} onAbout={() => setAbout(true)} onTips={() => setTips(true)} />
           </section>
         )}
       </div>
@@ -335,7 +382,7 @@ export function ChapterRoute({ route }: { route: Route }) {
       {term && termData && (
         <Dialog sheet title={termData.localized} trigger={term.trigger} onClose={() => setTerm(null)}>
           <p className="muted" lang="en">
-            {termData.en} {termData.status === "locked" ? `· ${t("term.locked")}` : ""}
+            {lang === "en" ? "" : termData.en} {termData.status === "locked" ? `${lang === "en" ? "" : "· "}${t("term.locked")}` : ""}
           </p>
           <p lang={lang}>{termData.definition}</p>
           <p lang={lang}>

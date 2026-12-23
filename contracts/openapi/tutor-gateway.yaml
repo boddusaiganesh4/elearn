@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Tutor Gateway API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owner: AI-3 (platform). Port 8104. The only service that calls Gemini for learners, and the only one holding the learner-facing API key.
     Rules the implementation must enforce:

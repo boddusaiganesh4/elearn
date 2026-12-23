@@ -107,7 +107,7 @@ export function Ask() {
       setBusy(true);
       setAnswering(false);
       push({ role: "learner", text: shown ?? question, question, quote: about });
-      const request = buildAskRequest({ ...ctx, question, mode: used, level, turns });
+      const request = buildAskRequest({ ...ctx, question, mode: used, level, turns, english: data.language === "en" });
       noteTutorAsked(chapterId);
       try {
         const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
@@ -120,7 +120,7 @@ export function Ask() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, mode, answering, level, data.index, render, push, msgs, data.pack.version],
+    [busy, mode, answering, level, data.index, data.language, render, push, msgs, data.pack.version],
   );
 
   const stop = () => {

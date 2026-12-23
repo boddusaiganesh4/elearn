@@ -68,16 +68,23 @@ def enforce_rate_limits(request: Request, class_code: str) -> None:
         raise ProblemError(429, "quota_exhausted", "Too many questions. Wait a little and try again.", retry_after_seconds=wait)
 
 
+def answer_language(chapter: ChapterData, body: dict[str, Any]) -> str:
+    """The language the student is reading the chapter in: English when they chose it, else the class language."""
+    return "en" if body.get("answerLanguage") == "en" else chapter.language
+
+
 async def generate(state: Any, chapter: ChapterData, body: dict[str, Any]) -> tuple[Outcome, str]:
+    language = answer_language(chapter, body)
     retrieval = await retrieve(chapter, body["question"], state.provider, state.settings)
     if not retrieval.paragraphs:  # nothing relevant: refuse without calling the generation model
-        return not_grounded(chapter.language), retrieval.method
-    system = build_system(chapter.language, body["readingLevel"], body["mode"])
-    prompt = build_prompt(retrieval.paragraphs, body["question"], body.get("history") or [])
+        return not_grounded(language), retrieval.method
+    system = build_system(language, body["readingLevel"], body["mode"])
+    prompt = build_prompt(retrieval.paragraphs, body["question"], body.get("history") or [],
+                          english=language == "en" and chapter.language != "en")
     output = await run_in_threadpool(state.provider.generate_json, task="tutor_answer", tier="bulk", system=system,
                                      prompt=prompt, schema=TutorModelOutput, thinking="low")
     assert isinstance(output, TutorModelOutput)
-    return finalize(output, retrieval.paragraphs, chapter), retrieval.method
+    return finalize(output, retrieval.paragraphs, chapter, language), retrieval.method
 
 
 async def answer(request: Request, body: dict[str, Any], info: dict[str, Any]) -> Outcome:
@@ -88,7 +95,8 @@ async def answer(request: Request, body: dict[str, Any], info: dict[str, Any]) -
     except UpstreamUnavailable as exc:
         raise ProblemError(503, "upstream_unavailable", "The chapter could not be loaded. Try again later.") from exc
     history = body.get("history") or []
-    key = (chapter.chapter_id, chapter.version, normalise_question(body["question"]), body["mode"], body["readingLevel"])
+    key = (chapter.chapter_id, chapter.version, normalise_question(body["question"]), body["mode"], body["readingLevel"],
+           answer_language(chapter, body))
     # follow-up questions depend on earlier turns, so only stand-alone questions are cached
     cached = None if history else state.answers.get(key)
     if cached is not None:

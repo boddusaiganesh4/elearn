@@ -29,6 +29,8 @@ export interface Sentence {
   source: string;
   standard: string;
   simple: string;
+  /** Simple English, when the pack carries checked English (content.english). */
+  sourceSimple?: string;
   status: "draft" | "flagged" | "verified";
   confidence?: number;
 }
@@ -64,6 +66,8 @@ export interface Figure {
   longDescription: string;
 }
 export interface Content {
+  /** Present (even empty) only when the teacher has checked the English of the whole chapter. */
+  english?: { pages?: { n: number; title: string }[]; figures?: { id: string; alt: string; longDescription: string }[]; equations?: { id: string; spoken: string[] }[] };
   chapterId: string;
   title: { source: string; target: string };
   targetLanguage: string;
@@ -82,6 +86,7 @@ export interface GlossaryTerm {
   paragraphIds: string[];
 }
 export interface Glossary {
+  english?: { terms: { id: string; definition: string; example?: string }[] };
   terms: GlossaryTerm[];
 }
 export interface QuizOption {
@@ -121,6 +126,13 @@ export interface WorkedExample {
   paragraphIds: string[];
 }
 export interface Study {
+  english?: {
+    summary: { text: string };
+    flashcards: { id: string; front: string; back: string }[];
+    quiz: { id: string; stem: string; hint: string; explanation: string; options: { id: string; text: string; ifChosen?: string }[] }[];
+    workedExamples?: { id: string; title: string; steps: string[] }[];
+    comparisonTables?: { id: string; title: string; columns: string[]; rows: string[][] }[];
+  };
   summary: { text: string; paragraphIds: string[] };
   workedExamples?: WorkedExample[];
   flashcards: Flashcard[];
@@ -139,6 +151,7 @@ export interface MindNode {
   paragraphIds: string[];
 }
 export interface Mindmap {
+  english?: { nodes: { id: string; label: string; definition?: string; example?: string }[] };
   nodes: MindNode[];
 }
 export interface QaItem {
@@ -148,6 +161,7 @@ export interface QaItem {
   paragraphIds: string[];
 }
 export interface Qa {
+  english?: { items: { id: string; questions: string[]; answer: string }[] };
   items: QaItem[];
 }
 export interface AudioTrack {

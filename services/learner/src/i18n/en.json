@@ -777,5 +777,13 @@
  "tile.pages": "Textbook pages",
  "tile.pages.desc": "The {n} original pages",
  "practice.from_page": "From the chapter · page {p}",
- "install.signin": "Sign in again to download this chapter. It is only for students of this class."
+ "install.signin": "Sign in again to download this chapter. It is only for students of this class.",
+ "language.title": "Chapter language",
+ "language.button": "Chapter language: {name}",
+ "language.note": "Changes the text, audio, words, cards, quiz, mind map and tutor. Buttons and menus stay as they are. Your progress is kept.",
+ "language.on_phone": "On this phone",
+ "language.not_added": "Not added by your teacher yet",
+ "language.english": "English",
+ "language.class": "Class language",
+ "settings.chapter_lang": "Chapter language (new chapters)"
 }

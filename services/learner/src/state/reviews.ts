@@ -2,8 +2,9 @@
  *  or restore progress as a file. No network calls. */
 import { db, getJson, type Ease, type PackRow, type ProgressRow, type ReviewKind, type ReviewRow } from "../db/db";
 import { itemId, liveIds, localDay, schedule, type SrsOptions } from "../lib/srs";
-import type { Content, Mindmap, Study } from "../lib/types";
+import type { Glossary, Content, Mindmap, Study } from "../lib/types";
 import { cleanMindmap, cleanStudy } from "../lib/cleanIds";
+import { inEnglish, readsEnglish, type ChapterLanguage } from "../lib/chapterLanguage";
 
 export async function rateItem(chapterId: string, kind: ReviewKind, ref: string, ease: Ease, opts: SrsOptions, now = Date.now()): Promise<ReviewRow> {
   const id = itemId(kind, ref);
@@ -37,17 +38,22 @@ export interface ChapterStudy {
   live: Set<string>;
 }
 
-export async function loadStudySets(packs: PackRow[]): Promise<ChapterStudy[]> {
+/** Each chapter's practice items, in the language that chapter is read in. */
+export async function loadStudySets(packs: PackRow[], fallback?: ChapterLanguage): Promise<ChapterStudy[]> {
   const out = await Promise.all(
     packs.map(async (pack) => {
-      const [study, mindmap, content] = await Promise.all([
+      const [study, mindmap, content, glossary, progress] = await Promise.all([
         getJson<Study>(pack.chapterId, pack.version, "study.json"),
         getJson<Mindmap>(pack.chapterId, pack.version, "mindmap.json"),
         getJson<Content>(pack.chapterId, pack.version, "content.json"),
+        getJson<Glossary>(pack.chapterId, pack.version, "glossary.json"),
+        db.progress.get(pack.chapterId),
       ]);
       if (!study || !mindmap || !content) return null;
-      const lang = pack.manifest.targetLanguage;
-      return { pack, title: pack.manifest.title, lang, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), content, live: liveIds(study, mindmap) };
+      const stored = { content, study, mindmap, glossary: glossary ?? { terms: [] }, qa: { items: [] } };
+      const text = readsEnglish(content, progress?.language, fallback) ? inEnglish(stored) : stored;
+      const lang = text.content.targetLanguage;
+      return { pack, title: pack.manifest.title, lang, study: cleanStudy(text.study, lang), mindmap: cleanMindmap(text.mindmap, lang), content: text.content, live: liveIds(study, mindmap) };
     }),
   );
   return out.filter((x): x is ChapterStudy => x !== null);

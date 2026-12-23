@@ -9,6 +9,7 @@ from pathlib import Path
 from app.config import PIPELINE_VERSION
 from app.jobs.context import JobFailure
 from app.jobs.store import atomic_write
+from app.stages.english import pack_parts
 from app.util.contracts import validate_pack_script
 from app.util.hashing import content_hash, sha256_file
 from app.util.nfc import nfc_deep
@@ -44,12 +45,16 @@ def media_missing(draft: dict, media_src: Path) -> list[dict]:
 
 
 def write_pack(pack_dir: Path, draft: dict, license_: dict, version: int, models: list[str], media_src: Path) -> dict:
-    """Write pack files from the approved draft (nothing added, reordered or re-translated) and the manifest."""
+    """Write pack files from the approved draft (nothing added, reordered or re-translated) and the manifest.
+
+    English goes inside the same files, and only when the teacher checked all of it (app/stages/english.py).
+    """
     pack_dir.mkdir(parents=True, exist_ok=True)
     for stale in pack_dir.rglob(".tmp-*"):
         stale.unlink()
+    parts = pack_parts(draft)
     for part in PACK_PARTS:
-        atomic_write(pack_dir / f"{part}.json", dump_json(nfc_deep(draft[part])))
+        atomic_write(pack_dir / f"{part}.json", dump_json(nfc_deep(parts[part])))
     _copy_media(draft, media_src, pack_dir)
     files = []
     for path in sorted(p for p in pack_dir.rglob("*") if p.is_file() and p.name != "manifest.json"):

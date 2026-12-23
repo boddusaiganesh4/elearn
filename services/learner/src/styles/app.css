@@ -1139,3 +1139,12 @@ button.book-main:disabled { cursor: not-allowed; }
 .page-viewer-foot .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 10px; font-size: 0.9rem; }
 .page-viewer-foot .btn.ghost { white-space: nowrap; }
 .page-viewer-note { margin: 0 12px 8px; text-align: center; }
+
+/* Chapter language: its row on a chapter card, the button beside the levels, and its panel. */
+.chapter-card .more-menu .btn.lang-btn { flex: 1 0 100%; }
+.level-row { display: flex; align-items: stretch; gap: 8px; margin: 0 10px 8px; }
+.reader-chrome .level-row .levels { flex: 1; margin: 0; }
+.lang-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding-inline: 12px; white-space: nowrap; }
+.lang-row { display: grid; grid-template-columns: 1fr auto 24px; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; font: inherit; text-align: left; }
+.lang-row:disabled { opacity: 0.6; }
+.lang-row[aria-pressed="true"] .lang-name { font-weight: 700; }

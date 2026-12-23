@@ -159,18 +159,77 @@ def add_pages(content, out: Path):
         p["page"] = PAGE_OF[p["id"]]
 
 
+# Golden v4: v3 plus checked English (plan phase 9). Matched to the class-language items by id.
+SIMPLE_EN = {
+    "p001.s01": "How plants make their food", "p002.s01": "Plants make food with sunlight, water and a gas from the air.",
+    "p002.s02": "This is called photosynthesis.", "p003.s01": "Photosynthesis happens mostly in leaves.",
+    "p003.s02": "Leaves have a green substance called chlorophyll. It catches sunlight.",
+    "p005.s01": "A leaf takes in carbon dioxide and lets out oxygen.",
+}
+EN_CONTENT = {
+    "pages": [{"n": 1, "title": "How plants make food"}, {"n": 2, "title": "Leaves and the green substance"}, {"n": 3, "title": "Try it yourself"}],
+    "figures": [{"id": "leaf-gas-exchange", "alt": "A drawing of gases going into and out of a leaf",
+                 "longDescription": "A simple drawing of a green leaf. One arrow goes into the leaf from the left and one comes out on the right. Each arrow has the name of a gas."}],
+    "equations": [{"id": "overall-reaction", "spoken": ["Six molecules of carbon dioxide and six of water come together.",
+                                                        "With the energy of light they make one glucose molecule and six oxygen molecules."]}],
+}
+EN_GLOSSARY = {"terms": [
+    {"id": "photosynthesis", "definition": "The way plants make their food with the help of sunlight.", "example": "You cook in a kitchen; a plant cooks its food in its leaves."},
+    {"id": "chlorophyll", "definition": "The green substance in leaves that catches sunlight.", "example": "It is why a leaf looks green."}]}
+EN_STUDY = {
+    "summary": {"text": "Plants make food from sunlight, water and a gas. This is photosynthesis. It happens mostly in the leaves, where chlorophyll catches sunlight."},
+    "workedExamples": [],
+    "flashcards": [{"id": "card-photosynthesis", "front": "Photosynthesis", "back": "A plant making food with sunlight"},
+                   {"id": "card-chlorophyll", "front": "Chlorophyll", "back": "The green substance in a leaf that catches sunlight"}],
+    "quiz": [
+        {"id": "quiz-chlorophyll-role", "stem": "What does the green substance in leaves do?", "hint": "Look for the word 'captures'.",
+         "explanation": "The green substance is chlorophyll, and it captures sunlight.",
+         "options": [{"id": "a", "text": "It catches sunlight"}, {"id": "b", "text": "It pulls water from the roots", "ifChosen": "Water comes from the roots, but the green substance does not do that. Read the leaf paragraph again."},
+                     {"id": "c", "text": "It colours the flower", "ifChosen": "This paragraph says nothing about flowers. See what the green substance catches."}]},
+        {"id": "quiz-where-happens", "stem": "Where does photosynthesis mostly happen?", "hint": "Think of the green part.",
+         "explanation": "It happens mostly in the leaves.",
+         "options": [{"id": "a", "text": "In the roots", "ifChosen": "Roots take in water, but most food is made elsewhere. See the paragraph again."},
+                     {"id": "b", "text": "In the leaves"}, {"id": "c", "text": "In the stem", "ifChosen": "The stem holds the plant up. The paragraph says where food is made."}]}],
+}
+_NODES = {
+    "root": ("How plants make food", "", ""), "inputs": ("What is needed", "", ""), "name": ("Its name", "", ""),
+    "place": ("Where it happens", "", ""), "green": ("Green substance", "", ""),
+    "card-inputs": ("Light, water, gas", "A plant needs three things: sunlight, water and carbon dioxide.", "A plant kept in the sun grows faster."),
+    "card-name": ("Photosynthesis", "Making food with the help of sunlight.", "A plant cooks its food in its leaves."),
+    "card-place": ("Leaves", "Leaves are the main place where food is made.", "Green leaves turn towards the sun."),
+    "card-green": ("Chlorophyll", "The green substance that catches sunlight.", "It gives a leaf its green colour."),
+}
+EN_MINDMAP = {"nodes": [{"id": k, "label": v[0], **({"definition": v[1], "example": v[2]} if v[1] else {})} for k, v in _NODES.items()]}
+EN_QA = {"items": [
+    {"id": "what-is-photosynthesis", "questions": ["What is photosynthesis?", "How do plants make their food?", "Explain photosynthesis."],
+     "answer": "Photosynthesis is how plants make their food from sunlight, water and carbon dioxide."},
+    {"id": "what-is-chlorophyll", "questions": ["What is chlorophyll?", "Why are leaves green?", "Explain chlorophyll."],
+     "answer": "Chlorophyll is the green substance in leaves. It catches sunlight."}]}
+
+
+def add_english(content):
+    content["english"] = EN_CONTENT
+    for p in content["paragraphs"]:
+        for s in p["sentences"]:
+            if p["kind"] != "equation":
+                s["sourceSimple"] = SIMPLE_EN[s["id"]]
+
+
 def build(version: int, out: Path):
     if out.exists():
         shutil.rmtree(out)
     content = build_content(version)
-    if version == 3:
+    if version >= 3:
         add_pages(content, out)
-    glossary = json.loads(json.dumps(GLOSSARY))
+    glossary, study, mindmap, qa = (json.loads(json.dumps(x)) for x in (GLOSSARY, STUDY, MINDMAP, QA))
+    if version >= 4:
+        add_english(content)
+        glossary["english"], study["english"], mindmap["english"], qa["english"] = EN_GLOSSARY, EN_STUDY, EN_MINDMAP, EN_QA
     wj(out / "content.json", content)
     wj(out / "glossary.json", glossary)
-    wj(out / "study.json", STUDY)
-    wj(out / "mindmap.json", MINDMAP)
-    wj(out / "qa.json", QA)
+    wj(out / "study.json", study)
+    wj(out / "mindmap.json", mindmap)
+    wj(out / "qa.json", qa)
     wj(out / "embeddings.json", embeddings(content))
     (out / "media").mkdir(parents=True, exist_ok=True)
     (out / "media" / "leaf-gas-exchange.svg").write_bytes(SVG.encode("utf-8"))
@@ -194,7 +253,8 @@ def build(version: int, out: Path):
                 "license": {"name": "Original sample text written for ALP. Not NCERT.", "attribution": "ALP fixture", "redistributable": True},
                 "generator": {"pipelineVersion": "fixture-1", "models": ["fixture"]},
                 "review": {"status": "approved", "approvedBy": "Fixture Teacher", "approvedAt": f"2026-12-0{version}T09:30:00Z"},
-                "changelog": {1: "Initial version.", 2: "Clearer wording of the chlorophyll sentence.", 3: "Now page by page, with the pages of the book."}[version]}
+                "changelog": {1: "Initial version.", 2: "Clearer wording of the chlorophyll sentence.", 3: "Now page by page, with the pages of the book.",
+                              4: "Can now be read in English too."}[version]}
     wj(out / "manifest.json", manifest)
 
 
@@ -217,6 +277,8 @@ def main():
     zip_dir(FX / "golden-pack-v2", FX / "golden-pack-v2.zip")
     build(3, FX / "golden-pack-v3")
     zip_dir(FX / "golden-pack-v3", FX / "golden-pack-v3.zip")
+    build(4, FX / "golden-pack-v4")
+    zip_dir(FX / "golden-pack-v4", FX / "golden-pack-v4.zip")
     # negative fixture: tampered file, same manifest
     bad = FX / "_tmp_bad"
     shutil.copytree(FX / "golden-pack-v1", bad, dirs_exist_ok=False) if not bad.exists() else None

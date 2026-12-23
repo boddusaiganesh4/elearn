@@ -453,3 +453,18 @@
   .chapter-page .tb-bar { padding-top: 0; }
   @container review (max-width: 699px) { .chapter-page .tb-help { display: none; } }
 }
+
+/* English tab: the class-language text on the left, its English on the right. */
+.chapter-page .en-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; font-weight: 600; }
+.chapter-page .en-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.chapter-page .en-check .fx-hint { display: block; font-weight: 400; }
+.chapter-page .en-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+.chapter-page .en-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; }
+.chapter-page .en-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.chapter-page .en-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 14px; }
+.chapter-page .en-item { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.chapter-page .en-item > .chip { justify-self: start; }
+.chapter-page .en-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.chapter-page .en-pair p { margin: 0; padding-top: 6px; overflow-wrap: anywhere; }
+.chapter-page .en-pair textarea { width: 100%; resize: vertical; }
+@media (max-width: 719.98px) { .chapter-page .en-pair { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

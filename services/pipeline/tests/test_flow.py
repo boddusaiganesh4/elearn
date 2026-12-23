@@ -10,6 +10,7 @@ import pytest
 
 from app.llm.adapter import QuotaExhausted
 from app.llm.fake import FakeProvider
+from app.stages.english import missing_keys
 from tests.conftest import (
     HI_PHOTO,
     SAMPLE_PDF,
@@ -80,16 +81,67 @@ def test_draft_carries_english_versions_matched_by_id(tmp_path):
             assert [o["id"] for o in e["options"]] == [o["id"] for o in q["options"]]
             assert "[[" not in e["stem"] and "correctOptionId" not in e
         assert {g["id"] for g in en["glossary"]} <= {g["id"] for g in draft["glossary"]["terms"]}
-        # a published pack never carries it
-        job = c.post("/v1/jobs", json=build_request(approve(draft), version=3)).json()
-        done = wait_job(c, job["jobId"])
-        assert done["status"] == "succeeded", done
-        names = zipfile.ZipFile(io.BytesIO(c.get(done["result"]["artifactUrl"]).content)).namelist()
-        assert not any("english" in n for n in names)
+        assert [x["id"] for x in en["mindmap"]] == [n["id"] for n in draft["mindmap"]["nodes"]]
+        assert missing_keys(draft) == []
+
+
+def built_parts(c, approved, **kw):
+    done = wait_job(c, c.post("/v1/jobs", json=build_request(approved, **kw)).json()["jobId"])
+    assert done["status"] == "succeeded", done
+    with zipfile.ZipFile(io.BytesIO(c.get(done["result"]["artifactUrl"]).content)) as zf:
+        return {p: json.loads(zf.read(f"{p}.json")) for p in ("content", "glossary", "study", "mindmap", "qa")}
+
+
+def test_pack_carries_english_only_when_the_teacher_checked_it(tmp_path):
+    with running(tmp_path / "d") as c:
+        approved = approve(make_draft(c))
+        unchecked = built_parts(c, approved, version=3)
+        assert not any("english" in part for part in unchecked.values())
+
+        approved["english"]["checked"] = True
+        parts = built_parts(c, approved, version=4, key="build-key-0002")
+        assert all("english" in part for part in parts.values())
+        sentences = [s for p in parts["content"]["paragraphs"] if p["kind"] != "equation" for s in p["sentences"]]
+        assert all(s["sourceSimple"].startswith("[en-simple] ") for s in sentences)
+
+        approved["english"]["stale"] = ["summary"]  # the text changed after the check
+        assert not any("english" in part for part in built_parts(c, approved, version=5, key="build-key-0003").values())
+
+
+def test_english_update_makes_only_what_is_missing_or_out_of_date(tmp_path):
+    with running(tmp_path / "d") as c:
+        draft = make_draft(c)
+        first, second = draft["study"]["flashcards"][:2]
+        english = draft["english"]
+        english["flashcards"] = [e | {"front": "my own words"} for e in english["flashcards"] if e["id"] != second["id"]]
+        english["stale"] = [f"flashcards:{first['id']}"]
+        english["checked"] = True
+        r = c.post(f"/v1/drafts/{draft['draftId']}/english", json={"draft": draft})
+        assert r.status_code == 200, r.text
+        assert sorted(r.json()["made"]) == sorted([f"flashcards:{first['id']}", f"flashcards:{second['id']}"])
+        after = r.json()["draft"]["english"]
+        assert "stale" not in after and "checked" not in after
+        fronts = {e["id"]: e["front"] for e in after["flashcards"]}
+        assert list(fronts) == [card["id"] for card in draft["study"]["flashcards"]]
+        assert fronts[first["id"]].startswith("[en] ") and fronts[second["id"]].startswith("[en] ")
+        assert all(front == "my own words" for cid, front in fronts.items() if cid not in (first["id"], second["id"]))
 
 
 def test_english_step_can_be_switched_off_and_never_fails_the_draft(tmp_path, monkeypatch):
     monkeypatch.setenv("ENGLISH_STUDY", "0")
+    with running(tmp_path / "d") as c:
+        assert "english" not in make_draft(c)
+
+
+def test_quota_during_english_leaves_it_out_and_does_not_pause_the_draft(tmp_path, monkeypatch):
+    real = FakeProvider.generate_json
+
+    def no_quota_for_english(self, *, task, **kw):
+        if task.startswith("english"):
+            raise QuotaExhausted(self.retry_at_on_quota())
+        return real(self, task=task, **kw)
+
+    monkeypatch.setattr(FakeProvider, "generate_json", no_quota_for_english)
     with running(tmp_path / "d") as c:
         assert "english" not in make_draft(c)
 
@@ -99,13 +151,15 @@ def test_english_items_with_changed_shape_are_left_out():
     from app.stages import english
     study = {"summary": {"text": "टेक्स्ट"}, "flashcards": [{"id": "c1", "front": "a", "back": "b"}],
              "quiz": [{"id": "q1", "stem": "s", "hint": "h", "explanation": "e", "options": [{"id": "a", "text": "x"}, {"id": "b", "text": "y"}]}]}
+    draft = {"content": {"targetLanguage": "hi", "paragraphs": []}, "study": study, "qa": {"items": []},
+             "glossary": {"terms": []}, "mindmap": {"nodes": []}}
     bad = EnglishOut.model_validate({"flashcards": [{"id": "c1", "front": "A", "back": "B"}, {"id": "zzz", "front": "x", "back": "y"}],
                                      "quiz": [{"id": "q1", "stem": "S", "hint": "h", "explanation": "e", "options": [{"id": "b", "text": "Y"}, {"id": "a", "text": "X"}]}]})
 
     class Provider:
         def generate_json(self, **_kw):
             return bad
-    out = english.generate_english(Provider(), "hi", study, {"items": []}, {"terms": []})
+    out = english.generate_english(Provider(), draft)
     assert [c["id"] for c in out["flashcards"]] == ["c1"]  # the invented id is dropped
     assert "quiz" not in out  # options came back in another order: not trusted
 
@@ -166,7 +220,8 @@ def _draft_ids(draft):
     return [s["id"] for p in draft["content"]["paragraphs"] for s in p["sentences"]]
 
 
-def test_quota_pause_then_resume_without_duplicates_or_repeated_requests(tmp_path):
+def test_quota_pause_then_resume_without_duplicates_or_repeated_requests(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENGLISH_STUDY", "0")  # English is skipped, not paused for, when the quota runs out (below)
     with running(tmp_path / "ref") as c:
         reference = make_draft(c)
         reference_calls = c.app_ref.state.provider.total_calls

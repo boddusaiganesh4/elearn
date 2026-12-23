@@ -208,7 +208,7 @@ export default function MapPage({ branch }: { branch?: string }) {
     setRecalled(new Map());
   };
 
-  const canHear = (n: MindNode) => !!n.paragraphIds[0] && (data.pack.audioReady || hasVoice(lang));
+  const canHear = (n: MindNode) => !!n.paragraphIds[0] && ((data.pack.audioReady && !!data.audio) || hasVoice(lang));
   const hear = (n: MindNode) => {
     const sentence = data.content.paragraphs.find((p) => p.id === n.paragraphIds[0])?.sentences[0];
     if (sentence) audio.play(sentenceItem(data, level, sentence.id));

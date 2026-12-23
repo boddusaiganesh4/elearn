@@ -74,6 +74,7 @@ class Paragraph:
     kind: str
     text: str  # standard-level text with [[term|shown]] markers, plus spoken equation or figure text
     tokens: frozenset[str]
+    english: str = ""  # the same in English: the source text, plus English equation or figure text when the pack has it
 
 
 @dataclass
@@ -94,7 +95,7 @@ class ChapterData:
         return 0 if self.vectors is None else int(self.vectors.shape[1])
 
 
-def _paragraph(p: dict[str, Any], equations: dict[str, Any], figures: dict[str, Any]) -> Paragraph:
+def _paragraph(p: dict[str, Any], equations: dict[str, Any], figures: dict[str, Any], english: dict[str, Any]) -> Paragraph:
     sentences = p["sentences"]
     shown = [s["standard"] for s in sentences]
     searchable = [s["source"] for s in sentences]
@@ -106,15 +107,21 @@ def _paragraph(p: dict[str, Any], equations: dict[str, Any], figures: dict[str, 
         figure = figures[p["figureId"]]
         extras += [figure["alt"], figure["longDescription"]]
     text = " ".join(shown + extras).strip()
+    in_english = [s["source"] for s in sentences]
+    spoken = {e["id"]: e["spoken"] for e in english.get("equations", [])}
+    described = {f["id"]: f for f in english.get("figures", [])}
+    in_english += spoken.get(p.get("equationId"), [])
+    if p.get("figureId") in described:
+        in_english += [described[p["figureId"]]["alt"], described[p["figureId"]]["longDescription"]]
     tokens = frozenset(content_tokens(" ".join(searchable + extras)))
-    return Paragraph(p["id"], p["kind"], text, tokens)
+    return Paragraph(p["id"], p["kind"], text, tokens, " ".join(in_english).strip())
 
 
 def build_chapter(chapter_id: str, version: int, content_hash: str, content: dict[str, Any],
                   embeddings: dict[str, Any] | None) -> ChapterData:
     equations = {e["id"]: e for e in content.get("equations", [])}
     figures = {f["id"]: f for f in content.get("figures", [])}
-    paragraphs = [_paragraph(p, equations, figures) for p in content["paragraphs"]]
+    paragraphs = [_paragraph(p, equations, figures, content.get("english", {})) for p in content["paragraphs"]]
     doc_freq: dict[str, int] = {}
     for p in paragraphs:
         for token in p.tokens:

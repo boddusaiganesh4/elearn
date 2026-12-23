@@ -1,4 +1,4 @@
-"""One page of a draft: its picture, and making it again as Explain, Short or Skip (plan phase 8).
+"""Changes to a draft that need the model: one page again as Explain, Short or Skip (plan phase 8), and its English (phase 9).
 
 Nothing of the draft is stored here: the caller gets the whole changed draft and saves it as a new revision.
 """
@@ -13,6 +13,7 @@ from app.api.drafts import get_draft
 from app.errors import ProblemError
 from app.jobs.store import read_json, write_json
 from app.llm.adapter import InvalidOutput, QuotaExhausted, UpstreamUnavailable
+from app.stages.english import update_english
 from app.stages.rewrite import NothingLeft, rewrite_page
 from app.util.contracts import errors_for
 from app.util.timeutil import utcnow
@@ -30,6 +31,31 @@ def _page(draft: dict, number: int) -> dict:
     if page is None:
         raise ProblemError("not_found", f"the draft has no page {number}")
     return page
+
+
+class EnglishRequest(BaseModel):
+    draft: dict[str, Any]
+
+
+@router.post("/v1/drafts/{draft_id}/english")
+def make_english(draft_id: str, body: EnglishRequest, request: Request) -> dict:
+    """Write the English that is missing or out of date. Nothing is stored: the studio saves the answer."""
+    errors = errors_for("draft.schema.json", body.draft)
+    if errors or body.draft.get("draftId") != draft_id:
+        raise ProblemError("validation_failed", "The draft sent is not this draft.", errors=errors[:20] or None)
+    if body.draft["content"]["targetLanguage"] == "en":
+        raise ProblemError("validation_failed", "This chapter is already in English.")
+    try:
+        draft, made = update_english(request.app.state.provider, body.draft)
+    except QuotaExhausted as q:
+        wait = max(1, int((q.retry_at - utcnow()).total_seconds()))
+        raise ProblemError("quota_exhausted", "The AI service has used today's quota. Try again later.", retry_after=wait) from q
+    except UpstreamUnavailable as u:
+        raise ProblemError("upstream_unavailable", "The AI service is not reachable. Try again in a minute.") from u
+    errors = errors_for("draft.schema.json", draft)
+    if errors:
+        raise ProblemError("schema_mismatch", "The English made does not fit the draft (pipeline bug).", errors=errors[:20])
+    return {"draft": draft, "made": made}
 
 
 @router.get("/v1/drafts/{draft_id}/pages/{number}/picture")

@@ -1,6 +1,7 @@
 /** Everything one published chapter in a list can do: its download, update, audio, sharing and way in. */
 import { useEffect, useState } from "react";
-import { db, getJson, type ClassRow, type PackRow } from "../db/db";
+import { db, getJson, updateProgress, type ClassRow, type PackRow } from "../db/db";
+import { chosenLanguage, hasEnglish, type ChapterLanguage } from "../lib/chapterLanguage";
 import { t } from "../i18n";
 import { packFor } from "../lib/library";
 import { saveFile } from "../lib/saveFile";
@@ -24,7 +25,7 @@ export function useChapterItem(row: ClassRow, chapter: ClassChapter) {
   const app = useApp();
   const pack: PackRow | undefined = packFor(app.packs, row.classCode, chapter.chapterId);
   const [sizes, setSizes] = useState<{ core: number; audio: number } | null>(null);
-  const [nativeTitle, setNativeTitle] = useState("");
+  const [text, setText] = useState<{ title: string; english: boolean }>({ title: "", english: false });
   const [msg, setMsg] = useState("");
   const progress = useLive(() => db.progress.get(chapter.chapterId), [chapter.chapterId], undefined);
   const path = usePathState(pack);
@@ -41,17 +42,19 @@ export function useChapterItem(row: ClassRow, chapter: ClassChapter) {
     };
   }, [pack, chapter, app.online]);
 
-  // The chapter's own title in the class language, shown under the English one once the chapter is on the phone.
+  // The chapter's own title in the class language, shown under the English one once the chapter is on the phone,
+  // unless the student reads this chapter in English.
   useEffect(() => {
     if (!pack) return;
     let live = true;
-    void getJson<Content>(pack.chapterId, pack.version, "content.json").then((c) => live && setNativeTitle(c?.title.target ?? ""));
+    void getJson<Content>(pack.chapterId, pack.version, "content.json").then((c) => live && c && setText({ title: c.title.target, english: hasEnglish(c) }));
     return () => {
       live = false;
     };
   }, [pack]);
 
   const prog = app.progress[chapter.chapterId];
+  const language = text.english ? chosenLanguage(progress?.language, app.profile.prefs.chapterLanguage) : "class";
   const learn = () => go(chapterPath(chapter.chapterId));
   return {
     app,
@@ -60,7 +63,10 @@ export function useChapterItem(row: ClassRow, chapter: ClassChapter) {
     path,
     step,
     sizes,
-    nativeTitle,
+    nativeTitle: text.english && language === "en" ? "" : text.title,
+    hasEnglish: text.english,
+    language,
+    setLanguage: (next: ChapterLanguage) => void updateProgress(chapter.chapterId, (p) => { p.language = next; }),
     msg,
     prog,
     update: pack ? app.updates[chapter.chapterId] : undefined,
