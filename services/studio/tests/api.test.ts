@@ -986,7 +986,8 @@ describe("insights v2", () => {
     expect(qa.body.revision).toBe(before.revision + 1);
     const added = qa.body.qa.items.at(-1);
     expect(added).toMatchObject({ questions: ["पत्तियाँ हरी क्यों होती हैं?", "Why are leaves green?"], paragraphIds: ["p002"] });
-    expect(added.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    // The learner app lists ids that start with "asked-" as "Asked in your class".
+    expect(added.id).toMatch(/^asked(-[a-z0-9]+)*$/);
     expect((await c.get()).body.status).toBe("in_review");
 
     expect((await edit({ kind: "qa_add", questions: ["only one"], answer: "x", paragraphIds: ["p002"] })).status).toBe(422);

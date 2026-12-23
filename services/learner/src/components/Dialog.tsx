@@ -32,6 +32,10 @@ export function Dialog({ title, onClose, children, trigger, sheet = false }: { t
     first?.focus();
     return () => opener?.focus?.();
   }, [trigger]);
+  // A button that goes away (a finished download) takes the focus with it: keep it in the panel, so Escape still works.
+  useEffect(() => {
+    if (document.activeElement === document.body) ref.current?.focus();
+  });
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -56,7 +60,7 @@ export function Dialog({ title, onClose, children, trigger, sheet = false }: { t
 
   return createPortal(
     <div className={sheet ? "scrim scrim-sheet" : "scrim"} onKeyDown={onKey}>
-      <div ref={ref} className={sheet ? "dialog sheet" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id}>
+      <div ref={ref} tabIndex={-1} className={sheet ? "dialog sheet" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id}>
         <h2 id={id}>{title}</h2>
         {children}
         <button type="button" className="link-btn dialog-close" onClick={() => (sheet ? closeSheet(onClose) : onClose())}>

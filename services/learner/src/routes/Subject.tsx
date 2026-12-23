@@ -9,6 +9,7 @@ import { classTone, languageName, subjectIcon } from "../lib/classTheme";
 import { bookLines, groupClasses, looseChapters, OTHER_BOOK, packFor, type BookLine } from "../lib/library";
 import { useApp } from "../state/app";
 import { go } from "../state/hooks";
+import { chapterPath } from "../state/router";
 import { useFinished } from "../state/path";
 import { groupName } from "./library";
 
@@ -41,14 +42,31 @@ export function SubjectPage({ classCode }: { classCode: string }) {
   const loose = looseChapters(index);
   const tone = classTone(index.grade);
   const icon = subjectIcon(index.subject);
+  // The chat opens from a downloaded chapter: a question always says which chapter it is about.
+  const downloaded = index.chapters.find((c) => packFor(app.packs, classCode, c.chapterId));
+  const initials = index.teacherName?.split(/\s+/).map((w) => w[0]).slice(-2).join("").toUpperCase();
   const copyCode = () => void navigator.clipboard?.writeText(row.classCode).then(() => app.say(t("home.copied")), () => app.say(row.classCode));
 
   return (
     <div className="pad library">
       <PageHead title={index.subject} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/class/${group.key}` }]} />
       <p className="class-line">
-        {[index.teacherName, t("home.grade", { n: index.grade }), languageName(row.language, getLang())].filter(Boolean).join(" · ")}
+        {[t("home.grade", { n: index.grade }), languageName(row.language, getLang())].filter(Boolean).join(" · ")}
       </p>
+      {index.teacherName && (
+        <div className="who-row">
+          <span className="avatar" aria-hidden="true">{initials}</span>
+          <span className="who-text">
+            <strong>{index.teacherName}</strong>
+            <span className="muted small">{t("subject.teaches", { subject: index.subject })}</span>
+          </span>
+          {downloaded && (
+            <button type="button" className="btn ghost pill" onClick={() => go(chapterPath(downloaded.chapterId, "teacher"))}>
+              <Icon name="ask" size={18} /> {t("subject.message")}
+            </button>
+          )}
+        </div>
+      )}
       <button type="button" className="code-pill" onClick={copyCode} aria-label={`${t("home.code")} ${row.classCode}. ${t("home.copy")}`}>
         {t("home.code_pill", { code: row.classCode })} <Icon name="copy" size={16} />
       </button>

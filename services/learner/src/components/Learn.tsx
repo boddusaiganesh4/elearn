@@ -140,7 +140,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
           <Tile id="glossary" refs={refs} title={t("tile.terms")} desc={`${t("tile.items", { n: data.glossary.terms.length })} · ${t("saved.words", { n: saved.length })}`} onOpen={open("glossary")} />
           <Tile id="summary" refs={refs} title={t("tile.summary")} desc={t("tile.summary.desc")} onOpen={open("summary")} />
           {data.classLanguage !== "en" && <Tile id="language" refs={refs} title={t("language.title")} desc={languageName(data.content.targetLanguage)} onOpen={() => setPicking(true)} />}
-          {data.content.targetLanguage !== "en" && <Tile id="ladder" refs={refs} title={t("tile.ladder")} desc={t("ladder.l", { n: app.profile.prefs.ladder })} onOpen={open("ladder")} />}
+          {data.content.targetLanguage !== "en" && <Tile id="ladder" refs={refs} title={t("tile.ladder")} desc={app.profile.prefs.ladder ? t("ladder.l", { n: app.profile.prefs.ladder }) : t("ladder.off")} onOpen={open("ladder")} />}
         </div>
       </section>
       <details className="learn-samples">

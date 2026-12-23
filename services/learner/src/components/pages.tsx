@@ -66,7 +66,7 @@ export function PageGrid({ current, onPick, onClose }: { current?: number; onPic
   );
 }
 
-export function PageHead({ page, onOriginal }: { page: PageInfo; onOriginal: () => void }) {
+export function PageHead({ page, onOriginal, hideTitle }: { page: PageInfo; onOriginal: () => void; hideTitle?: boolean }) {
   const { data } = useChapter();
   return (
     <div className="pagehead">
@@ -74,12 +74,12 @@ export function PageHead({ page, onOriginal }: { page: PageInfo; onOriginal: () 
         <p className="pagehead-n">
           {t("page.n", { p: page.label })}
           {page.mode === "short" && <span className="badge info">{t("page.short")}</span>}
+          {!hideTitle && <span className="pagehead-title" lang={data.content.targetLanguage}>{page.title}</span>}
         </p>
         <button type="button" className="btn ghost pill" onClick={onOriginal} aria-label={t("page.original_n", { p: page.label })}>
           <Icon name="chapter" size={18} /> {t("page.original")}
         </button>
       </div>
-      <p className="pagehead-title" lang={data.content.targetLanguage}>{page.title}</p>
       {page.mode === "skip" && <p className="muted small">{t("page.skipped")}</p>}
     </div>
   );

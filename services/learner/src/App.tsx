@@ -1,6 +1,7 @@
 import { BrandMark, Icon } from "./components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
+import { StudyClock } from "./components/StudyClock";
 import brand from "@brand";
 import { Dialog } from "./components/Dialog";
 import { FingerprintOffer, Unlock, useFingerprintOffer } from "./components/Fingerprint";
@@ -81,7 +82,9 @@ function Shell() {
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
   // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
   // Inside a chapter or the library a phone has the page's own top bar.
-  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && (route.name === "chapter" || library));
+  // Daily review on a phone is a practice screen with its own close button.
+  const practising = compact && route.name === "review";
+  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && (route.name === "chapter" || library || practising));
   const view = route.name === "reset" ? (
     <Reset token={route.token} />
   ) : route.name === "oauth" ? (
@@ -137,8 +140,8 @@ function Shell() {
           {signedIn && <button type="button" className="nav-link" aria-current={route.name === "settings" ? "page" : undefined} onClick={() => go("/settings")}>{t("nav.settings")}</button>}
           <button type="button" className="nav-link" aria-current={route.name === "privacy" ? "page" : undefined} onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
         </nav>
-        <span className={`net ${app.online ? "on" : "off"}`} role="status">
-          {app.online ? t("net.online") : `● ${t("net.offline")}`}
+        <span className={app.online ? "sr-only" : "net off"} role="status">
+          {app.online ? "" : `● ${t("net.offline")}`}
         </span>
         {joined && (
           <button type="button" className="icon-btn ghost bell" onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
@@ -157,7 +160,8 @@ function Shell() {
       <main id="main" ref={mainRef} tabIndex={-1} className="main">
         {view}
       </main>
-      {joined && route.name !== "chapter" && (
+      <StudyClock studying={joined && (route.name === "chapter" || route.name === "review")} />
+      {joined && route.name !== "chapter" && !practising && (
         <nav aria-label={t("nav.label")} className="appnav">
           {([["home", "/", "home"], ["progress", "/progress", "progress"], ["settings", "/settings", "settings"]] as const).map(([name, to, icon]) => (
             <button key={name} type="button" className="appnav-item" aria-current={route.name === name || (name === "home" && library) ? "page" : undefined} onClick={() => go(to)}>

@@ -8,13 +8,14 @@ import { useChapter } from "../../state/chapter";
 import { useApp } from "../../state/app";
 import { rateItem, restoreItem } from "../../state/reviews";
 import { chapterPath, navigate } from "../../state/router";
+import { wordsToPractise } from "../../lib/words";
 import { itemId, type SrsOptions } from "../../lib/srs";
 import type { Flashcard } from "../../lib/types";
 import { buzz, FlipCard, NavRow, PrevButton, RecallFoot } from "./practice";
 
 /** Flashcards for one chapter, scheduled by FSRS (plan 6.1): due cards first, then new ones, then the rest for extra practice. */
 export function Flashcards() {
-  const { data, peek, closeTool, only } = useChapter();
+  const { data, peek, closeTool, only, nodeParam } = useChapter();
   const app = useApp();
   const opts: SrsOptions = useMemo(() => ({ short: !!app.profile.prefs.srsShort }), [app.profile.prefs.srsShort]);
   const chapterId = data.pack.chapterId;
@@ -45,8 +46,11 @@ export function Flashcards() {
       setI(0);
       setFlipped(false);
       setResumed(0);
-      if (only === "saved") {
-        const mine = cards.filter((c) => c.termId && progress.savedWords.includes(c.termId));
+      if (only) {
+        // The cards of the saved words, or of the words that went wrong last time (one of them, when a topic was tapped).
+        const words =
+          only === "saved" ? new Set(progress.savedWords) : nodeParam ? new Set([nodeParam]) : wordsToPractise(data.glossary.terms, cards, data.study.quiz, progress);
+        const mine = cards.filter((c) => c.termId && words.has(c.termId));
         setDeck(mine);
         setOrder(cardOrder(mine, byId, Date.now()));
         return;
@@ -64,14 +68,14 @@ export function Flashcards() {
     return () => {
       live = false;
     };
-  }, [chapterId, cards, only]);
+  }, [chapterId, cards, only, nodeParam]);
 
   if (!cards.length) return <p className="muted">{t("cards.none")}</p>;
   if (!order) return <p className="muted" role="status">{t("common.loading")}</p>;
   if (!deck.length)
     return (
       <div className="words-empty">
-        <p>{t("words.no_saved")}</p>
+        <p>{t(only === "practise" ? "words.no_practise" : "words.no_saved")}</p>
         <button type="button" className="btn ghost" onClick={closeTool}>{t("common.back")}</button>
       </div>
     );

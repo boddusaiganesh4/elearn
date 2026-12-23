@@ -3,6 +3,7 @@
  * teacher's replies under them, and the sentences they marked. It works with today's server: one question, one reply.
  */
 import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { useAudio } from "../audio/AudioProvider";
 import { db, type QuestionRow, type ReplyRow } from "../db/db";
 import { getLang, t } from "../i18n";
 import { useApp } from "../state/app";
@@ -93,6 +94,9 @@ function Bubble({ id, mine, quote, onQuote, chip, text, at, mark, reacted, onMen
 
 export default function TeacherChat({ message }: { message?: string }) {
   const { data, peek } = useChapter();
+  const { stop } = useAudio();
+  // The chapter is not read aloud over a chat.
+  useEffect(() => stop(), [stop]);
   const app = useApp();
   const lang = data.content.targetLanguage;
   const questions = useLive<QuestionRow[] | undefined>(() => db.questions.toArray(), [], undefined);
@@ -112,7 +116,9 @@ export default function TeacherChat({ message }: { message?: string }) {
 
   const items = questions && replies ? timeline(questions, replies) : undefined;
   const imported = data.classCode === "imported";
-  const className = app.classes.find((c) => c.classCode === data.classCode)?.name;
+  const classRow = app.classes.find((c) => c.classCode === data.classCode);
+  const className = classRow?.name;
+  const teacherName = classRow?.index.teacherName;
   const paragraphs = data.content.paragraphs.filter((p) => p.kind === "text" || p.kind === "list_item");
   const plain = (paragraphId: string): string => {
     const p = data.content.paragraphs.find((x) => x.id === paragraphId);
@@ -236,8 +242,8 @@ export default function TeacherChat({ message }: { message?: string }) {
           <Icon name="user" size={22} />
         </span>
         <div className="chat-who">
-          <h1>{t("teacher.title")}</h1>
-          {className && <p>{className}</p>}
+          <h1>{teacherName || t("teacher.title")}</h1>
+          {className && <p>{teacherName ? `${t("teacher.title")} · ${classRow.index.subject}` : className}</p>}
         </div>
         {!app.online && (
           <span className="net off" role="status">

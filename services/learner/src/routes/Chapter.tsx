@@ -11,6 +11,7 @@ import { Learn } from "../components/Learn";
 import { getJson, readyPack, updateProgress, type PackRow } from "../db/db";
 import { t } from "../i18n";
 import type { AudioIndex, Content, Glossary, Mindmap, Qa, ReadingLevel, Study as StudyData } from "../lib/types";
+import { noteWord } from "../state/activity";
 import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
 import { useReducedMotion, useSizeClass } from "../state/hooks";
@@ -269,6 +270,7 @@ export function ChapterRoute({ route }: { route: Route }) {
     await updateProgress(chapterId, (p) => {
       p.savedWords = [...new Set([...p.savedWords, id])];
     });
+    void noteWord(chapterId, id, true);
     await recordEvent("word_saved", { termId: id }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version });
     app.say(t("terms.saved"));
   };
@@ -350,7 +352,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           </section>
         )}
       </div>
-      {size === "compact" && !practising && route.tool !== "teacher" && route.tool !== "pages" && (
+      {size === "compact" && route.tool !== "pages" && (
         <nav className="tabbar" aria-label={t("tabs.label")}>
           {TABS.map((id) => (
             <button key={id} type="button" id={`tab-${id}`} className={`tab tab-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>

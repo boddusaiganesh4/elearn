@@ -52,8 +52,12 @@ def render(extra: list[str] | None = None) -> str:
     ]
     with _lock:
         for (method, route, status), n in sorted(_requests.items()):
-            lines.append(f'alp_http_requests_total{{service="{SERVICE}",method="{method}",route="{_esc(route)}",status="{status}"}} {n}')
-        lines += ["# HELP alp_http_request_duration_seconds Request time by route template.", "# TYPE alp_http_request_duration_seconds histogram"]
+            labels = f'service="{SERVICE}",method="{method}",route="{_esc(route)}",status="{status}"'
+            lines.append(f"alp_http_requests_total{{{labels}}} {n}")
+        lines += [
+            "# HELP alp_http_request_duration_seconds Request time by route template.",
+            "# TYPE alp_http_request_duration_seconds histogram",
+        ]
         for route, h in sorted(_hist.items()):
             base = f'service="{SERVICE}",route="{_esc(route)}"'
             for i, upper in enumerate(BUCKETS):

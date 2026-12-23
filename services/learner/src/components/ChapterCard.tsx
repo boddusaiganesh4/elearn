@@ -1,15 +1,12 @@
 /** A published chapter in full, with all its actions. Home shows the one or two that matter now. */
-import { useApp } from "../state/app";
 import type { ClassRow } from "../db/db";
 import { t } from "../i18n";
 import { formatBytes } from "../lib/crypto";
 import type { ClassChapter } from "../lib/types";
 import { go } from "../state/hooks";
 import { useChapterItem, type ChapterItem } from "../state/chapterItem";
-import { isAudioClip } from "../sync/install";
 import { useState } from "react";
-import { languageName } from "../lib/chapterLanguage";
-import { LanguagePicker } from "./LanguagePicker";
+import { ChapterMenu } from "./ChapterMenu";
 import { Icon } from "./Icon";
 
 export function InstallNotes({ item }: { item: ChapterItem }) {
@@ -34,46 +31,13 @@ export function InstallNotes({ item }: { item: ChapterItem }) {
   );
 }
 
-/** Audio download and sharing: what a downloaded chapter offers besides opening it. */
-export function ChapterExtras({ item, chapter }: { item: ChapterItem; chapter: ClassChapter }) {
-  const app = useApp();
-  const [picking, setPicking] = useState(false);
-  const { pack, audioSize, redistributable, prog } = item;
-  if (!pack) return null;
-  return (
-    <>
-      {((!pack.audioReady && audioSize > 0) || redistributable || item.hasEnglish) && (
-        <div className="more-menu">
-          {item.hasEnglish && (
-            <button type="button" className="btn ghost pill lang-btn" aria-haspopup="dialog" onClick={() => setPicking(true)}>
-              <Icon name="globe" size={20} /> {t("language.button", { name: languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage) })}
-            </button>
-          )}
-          {!pack.audioReady && audioSize > 0 && (
-            <button type="button" className="btn ghost pill" disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)}>
-              <Icon name="listen" size={20} /> {t("audio.download", { size: formatBytes(audioSize) })}
-            </button>
-          )}
-          {redistributable && (
-            <button type="button" className="btn ghost pill" onClick={() => void item.share()}>
-              <Icon name="share" size={20} /> {t("share.export")}
-            </button>
-          )}
-        </div>
-      )}
-      {!redistributable && <p className="muted small">{t("share.blocked")}</p>}
-      {picking && (
-        <LanguagePicker current={item.language} classLanguage={pack.manifest.targetLanguage} english={item.hasEnglish} onPick={item.setLanguage} onClose={() => setPicking(false)} />
-      )}
-    </>
-  );
-}
-
 export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; chapter: ClassChapter; number: number; eyebrow?: string }) {
   const item = useChapterItem(row, chapter);
   const { app, pack, progress, path, step, sizes, nativeTitle, update, prog, installing, msg, learn } = item;
+  const [more, setMore] = useState(false);
+  const opened = !!progress?.opened;
   return (
-    <div className={`card chapter-card${pack ? " opens" : ""}`} onClick={(e) => { if (pack && !(e.target as HTMLElement).closest("button, a, input, select")) learn(); }}>
+    <div className={`card chapter-card${pack ? " opens" : ""}`} onClick={(e) => { if (pack && !(e.target as HTMLElement).closest("button, a, input, select, [role=dialog]")) learn(); }}>
       {eyebrow && <p className="eyebrow-line">{eyebrow}</p>}
       <div className="chapter-top">
         <span className="chapter-no" aria-hidden="true">{String(number).padStart(2, "0")}</span>
@@ -81,17 +45,23 @@ export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; 
           <h3>{chapter.title}</h3>
           {nativeTitle && nativeTitle !== chapter.title && <p className="chapter-native" lang={item.lang}>{nativeTitle}</p>}
         </div>
+        {pack && (
+          <button type="button" className="icon-btn ghost card-more" aria-haspopup="dialog" aria-label={t("book.more", { title: chapter.title })} onClick={() => setMore(true)}>
+            <Icon name="more" size={20} />
+          </button>
+        )}
       </div>
       <p className="chapter-meta">
-        {pack && <span className="badge ok">✓ {t("chapter.ready")}</span>}
         {item.isNew && <span className="badge info">{t("chapter.new")}</span>}
         {update && <span className="badge warn">{t("chapter.update_chip")}</span>}
-        <span className="muted small">
-          {t("chapter.version", { v: pack?.version ?? chapter.version })} ·{" "}
-          {pack ? t("chapter.size_installed", { size: formatBytes(pack.manifest.files.filter((f) => f.role === "client" && (pack.audioReady || !isAudioClip(f.path))).reduce((n, f) => n + f.bytes, 0)) }) : sizes ? t("chapter.size_core", { size: formatBytes(sizes.core), audio: formatBytes(sizes.audio) }) : t("chapter.size_all", { size: formatBytes(chapter.clientBytes) })}
-        </span>
+        {!pack && (
+          <span className="muted small">
+            {sizes ? t("chapter.size_core", { size: formatBytes(sizes.core), audio: formatBytes(sizes.audio) }) : t("chapter.size_all", { size: formatBytes(chapter.clientBytes) })}
+          </span>
+        )}
       </p>
-      {pack && path && progress?.opened && (
+      {pack && !opened && <p className="ready-line">✓ {t("chapter.ready_line")}</p>}
+      {pack && path && opened && (
         <ul className="path-mini">
           {path.steps.map((x) => (
             <li key={x.id} className={x.done ? "done" : path.next === x.id ? "now" : ""}>
@@ -101,7 +71,7 @@ export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; 
           ))}
         </ul>
       )}
-      <InstallNotes item={item} />
+      {!more && <InstallNotes item={item} />}
       <div className="actions">
         {!pack && (
           <button type="button" className="btn ghost wide" disabled={!!prog || !app.online} onClick={item.install}>
@@ -115,16 +85,16 @@ export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; 
         )}
         {pack && (
           <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={item.resume}>
-            {step ? `${t("learn.continue")}: ${t(`step.${step}`)}` : t("chapter.open")} <Icon name="arrow" size={20} />
+            {step ? `${t("learn.continue")}: ${t(`step.${step}`)}` : opened ? t("chapter.open") : t("chapter.start")} <Icon name="arrow" size={20} />
           </button>
         )}
       </div>
       {pack && step && (
         <button type="button" className="link-btn see-all" onClick={learn}>{t("learn.see_all")} ›</button>
       )}
-      <ChapterExtras item={item} chapter={chapter} />
       {!app.online && !pack && <p className="muted small">{t("install.need_online")}</p>}
-      {msg && <p role="status" className="muted small">{msg}</p>}
+      {msg && !more && <p role="status" className="muted small">{msg}</p>}
+      {more && <ChapterMenu item={item} chapter={chapter} title={t("menu.title")} onClose={() => setMore(false)} />}
     </div>
   );
 }

@@ -42,7 +42,8 @@ export function Ask() {
   /** The tutor asked a recall question: the next message is the learner's answer to it. */
   const [answering, setAnswering] = useState(false);
   const [consentFor, setConsentFor] = useState<ChatMessage | null>(null);
-  const [sheet, setSheet] = useState<"style" | "menu" | null>(null);
+  const [sheet, setSheet] = useState<"style" | "menu" | "class" | null>(null);
+  const [shared, setShared] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const handledNonce = useRef(0);
@@ -181,7 +182,26 @@ export function Ask() {
     app.say(t(app.online ? "ask.sent" : "teacher.waiting"));
   };
 
-  const suggestions = data.qa.items.slice(0, 3).map((i) => i.questions[0]).filter(Boolean);
+  // Answers the teacher added to the chapter for everyone (their ids start with "asked-"), shown without any name.
+  const fromClass = data.qa.items.filter((i) => i.id.startsWith("asked-"));
+  const sharedItem = fromClass.find((i) => i.id === shared);
+  const teacherName = app.classes.find((c) => c.classCode === data.classCode)?.index.teacherName;
+  // A wording that names a paragraph by its internal code ("What does p001 say?") is never offered.
+  const suggestions = data.qa.items
+    .filter((i) => !i.id.startsWith("asked-"))
+    .flatMap((i) => i.questions.find((q) => !/(?<![a-z0-9])p\d{3}(?![a-z0-9])/i.test(q)) ?? [])
+    .slice(0, 3);
+  const classList = (
+    <div className="suggestions" role="group" aria-label={t("ask.class")}>
+      <p className="learn-h">{t("ask.class")}</p>
+      {fromClass.map((i) => (
+        <button key={i.id} type="button" className="sugg" onClick={() => setShared(i.id)}>
+          <span lang={lang}>{i.questions[0]}</span>
+          <span className="muted small">{t("ask.class_by")}</span>
+        </button>
+      ))}
+    </div>
+  );
   const lastTutorId = list.filter((m) => m.role === "tutor").slice(-1)[0]?.id;
   const style = MODES.find((m) => m.value === mode) ?? MODES[0];
 
@@ -317,6 +337,7 @@ export function Ask() {
           ))}
         </div>
       )}
+      {msgs && list.length === 0 && !quote && fromClass.length > 0 && classList}
 
       <form
         className="ask-composer"
@@ -382,6 +403,9 @@ export function Ask() {
       )}
       {sheet === "menu" && (
         <Dialog sheet title={t("ask.options")} onClose={() => setSheet(null)}>
+          {fromClass.length > 0 && (
+            <button type="button" className="btn ghost" onClick={() => setSheet("class")}>{t("ask.class")}</button>
+          )}
           <p>{t("ask.clear_note")}</p>
           <button
             type="button"
@@ -395,6 +419,20 @@ export function Ask() {
           >
             {t("ask.clear")}
           </button>
+        </Dialog>
+      )}
+      {sheet === "class" && (
+        <Dialog sheet title={t("ask.class")} onClose={() => setSheet(null)}>
+          {classList}
+        </Dialog>
+      )}
+      {sharedItem && (
+        <Dialog sheet title={t("ask.class")} onClose={() => setShared(null)}>
+          <p lang={lang}><strong>{sharedItem.questions[0]}</strong></p>
+          <blockquote className="quote" lang={lang}>
+            <Markup text={sharedItem.answer} lang={lang} />
+          </blockquote>
+          <p className="muted small">{t("ask.class_note", { name: teacherName ?? t("subject.your_teacher") })}</p>
         </Dialog>
       )}
       {consentFor && (

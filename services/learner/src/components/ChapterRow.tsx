@@ -5,8 +5,9 @@ import { t } from "../i18n";
 import { formatBytes } from "../lib/crypto";
 import type { ClassChapter } from "../lib/types";
 import { useChapterItem } from "../state/chapterItem";
-import { ChapterExtras, InstallNotes } from "./ChapterCard";
-import { closeSheet, Dialog } from "./Dialog";
+import { InstallNotes } from "./ChapterCard";
+import { ChapterMenu } from "./ChapterMenu";
+import { closeSheet } from "./Dialog";
 import { Icon } from "./Icon";
 
 export function LockedRow({ number, title }: { number: number; title: string }) {
@@ -24,7 +25,7 @@ export function LockedRow({ number, title }: { number: number; title: string }) 
 
 export function ChapterRow({ row, chapter, number, title }: { row: ClassRow; chapter: ClassChapter; number: number; title: string }) {
   const item = useChapterItem(row, chapter);
-  const { app, pack, progress, path, sizes, update, prog, msg } = item;
+  const { app, pack, progress, path, sizes, update, prog } = item;
   const [more, setMore] = useState(false);
   const done = path?.steps.filter((s) => s.done).length ?? 0;
   const total = path?.steps.length ?? 0;
@@ -52,17 +53,20 @@ export function ChapterRow({ row, chapter, number, title }: { row: ClassRow; cha
       )}
       {!more && <div className="book-notes"><InstallNotes item={item} /></div>}
       {more && (
-        <Dialog title={title} sheet onClose={() => setMore(false)}>
-          <InstallNotes item={item} />
-          <div className="actions">
-            {update && <button type="button" className="btn wide" disabled={!!prog || !app.online} onClick={item.install}>{t("install.update")}</button>}
-            <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={() => { closeSheet(() => setMore(false)); window.setTimeout(item.resume, 0); }}>
-              {t("chapter.open")} <Icon name="arrow" size={20} />
-            </button>
-          </div>
-          <ChapterExtras item={item} chapter={chapter} />
-          {msg && <p role="status" className="muted small">{msg}</p>}
-        </Dialog>
+        <ChapterMenu
+          item={item}
+          chapter={chapter}
+          title={title}
+          onClose={() => setMore(false)}
+          lead={
+            <div className="actions">
+              {update && <button type="button" className="btn wide" disabled={!!prog || !app.online} onClick={item.install}>{t("install.update")}</button>}
+              <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={() => { closeSheet(() => setMore(false)); window.setTimeout(item.resume, 0); }}>
+                {t("chapter.open")} <Icon name="arrow" size={20} />
+              </button>
+            </div>
+          }
+        />
       )}
     </li>
   );

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useAudio } from "../audio/AudioProvider";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
 
@@ -19,6 +20,8 @@ interface Props {
 
 /** The frame shared by practice screens: close, how far along, one task, and the main button. */
 export function PracticeFrame({ title, heading: Heading = "h2", at, total, count, onClose, closeLabel, foot, children }: Props) {
+  const { stop } = useAudio();
+  useEffect(() => stop(), [stop]);
   return (
     <div className="practice">
       <div className="practice-top">

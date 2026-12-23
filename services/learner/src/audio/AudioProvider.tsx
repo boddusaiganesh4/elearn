@@ -132,7 +132,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
         el.onended = advance;
         el.onerror = advance;
         setMode("pack");
-        setNote(t("audio.pack"));
+        setNote("");
         try {
           await el.play();
           setPlaying(true);
@@ -271,7 +271,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
           </div>
           <label className="choice">
             <span>{t("player.repeat")}</span>
-            <input type="checkbox" role="switch" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+            <input type="checkbox" role="switch" className="switch" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
           </label>
           <label className="choice">
             <span>{t("player.speed")}</span>
@@ -287,7 +287,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
           </label>
           <label className="choice">
             <span>{t("player.follow")}</span>
-            <input type="checkbox" role="switch" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+            <input type="checkbox" role="switch" className="switch" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
           </label>
         </Dialog>
       )}

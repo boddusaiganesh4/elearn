@@ -44,7 +44,7 @@ export interface Route {
   branch?: string;
   term?: string;
   /** Flashcards: only the cards of the saved words. */
-  only?: "saved";
+  only?: "saved" | "practise";
   /** The message to open the teacher chat at. */
   message?: string;
   /** The book page open in the original-page viewer. */
@@ -115,7 +115,8 @@ export function parseHash(hash: string): Route {
       r.paragraph = id(q.get("p"));
       r.node = id(q.get("node"));
       r.branch = id(q.get("b"));
-      if (q.get("only") === "saved") r.only = "saved";
+      const only = q.get("only");
+      if (only === "saved" || only === "practise") r.only = only;
       r.term = id(q.get("term"));
       r.message = id(q.get("m"));
       r.page = id(q.get("pg"));

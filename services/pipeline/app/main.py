@@ -10,10 +10,10 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app import metrics
 from app.api import drafts, health, jobs, mindmap, pages, preview, sources, suggest
 from app.config import Settings
 from app.errors import ProblemError, problem_body
-from app import metrics
 from app.jobs.runner import Runner
 from app.jobs.store import Store
 from app.llm.adapter import build_provider

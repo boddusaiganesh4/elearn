@@ -6,6 +6,11 @@ hash-checked **pack**. A learner signs in with an email address and password, in
 levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter. The learner app is also packaged as a
 **Capacitor 8 Android app** (`services/learner/android`) with optional fingerprint sign-in.
 
+What a student gets: their classes, subjects and textbooks; each chapter as a path (Read, Mind map, Flashcards, Quiz); the book page
+by page with the original pages; a chapter in English or the class language; a chat with the tutor and one with the teacher; and a
+Progress screen worked out on the phone. What a teacher adds in the studio: classes with sections, textbooks, publishing one chapter
+to several classes, a check of every page and of the English version, and student questions shown as a list or a chat.
+
 Also in the studio: a viewer for the uploaded PDF, an English switch in the preview so a teacher can check a chapter drafted in a
 language they read less well, a printable handout of the published chapter with a QR code to it, **Glossary Commons**, redesigned
 **Class insights**, and **delete chapter / delete class** controls (which also remove layout v2 packs from the registry).
@@ -89,8 +94,9 @@ Full checklist, release steps, and known gaps: [ANDROID-APP.md](ANDROID-APP.md).
 .venv/Scripts/python scripts/e2e.py        # Windows;  .venv/bin/python scripts/e2e.py elsewhere
 ```
 
-This drives the real services through the 12-step scenario of Ref 12 (class, upload, draft, edit, approve, build, publish,
-install, tutor, events, reply, v2 delta update, tamper test). Per-service tests:
+This drives the real services through the scenario of Ref 12 (class, upload, draft, edit, approve, build, publish, install, tutor,
+events, reply, v2 delta update, tamper test) and then through textbooks, publishing to two classes, the download count, page by page
+with restricted page pictures, and the English version: 68 checks. Per-service tests:
 
 ```bash
 cd services/pipeline && ../../.venv/Scripts/python -m pytest -q          # also: services/platform/registry, tutor-gateway, eval
@@ -162,21 +168,21 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
 
 ## Honest status
 
-Previously verified in this repository on Windows (before the Android and delete-endpoint changes): contract and golden-pack
-validators; pipeline 86 tests, registry 40, tutor-gateway 68, eval 7, studio 125, learner 56 unit and 27 Playwright (including axe
-light and dark); the 12-step scenario against the real services.
-What has been built from the plan, and how each part was checked, is in `REDESIGN-AND-FEATURES-PLAN.md` section 7.1.
+Checked on Windows on 2026-12-23: contract and golden-pack validators; `ruff`; pipeline 94 tests, registry 48, tutor-gateway 69,
+eval 7, studio 142, learner 82 unit and 35 Playwright (including axe light and dark); all 68 checks of `scripts/e2e.py` against the
+real services. Every learner screen was also checked at 360 x 800, 412 x 915 and two tablet sizes, in light, dark and high contrast,
+at the largest text, in English and Hindi: nothing off the side, no text under 13 px, buttons 48 px or more (words underlined inside
+a sentence stay the size of the text). That check was a temporary script and is not part of the test suite.
 
-Added since then (details in [ANDROID-APP.md](ANDROID-APP.md) and [contracts/CHANGELOG.md](contracts/CHANGELOG.md)):
-- **Android app** (manually verified on a Motorola Edge 70 Pro, Android 17 / API 37): password sign-in, class and chapter sync,
-  chapter download and reading, fingerprint enable/lock/unlock, Android Back button, Settings, and updated sign-in UI.
-- **Delete class / delete chapter** endpoints and studio UI (verified manually in a browser against the running stack; new tests
-  were added in `services/platform/registry/tests/test_classes.py` and `services/studio/tests/api.test.ts`).
-- **Fingerprint unit tests** added in `services/learner/src/tests/fingerprint.test.ts` (6 tests, mocked plugin; see `ANDROID-APP.md`).
+On a real phone (motorola edge 70 pro) the same day: sign-in, chapter download, the chapter screens, Progress, Settings, light and
+dark system bars, Back closing panels, swiping a card with vibration, reading aloud, the microphone permission prompt, and a question
+to the teacher sent after a lost connection, answered, and corrected. Details in [ANDROID-APP.md](ANDROID-APP.md) section 13.
 
-**Not verified** (needs your key, devices or people): real Gemini calls as part of the test suite (model ids, TTS voices, Hindi
-quality, the quality of the English versions), Tesseract OCR and local models, a native-speaker review of every Hindi string
-(including the new `fp.*` strings) and the golden Hindi, Lighthouse, TalkBack or NVDA runs, low-end Android devices, the GitHub
-Actions run, the `deploy/` templates on a real server, the full test suite after the latest Android/delete changes, and the
-un-ticked Android items in `ANDROID-APP.md` (notably the offer dialog's "Use fingerprint" button, offline unlock, release signing,
-push notifications, iOS, and in-app Google/Microsoft sign-in). See each service's `HANDOFF.md` for the lane's own notes.
+**Not verified** (needs people, your key or your say): the five-student test (UI plan section 12); a native-speaker review of every
+Hindi string; real Gemini output, including the page-explanation trial in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md) and the
+quality of Hindi and English drafts; speaking a question into the microphone; "Share chapter", "Save progress file", "Save picture"
+and "Copy link" on the phone (Android's share sheet); TalkBack; Lighthouse; low-end Android devices; the GitHub Actions run; the
+`deploy/` templates on a real server; release signing and iOS. See each service's `HANDOFF.md` for the lane's own notes.
+
+**Before real students use it:** decide decision D1 in the implementation plan (books you may upload and show), and deploy the tutor
+gateway and studio before shipping the app, because the app asks them for things older servers do not have.

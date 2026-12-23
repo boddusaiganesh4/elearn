@@ -28,15 +28,23 @@ async function join(page: Page, share = false): Promise<void> {
 
 async function install(page: Page, audio = false): Promise<void> {
   await page.getByRole("button", { name: "Download", exact: true }).click();
-  await expect(page.getByText("Ready offline")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText("Ready. Works without internet.")).toBeVisible({ timeout: 20000 });
   if (audio) {
-    await page.getByRole("button", { name: /^Audio \(/ }).click();
-    await expect(page.getByRole("button", { name: /^Audio \(/ })).toBeHidden({ timeout: 20000 });
+    await openMenu(page);
+    await page.getByRole("dialog").getByRole("button", { name: /^Download audio/ }).click();
+    await expect(page.getByRole("dialog").getByText("Audio is on this phone")).toBeVisible({ timeout: 20000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 }
 
+/** The ⋮ of the first chapter card: language, audio, share, delete and the version. */
+async function openMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^More for/ }).first().click();
+}
+
 async function openChapter(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^Open chapter/ }).click();
+  await page.getByRole("button", { name: /^(Start|Open chapter)$/ }).click();
   await expect(page.locator("#para-p003")).toBeVisible();
 }
 
@@ -77,7 +85,7 @@ test("join, install, then read, listen, study, quiz and ask with the network blo
 
   await page.getByRole("button", { name: "Listen to the chapter" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Audio player" })).toContainText("from the chapter pack");
+  await expect(page.getByTestId("audio-element")).toHaveAttribute("src", /^blob:/);
 
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await page.getByLabel("जड़ से पानी खींचना").check();
@@ -111,7 +119,9 @@ test("update v1 to v2 downloads exactly manifest.json and content.json", async (
   await expect(page.getByText("Update available").first()).toBeVisible({ timeout: 15000 });
   log.length = 0;
   await page.getByRole("button", { name: "Update", exact: true }).click();
-  await expect(page.getByText("Version 2").first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Update available")).toHaveCount(0, { timeout: 15000 });
+  await openMenu(page);
+  await expect(page.getByRole("dialog")).toContainText("Version 2");
   // Files come from the class's own folder (registry layout v2, plan 6.12).
   const files = log.map((r) => r.url()).filter((u) => u.includes("/class-packs/K7M2QX/")).map((u) => u.split("/class-packs/K7M2QX/")[1]).sort();
   expect(files).toEqual(["how-plants-make-food/2/content.json", "how-plants-make-food/2/manifest.json"]);
@@ -147,7 +157,7 @@ test("a student switches between English and Hindi offline and keeps the place a
   await join(page);
   await install(page);
   await context.setOffline(true);
-  await page.getByRole("button", { name: /^Open chapter/ }).click();
+  await page.getByRole("button", { name: /^(Start|Open chapter)$/ }).click();
   const close = page.getByRole("dialog").getByRole("button", { name: /Close|Skip/ }).first();
   await close.click();
   const tabs = page.getByRole("navigation", { name: "Chapter areas" });
@@ -194,7 +204,9 @@ test("a tampered update fails and the old version stays usable", async ({ page }
   await expect(page.getByText("Update available").first()).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "Update", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Download failed");
-  await expect(page.getByText("Version 1").first()).toBeVisible();
+  await openMenu(page);
+  await expect(page.getByRole("dialog")).toContainText("Version 1");
+  await page.keyboard.press("Escape");
   await openChapter(page);
 });
 
@@ -281,7 +293,9 @@ test("offline question without a stored answer shows chapter parts and can be sa
 test("export, delete, import verifies; a tampered file is rejected", async ({ page }) => {
   await join(page);
   await install(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Share chapter" }).click()]);
+  await openMenu(page);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: /^Share chapter/ }).click()]);
+  await page.keyboard.press("Escape");
   const path = await download.path();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Storage", exact: true }).click();
@@ -293,7 +307,7 @@ test("export, delete, import verifies; a tampered file is rejected", async ({ pa
   await expect(page.getByText("could not be checked")).toBeVisible();
   await page.locator("#import-file").setInputFiles(path);
   await expect(page.getByText("Installed How plants make food.")).toBeVisible();
-  await page.getByRole("button", { name: /^Open chapter/ }).first().click();
+  await page.getByRole("button", { name: /^(Start|Open chapter)$/ }).first().click();
   await expect(page.locator("#para-p003")).toBeVisible();
 });
 
@@ -508,7 +522,7 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
   await page.setViewportSize({ width: 390, height: 800 });
   await join(page);
   await install(page);
-  await page.getByRole("button", { name: /^Open chapter/ }).click();
+  await page.getByRole("button", { name: /^(Start|Open chapter)$/ }).click();
   await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map?node=place"));
   await expect(page.locator(".node-detail.sheet")).toBeVisible();
   await expect(page.locator(".node-detail.sheet")).toContainText("कहाँ होता है");
@@ -605,8 +619,10 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   // "Continue" goes to the next unfinished step of the chapter.
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/(read|map|cards|quiz)/);
   await page.getByRole("button", { name: "Progress" }).click();
-  await expect(page.getByRole("heading", { name: "Your progress" })).toBeVisible();
-  await expect(page.getByRole("meter", { name: "Quiz questions answered correctly" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Progress", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How plants make food" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Days you studied" })).toBeVisible();
+  await expect(page.getByText("Only on this phone. Not shared with your teacher.")).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
   await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Relaxed" }).click();
@@ -831,4 +847,64 @@ test("tutor styles: skip a hint to the answer, then check my understanding (plan
   await expect(page.getByLabel("Your question")).toBeVisible();
   expect(sent.map((r) => r.mode)).toEqual(["guided_hints", "check_understanding", "check_understanding"]);
   expect(sent[2].history?.length).toBeGreaterThanOrEqual(4); // the tutor sees its own question and the learner's answer
+});
+
+test("Progress counts what was practised, and a topic opens its cards (UI §9)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await join(page);
+  await install(page);
+  await page.goto("/#/chapter/how-plants-make-food/cards");
+  await page.getByRole("button", { name: /show answer|flip/i }).first().click();
+  await page.getByRole("button", { name: /^(Again|Still learning)/ }).first().click();
+  await page.goto("/#/progress");
+  const week = page.getByRole("listitem").filter({ hasText: "questions practised" });
+  await expect(week).toContainText("1");
+  await expect(page.getByText(/About \d of \d cards/)).toBeVisible();
+  // The card rated "again" is offered by its word.
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "How plants make food" }) });
+  await card.locator(".topic-row button").first().click();
+  await expect(page).toHaveURL(/\/cards\?only=practise&node=/);
+  await expect(page.getByText(/1 \/ 1|1 of 1/).first()).toBeVisible();
+});
+
+test("a teacher reply stays unread until it is on the screen", async ({ page }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  await page.reload();
+  const dot = page.getByLabel("1 new teacher replies");
+  // Being in the chapter, with the reply off the screen, does not count as reading it.
+  await expect(dot.first()).toBeAttached({ timeout: 15000 });
+  await page.reload();
+  await expect(dot.first()).toBeAttached({ timeout: 15000 });
+  await page.goto("/#/chapter/how-plants-make-food/teacher");
+  await expect(page.getByText("हम अगली कक्षा में इसे देखेंगे")).toBeInViewport({ timeout: 15000 });
+  await page.goto("/#/chapter/how-plants-make-food/ask");
+  await expect(page.getByLabel("Your question")).toBeVisible();
+  await expect(dot).toHaveCount(0);
+});
+
+test("Ask about this sends the whole sentence", async ({ page }) => {
+  await join(page);
+  await install(page);
+  await openChapter(page);
+  const sentence = page.locator("#para-p002 [data-sentence]").first();
+  const words = (await sentence.innerText()).trim();
+  await sentence.click();
+  await page.getByRole("group", { name: "What to do with this sentence" }).getByRole("button", { name: "Ask", exact: true }).click();
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().includes(":8104/"));
+  await page.getByRole("button", { name: "Explain this" }).click();
+  expect((await sent).postDataJSON().question).toContain(words);
+});
+
+test("Back closes an open panel and stays on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await join(page);
+  await install(page);
+  const url = page.url();
+  await openMenu(page);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(page.url()).toBe(url);
 });

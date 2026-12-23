@@ -1,26 +1,30 @@
 /** IndexedDB side of spaced repetition (plan 6.1): rate items, load every installed chapter's study data, and back up
  *  or restore progress as a file. No network calls. */
-import { db, getJson, type Ease, type PackRow, type ProgressRow, type ReviewKind, type ReviewRow } from "../db/db";
+import { db, getJson, type DayRow, type Ease, type PackRow, type ProgressRow, type ReviewKind, type ReviewRow } from "../db/db";
 import { itemId, liveIds, localDay, schedule, type SrsOptions } from "../lib/srs";
 import type { Glossary, Content, Mindmap, Study } from "../lib/types";
 import { cleanMindmap, cleanStudy } from "../lib/cleanIds";
 import { inEnglish, readsEnglish, type ChapterLanguage } from "../lib/chapterLanguage";
+import { addToDay } from "./activity";
 
 export async function rateItem(chapterId: string, kind: ReviewKind, ref: string, ease: Ease, opts: SrsOptions, now = Date.now()): Promise<ReviewRow> {
   const id = itemId(kind, ref);
-  return db.transaction("rw", db.reviews, async () => {
+  const saved = await db.transaction("rw", db.reviews, async () => {
     const prev = await db.reviews.get([chapterId, id]);
     const card = schedule(prev?.card, ease, now, opts);
     const row: ReviewRow = { chapterId, itemId: id, kind, due: card.due, card, lastEase: ease, reviewedAt: now, introducedOn: prev?.introducedOn ?? localDay(now) };
     await db.reviews.put(row);
     return row;
   });
+  await addToDay({ answers: 1 }, now);
+  return saved;
 }
 
 /** Puts an item's schedule back to what it was before a rating, for "Previous". */
 export async function restoreItem(chapterId: string, id: string, prev: ReviewRow | undefined): Promise<void> {
   if (prev) await db.reviews.put(prev);
   else await db.reviews.delete([chapterId, id]);
+  await addToDay({ answers: -1 });
 }
 
 /** Chapters the student has opened. Only these bring new items into the day's practice. */
@@ -35,6 +39,7 @@ export interface ChapterStudy {
   study: Study;
   mindmap: Mindmap;
   content: Content;
+  glossary: Glossary;
   live: Set<string>;
 }
 
@@ -53,7 +58,7 @@ export async function loadStudySets(packs: PackRow[], fallback?: ChapterLanguage
       const stored = { content, study, mindmap, glossary: glossary ?? { terms: [] }, qa: { items: [] } };
       const text = readsEnglish(content, progress?.language, fallback) ? inEnglish(stored) : stored;
       const lang = text.content.targetLanguage;
-      return { pack, title: pack.manifest.title, lang, study: cleanStudy(text.study, lang), mindmap: cleanMindmap(text.mindmap, lang), content: text.content, live: liveIds(study, mindmap) };
+      return { pack, title: pack.manifest.title, lang, study: cleanStudy(text.study, lang), mindmap: cleanMindmap(text.mindmap, lang), content: text.content, glossary: text.glossary, live: liveIds(study, mindmap) };
     }),
   );
   return out.filter((x): x is ChapterStudy => x !== null);
@@ -64,8 +69,8 @@ const FORMAT = "alp-progress";
 /** Progress and review state as a JSON file the learner can keep or move to another phone. No ids leave the device
  *  unless the learner shares the file. */
 export async function exportProgress(): Promise<Blob> {
-  const [progress, reviews] = await Promise.all([db.progress.toArray(), db.reviews.toArray()]);
-  const body = { format: FORMAT, version: 1, exportedAt: new Date().toISOString(), progress, reviews };
+  const [progress, reviews, days] = await Promise.all([db.progress.toArray(), db.reviews.toArray(), db.days.toArray()]);
+  const body = { format: FORMAT, version: 1, exportedAt: new Date().toISOString(), progress, reviews, days };
   return new Blob([JSON.stringify(body)], { type: "application/json" });
 }
 
@@ -75,6 +80,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const isReview = (r: unknown): r is ReviewRow =>
   isObj(r) && typeof r.chapterId === "string" && typeof r.itemId === "string" && /^(card|quiz|node):/.test(r.itemId) &&
   typeof r.due === "number" && typeof r.reviewedAt === "number" && isObj(r.card) && typeof (r.card as Record<string, unknown>).due === "number";
+const isDay = (d: unknown): d is DayRow =>
+  isObj(d) && typeof d.day === "string" && typeof d.learn === "number" && typeof d.listen === "number" && typeof d.answers === "number" && Array.isArray(d.words);
 const isProgress = (p: unknown): p is ProgressRow => isObj(p) && typeof p.chapterId === "string" && Array.isArray(p.quizResults) && isObj(p.flashRatings);
 
 /** Merges a backup into this device: the newer review of each item wins; lists are combined without duplicates. */
@@ -88,7 +95,13 @@ export async function importProgress(text: string): Promise<{ reviews: number; c
   if (!isObj(data) || data.format !== FORMAT || data.version !== 1 || !Array.isArray(data.reviews) || !Array.isArray(data.progress)) throw new ImportProgressError("wrong format");
   const reviews = data.reviews.filter(isReview);
   const progress = data.progress.filter(isProgress);
-  await db.transaction("rw", db.reviews, db.progress, async () => {
+  // Older backup files have no days. The same day counted on both sides keeps the larger numbers, not their sum.
+  const days = Array.isArray(data.days) ? data.days.filter(isDay) : [];
+  await db.transaction("rw", db.reviews, db.progress, db.days, async () => {
+    for (const d of days) {
+      const cur = await db.days.get(d.day);
+      await db.days.put(cur ? { day: d.day, learn: Math.max(cur.learn, d.learn), listen: Math.max(cur.listen, d.listen), answers: Math.max(cur.answers, d.answers), words: [...new Set([...cur.words, ...d.words])] } : d);
+    }
     for (const r of reviews) {
       const cur = await db.reviews.get([r.chapterId, r.itemId]);
       if (!cur || cur.reviewedAt < r.reviewedAt) await db.reviews.put({ ...r, kind: r.itemId.split(":")[0] as ReviewKind, introducedOn: cur?.introducedOn && cur.introducedOn < r.introducedOn ? cur.introducedOn : r.introducedOn });

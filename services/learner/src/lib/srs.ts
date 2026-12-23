@@ -55,6 +55,11 @@ export function schedule(prev: StoredCard | undefined, ease: Ease, now: number, 
   return toStored(scheduler(opts).next(card, new Date(now), GRADE[ease]).card);
 }
 
+/** The chance, 0 to 1, that the item is still remembered now. */
+export function recall(stored: StoredCard, now: number, opts: SrsOptions = {}): number {
+  return scheduler(opts).get_retrievability(fromStored(stored), new Date(now), false);
+}
+
 /** Milliseconds until the item would be due again, for each rating (labels on the rating buttons). */
 export function preview(prev: StoredCard | undefined, now: number, opts: SrsOptions = {}): Record<Ease, number> {
   const card = prev ? fromStored(prev) : createEmptyCard(new Date(now));

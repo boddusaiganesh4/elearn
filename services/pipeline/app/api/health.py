@@ -2,7 +2,6 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 
 from app import metrics
-
 from app.config import PIPELINE_VERSION
 
 router = APIRouter()

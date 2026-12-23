@@ -7,7 +7,13 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.errors import ProblemError
 from app.jobs.store import read_json, write_json
-from app.stages.extract import MIN_CHARS_PER_PAGE, _block_text, decoration, is_illustration, looks_like_equation
+from app.stages.extract import (
+    MIN_CHARS_PER_PAGE,
+    _block_text,
+    decoration,
+    is_illustration,
+    looks_like_equation,
+)
 from app.util.pdf import PDF_LOCK
 
 router = APIRouter()

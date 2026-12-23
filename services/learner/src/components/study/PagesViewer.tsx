@@ -56,7 +56,7 @@ export default function PagesViewer({ pg }: { pg?: string }) {
   return (
     <div className="page-viewer" role="dialog" aria-modal="true" aria-label={t("page.n", { p: page.label })}>
       <header className="page-viewer-bar">
-        <button type="button" className="icon-btn ghost" onClick={close} aria-label={t("common.back")}>
+        <button type="button" className="icon-btn ghost" data-back-close onClick={close} aria-label={t("common.back")}>
           <Icon name="back" />
         </button>
         <h1>

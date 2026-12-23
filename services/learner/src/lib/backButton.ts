@@ -13,9 +13,10 @@ import { navigate, parseHash } from "../state/router";
 export function installBackButton(isLocked: () => boolean): () => void {
   if (!isNativeApp()) return () => undefined;
   const listener = App.addListener("backButton", () => {
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    // The last one is on top: a panel over the page viewer is closed before the viewer.
+    const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].pop();
     if (dialog) {
-      dialog.querySelector<HTMLElement>(".dialog-close")?.click();
+      dialog.querySelector<HTMLElement>(".dialog-close, [data-back-close]")?.click();
       return;
     }
     const bar = [...document.querySelectorAll<HTMLElement>(".actionbar-close")].find((el) => el.getClientRects().length > 0);

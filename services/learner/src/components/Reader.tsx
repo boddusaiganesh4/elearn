@@ -57,11 +57,15 @@ function EquationBlock({ eq, lang }: { eq: Equation; lang: string }) {
   const spoken = eq.spoken.join(" ");
   return (
     <figure className="equation">
-      <div role="img" aria-label={spoken} className="equation-visual">
-        {html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : null}
-        <code className="latex" aria-hidden="true">
-          {eq.latex}
-        </code>
+      <div role="img" aria-label={spoken} className="equation-visual" tabIndex={0}>
+        {/* The LaTeX source is only for packs with no MathML: students should not see code under the equation. */}
+        {html ? (
+          <span dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <code className="latex" aria-hidden="true">
+            {eq.latex}
+          </code>
+        )}
       </div>
       <details>
         <summary>{t("equation.steps")}</summary>
@@ -442,7 +446,25 @@ export function Reader() {
     const to = paragraphs[i]?.page ?? Infinity;
     return (pages ?? []).filter((x) => x.n > from && x.n <= to);
   };
-  const heads = (i: number) => pagesBefore(i).map((x) => <PageHead key={x.n} page={x} onOriginal={() => openPage(x.n)} />);
+  /** A page named after the heading that follows it does not say it twice. */
+  const repeats = (i: number, title: string) => paragraphs[i]?.kind === "heading" && plain(paragraphs[i].sentences.map((s) => s.standard).join(" ")) === plain(title);
+  const heads = (i: number) => pagesBefore(i).map((x) => <PageHead key={x.n} page={x} hideTitle={repeats(i, x.title)} onOriginal={() => openPage(x.n)} />);
+
+  const titleLine = (
+    <span className="reader-title-line">
+      <span>{data.pack.manifest.title}</span>
+      {allChecked && (
+        <span className="reader-tick" title={t("para.verified")}>
+          <Icon name="check" size={16} />
+          <span className="sr-only">{t("para.verified")}</span>
+        </span>
+      )}
+    </span>
+  );
+  /** A sentence of the chapter, to see the reading options at work while their panel covers the text. */
+  const sample = panel === "aa" ? paragraphs.find((p) => p.kind === "text")?.sentences[0] : undefined;
+  /** The level shown beside the current one by "two versions together". */
+  const other = levels.find((l) => l !== level && l !== "source") ?? levels.find((l) => l !== level);
 
   return (
     <div className="reader" data-focus={prefs.focusRead ? "on" : undefined}>
@@ -453,15 +475,14 @@ export function Reader() {
               <Icon name="back" />
             </button>
           )}
-          <p className="reader-name">
-            <span>{data.pack.manifest.title}</span>
-            {allChecked && (
-              <span className="reader-tick" title={t("para.verified")}>
-                <Icon name="check" size={16} />
-                <span className="sr-only">{t("para.verified")}</span>
-              </span>
-            )}
-          </p>
+          {pages && herePage >= 0 ? (
+            <button type="button" className="reader-name" aria-haspopup="dialog" onClick={() => setPanel("pages")}>
+              {titleLine}
+              <span className="reader-page">{t("page.where", { p: pages[herePage].label, n: herePage + 1, total: pages.length })}</span>
+            </button>
+          ) : (
+            <p className="reader-name">{titleLine}</p>
+          )}
           {compact && !app.online && <span className="net off" role="status">{t("net.offline")}</span>}
           <button type="button" className="icon-btn ghost aa-btn" onClick={() => setPanel("aa")} aria-label={t("read.options")}>
             <span aria-hidden="true">Aa</span>
@@ -488,11 +509,6 @@ export function Reader() {
             ))}
           </div>
         </div>
-        {pages && herePage >= 0 && (
-          <button type="button" className="link-btn reader-page" onClick={() => setPanel("pages")}>
-            {t("page.where", { p: pages[herePage].label, n: herePage + 1, total: pages.length })}
-          </button>
-        )}
         {level === "source" && <p className="muted small reader-note">{t("audio.source_note")}</p>}
       </div>
 
@@ -583,16 +599,9 @@ export function Reader() {
           )}
           <Choice label={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => [v, t(`settings.size.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, textSize: v } })} />
           <Choice label={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => [v, t(`settings.line.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, lineSpacing: v } })} />
+          {sample && <p className="aa-sample" lang={level === "source" ? "en" : lang}>{level === "source" ? sample.source : plain(sample[level])}</p>}
           <Toggle label={t("read.focus")} help={t("read.focus_help")} on={!!prefs.focusRead} onChange={(v) => void updateProfile({ prefs: { ...prefs, focusRead: v } })} />
-          <label className="choice">
-            <span>{t("compare.with")}</span>
-            <select value={compare ?? ""} onChange={(e) => setCompare((e.target.value || null) as ReadingLevel | null)}>
-              <option value="">{t("compare.off")}</option>
-              {levels.filter((l) => l !== level).map((l) => (
-                <option key={l} value={l}>{t(`level.${l}`)}</option>
-              ))}
-            </select>
-          </label>
+          {other && <Toggle label={t("compare.together")} help={t("compare.together_help")} on={!!compare} onChange={(v) => setCompare(v ? other : null)} />}
           {lang !== "en" && (
             <label className="choice">
               <span>{t("tile.ladder")}</span>
@@ -682,7 +691,7 @@ function Toggle({ label, help, on, onChange }: { label: string; help?: string; o
         {label}
         {help && <span className="muted small choice-help">{help}</span>}
       </span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

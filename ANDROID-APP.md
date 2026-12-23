@@ -2,7 +2,7 @@
 
 Written for: you, opening `services/learner/android` in Android Studio to finish and test the app.
 
-Status on 2026-12-21: the Android project builds and **runs on a real phone** (motorola edge 70 pro, Android 17 / API 37). Verified there: password sign-in, class and chapter sync, chapter download and reading, fingerprint sign-in (enable, lock on reopen, unlock), the Android Back button, the new Settings pages and the new sign-in screen. The same day the app got the web icon, the studio's look on Home and sign-in, an Android-style Settings, and a working Back button (section 11). Nothing here is committed yet (`git status` shows it as new files).
+Latest status (2026-12-23) is in section 13. Status on 2026-12-21: the Android project builds and **runs on a real phone** (motorola edge 70 pro, Android 17 / API 37). Verified there: password sign-in, class and chapter sync, chapter download and reading, fingerprint sign-in (enable, lock on reopen, unlock), the Android Back button, the new Settings pages and the new sign-in screen. The same day the app got the web icon, the studio's look on Home and sign-in, an Android-style Settings, and a working Back button (section 11).
 
 ---
 
@@ -136,13 +136,13 @@ They do not look alike today:
 - Background sync while the app is closed.
 - iOS (Capacitor can add it, but it needs a Mac and an Apple developer account).
 - Root detection, certificate pinning.
-- Google/Microsoft sign-in inside the app.
+- (Google and Microsoft sign-in were added later; see section 12.)
 
 ## 10. Quick reference
 
 ```bash
 # from services/learner
-npm run typecheck && npm test            # 62 unit tests (6 are the fingerprint ones)
+npm run typecheck && npm test            # 82 unit tests (6 are the fingerprint ones)
 npm run build && npx cap sync android    # after every web change
 cd android && ./gradlew assembleDebug    # debug APK
 adb logcat | grep -i -E "capacitor|biometric"   # when something fails on the device
@@ -198,3 +198,35 @@ Rules: only students sign in this way (teachers use the studio) and nobody makes
 **It needs the school's own keys to do anything real.** Without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or the Microsoft pair) in the studio's `.env`, the buttons answer "Google sign-in is not set up on this server yet". Set them up as described in `services/studio/.env.example`: the redirect address to register is the studio's own, `http://localhost:8102/v1/auth/oauth/google/callback` locally (the same one the teachers' sign-in uses).
 
 Checked: the studio side with tests (including a round trip with the provider's answer stubbed), and the app side in the browser tests (the "not set up" message and a successful sign-in with the studio's answers stubbed). **Not checked on a phone yet:** the browser tab opening and the app being reopened from the address. That needs the phone connected again.
+
+## 13. Changes up to 2026-12-23 (the implementation plan, checked on a real phone)
+
+**What the app gained on Android** (phases 1 to 10 of [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md)):
+
+- Sharing and saving go through Android's share sheet (`@capacitor/share`, `@capacitor/filesystem`).
+- Reading aloud uses Android's voice (`@capacitor-community/text-to-speech`); speaking a question uses the phone's speech service
+  (`@capgo/capacitor-speech-recognition`), which asks for the microphone the first time.
+- Vibration on answers (`VIBRATE`), status and navigation bars that follow the theme, and Back closing any open panel first.
+- The phone's database is now version 4: questions and conversations (3), then study time and answers per day (4). Both only add
+  tables, so an update keeps progress.
+
+**Checked on the phone on 2026-12-23** with the local stack and the test student:
+
+- [x] Fresh install, sign-in, fingerprint offer declined, chapter download.
+- [x] Learn, Read, Mind map (list and drawn), Flashcards, Quiz, Ask, Progress and Settings open and fit the screen.
+- [x] Dark, light and high contrast: status-bar icons readable, nothing under Android's buttons, the selected tab stands out.
+- [x] Back closes a topic sheet and the chapter menu without leaving the screen.
+- [x] Swiping a card moves on, and the phone records the vibration.
+- [x] Listen mode plays speech.
+- [x] Tapping the microphone asks for permission. (Not granted, so speaking was not tried.)
+- [x] A message to the teacher waits while the server cannot be reached, is sent when the app is opened again, and the answer shows
+      under the question. A corrected answer counts as new until it is on screen.
+
+**Not tried on the phone:** "Share chapter", "Save progress file", mind map "Save picture" and "Copy link" (all open the share
+sheet); speaking into the microphone; the unticked items of section 6; TalkBack; a low-end phone; an update over an app that already
+holds progress (the app was not on this phone before this install).
+
+**Retrying a message:** if the server, not the phone's connection, was unreachable, a waiting message goes when the app is brought
+back to the front, or within 5 minutes while it stays open.
+
+The APK on the phone is a `CAP_DEV=1` test build (plain http to this laptop through `adb reverse`, section 11). Do not share it.

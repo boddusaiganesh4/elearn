@@ -217,6 +217,18 @@ export interface ReviewRow {
   /** Local date (YYYY-MM-DD) the item was first reviewed, for the daily new-item limit. */
   introducedOn: string;
 }
+/** One day of study on this phone, for the Progress screen. */
+export interface DayRow {
+  /** Local date, YYYY-MM-DD. */
+  day: string;
+  /** Seconds. */
+  learn: number;
+  listen: number;
+  /** Cards, quiz questions and map topics answered. */
+  answers: number;
+  /** Words saved that day, as "chapterId:termId". */
+  words: string[];
+}
 export interface DebugRow {
   id?: number;
   at: string;
@@ -238,6 +250,7 @@ class AlpDB extends Dexie {
   reviews!: Table<ReviewRow, [string, string]>;
   questions!: Table<QuestionRow, string>;
   conversations!: Table<ConversationRow, string>;
+  days!: Table<DayRow, string>;
 
   constructor() {
     super("alp");
@@ -258,6 +271,8 @@ class AlpDB extends Dexie {
     this.version(2).stores({ reviews: "[chapterId+itemId], chapterId, due" });
     // v3 adds sent questions and tutor chats; existing data is untouched.
     this.version(3).stores({ questions: "id, chapterId", conversations: "chapterId" });
+    // v4 adds what was done each day; existing data is untouched.
+    this.version(4).stores({ days: "day" });
   }
 }
 
@@ -345,6 +360,15 @@ export async function storageUsed(): Promise<Record<string, number>> {
     out[k] = (out[k] ?? 0) + f.size;
   });
   return out;
+}
+
+/** Takes the downloaded files off the phone and keeps what the student did: progress, saved words, chats and questions. */
+export async function deleteDownload(chapterId: string): Promise<void> {
+  await db.transaction("rw", [db.packs, db.files, db.partials], async () => {
+    await db.packs.where("chapterId").equals(chapterId).delete();
+    await db.files.filter((f) => f.chapterId === chapterId).delete();
+    await db.partials.filter((f) => f.chapterId === chapterId).delete();
+  });
 }
 
 export async function deleteChapter(chapterId: string): Promise<void> {

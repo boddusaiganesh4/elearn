@@ -2,8 +2,9 @@
 
 Offline-first learner app: a student signs in with the email address and password their teacher or school admin gave them
 (a temporary password must be replaced at first sign-in; "Forgot your password?" emails a reset link), gets their classes from
-the studio, installs a chapter pack (delta updates, hash-verified), then reads at three levels, listens, studies (mind map,
-flashcards, quiz, key terms, summary) and asks. After sign-in, downloaded chapters work offline. Settings also has
+the studio, installs a chapter pack (delta updates, hash-verified), then reads at three levels (by page, in English or the class
+language), listens, studies (mind map, flashcards, quiz, key terms, summary), asks the tutor or the teacher, and sees Progress (worked
+out from what is stored on the device). After sign-in, downloaded chapters work offline. Settings also has
 "Delete my account", which removes the account on the studio and erases the app's data on the device. The stub student for local
 tests is `asha@school.example` / `green leaves cook sunlight` (`tools/stubs.py studio-public`).
 The display name comes only from `src/brand.json` (a copy of `contracts/brand.json`).
@@ -15,7 +16,7 @@ cp .env.example .env          # VITE_REGISTRY_URL, VITE_TUTOR_URL, VITE_EVENTS_U
 npm run build                 # single-file dist/index.html (+ icons, manifest, sw.js)
 npx vite preview --port 5105 --strictPort
 # stand-ins for the other services (from the shared repo root):
-python3 tools/stubs.py registry [--pack-version 1|2]   # 8103
+python3 tools/stubs.py registry [--pack-version 1|2|3|4]   # 8103 (3 has book pages, 4 also English)
 python3 tools/stubs.py tutor                            # 8104
 python3 tools/stubs.py studio-public                    # 8102
 ```

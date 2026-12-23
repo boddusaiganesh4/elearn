@@ -4,6 +4,7 @@ import { db, updateProgress } from "../../db/db";
 import { t } from "../../i18n";
 import { knownSilent } from "../../lib/tts";
 import { wordsToPractise } from "../../lib/words";
+import { noteWord } from "../../state/activity";
 import { useChapter } from "../../state/chapter";
 import { useLive } from "../../state/hooks";
 import { parseHash } from "../../state/router";
@@ -45,6 +46,7 @@ export default function Words() {
     await updateProgress(chapterId, (p) => {
       p.savedWords = keep ? [...new Set([...p.savedWords, termId])] : p.savedWords.filter((id) => id !== termId);
     });
+    void noteWord(chapterId, termId, keep);
     if (!keep) return;
     void recordEvent("word_saved", { termId }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version });
     void syncNow(data.classCode);
