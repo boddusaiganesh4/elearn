@@ -24,6 +24,8 @@ import "../../pages.css";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 const PER_PAGE = 20;
+/** A class has only a handful of subjects, so their pages are smaller than the students'. */
+const SUBJECT_PAGE_SIZES = [4, 8, 12] as const;
 const TABS = ["subjects", "students"] as const;
 
 type Detail = { books: Textbook[]; chapters: ChapterProject[]; members: Member[] };
@@ -47,6 +49,8 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   const [adding, setAdding] = useState<"subject" | "student" | null>(null);
   const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
   const [removing, setRemoving] = useState<ClassStudent | null>(null);
+  const [subjectsPerPage, setSubjectsPerPage] = useState<number>(SUBJECT_PAGE_SIZES[0]);
+  const subjectPages = usePaged(data?.group?.subjects ?? [], subjectsPerPage, String(subjectsPerPage));
 
   const load = useCallback(async () => {
     try {
@@ -125,7 +129,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
               {canCreate && <button type="button" className="primary" onClick={() => setAdding("subject")}><Icon name="plus" size={18} /> {t("addSubject")}</button>}
             </div>
             <ul className="subject-rows">
-              {group.subjects.map((c) => {
+              {subjectPages.visible.map((c) => {
                 const d = details.get(c.classCode);
                 const published = d?.chapters.filter((x) => x.publishedVersion).length ?? 0;
                 // Every chapter of its textbooks, plus the chapters that are on no textbook's list.
@@ -149,6 +153,8 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
                 );
               })}
             </ul>
+            <Pagination label={t("pagination")} page={subjectPages.page} pageSize={subjectsPerPage} total={group.subjects.length}
+              sizes={SUBJECT_PAGE_SIZES} onPage={subjectPages.setPage} onPageSize={setSubjectsPerPage} />
           </section>
         ) : (
           <>
