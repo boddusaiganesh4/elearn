@@ -90,7 +90,13 @@ export type ClassView = {
 };
 
 /** `drafting`: the AI is working. `review`: a draft waits for the teacher. `failed`: the last job failed. */
-export type ClassCounts = { students: number; staff: number; chapters: number; published: number; drafting: number; review: number; failed: number };
+export type ClassCounts = {
+  students: number; staff: number; chapters: number; published: number; drafting: number; review: number; failed: number;
+  /** Distinct students across the listed classes of the same grade and section. */
+  sectionStudents?: number;
+  /** Every chapter of the class's textbooks, plus added chapters that are on no textbook's list. */
+  planned?: number;
+};
 
 export type OverviewChapter = {
   classCode: string;

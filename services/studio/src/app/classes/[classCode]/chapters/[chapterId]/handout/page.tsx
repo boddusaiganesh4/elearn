@@ -10,6 +10,7 @@ import { Icon } from "@/components/icons";
 import { Guide, Lesson } from "@/components/Preview";
 import { Rich } from "@/components/tabs/kit";
 import { Breadcrumb } from "@/components/ui";
+import { classCrumbs } from "@/lib/web/groups";
 import { ApiProblem, chapterPath, get } from "@/lib/web/api";
 import { plainText } from "@/lib/web/markers";
 import type { ChapterProject, ClassView, Draft } from "@/lib/types";
@@ -55,7 +56,7 @@ export default function HandoutPage({ params }: { params: Promise<{ classCode: s
   return (
     <div className="page handout-page">
       <div className="no-print">
-        <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { href: open, label: chapter?.title ?? chapterId }, { label: t("handoutLink") }]} />
+        <Breadcrumb items={[...classCrumbs(cls, classCode), { href: open, label: chapter?.title ?? chapterId }, { label: t("handoutLink") }]} />
         <h1>{t("handoutLink")}</h1>
         <p className="muted">{t("handoutHelp")}</p>
         <ErrorAlert error={never ? null : error} />

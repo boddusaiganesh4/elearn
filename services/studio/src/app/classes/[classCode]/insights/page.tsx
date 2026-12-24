@@ -10,7 +10,8 @@ import { plainText } from "@/lib/web/markers";
 import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
 import { chapterPath, get, post } from "@/lib/web/api";
-import type { ChapterProject, Insights } from "@/lib/types";
+import type { ChapterProject, ClassView, Insights } from "@/lib/types";
+import { classCrumbs } from "@/lib/web/groups";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { useUrlParam } from "@/lib/web/urlState";
 import { shortId } from "@/lib/web/labels";
@@ -756,7 +757,8 @@ function InsightsView({ classCode }: { classCode: string }) {
   const [error, setError] = useState<unknown>(null);
   const [chapters, setChapters] = useState<ChapterProject[]>([]);
   const [lang, setLang] = useState("und");
-  const [className, setClassName] = useState(classCode);
+  const [cls, setCls] = useState<ClassView | null>(null);
+  const className = cls?.name ?? classCode;
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS, prefs.tab);
   const [days, setDays] = useUrlParam<Period>("days", PERIODS, prefs.days);
@@ -765,7 +767,7 @@ function InsightsView({ classCode }: { classCode: string }) {
   const toast = useToast();
   useEffect(() => {
     get<ChapterProject[]>(`/v1/classes/${classCode}/chapters`).then(setChapters).catch(() => setChapters([]));
-    get<{ language: string; name: string }>(`/v1/classes/${classCode}`).then((c) => { setLang(c.language); setClassName(c.name); }).catch(() => undefined);
+    get<ClassView>(`/v1/classes/${classCode}`).then((c) => { setLang(c.language); setCls(c); }).catch(() => undefined);
   }, [classCode]);
   const load = useCallback(() => get<Insights>(`/v1/classes/${classCode}/insights?days=${days}`).then((d) => { setData(d); setError(null); }).catch(setError), [classCode, days]);
   useEffect(() => { void load(); }, [load]);
@@ -793,7 +795,7 @@ function InsightsView({ classCode }: { classCode: string }) {
   );
   return (
     <div className="page ins-page">
-      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { label: t("insightsTitle") }]} />
+      <Breadcrumb items={[...classCrumbs(cls, classCode), { label: t("insightsTitle") }]} />
       <header className="ins-head">
         <div>
           <h1>{t("insightsTitle")}</h1>

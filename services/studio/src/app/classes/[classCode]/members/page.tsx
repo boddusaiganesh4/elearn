@@ -7,17 +7,17 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
 import { Blank, PageProblem } from "@/components/Blank";
 import { Icon } from "@/components/icons";
-import { DownloadButton } from "@/components/people";
+import { DownloadButton, NewAccount } from "@/components/people";
 import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, useToast, usePaged } from "@/components/ui";
 import { ApiProblem, api, del, get, post } from "@/lib/web/api";
 import { setQuery } from "@/lib/web/urlState";
 import { classRoleOf, useMe, type ClassRole } from "@/lib/web/me";
 import type { ClassView } from "@/lib/types";
+import { classCrumbs } from "@/lib/web/groups";
 import "../../../pages.css";
 
 type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
 type Entry = { at: string; userName: string; action: string; chapterId?: string; detail: Record<string, unknown> };
-const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 const PER_PAGE = 20;
 const LOG_PER_PAGE = 25;
 type Tab = "students" | "staff" | "activity";
@@ -182,7 +182,7 @@ function Members({ classCode }: { classCode: string }) {
 
   return (
     <div className="page members-page">
-      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls.name }, { label: t("membersTitle") }]} />
+      <Breadcrumb items={[...classCrumbs(cls, classCode), { label: t("membersTitle") }]} />
       <header className="page-head">
         <div>
           <h1>{t("membersTitle")}</h1>
@@ -225,6 +225,7 @@ function Members({ classCode }: { classCode: string }) {
       {adding && (
         <AddMemberDialog
           classCode={classCode}
+          only={cls.section ? t("addMemberSubjectOnly", { subject: cls.subject, name: t("classGroupName", { n: cls.grade, section: cls.section }) }) : undefined}
           onClose={() => setAdding(false)}
           onAdded={(r) => {
             setAdding(false);
@@ -235,21 +236,7 @@ function Members({ classCode }: { classCode: string }) {
           }}
         />
       )}
-      {made && (
-        <Modal open size="md" title={t("accountCreatedTitle")} onClose={() => setMade(null)}
-          description={<p className="notice" role="note">{t("shownOnceWarning")}</p>}
-          footer={<button type="button" className="primary" onClick={() => setMade(null)}>{t("done")}</button>}>
-          <div className="cred">
-            <div className="person"><Avatar name={made.name} /><div className="person-text"><span className="person-name">{made.name}</span><span className="person-email">{made.email}</span></div></div>
-            <div className="cred-secret"><span className="muted fine">{t("temporaryPassword")}</span><code className="secret-code">{made.password}</code></div>
-            <p className="hint">{t("studentSignInWhere", { url: LEARNER_ORIGIN })}</p>
-            <div className="row">
-              <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(made.password).then(() => toast(t("copied")))}>{t("copyPassword")}</button>
-              <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(`${t("credName")}: ${made.name}\n${t("credEmail")}: ${made.email}\n${t("credPassword")}: ${made.password}\n${t("credWhere")}: ${LEARNER_ORIGIN}\n${t("credNote")}`).then(() => toast(t("copied")))}>{t("copyDetails")}</button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {made && <NewAccount account={made} onClose={() => setMade(null)} />}
       {removing && (
         <Modal open size="sm" title={t("removeTitle", { name: removing.name })} onClose={() => setRemoving(null)}
           footer={
@@ -270,8 +257,9 @@ function Members({ classCode }: { classCode: string }) {
   );
 }
 
-function AddMemberDialog({ classCode, onClose, onAdded }: {
+function AddMemberDialog({ classCode, only, onClose, onAdded }: {
   classCode: string;
+  only?: string;
   onClose: () => void;
   onAdded: (r: { member: Member; temporaryPassword?: string }) => void;
 }) {
@@ -301,6 +289,7 @@ function AddMemberDialog({ classCode, onClose, onAdded }: {
       }>
       <form id="add-member" className="stack" onSubmit={(e) => void submit(e)} noValidate>
         <ErrorAlert error={error} />
+        {only && v.role === "student" && <p className="notice" role="note">{only}</p>}
         <Field id="am-e" label={t("email")} error={fieldError("/email")}>
           <input id="am-e" type="email" autoComplete="off" spellCheck={false} required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
         </Field>

@@ -8,8 +8,12 @@ import { t } from "@/i18n";
 import { del, messageOf } from "@/lib/web/api";
 import type { ClassView } from "@/lib/types";
 
-/** The class's danger area. Deleting asks for the class code to be typed, because it removes every chapter and question. */
-export function DeleteClass({ cls, chapterCount, onDeleted }: { cls: ClassView; chapterCount: number; onDeleted: (name: string) => void }) {
+/**
+ * The class's danger area. Deleting asks for the class code to be typed, because it removes every chapter and question.
+ * `subject` is given when the class is one subject of a grade and section: the words then say that only it goes.
+ */
+export function DeleteClass({ cls, subject, chapterCount, onDeleted }: { cls: ClassView; subject?: string; chapterCount: number; onDeleted: (name: string) => void }) {
+  const action = subject ? t("deleteSubject") : t("deleteClass");
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,17 +33,17 @@ export function DeleteClass({ cls, chapterCount, onDeleted }: { cls: ClassView; 
 
   return (
     <section className="card danger-card" aria-labelledby="del-class-h">
-      <h2 id="del-class-h">{t("dangerZone")}</h2>
-      <p className="muted">{t("deleteClassHelp")}</p>
+      <h2 id="del-class-h">{subject ? t("dangerZoneSubject") : t("dangerZone")}</h2>
+      <p className="muted">{subject ? t("deleteSubjectHelp", { subject }) : t("deleteClassHelp")}</p>
       <button type="button" className="danger" onClick={() => { setTyped(""); setError(null); setOpen(true); }}>
-        <Icon name="trash" size={16} /> {t("deleteClass")}
+        <Icon name="trash" size={16} /> {action}
       </button>
       {open && (
-        <Modal open size="sm" busy={busy} onClose={() => setOpen(false)} title={t("deleteClassTitle", { name: cls.name })} description={t("deleteClassBody", { n: chapterCount })}
+        <Modal open size="sm" busy={busy} onClose={() => setOpen(false)} title={t("deleteClassTitle", { name: cls.name })} description={t(subject ? "deleteSubjectBody" : "deleteClassBody", { n: chapterCount })}
           footer={
             <>
               <button type="button" onClick={() => setOpen(false)} disabled={busy}>{t("cancel")}</button>
-              <button type="submit" form="delete-class" className="danger-solid" disabled={busy || typed.trim().toUpperCase() !== cls.classCode}>{busy ? t("working") : t("deleteClass")}</button>
+              <button type="submit" form="delete-class" className="danger-solid" disabled={busy || typed.trim().toUpperCase() !== cls.classCode}>{busy ? t("working") : action}</button>
             </>
           }>
           <form id="delete-class" className="stack" onSubmit={(e) => { e.preventDefault(); if (typed.trim().toUpperCase() === cls.classCode) void remove(); }}>

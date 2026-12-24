@@ -2,6 +2,10 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Studio API 2.19.0 (2026-12-25), students counted once per class (studio-api.yaml)
+
+Additive. `GET /v1/classes` and `GET /v1/overview` counts gain `sectionStudents`: the distinct students across the listed classes of the same grade and section, and `planned`: every chapter of the class's textbooks plus the added chapters on no textbook's list.
+
 ## English as a chapter language, Pipeline API 1.8.0, Studio API 2.18.0 and Tutor Gateway API 1.2.0 (2026-12-23) (common, content, study, glossary, mindmap, qa, draft and tutor schemas; pipeline.yaml, studio-api.yaml, tutor-gateway.yaml)
 
 Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.

@@ -7,6 +7,7 @@ import { Loading } from "@/components/common";
 import { StatCards } from "@/components/StatCards";
 import { fullDate, relativeTime } from "@/components/ui";
 import { classTone } from "@/lib/web/classTheme";
+import { groupClasses } from "@/lib/web/groups";
 import { useMe } from "@/lib/web/me";
 import { attentionCount, attentionItems, useOverview, type AttentionKind } from "@/lib/web/overview";
 
@@ -64,7 +65,7 @@ export default function Dashboard() {
         </div>
         <div className="hero-side">
           <StatCards label={t("summary")} stats={[
-            { icon: "classes", value: data.classes.length, label: t("statClasses"), sub: t("statChaptersN", { n: chapters }) },
+            { icon: "classes", value: groupClasses(data.classes).length, label: t("statClasses"), sub: t("statChaptersN", { n: chapters }) },
             { icon: "people", value: data.students, label: t("studentsTitle"), sub: data.newStudents ? t("statNewStudents", { n: data.newStudents }) : t("statInClasses") },
             { icon: "alert", value: waiting, label: t("statWaiting"), sub: waiting ? t("statNeedsReview") : t("statAllClear"), tone: waiting ? "warn" : undefined },
             { ring: chapters ? published / chapters : 0, value: `${published} / ${chapters}`, label: t("statUnits"), sub: t("statComplete", { n: chapters ? Math.round((published / chapters) * 100) : 0 }) },

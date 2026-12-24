@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { Preview } from "@/components/Preview";
 import { BookProvider, pageBase } from "@/components/PageViewer";
 import { Breadcrumb } from "@/components/ui";
+import { classCrumbs } from "@/lib/web/groups";
 import { ApiProblem, chapterPath, get } from "@/lib/web/api";
 import type { ChapterProject, ClassView, Draft } from "@/lib/types";
 import "../../../../../pages.css";
@@ -22,21 +23,21 @@ export default function PublishedPage({ params }: { params: Promise<{ classCode:
   const [chapter, setChapter] = useState<ChapterProject | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [missing, setMissing] = useState<unknown>(null);
-  const [className, setClassName] = useState(classCode);
+  const [cls, setCls] = useState<ClassView | null>(null);
   useEffect(() => {
-    get<ClassView>(`/v1/classes/${classCode}`).then((c) => setClassName(c.name)).catch(() => undefined);
+    get<ClassView>(`/v1/classes/${classCode}`).then(setCls).catch(() => undefined);
     get<Draft>(`${chapterPath(classCode, chapterId)}/draft/published`).then(setDraft).catch(setError);
     get<ChapterProject>(chapterPath(classCode, chapterId)).then(setChapter).catch(setMissing);
   }, [classCode, chapterId]);
   if (missing) return <PageProblem error={missing} backHref={`/classes/${classCode}`} backLabel={t("openClass")} />;
-  if (chapter?.linkedFrom) return <div className="page published-page"><Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { label: chapter.title }]} /><CopyNotice chapter={chapter} /></div>;
+  if (chapter?.linkedFrom) return <div className="page published-page"><Breadcrumb items={[...classCrumbs(cls, classCode), { label: chapter.title }]} /><CopyNotice chapter={chapter} /></div>;
   const pending = chapter && chapter.status !== "published" && chapter.publishedVersion;
   // Not found on the published draft of a chapter that exists means nothing has been published yet.
   const never = error instanceof ApiProblem && error.code === "not_found";
   const open = `/classes/${classCode}/chapters/${chapterId}`;
   return (
     <div className="page published-page">
-      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: className }, { href: open, label: chapter?.title ?? chapterId }, { label: t("seeNowLink") }]} />
+      <Breadcrumb items={[...classCrumbs(cls, classCode), { href: open, label: chapter?.title ?? chapterId }, { label: t("seeNowLink") }]} />
       <header className="page-head">
         <div>
           <h1>{t("seeNowTitle", { title: chapter?.title ?? chapterId })}</h1>

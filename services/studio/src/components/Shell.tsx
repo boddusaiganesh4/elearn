@@ -15,6 +15,7 @@ import { BrandMark, Icon, type IconName } from "@/components/icons";
 import { isSitePath } from "@/content/nav";
 import { GlobalSearch, Help, Notifications } from "@/components/TopbarTools";
 import { Avatar } from "@/components/ui";
+import { groupClasses } from "@/lib/web/groups";
 
 const OPEN_PATHS = ["/login", "/register", "/reset"];
 
@@ -24,7 +25,7 @@ function NavLinks({ admin, classes, onGo }: { admin: boolean; classes?: number; 
   const path = usePathname();
   const items: [string, string, IconName, boolean][] = [
     ["/dashboard", t("navDashboard"), "home", path.startsWith("/dashboard")],
-    ["/", t("navClasses"), "classes", path === "/" || path.startsWith("/classes")],
+    ["/", t("navClasses"), "classes", path === "/" || path.startsWith("/classes") || path.startsWith("/class/")],
     ["/commons", t("navCommons"), "glossary", path.startsWith("/commons")],
     ["/analytics", t("navAnalytics"), "analytics", path.startsWith("/analytics")],
     ["/resources", t("navResources"), "resources", path.startsWith("/resources")],
@@ -94,6 +95,9 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
     router.replace("/login");
   }
 
+  // A grade and section counts once, however many subjects it has.
+  const classCount = overview ? groupClasses(overview.classes).length : undefined;
+
   const content = open ? children : !me ? <div className="page" role="status"><p>{t("loading")}</p><div className="skeleton" /></div> : me.mustChangePassword ? (
     <div className="page page-narrow">
       <h1>{t("mustChangeTitle")}</h1>
@@ -124,7 +128,7 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
           <div className="app">
             <aside className="sidebar">
               <BrandBlock brand={brand} />
-              <nav aria-label="Main"><NavLinks admin={admin} classes={overview?.classes.length} /></nav>
+              <nav aria-label="Main"><NavLinks admin={admin} classes={classCount} /></nav>
               <div className="side-foot"><Help side /></div>
             </aside>
             <dialog ref={drawer} className="drawer" aria-label={t("menu")} onClose={() => setDrawerOpen(false)} onClick={(e) => { if (e.target === drawer.current) setDrawerOpen(false); }}>
@@ -132,7 +136,7 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
                 <div className="drawer-body">
                   <button type="button" className="icon-btn drawer-close" aria-label={t("close")} onClick={() => setDrawerOpen(false)}><Icon name="close" /></button>
                   <BrandBlock brand={brand} onGo={() => setDrawerOpen(false)} />
-                  <nav aria-label="Main"><NavLinks admin={admin} classes={overview?.classes.length} onGo={() => setDrawerOpen(false)} /></nav>
+                  <nav aria-label="Main"><NavLinks admin={admin} classes={classCount} onGo={() => setDrawerOpen(false)} /></nav>
                 </div>
               )}
             </dialog>

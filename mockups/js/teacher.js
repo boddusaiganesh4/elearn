@@ -8,6 +8,7 @@
 
   // ---------- icons: the studio's own (components/icons.tsx) ----------
   const PATHS = {
+    calculator: 'M6 3h12v18H6ZM9 7h6M9 12h.1M12 12h.1M15 12h.1M9 16h.1M12 16h.1M15 16h.1',
     home: 'M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-5h4v5',
     classes: 'M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5Zm0 0v13',
     glossary: 'M6 3h13v15H6a2 2 0 0 0-2 2V5a2 2 0 0 1 2-2ZM4 20a2 2 0 0 0 2 2h13v-4',
@@ -63,7 +64,7 @@
   const NAMES = ['The Wonderful World of Science', 'Diversity in the Living World', 'Mindful Eating: A Path to a Healthy Body', 'Exploring Magnets', 'Measurement of Length and Motion', 'Materials Around Us', 'Temperature and its Measurement', 'A Journey through States of Water', 'Methods of Separation in Everyday Life', 'Living Creatures: Exploring their Characteristics', 'Nature’s Treasures', 'Beyond Earth'];
   const fresh = () => ({
     screen: 'dashboard', status: 'in_review', page: 8, level: 'standard', card: 0, back: false, quiz: 0, term: 0, node: 'root',
-    resolved: {}, classView: 'board', step: 0, building: 0, both: false, notify: true, note: '', delivered: 0,
+    resolved: {}, classView: 'book', step: 0, building: 0, both: false, notify: true, note: '', delivered: 0,
     zoom: 100, from: 'chapter.pages', chatView: 'chat', chat: null, draft: '', restricted: true, previewPage: 0,
     // Questions from other students. The mockup's own student is added by the phone.
     others: [
@@ -97,7 +98,7 @@
 
   // ---------- the frame: sidebar and top bar (components/Shell.tsx) ----------
   const nav = active => [['dashboard', 'Dashboard', 'home'], ['classes', 'Classes', 'classes'], ['', 'Glossary Commons', 'glossary'], ['', 'Analytics', 'analytics'], ['', 'Resources', 'resources'], ['', 'Settings', 'settings']]
-    .map(([to, label, ic]) => `<li><a href="#" ${to ? `data-go="${to}"` : 'data-a="same"'} ${label === active ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${label === 'Classes' ? '<small class="side-count">3 classes</small>' : ''}</a></li>`).join('');
+    .map(([to, label, ic]) => `<li><a href="#" ${to ? `data-go="${to}"` : 'data-a="same"'} ${label === active ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${label === 'Classes' ? '<small class="side-count">5 classes</small>' : ''}</a></li>`).join('');
   const waiting = () => allQuestions().filter(q => !q.reply).length;
   const shell = (body, crumbs, active = 'Classes') => `<div class="app">
     <aside class="sidebar"><div class="side-brand"><a class="brand" href="#" data-go="classes">${logo(40)}<span>eLearn <em class="ai-badge">AI</em></span></a><p>The AI Classroom Platform</p></div>
@@ -130,48 +131,128 @@
       T.status === 'built' && ['Exploring Magnets is built: publish it', 'Class 6 – A Science', 'built', 'Built', 'Publish', 'chapter.pages']
     ].filter(Boolean);
     return shell(`<div class="page dash"><header class="page-head hero"><div><h1>Welcome back, Priya <span class="wave">👋</span></h1><p class="muted">What is waiting for you, and how your classes are doing.</p></div>
-      <div class="hero-side">${statCards([['classes', 3, 'Active classes', `${addedCount() + 5} chapters`], ['people', 74, 'Students', 'in your classes'], ['alert', items.length, 'Waiting for you', items.length ? 'Needs review' : 'All clear', items.length > 0], [(chapterCount() + 5) / (addedCount() + 5), `${chapterCount() + 5} / ${addedCount() + 5}`, 'Units published', `${Math.floor((chapterCount() + 5) / (addedCount() + 5) * 100)}% complete`]])}</div></header>
+      <div class="hero-side">${statCards([['classes', 5, 'Active classes', `${addedCount() + 5} chapters`], ['people', 136, 'Students', 'in your classes'], ['alert', items.length, 'Waiting for you', items.length ? 'Needs review' : 'All clear', items.length > 0], [(chapterCount() + 5) / (addedCount() + 5), `${chapterCount() + 5} / ${addedCount() + 5}`, 'Units published', `${Math.floor((chapterCount() + 5) / (addedCount() + 5) * 100)}% complete`]])}</div></header>
       <div class="dash-columns">
         <section class="card"><div class="card-head"><h2>Needs your attention ${items.length ? `<span class="chip">${items.length} items</span>` : ''}</h2></div>
           ${items.length ? `<ul class="needs scroll">${items.map(([a, b, kind, label, act, to]) => `<li><div><strong>${a}</strong><small>${b}</small><span class="tag tag-${kind}">${label}</span></div><button class="btn small" data-go="${to}">${act}</button></li>`).join('')}</ul>` : '<p class="muted">Nothing is waiting for you.</p>'}</section>
         <section class="card"><h2>Chapters published</h2><p class="muted card-sub">Publishing progress by class</p><ul class="bars scroll">
-          ${[['Class 6 – A Science', chapterCount(), addedCount(), 'blue'], ['Class 6 – B Science', 3, 3, 'blue'], ['Science Club Biology', 2, 2, 'blue']].map(([n, a, b, tone]) => `<li class="tone-${tone}"><div class="bars-head"><a href="#" data-go="class">${n}</a></div><span class="bars-track"><span style="width:${a / b * 100}%"></span></span><span class="bars-pct">${Math.round(a / b * 100)}%</span><small>${a} of ${b} published</small></li>`).join('')}</ul></section>
+          ${[['Class 6 – A Science', chapterCount(), addedCount(), 'blue'], ['Class 6 – B Science', 3, 3, 'blue'], ['Science Club Biology', 2, 2, 'blue']].map(([n, a, b, tone]) => `<li class="tone-${tone}"><div class="bars-head"><a href="#" data-go="subject.6a-sci">${n}</a></div><span class="bars-track"><span style="width:${a / b * 100}%"></span></span><span class="bars-pct">${Math.round(a / b * 100)}%</span><small>${a} of ${b} published</small></li>`).join('')}</ul></section>
         <section class="card"><div class="card-head"><h2>Recent activity</h2></div><select aria-label="Show"><option>All events</option></select><ul class="timeline scroll">
           ${[published() && ['Published a chapter', 'Exploring Magnets', 'just now'], ['Generated a draft', 'Exploring Magnets', '20 minutes ago'], ['Uploaded a source', 'Exploring Magnets', '25 minutes ago'], ['Added a chapter', 'Exploring Magnets', '26 minutes ago'], ['Sent a reply', 'Food from sunlight', 'yesterday']].filter(Boolean).map(([a, c, w]) => `<li><span><strong>Priya Menon</strong> · ${a}</span><small>${c} · Class 6 – A Science · ${w}</small></li>`).join('')}</ul></section>
       </div></div>`, [['Overview']], 'Dashboard');
   };
 
-  // ---------- classes (one card per class and subject, as today) ----------
-  const classCard = (name, subject, grade, tone, ic, code, students, done, total, book) => `<li class="class-tile tone-${tone}">
-    <div class="class-banner">${icon(ic, 30)}${icon(ic, 84, 'banner-art')}<span class="grade-pill">${grade}</span></div>
-    <div class="class-body"><div class="class-title"><h2><a href="#" data-go="class">${name}</a></h2><p>${subject} • Grade ${grade}</p></div>
-      <p class="class-chips-row"><span class="lang-chip">${icon('translate', 14)}English</span><span class="code-chip">Code: ${code}</span><span class="code-chip is-new">Textbook: ${book}</span></p>
-      <dl class="class-stats"><div><dt>Students</dt><dd>${icon('people', 18)}${students}</dd></div><div><dt>Staff</dt><dd>${icon('people', 18)}1</dd></div>
-        <div class="class-progress"><dd><span><strong>${done}</strong> <span class="muted">/ ${total}</span> Published</span><span class="meter"><span style="width:${done / total * 100}%"></span></span><small class="${done === total ? 'ok-text' : ''}">${done === total ? `${icon('check', 16)}All published` : `${Math.floor(done / total * 100)}% published`}</small></dd></div></dl>
-      <div class="class-actions"><button class="btn open-class" data-go="class">Open class ${icon('arrow', 18)}</button><button class="btn square" data-a="same" aria-label="Manage members">${icon('settings')}</button><button class="btn square" data-a="same" aria-label="More">⋯</button></div></div></li>`;
-  const classes = () => shell(`<div class="page"><header class="page-head hero"><div><h1>Your classes</h1><p class="muted">3 classes · 74 student places</p></div>
-      <div class="hero-side">${statCards([['classes', 3, 'Active classes'], ['people', 74, 'Students'], ['people', 2, 'Collaborators'], [(chapterCount() + 5) / (addedCount() + 5), `${chapterCount() + 5} / ${addedCount() + 5}`, 'Units published']])}<button type="button" class="primary create" data-go="newclass">${icon('plus', 18)}Create a class</button></div></header>
-    <div class="list-toolbar classes-toolbar" role="search"><div class="search">${icon('search', 18, 'search-icon')}<input type="search" placeholder="Search by name, subject or code" aria-label="Find a class"><kbd>Ctrl F</kbd></div>
-      <div class="filters">${[['globe', 'All languages'], ['cap', 'All grades'], ['sort', 'Newest first']].map(([ic, l]) => `<span class="pick">${icon(ic, 18)}<select aria-label="${l}"><option>${l}</option></select>${icon('chevron', 16)}</span>`).join('')}</div>
-      <p class="result-count">3 of 3 classes</p><div class="view-toggle" role="group"><button type="button" aria-pressed="true" aria-label="Grid" data-a="same">${icon('grid')}</button><button type="button" aria-pressed="false" aria-label="List" data-a="same">${icon('list')}</button></div></div>
-    <ul class="class-grid">${classCard('Class 6 – A Science', 'Science', 6, 'blue', 'atom', 'K7M2QX', 32, chapterCount(), addedCount(), 'Curiosity')}
-      ${classCard('Class 6 – B Science', 'Science', 6, 'blue', 'atom', 'P4R8TN', 30, 3, 3, 'Curiosity')}
-      ${classCard('Science Club Biology', 'Biology', 6, 'blue', 'dna', 'H2W6JD', 12, 2, 2, 'All about plants')}
-      <li class="add-tile"><button type="button" data-go="newclass"><strong>${icon('plus')}Add a class</strong><span>Add another class to your curriculum</span></button></li></ul></div>`, [['Classes']]);
-  const newClass = () => classes() + modal('md', 'Create a class', 'You will be its teacher. Add students and chapters next.',
-    `<div class="stack"><div class="field"><label>Class name</label><input value="Class 7 – A Science"></div><div class="field"><label>Subject</label><input value="Science"></div>
-      <div class="grid-2"><div class="field"><label>Grade (1 to 12)</label><select><option>7</option></select></div><div class="field"><label>Language</label><select><option>English</option><option>Hindi</option></select></div></div>
-      <div class="field is-new"><label>Section ${tag()}</label><input value="A"><p class="hint">Students see every subject of Class 7 – A together.</p></div>
-      <div class="field is-new"><label>Textbook ${tag()}</label><select><option>Curiosity, Science Grade 7</option><option>My own chapters</option></select><p class="hint">Students see the chapters of this book, in order.</p></div></div>`,
-    '<button data-go="classes">Cancel</button><button class="primary" data-go="class">Create</button>', 'classes');
-
-  // ---------- one class: the chapter board, and the new textbook view ----------
   const STAGES = [['sources', 'Sources'], ['drafting', 'Drafting'], ['review', 'Review'], ['approved', 'Approved'], ['built', 'Built'], ['published', 'Published']];
   const columnOf = s => ({ none: null, created: 'sources', sources_added: 'sources', drafting: 'drafting', in_review: 'review', approved: 'approved', building: 'built', built: 'built', published: 'published' })[s];
   const CHIP = { created: ['Created', ''], sources_added: ['Source added', ''], drafting: ['Drafting', 'sel'], in_review: ['In review', 'sel'], approved: ['Approved', 'ok'], building: ['Building', 'warn'], built: ['Built', 'ok'], published: ['Published', 'ok'] };
   const chip = s => `<span class="chip ${CHIP[s][1]}">${CHIP[s][0]}</span>`;
   const phones = () => `<p class="fine is-new">${T.delivered || 21} of 32 students have it</p>`;
-  const boardCard = (title, n, status, mine) => {
+  // a drawing of a QR code, not a working one
+  const qr = () => `<svg viewBox="0 0 25 25" width="104" height="104" role="img" aria-label="QR code" style="background:#fff" shape-rendering="crispEdges"><path fill="#000" d="${Array.from({ length: 625 }, (_, i) => { const x = i % 25, y = Math.floor(i / 25), corner = (a, b) => x >= a && x < a + 7 && y >= b && y < b + 7; const eye = [[1, 1], [17, 1], [1, 17]].find(([a, b]) => corner(a, b)); const on = eye ? Math.max(Math.abs(x - eye[0] - 3), Math.abs(y - eye[1] - 3)) !== 2 : x > 0 && y > 0 && x < 24 && y < 24 && (x * 7 + y * 13 + x * y) % 5 < 2; return on ? `M${x} ${y}h1v1h-1z` : ''; }).join('')}"/></svg>`;
+
+  // ---------- classes → subjects → chapters ----------
+  // A class is a grade and a section. Its subjects are inside it, and chapters are added inside a subject.
+  const ME = 'Priya Menon';
+  const SUBJECT = { // name, icon, colour inside a class
+    sci: ['Science', 'atom', 'green'], mat: ['Mathematics', 'calculator', 'blue'], eng: ['English', 'pen', 'orange'],
+    hin: ['Hindi', 'translate', 'purple'], soc: ['Social Science', 'globe', 'teal'], bio: ['Biology', 'dna', 'teal']
+  };
+  const GANITA = ['Patterns in Mathematics', 'Lines and Angles', 'Number Play', 'Data Handling and Presentation', 'Prime Time', 'Perimeter and Area', 'Fractions', 'Playing with Constructions', 'Symmetry', 'The Other Side of Zero'];
+  const POORVI = ['Fables and Folk Tales', 'Friendship', 'Nurturing Nature', 'Sports and Wellness', 'Culture and Tradition'];
+  const MALHAR = ['मातृभूमि', 'गोल', 'पहली बूँद', 'हार की जीत', 'रहीम के दोहे', 'मेरी माँ', 'जलाते चलो'];
+  const SOCIETY = ['Locating Places on the Earth', 'Oceans and Continents', 'Landforms and Life', 'Timeline and Sources of History', 'India, That Is Bharat'];
+  const sub = (id, teacher, book, titles, done = 0) => ({ id, teacher, book, titles, done });
+  const CLASSES = [
+    { id: '6a', grade: 6, section: 'A', head: ME, students: 32, subjects: [sub('sci', ME, 'Curiosity', NAMES, 3), sub('mat', 'R. Kumar', 'Ganita Prakash', GANITA, 4), sub('eng', 'A. Thomas', 'Poorvi', POORVI, 2), sub('hin', 'S. Verma', 'Malhar', MALHAR, 3), sub('soc', 'M. Das', 'Exploring Society', SOCIETY, 0)] },
+    { id: '6b', grade: 6, section: 'B', head: 'R. Kumar', students: 30, subjects: [sub('sci', ME, 'Curiosity', NAMES, 3), sub('mat', 'R. Kumar', 'Ganita Prakash', GANITA, 4)] },
+    { id: '7a', grade: 7, section: 'A', head: ME, students: 34, subjects: [sub('sci', ME, null, []), sub('mat', 'R. Kumar', null, []), sub('eng', 'A. Thomas', null, [])] },
+    { id: '8a', grade: 8, section: 'A', head: 'M. Das', students: 28, subjects: [sub('sci', ME, null, []), sub('soc', 'M. Das', null, [])] },
+    { id: 'club', name: 'Science Club', grade: 6, section: '', head: ME, students: 12, subjects: [sub('bio', ME, 'All about plants', ['Food from sunlight', 'How plants make food'], 2)] }
+  ];
+  const TONE = { 6: 'blue', 7: 'green', 8: 'orange' }; // as today: the class colour follows the grade
+  const classOf = id => CLASSES.find(c => c.id === id) || CLASSES[0];
+  const subjectOf = ref => { const [cid, sid] = (ref || '6a-sci').split('-'); const c = classOf(cid); return { c, s: c.subjects.find(x => x.id === sid) || c.subjects[0] }; };
+  const nameOf = c => c.name || `Class ${c.grade} – ${c.section}`;
+  const isMain = (c, s) => c.id === '6a' && s.id === 'sci'; // the one subject this mockup can work in
+  const doneOf = (c, s) => s.done + (published() && s.id === 'sci' && (c.id === '6a' || (c.id === '6b' && T.both)) ? 1 : 0);
+  const questionsIn = (c, s) => (isMain(c, s) ? waiting() : 0);
+  const draftsIn = (c, s) => (isMain(c, s) && T.status === 'in_review' ? 1 : 0);
+  const waitingLine = (questions, drafts) => [questions && `<span class="chip warn">${questions} question${questions > 1 ? 's' : ''} waiting</span>`, drafts && `<span class="chip sel">${drafts} draft to review</span>`].filter(Boolean).join(' ');
+  const meter = (done, total) => (total ? `<span class="meter"><span style="width:${done / total * 100}%"></span></span><small class="muted">${done} of ${total} chapters published</small>` : '<small class="muted">No chapters yet</small>');
+  const subjectChip = (c, s) => `<li><a class="subj-chip tone-${SUBJECT[s.id][2]}" href="#" data-go="subject.${c.id}-${s.id}">${icon(SUBJECT[s.id][1], 15)}${SUBJECT[s.id][0]}</a></li>`;
+
+  const classCard = c => {
+    const q = c.subjects.reduce((n, s) => n + questionsIn(c, s), 0), d = c.subjects.reduce((n, s) => n + draftsIn(c, s), 0);
+    return `<li class="class-tile tone-${TONE[c.grade]}">
+    <div class="class-banner">${icon(c.id === 'club' ? 'dna' : 'cap', 30)}${icon(c.id === 'club' ? 'dna' : 'cap', 84, 'banner-art')}<span class="grade-pill">${c.id === 'club' ? 'Club' : `${c.grade} ${c.section}`}</span></div>
+    <div class="class-body"><div class="class-title"><h2><a href="#" data-go="class.${c.id}">${nameOf(c)}</a></h2><p>${c.head === ME ? 'You are the class teacher' : `Class teacher: ${c.head}`} · ${c.students} students</p></div>
+      <ul class="subj-chips" aria-label="Subjects">${c.subjects.map(s => subjectChip(c, s)).join('')}</ul>
+      <p class="class-waiting">${waitingLine(q, d) || `<span class="muted">${icon('check', 15)} Nothing waiting for you</span>`}</p>
+      <div class="class-actions"><button class="btn open-class" data-go="class.${c.id}">Open class ${icon('arrow', 18)}</button><button class="btn square" data-a="same" aria-label="Class settings">${icon('settings')}</button></div></div></li>`;
+  };
+  const myTeaching = () => CLASSES.flatMap(c => c.subjects.filter(s => s.teacher === ME).map(s => ({ c, s })));
+  const classes = () => {
+    const school = CLASSES.filter(c => c.id !== 'club'), mine = myTeaching();
+    const total = CLASSES.reduce((n, c) => n + c.subjects.reduce((m, s) => m + doneOf(c, s), 0), 0);
+    return shell(`<div class="page"><header class="page-head hero"><div><h1>Your classes</h1><p class="muted">Open a class to see its subjects. Chapters are added inside a subject.</p></div>
+      <div class="hero-side">${statCards([['classes', CLASSES.length, 'Classes'], ['glossary', mine.length, 'Subjects you teach'], ['people', CLASSES.reduce((n, c) => n + c.students, 0), 'Students'], ['check', total, 'Chapters published']])}<button type="button" class="primary create" data-go="newclass">${icon('plus', 18)}Create a class</button></div></header>
+    <section class="card my-subjects"><h2>Your subjects ${tag()}</h2><p class="muted card-sub">Go straight to what you teach.</p>
+      <ul>${mine.map(({ c, s }) => `<li class="tone-${SUBJECT[s.id][2]}"><a href="#" data-go="subject.${c.id}-${s.id}"><span class="subject-icon">${icon(SUBJECT[s.id][1], 20)}</span><span><strong>${SUBJECT[s.id][0]}</strong><small>${nameOf(c)}</small></span>${questionsIn(c, s) + draftsIn(c, s) ? `<span class="badge-count">${questionsIn(c, s) + draftsIn(c, s)}</span>` : ''}</a></li>`).join('')}</ul></section>
+    <div class="list-toolbar classes-toolbar" role="search"><div class="search">${icon('search', 18, 'search-icon')}<input type="search" placeholder="Search a class or a subject" aria-label="Find a class"><kbd>Ctrl F</kbd></div>
+      <div class="filters"><span class="pick">${icon('cap', 18)}<select aria-label="Grade"><option>All grades</option></select>${icon('chevron', 16)}</span></div></div>
+    ${[...new Set(school.map(c => c.grade))].map(g => `<h2 class="grade-head">Grade ${g}</h2><ul class="class-grid">${school.filter(c => c.grade === g).map(classCard).join('')}</ul>`).join('')}
+    <h2 class="grade-head">Clubs and groups</h2><ul class="class-grid">${classCard(classOf('club'))}
+      <li class="add-tile"><button type="button" data-go="newclass"><strong>${icon('plus')}Add a class</strong><span>A grade and section, with its subjects</span></button></li></ul></div>`, [['Classes']]);
+  };
+
+  const newClass = () => classes() + modal('md', 'Create a class', 'A class is a grade and section. Choose its subjects and who teaches each one.',
+    `<div class="stack"><div class="grid-2"><div class="field"><label>Grade</label><select><option>7</option></select></div><div class="field"><label>Section</label><input value="B"></div></div>
+      <div class="field"><label>Class teacher</label><select><option>${ME} (you)</option><option>R. Kumar</option></select></div>
+      <fieldset class="field pick-subjects"><legend><strong>Subjects</strong></legend>${[['sci', true, ME], ['mat', true, 'R. Kumar'], ['eng', true, 'A. Thomas'], ['hin', false, 'S. Verma'], ['soc', false, 'M. Das']].map(([id, on, who]) => `<div class="pick-row"><label class="check"><input type="checkbox" ${on ? 'checked' : ''}> ${SUBJECT[id][0]}</label><select aria-label="Teacher of ${SUBJECT[id][0]}"><option>${who}</option></select></div>`).join('')}
+        <button type="button" class="small" data-a="same">${icon('plus', 16)} Another subject</button></fieldset>
+      <div class="field"><label>Students read in</label><select><option>English and Hindi</option><option>English and Telugu</option></select></div></div>`,
+    '<button data-go="classes">Cancel</button><button class="primary" data-go="class.7a">Create class</button>', 'classes');
+
+  // ---------- one class: its subjects, or its students ----------
+  const classHead = c => `<header class="page-head class-head tone-${TONE[c.grade]}"><span class="class-head-icon">${icon(c.id === 'club' ? 'dna' : 'cap', 30)}</span><div><h1>${nameOf(c)}</h1><p class="row fine"><span class="chip">${c.head === ME ? 'You are the class teacher' : `Class teacher: ${c.head}`}</span><span class="chip">${c.students} students</span><span class="chip">${c.subjects.length} subject${c.subjects.length > 1 ? 's' : ''}</span></p></div></header>`;
+  const classTabs = (c, tab) => `<div role="tablist" class="tabs">${[['class', 'Subjects', c.subjects.length], ['students', 'Students', c.students]].map(([to, label, n]) => `<button role="tab" aria-selected="${tab === to}" data-go="${to}.${c.id}">${label}<span class="chip small-chip">${n}</span></button>`).join('')}</div>`;
+  const subjectRow = (c, s) => {
+    const [name, ic, tone] = SUBJECT[s.id];
+    return `<li class="subject-row tone-${tone}"><span class="subject-icon big">${icon(ic, 26)}</span>
+      <div class="subject-who"><h3><a href="#" data-go="subject.${c.id}-${s.id}">${name}</a></h3><p class="muted">${s.teacher}${s.teacher === ME ? ' (you)' : ''} · ${s.book || 'No textbook yet'}</p></div>
+      <div class="subject-progress">${meter(doneOf(c, s), s.titles.length)}</div>
+      <p class="subject-waiting">${waitingLine(questionsIn(c, s), draftsIn(c, s))}</p>
+      <button class="btn" data-go="subject.${c.id}-${s.id}">Open ${icon('arrow', 16)}</button></li>`;
+  };
+  const classPage = id => {
+    const c = classOf(id);
+    return shell(`<div class="page class-page">${classHead(c)}${classTabs(c, 'class')}
+      <section><div class="chapters-head"><h2>Subjects ${tag()}</h2><button type="button" class="primary" data-go="newsubject.${c.id}">${icon('plus', 18)} Add subject</button></div>
+      <ul class="subject-rows">${c.subjects.map(s => subjectRow(c, s)).join('')}</ul></section></div>`, [['Classes', 'classes'], [nameOf(c)]]);
+  };
+  const STUDENT_NAMES = ['Aarav Kumar', 'Ananya Rao', 'Diya Sharma', 'Ishaan Reddy', 'Kabir Singh', 'Meera Nair', 'Rohan Das', 'Sana Khan'];
+  const studentsPage = id => {
+    const c = classOf(id);
+    return shell(`<div class="page class-page">${classHead(c)}${classTabs(c, 'students')}
+      <section class="card"><div class="chapters-head"><h2>Students</h2><div class="row"><button data-a="same">${icon('upload', 18)} Import CSV</button><button class="primary" data-a="same">${icon('plus', 18)} Add students</button></div></div>
+        <p class="notice">Add a student once, here. They see every subject of ${nameOf(c)}.</p>
+        <div class="table-wrap"><table class="people-table"><thead><tr><th>Name</th><th>Email</th><th>Has the latest chapters</th></tr></thead><tbody>${STUDENT_NAMES.map((n, i) => `<tr><td>${n}</td><td>${n.split(' ')[0].toLowerCase()}@school.example</td><td>${i % 3 === 2 ? '<span class="chip warn">Not yet</span>' : '<span class="chip ok">Yes</span>'}</td></tr>`).join('')}</tbody></table></div>
+        <p class="muted fine">${STUDENT_NAMES.length} of ${c.students} shown</p></section>
+      <section class="card share-card"><div class="share-text"><h2>Invite students</h2><p class="muted">They sign in to the learner app and see this class with all its subjects.</p><button class="btn" data-a="same">${icon('printer', 18)} Printable class card</button></div><figure class="qr-box"><figcaption>Scan to open the learner app</figcaption>${qr()}</figure></section></div>`,
+      [['Classes', 'classes'], [nameOf(c), `class.${c.id}`], ['Students']]);
+  };
+  const newSubject = id => {
+    const c = classOf(id);
+    return classPage(c.id) + modal('md', `Add a subject to ${nameOf(c)}`, 'The students of this class will see it straight away.',
+      `<div class="stack"><div class="field"><label>Subject</label><select><option>Social Science</option><option>Hindi</option><option>Computer Science</option><option>Another subject</option></select></div>
+        <div class="field"><label>Teacher</label><select><option>${ME} (you)</option><option>M. Das</option></select></div>
+        <div class="field"><label>Textbook</label><select><option>Type the chapter list myself</option><option>No textbook yet</option></select></div>
+        <div class="field"><label>Chapter titles, one per line</label><textarea rows="4" placeholder="Locating Places on the Earth&#10;Oceans and Continents"></textarea></div></div>`,
+      `<button data-go="class.${c.id}">Cancel</button><button class="primary" data-go="class.${c.id}">Add subject</button>`, `class.${c.id}`);
+  };
+
+  // ---------- one subject of a class: its chapters ----------
+  const boardCard = (c, s, title, n, status, mine) => {
     const there = mine ? 'data-go="chapter.pages"' : 'data-a="other"';
     if (status === 'created' || status === 'sources_added') {
       return `<li class="board-card source-card"><p class="source-name is-pdf">${icon('pdf', 22)}<strong>${title}</strong></p><p class="fine muted">PDF</p><p class="source-foot"><span class="chip ok">${icon('tick', 14)} Processed</span><a href="#" ${there}>View</a></p><p><button class="danger-text small" data-a="same">${icon('trash', 16)} Delete</button></p></li>`;
@@ -182,47 +263,50 @@
       ${busy ? `<p class="fine">Working: ${status === 'drafting' ? `Explaining each page (${Math.round(T.step / DONE * 100)}%)` : `Recording audio (${T.building}%)`}</p>` : ''}
       ${status === 'published' ? `<a class="fine" href="#" ${mine ? 'data-go="published"' : 'data-a="other"'}>See what learners see</a>${mine ? phones() : ''}` : ''}
       ${busy ? '' : `<p><button class="small" data-a="same">${icon('refresh', 16)} Restart</button></p><p><button class="danger-text small" data-a="same">${icon('trash', 16)} Delete</button></p>`}
-      <p class="fine muted">Science • Chapter ${n}</p><p class="fine is-new">Curiosity textbook</p><p class="fine"><a href="#" ${mine ? 'data-go="viewer.1"' : 'data-a="other"'}>${icon('pdf', 14)} View</a></p></li>`;
+      <p class="fine muted">${SUBJECT[s.id][0]} • Chapter ${n}</p>${s.book ? `<p class="fine">${s.book} textbook</p>` : ''}</li>`;
   };
-  const board = () => {
-    const mine = columnOf(T.status);
+  const board = (c, s) => {
+    const mine = isMain(c, s) ? columnOf(T.status) : null;
     return `<div class="board">${STAGES.map(([id, label]) => {
-      const list = id === 'published' ? NAMES.slice(0, 3).map((t, i) => boardCard(t, i + 1, 'published')) : [];
-      if (mine === id) list.push(boardCard('Exploring Magnets', 4, T.status, true));
-      // long columns show five and a button for the rest, as today
+      const list = id === 'published' ? s.titles.slice(0, s.done).map((t, i) => boardCard(c, s, t, i + 1, 'published')) : [];
+      if (mine === id) list.push(boardCard(c, s, 'Exploring Magnets', 4, T.status, true));
       return `<section class="board-col ${list.length ? '' : 'is-empty'}"><h3>${label} <span class="count">${list.length}</span></h3>${list.length ? `<ul class="plain board-list">${list.join('')}</ul>` : '<p class="fine muted">None</p>'}</section>`;
     }).join('')}</div>`;
   };
-  const textbook = () => `<div class="card table-wrap is-new"><div class="row tb-book"><label for="book">Textbook ${tag()}</label><select id="book"><option>Curiosity, Science Grade 6</option></select><button class="small" data-a="same">${icon('plus', 16)} Add textbook</button></div>
-    <table class="people-table"><thead><tr><th class="num">No.</th><th>Chapter</th><th>Status</th><th>Students who have it</th><th></th></tr></thead><tbody>${NAMES.map((name, i) => {
-      const n = i + 1;
-      const state = n < 4 ? 'published' : n === 4 && T.status !== 'none' ? T.status : null;
-      const have = state === 'published' ? (n === 4 ? `${T.delivered || 21} of 32` : `${32 - n} of 32`) : '—';
-      const action = n < 4 ? '<button class="small" data-a="other">Open</button>' : state ? '<button class="small" data-go="chapter.pages">Open</button>' : n === 4 || n === 5 ? `<button class="small primary" data-go="class.add">${icon('plus', 16)} Add chapter</button>` : '<button class="small" data-go="class.add">Add chapter</button>';
-      return `<tr><td class="num">${n}</td><td>${name}</td><td>${state ? chip(state) : '<span class="muted">Not added</span>'}</td><td>${have}</td><td class="num">${action}</td></tr>`;
-    }).join('')}</tbody></table></div>`;
-  // a drawing of a QR code, not a working one
-  const qr = () => `<svg viewBox="0 0 25 25" width="104" height="104" role="img" aria-label="QR code" style="background:#fff" shape-rendering="crispEdges"><path fill="#000" d="${Array.from({ length: 625 }, (_, i) => { const x = i % 25, y = Math.floor(i / 25), corner = (a, b) => x >= a && x < a + 7 && y >= b && y < b + 7; const eye = [[1, 1], [17, 1], [1, 17]].find(([a, b]) => corner(a, b)); const on = eye ? Math.max(Math.abs(x - eye[0] - 3), Math.abs(y - eye[1] - 3)) !== 2 : x > 0 && y > 0 && x < 24 && y < 24 && (x * 7 + y * 13 + x * y) % 5 < 2; return on ? `M${x} ${y}h1v1h-1z` : ''; }).join('')}"/></svg>`;
-  const classPage = () => shell(`<div class="page class-page">
-    <header class="page-head class-head tone-blue"><span class="class-head-icon">${icon('atom', 30)}</span><div><h1>Class 6 – A Science</h1><p class="row fine"><span class="chip">Science</span><span class="chip">Grade 6</span><span class="chip">English</span><span class="chip">Instructor: Priya Menon</span><span class="class-active">Active Class</span></p></div></header>
-    <ul class="nav-cards">${[['people', 32, 'Members', 'Students in this class', 'same'], ['trend', waiting(), 'Insights', 'Questions waiting for a reply', 'insights'], ['glossary', '', 'Glossary Commons', 'Shared glossary terms', 'same']].map(([ic, n, t, d, to]) => `<li><a class="tile" href="#" ${to === 'same' ? 'data-a="same"' : `data-go="${to}"`}><span class="tile-top"><span class="stat-icon">${icon(ic, 22)}</span>${n === '' ? '<span class="chip warn">Preview, sample content</span>' : `<span class="stat-n">${n}</span>`}${ic === 'people' ? `<span class="faces">${[['AK', 1], ['RS', 3], ['FN', 5]].map(([x, k]) => `<span class="avatar-lg" style="width:32px;height:32px;--av:var(--accent-${k})">${x}</span>`).join('')}</span>` : ''}</span><strong>${t}</strong><span class="muted">${d}</span></a></li>`).join('')}</ul>
-    <section class="chapters-section"><div class="chapters-head"><h2>Chapters <span class="chip">${chapterCount()} of ${T.status === 'none' ? 3 : 4} published</span></h2>
-        <div class="row"><div class="seg is-new" role="group" aria-label="Show chapters as"><button aria-pressed="${T.classView === 'board'}" data-a="view" data-v="board">Board</button><button aria-pressed="${T.classView === 'book'}" data-a="view" data-v="book">Textbook ${tag()}</button></div>
-        <button type="button" class="primary" data-go="class.add">${icon('plus', 18)} Add chapter</button></div></div>
-      ${T.classView === 'book' ? textbook() : board()}</section>
-    <section class="card share-card"><div class="share-text"><h2>Invite students</h2><p class="muted">Add students on the Members page. They sign in to the learner app and see this class. The code is used in CSV imports.</p>
-      <dl class="share-list"><div><dt>Class code</dt><dd><code class="share-code">K7M2QX</code> <button class="small" data-a="same">Copy</button></dd></div><div><dt>Learner app</dt><dd><a href="#" data-a="same">localhost:5105</a> <button class="small" data-a="same">Copy</button></dd></div></dl><button class="btn" data-a="same">${icon('printer', 18)} Printable class card</button></div><figure class="qr-box"><figcaption>Scan to open the learner app</figcaption>${qr()}<a class="qr-save" href="#" data-a="same" aria-label="Download the QR code">${icon('download', 20)}</a></figure></section>
-    <section class="card danger-card"><h2>Delete this class</h2><p class="muted">Removes the class with all its chapters, drafts and student questions, and takes it off the learner app. People keep their accounts and are only taken off this class.</p><button class="danger" data-a="same">${icon('trash', 16)} Delete class</button></section></div>`,
-    [['Classes', 'classes'], ['Class 6 – A Science']]);
-
-  const addChapter = () => classPage() + modal('md', 'Add chapter', 'Name the chapter, then add its textbook pages and draft it.',
-    `<div class="stack"><div class="field is-new"><label>Chapter of the textbook ${tag()}</label><select><option>4 · Exploring Magnets (Curiosity)</option><option>5 · Measurement of Length and Motion</option><option>A chapter of my own</option></select><p class="hint">Choosing one fills in the two boxes below and puts it in the right place for students.</p></div>
-      <div class="field"><label>Chapter title</label><input value="Exploring Magnets"></div><div class="field"><label>Chapter id (lowercase letters, numbers and hyphens)</label><input value="exploring-magnets"></div>
-      <fieldset class="field" style="border:0;padding:0"><legend><strong>Where does this text come from?</strong></legend>
-        <label class="check"><input type="radio" name="lic" data-a="lic" data-v="0" ${T.restricted ? '' : 'checked'}> I wrote it, or I have the right to share it</label>
-        <label class="check"><input type="radio" name="lic" data-a="lic" data-v="1" ${T.restricted ? 'checked' : ''}> NCERT or other restricted material</label></fieldset>
-      ${T.restricted ? `<p class="notice is-new">${tag()} Students will be able to open the textbook pages in the app. Make sure your school may show them. As today, they cannot pass this chapter to another phone.</p>` : ''}</div>`,
-    '<button data-go="class">Cancel</button><button class="primary" data-a="addChapter">Add chapter</button>', 'class');
+  const chapterList = (c, s) => `<div class="card table-wrap"><table class="people-table"><thead><tr><th class="num">No.</th><th>Chapter</th><th>Status</th><th>Students who have it</th><th></th></tr></thead><tbody>${s.titles.map((title, i) => {
+    const n = i + 1;
+    const state = n <= s.done ? 'published' : isMain(c, s) && n === 4 && T.status !== 'none' ? T.status : c.id === '6b' && s.id === 'sci' && n === 4 && published() && T.both ? 'published' : null;
+    const have = state === 'published' ? `${n === 4 && isMain(c, s) ? T.delivered || 21 : c.students - n} of ${c.students}` : '—';
+    const action = state && isMain(c, s) && n === 4 ? '<button class="small primary" data-go="chapter.pages">Open</button>' : state ? '<button class="small" data-a="other">Open</button>' : `<button class="small ${n === doneOf(c, s) + 1 ? 'primary' : ''}" data-go="addchapter.${c.id}-${s.id}">${icon('plus', 16)} Add chapter</button>`;
+    return `<tr><td class="num">${n}</td><td>${title}</td><td>${state ? chip(state) : '<span class="muted">Not added</span>'}</td><td>${have}</td><td class="num">${action}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  const subjectPage = ref => {
+    const { c, s } = subjectOf(ref);
+    const [name, ic, tone] = SUBJECT[s.id];
+    const here = `subject.${c.id}-${s.id}`;
+    return shell(`<div class="page class-page">
+      <nav class="subj-switch" aria-label="Subjects of ${nameOf(c)}">${c.subjects.map(x => `<a href="#" data-go="subject.${c.id}-${x.id}" class="tone-${SUBJECT[x.id][2]}" ${x.id === s.id ? 'aria-current="page"' : ''}>${icon(SUBJECT[x.id][1], 16)}${SUBJECT[x.id][0]}</a>`).join('')}</nav>
+      <header class="page-head class-head tone-${tone}"><span class="class-head-icon">${icon(ic, 30)}</span><div><h1>${name}</h1><p class="row fine"><span class="chip">${nameOf(c)}</span><span class="chip">${s.teacher}${s.teacher === ME ? ' (you)' : ''}</span><span class="chip">English and Hindi</span>${s.book ? `<span class="chip">Textbook: ${s.book}</span>` : ''}</p></div></header>
+      <ul class="nav-cards">${[['chat', questionsIn(c, s), 'Questions', 'Waiting for a reply', isMain(c, s)], ['trend', '', 'Insights', 'How the class is doing', isMain(c, s)], ['glossary', '', 'Words', 'Key words of this subject', false]].map(([i, n, t, d, live]) => `<li><a class="tile" href="#" ${live ? 'data-go="insights"' : 'data-a="same"'}><span class="tile-top"><span class="stat-icon">${icon(i, 22)}</span>${n === '' ? '' : `<span class="stat-n">${n}</span>`}</span><strong>${t}</strong><span class="muted">${d}</span></a></li>`).join('')}</ul>
+      <section class="chapters-section"><div class="chapters-head"><h2>Chapters ${s.titles.length ? `<span class="chip">${doneOf(c, s)} of ${s.titles.length} published</span>` : ''}</h2>
+          <div class="row">${s.titles.length ? `<div class="view-toggle seg" role="group" aria-label="Show chapters as"><button aria-pressed="${T.classView === 'book'}" data-a="view" data-v="book">List</button><button aria-pressed="${T.classView === 'board'}" data-a="view" data-v="board">Board</button></div>` : ''}
+          <button type="button" class="primary" data-go="addchapter.${c.id}-${s.id}">${icon('plus', 18)} Add chapter</button></div></div>
+        ${s.titles.length ? (T.classView === 'board' ? board(c, s) : chapterList(c, s)) : `<div class="card empty-subject"><span class="subject-icon big">${icon(ic, 26)}</span><h3>No chapters yet</h3><p class="muted">Add the textbook's chapter list so students see the whole book in order, or add one chapter at a time.</p><div class="row"><button data-a="same">${icon('plus', 16)} Add the textbook</button><button class="primary" data-go="addchapter.${c.id}-${s.id}">${icon('upload', 16)} Add a chapter</button></div></div>`}</section></div>`,
+      [['Classes', 'classes'], [nameOf(c), `class.${c.id}`], [name, T.screen.startsWith('addchapter') ? here : undefined]]);
+  };
+  const addChapter = ref => {
+    const { c, s } = subjectOf(ref);
+    const next = doneOf(c, s), title = s.titles[next] || '';
+    const here = `subject.${c.id}-${s.id}`;
+    return subjectPage(ref) + modal('md', `Add a chapter to ${nameOf(c)} ${SUBJECT[s.id][0]}`, 'Choose the chapter, then add its textbook pages. The class and subject are already set.',
+      `<div class="stack">${s.titles.length ? `<div class="field"><label>Chapter of ${s.book}</label><select>${s.titles.map((t, i) => `<option ${i === next ? 'selected' : ''}>${i + 1} · ${t}</option>`).join('')}<option>A chapter of my own</option></select></div>` : ''}
+        <div class="field"><label>Chapter title</label><input value="${title}" placeholder="Chapter title"></div>
+        <div class="drop-box">${icon('upload', 26)}<strong>Choose the chapter's PDF</strong><span class="muted">or drop it here</span></div>
+        <fieldset class="field" style="border:0;padding:0"><legend><strong>Where does this text come from?</strong></legend>
+          <label class="check"><input type="radio" name="lic" data-a="lic" data-v="0" ${T.restricted ? '' : 'checked'}> I wrote it, or I have the right to share it</label>
+          <label class="check"><input type="radio" name="lic" data-a="lic" data-v="1" ${T.restricted ? 'checked' : ''}> NCERT or other restricted material</label></fieldset></div>`,
+      `<button data-go="${here}">Cancel</button><button class="primary" data-a="${isMain(c, s) ? 'addChapter' : 'other'}">Add chapter</button>`, here);
+  };
 
   // ---------- one chapter: the same seven steps and three panels ----------
   const STEP_NAMES = ['Sources', 'Draft', 'Review', 'Approve', 'Build', 'Preview', 'Publish'];
@@ -387,10 +471,10 @@
   const chapter = tab => {
     if (!BODY[tab]) tab = 'pages';
     return shell(`<div class="page chapter-page">
-      <header class="ch-head"><div><h1>Exploring Magnets</h1><p>Class 6 – A Science <span class="is-new">• Curiosity, chapter 4</span></p></div><div class="ch-actions">${T.status === 'drafting' ? '<span class="chip sel">Drafting: AI pipeline running</span>' : chip(T.status === 'none' ? 'created' : T.status)}${hasDraft() ? `<div class="ch-restart"><button data-a="same">${icon('refresh', 16)} Restart</button><small>Teachers only</small></div>` : ''}</div></header>
+      <header class="ch-head"><div><h1>Exploring Magnets</h1><p>Class 6 – A · Science <span class="is-new">• Curiosity, chapter 4</span></p></div><div class="ch-actions">${T.status === 'drafting' ? '<span class="chip sel">Drafting: AI pipeline running</span>' : chip(T.status === 'none' ? 'created' : T.status)}${hasDraft() ? `<div class="ch-restart"><button data-a="same">${icon('refresh', 16)} Restart</button><small>Teachers only</small></div>` : ''}</div></header>
       ${steps()}
       <div class="ws" data-active="review" data-wide="true" style="grid-template-columns:minmax(0,22fr) 12px minmax(0,52fr) 12px minmax(0,26fr)">${sourcesPanel()}<div class="splitter"><span class="splitter-grip"></span></div>${reviewPanel(tab)}<div class="splitter"><span class="splitter-grip"></span></div>${outputsPanel(tab)}</div></div>`,
-      [['Classes', 'classes'], ['Class 6 – A Science', 'class'], ['Exploring Magnets']]);
+      [['Classes', 'classes'], ['Class 6 – A', 'class.6a'], ['Science', 'subject.6a-sci'], ['Exploring Magnets']]);
   };
 
   // The uploaded file (components/SourceViewer.tsx), unchanged.
@@ -403,7 +487,7 @@
   };
 
   const publishedPage = () => shell(`<div class="page"><header class="page-head"><div><h1>What learners see now: Exploring Magnets</h1><p class="row"><span class="chip ok">Version 1</span> Learners have version 1.</p></div><div class="row"><button data-a="same">${icon('printer', 18)} Print handout</button><button data-go="chapter.pages">${icon('pen', 18)} Open the current draft</button></div></header>
-    <section class="card">${previewTab()}</section></div>`, [['Classes', 'classes'], ['Class 6 – A Science', 'class'], ['What learners see now']]);
+    <section class="card">${previewTab()}</section></div>`, [['Classes', 'classes'], ['Class 6 – A', 'class.6a'], ['Science', 'subject.6a-sci'], ['What learners see now']]);
 
   // ---------- class insights: the questions tab, with a new chat view ----------
   const allQuestions = () => [
@@ -433,7 +517,7 @@
     <div role="tablist" class="tabs">${['Who needs help', 'What is confusing', 'What did they ask', 'Quiz difficulty', 'Student progress'].map((l, i) => `<button role="tab" aria-selected="${i === 2}" data-a="same">${l}${i === 2 && waiting() ? `<span class="chip small-chip">${waiting()}</span>` : ''}</button>`).join('')}</div>
     <section class="ins-panel"><div class="ins-panel-head"><div><h2>Questions from learners</h2><p>${waiting()} waiting for a reply.</p></div>
       <div class="seg is-new"><button aria-pressed="${T.chatView === 'list'}" data-a="chatView" data-v="list">List</button><button aria-pressed="${T.chatView === 'chat'}" data-a="chatView" data-v="chat">Chat ${tag()}</button></div></div>
-      ${questions()}</section></div>`, [['Classes', 'classes'], ['Class 6 – A Science', 'class'], ['Class insights']]);
+      ${questions()}</section></div>`, [['Classes', 'classes'], ['Class 6 – A', 'class.6a'], ['Science', 'subject.6a-sci'], ['Class insights']]);
 
   // ---------- render and routing ----------
   const root = document.getElementById('root');
@@ -442,8 +526,7 @@
   const render = () => {
     root.querySelectorAll('[data-keep]').forEach(el => { kept[el.dataset.keep] = el.scrollTop; });
     const [name, arg] = T.screen.split('.');
-    if (name === 'class') T.classView = arg === 'book' ? 'book' : T.classView;
-    const view = { dashboard, classes, newclass: newClass, class: arg === 'add' ? addChapter : classPage, chapter: () => chapter(arg), viewer: () => viewer(+arg), published: publishedPage, insights };
+    const view = { dashboard, classes, newclass: newClass, class: () => classPage(arg), students: () => studentsPage(arg), newsubject: () => newSubject(arg), subject: () => subjectPage(arg), addchapter: () => addChapter(arg), chapter: () => chapter(arg), viewer: () => viewer(+arg), published: publishedPage, insights };
     root.innerHTML = (view[name] || dashboard)();
     root.querySelectorAll('[data-keep]').forEach(el => { el.scrollTop = kept[el.dataset.keep] || 0; });
     // The page or card being looked at stays in view inside its own list.
@@ -489,7 +572,7 @@
   const acts = {
     same: () => toast('Unchanged from today’s app, so not drawn here'),
     other: () => toast('This mockup prepares chapter 4 only'),
-    view(v) { T.classView = v; if (T.screen === 'class.book') T.screen = 'class'; },
+    view(v) { T.classView = v; },
     lic(v) { T.restricted = v === '1'; },
     addChapter() { T.status = 'sources_added'; go('chapter.pages'); },
     upload() { T.status = 'sources_added'; toast('Source added'); },
@@ -568,7 +651,7 @@
 
   // ---------- presets for the screen list ----------
   const PRESETS = {
-    dashboard: {}, classes: {}, newclass: {}, class: {}, book: { classView: 'book', status: 'in_review' }, add: { status: 'none' },
+    dashboard: {}, classes: {}, newclass: {}, class: {}, book: { status: 'in_review' }, board: { classView: 'board' }, add: { status: 'none' },
     file: { status: 'sources_added' }, making: { status: 'drafting', step: 11 }, pages: {}, text: {}, cards: {}, quiz: {}, preview: {}, viewer: {},
     approve: { resolved: { pg8: true, pg14: true } }, build: { status: 'approved', resolved: { pg8: true, pg14: true } }, publish: { status: 'built', resolved: { pg8: true, pg14: true } },
     published: { status: 'published', delivered: 21, resolved: { pg8: true, pg14: true } }, insights: { status: 'published', delivered: 21, resolved: { pg8: true, pg14: true } }

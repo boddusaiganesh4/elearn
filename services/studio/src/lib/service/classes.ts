@@ -7,6 +7,7 @@ import { fail } from "@/lib/http";
 import { errorsFor, type FieldError } from "@/lib/schemas";
 import { removeClass, upsertClass } from "@/lib/clients/registry";
 import { asUnavailable } from "@/lib/upstream";
+import { sectionKey } from "@/lib/sections";
 import { classMeta, newTextbook, parseTextbook, type TextbookInput } from "@/lib/service/textbooks";
 import type { ClassCounts, ClassView } from "@/lib/types";
 
@@ -95,7 +96,7 @@ async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassV
   // count(column) skips nulls, so `published` counts the chapters that have a live version.
   const work = await db.select({ classCode: chapters.classCode, status: chapters.status, n: count(), published: count(chapters.publishedVersion) })
     .from(chapters).where(inArray(chapters.classCode, codes)).groupBy(chapters.classCode, chapters.status);
-  const byClass = new Map<string, ClassCounts>(codes.map((c) => [c, { students: 0, staff: 0, chapters: 0, published: 0, drafting: 0, review: 0, failed: 0 }]));
+  const byClass = new Map<string, ClassCounts>(codes.map((c) => [c, { students: 0, staff: 0, chapters: 0, published: 0, drafting: 0, review: 0, failed: 0, planned: 0 }]));
   for (const m of members) byClass.get(m.classCode)![m.role === "student" ? "students" : "staff"] += m.n;
   for (const w of work) {
     const c = byClass.get(w.classCode)!;
@@ -105,6 +106,19 @@ async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassV
     else if (w.status === "draft_ready" || w.status === "in_review") c.review += w.n;
     else if (w.status === "failed") c.failed += w.n;
   }
+  // Students of one grade and section, counted once however many of its subjects they are in.
+  const roster = await db.select({ classCode: classMembers.classCode, userId: classMembers.userId }).from(classMembers)
+    .where(and(inArray(classMembers.classCode, codes), eq(classMembers.role, "student")));
+  const keys = new Map(rows.map((r) => [r.classCode, sectionKey(r)]));
+  const sections = new Map<string, Set<string>>();
+  for (const m of roster) sections.set(keys.get(m.classCode)!, (sections.get(keys.get(m.classCode)!) ?? new Set()).add(m.userId));
+  for (const r of rows) byClass.get(r.classCode)!.sectionStudents = sections.get(keys.get(r.classCode)!)?.size ?? 0;
+  // What a class will hold: every line of its textbooks, plus the added chapters that are on no textbook's list.
+  const books = await db.select({ classCode: textbooks.classCode, id: textbooks.id, lines: textbooks.chapters }).from(textbooks).where(inArray(textbooks.classCode, codes));
+  const placed = await db.select({ classCode: chapters.classCode, textbookId: chapters.textbookId }).from(chapters).where(inArray(chapters.classCode, codes));
+  const listed = new Set(books.map((b) => `${b.classCode}/${b.id}`));
+  for (const b of books) byClass.get(b.classCode)!.planned! += b.lines.length;
+  for (const c of placed) if (!listed.has(`${c.classCode}/${c.textbookId}`)) byClass.get(c.classCode)!.planned! += 1;
   return withBooks(rows.map((r) => ({ ...toView(r), counts: byClass.get(r.classCode) })));
 }
 

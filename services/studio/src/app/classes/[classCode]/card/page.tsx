@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import { get } from "@/lib/web/api";
 import { classTone } from "@/lib/web/classTheme";
 import type { ClassView } from "@/lib/types";
+import { classCrumbs } from "@/lib/web/groups";
 import { Breadcrumb, ToastProvider, useToast } from "@/components/ui";
 import "../../../pages.css";
 
@@ -33,7 +34,7 @@ function ClassCard({ classCode }: { classCode: string }) {
   return (
     <div className="page card-page">
       <div className="no-print">
-        <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls.name }, { label: t("cardLink") }]} />
+        <Breadcrumb items={[...classCrumbs(cls, classCode), { label: t("cardLink") }]} />
       </div>
       <div className="cc-layout">
         <article className={`class-card tone-${classTone(cls.grade)}`} aria-labelledby="cc-h">

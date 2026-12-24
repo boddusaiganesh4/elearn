@@ -27,6 +27,7 @@ import * as classesRoute from "@/app/v1/classes/route";
 import * as overviewRoute from "@/app/v1/overview/route";
 import * as classRoute from "@/app/v1/classes/[classCode]/route";
 import * as chaptersRoute from "@/app/v1/classes/[classCode]/chapters/route";
+import * as textbooksRoute from "@/app/v1/classes/[classCode]/textbooks/route";
 import * as sourcesRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/sources/route";
 import * as generateRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/generate/route";
 import * as draftRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]/draft/route";
@@ -367,6 +368,31 @@ describe("roles and classes", () => {
 
     const token = await appLogin(kid.email);
     expect((await call(overviewRoute.GET, bearer(token, "GET", "/v1/overview"))).status).toBe(403);
+  });
+
+  it("counts the students of a grade and section once on each of its subjects", async () => {
+    const lakshmi = await teacher("Mrs. Lakshmi", "lakshmi@school.example");
+    const make = async (subject: string, section: string) => (await call(classesRoute.POST,
+      as(lakshmi.cookie, "POST", "/v1/classes", { name: `Class 7 ${section} ${subject}`, subject, grade: 7, section, language: "hi" }))).body.classCode as string;
+    const science = await make("Science", "A");
+    // A textbook of three chapters with one added, and one chapter of its own: four chapters to come.
+    const book = (await call(textbooksRoute.POST, as(lakshmi.cookie, "POST", `/v1/classes/${science}/textbooks`, { title: "Curiosity", chapters: ["One", "Two", "Three"] }), { classCode: science })).body;
+    for (const [chapterId, textbook] of [["two", { id: book.id, number: 2 }], ["extra", undefined]] as const) {
+      expect((await call(chaptersRoute.POST, as(lakshmi.cookie, "POST", `/v1/classes/${science}/chapters`, { chapterId, title: chapterId, ...(textbook ? { textbook } : {}) }), { classCode: science })).status).toBe(201);
+    }
+    const maths = await make("Mathematics", "a"); // the same section, however it was typed
+    const other = await make("Science", "B");
+    const add = async (code: string, email: string) => expect((await call(membersRoute.POST,
+      as(lakshmi.cookie, "POST", `/v1/classes/${code}/members`, { email, role: "student", name: email.split("@")[0] }), { classCode: code })).status).toBe(201);
+    await add(science, "one@school.example");
+    await add(maths, "one@school.example");
+    await add(maths, "two@school.example");
+
+    const r = await call(overviewRoute.GET, as(lakshmi.cookie, "GET", "/v1/overview"));
+    expect(openapiErrors("Overview", r.body)).toEqual([]);
+    const counts = Object.fromEntries(r.body.classes.map((c: { classCode: string; counts: { students: number; sectionStudents: number } }) => [c.classCode, [c.counts.students, c.counts.sectionStudents]]));
+    expect(counts).toEqual({ [science]: [1, 2], [maths]: [2, 2], [other]: [0, 0] });
+    expect(r.body.classes.find((c: { classCode: string }) => c.classCode === science).counts).toMatchObject({ chapters: 2, planned: 4 });
   });
 
   it("members: add by email; teachers create students but not staff; account and class roles must match; a class keeps a teacher", async () => {

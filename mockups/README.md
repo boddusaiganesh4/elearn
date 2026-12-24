@@ -19,8 +19,14 @@ It writes `book/` (18 pages and the cut-out figures), which git ignores. Without
 
 **Classes to chapter:** Home → Class 6 – A → Science → Curiosity → 4 Exploring Magnets. Science Club holds "Food from sunlight".
 
-**Teacher's website:** the "4.4" entries in the list show it: dashboard, classes, adding a chapter, checking, publishing, and then the student's phone. It is the
-website as it is today, drawn with its own stylesheets from `services/studio`, with the planned additions marked **New** (the tick above it hides the marks).
+**Teacher's website:** the "4.4" entries in the list show it: dashboard, classes, adding a chapter, checking, publishing, and then the student's phone. It is drawn
+with the website's own stylesheets from `services/studio`, with the planned additions marked **New** (the tick above it hides the marks).
+It is arranged as **Class → Subject → Chapters**, as the real website is now:
+
+- **Classes** has one card for each grade and section, grouped by grade, with "Your subjects" shortcuts straight to the subjects you teach.
+- **A class** lists its subjects, each with its teacher, textbook and progress. Students are added once, here, for every subject.
+- **A subject** has its chapters (list or board), and chapters are added from inside it. Questions, insights and words belong to the subject.
+
 `teacher.html` also opens on its own. The PDF is not really read; the chapter is already prepared. Buttons that would do what they do today only say so.
 
 **Page by page (the "4.5" entries):** Read is grouped by textbook page, and **Original** opens the whole chapter at that page. In the teacher's check, each page can be set to Explain, Short or Skip, and the student's Read follows. Flashcards and quiz cover the whole chapter.

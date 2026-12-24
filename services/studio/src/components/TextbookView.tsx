@@ -67,6 +67,8 @@ export function TextbookView({ classCode, books, chapters, canChange, onBooksCha
   const book = books.find((b) => b.id === chosen) ?? books[0];
   const at = (number: number) => chapters.find((c) => c.textbook?.id === book?.id && c.textbook?.number === number);
   const used = !!book && chapters.some((c) => c.textbook?.id === book.id);
+  /** Added chapters that are on no textbook's list, so nothing added is ever missing from the list view. */
+  const loose = chapters.filter((c) => !books.some((b) => b.id === c.textbook?.id));
 
   async function remove(b: Textbook) {
     if (!window.confirm(t("textbookDeleteConfirm", { name: b.title }))) return;
@@ -124,6 +126,24 @@ export function TextbookView({ classCode, books, chapters, canChange, onBooksCha
             </table>
           </div>
         </>
+      )}
+      {loose.length > 0 && (
+        <div className="table-wrap loose-chapters">
+          <h3>{t("otherChapters")}</h3>
+          <table className="table">
+            <thead><tr><th>{t("chapterWord")}</th><th>{t("statusColumn")}</th><th>{t("studentsWhoHave")}</th><th><span className="sr-only">{t("actionColumn")}</span></th></tr></thead>
+            <tbody>
+              {loose.map((c) => (
+                <tr key={c.chapterId}>
+                  <td>{c.title}</td>
+                  <td><StatusChip status={c.status} /></td>
+                  <td>{c.delivery ? t("haveOfStudents", { have: c.delivery.have, students: c.delivery.students }) : "–"}</td>
+                  <td><Link className="btn small" href={`/classes/${classCode}/chapters/${c.chapterId}`}>{t("openWord")}<span className="sr-only"> {c.title}</span></Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editing && (
         <TextbookDialog classCode={classCode} book={editing === "edit" && book ? book : null} onClose={() => setEditing(null)}

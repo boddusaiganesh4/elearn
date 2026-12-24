@@ -27,6 +27,9 @@ python3 tools/validate_pack.py contracts/fixtures/golden-pack-v1 --strict
 npx vitest run                            # API journey, state machine, locks, events, approve gate, publish, outline editor, flag filter
 ```
 
+## Classes and subjects
+The API keeps one class for each subject. The pages show subjects of the same grade and section as one class: `/` (classes by grade), `/class/6-a` (its subjects and students), `/classes/<code>` (one subject and its chapters). A student added on the class page is added to each subject the teacher teaches there.
+
 ## Layout
 - `src/app/v1/**`: route handlers (thin). `src/lib/service/*`: business rules. `src/lib/clients/*`: pipeline and registry clients (timeouts, retries on idempotent calls).
 - `src/lib/service/draft-rules.ts`: pure save/approve rules (immutable ids and source text, flags may only be resolved, citations, term markers).

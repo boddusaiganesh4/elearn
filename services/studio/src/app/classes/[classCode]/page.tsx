@@ -18,6 +18,8 @@ import { languageName } from "@/lib/languages";
 import { Icon } from "@/components/icons";
 import { clearPending, pendingTitle, readPending } from "@/lib/web/pendingLesson";
 import { classTone, subjectIcon } from "@/lib/web/classTheme";
+import { sectionKey } from "@/lib/sections";
+import { classCrumbs, groupHref, subjectTone } from "@/lib/web/groups";
 import type { ChapterProject, ChapterStatus, ClassView, SourceView, Textbook } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
@@ -112,7 +114,7 @@ function BoardColumn({ classCode, subject, books, stage, list, onRestarted, onDe
   );
 }
 
-function ShareCard({ cls }: { cls: ClassView }) {
+function ShareCard({ cls, group }: { cls: ClassView; group?: string }) {
   const toast = useToast();
   const [qr, setQr] = useState("");
   const app = LEARNER_ORIGIN.replace(/^https?:\/\//, "");
@@ -124,7 +126,7 @@ function ShareCard({ cls }: { cls: ClassView }) {
     <section className="card share-card" aria-labelledby="code-h">
       <div className="share-text">
         <h2 id="code-h">{t("shareTitle")}</h2>
-        <p className="muted">{t("classCodeHelp")}</p>
+        <p className="muted">{group ? t("classCodeHelpSubject", { subject: cls.subject, name: group }) : t("classCodeHelp")}</p>
         <dl className="share-list">
           <div>
             <dt>{t("classCode")}</dt>
@@ -252,22 +254,20 @@ function ClassHome({ classCode }: { classCode: string }) {
   const [adding, setAdding] = useState(false);
   const [place, setPlace] = useState<Place>();
   const [books, setBooks] = useState<Textbook[]>([]);
-  const [view, setView] = useState<"board" | "textbook">("board");
-  const showView = (v: "board" | "textbook") => { setView(v); setQuery({ view: v === "textbook" ? v : null }); };
+  const [all, setAll] = useState<ClassView[]>([]);
+  /** What the teacher picked; until then a class with a textbook shows its list and one without shows the board. */
+  const [picked, setView] = useState<"board" | "textbook" | null>(null);
+  const view = picked ?? (books.length ? "textbook" : "board");
+  const showView = (v: "board" | "textbook") => { setView(v); setQuery({ view: v }); };
   useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("view");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
-    if (new URLSearchParams(window.location.search).get("view") === "textbook") setView("textbook");
-  }, []);
-  // "Add chapter" on the classes list lands here with ?add=1.
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("add")) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
-    setAdding(true);
-    setQuery({ add: null });
+    if (asked === "textbook" || asked === "board") setView(asked);
   }, []);
 
   const load = useCallback(async () => {
     try {
+      setAll(await get<ClassView[]>("/v1/classes").catch(() => []));
       setCls(await get<ClassView>(`/v1/classes/${classCode}`));
       setChapters(await get<ChapterProject[]>(`/v1/classes/${classCode}/chapters`));
       setBooks(await get<Textbook[]>(`/v1/classes/${classCode}/textbooks`));
@@ -288,18 +288,34 @@ function ClassHome({ classCode }: { classCode: string }) {
 
   if (!cls) return error ? <PageProblem error={error} /> : <div className="page"><Loading /></div>;
   const published = chapters?.filter((c) => c.publishedVersion).length ?? 0;
+  // Every chapter of its textbooks, plus the chapters that are on no textbook's list.
+  const total = books.reduce((n, b) => n + b.chapters.length, 0) + (chapters ?? []).filter((c) => !books.some((b) => b.id === c.textbook?.id)).length;
+  // A subject of a grade and section is shown inside that class, with the other subjects one click away.
+  const section = cls.section?.trim();
+  const group = section ? t("classGroupName", { n: cls.grade, section }) : undefined;
+  const siblings = section ? all.filter((c) => sectionKey(c) === sectionKey(cls)).sort((a, b) => a.subject.localeCompare(b.subject)) : [];
+  const groupPage = section ? groupHref({ key: sectionKey(cls), section }) : "/";
+  const crumbs = classCrumbs(cls, classCode);
   // A chapter sits in exactly one column and moves along with its stage: its file shows under Sources only until drafting starts.
   const inColumn = (s: Stage) => (chapters ?? []).filter((c) => stageOf(c) === s);
   return (
     <div className="page class-page">
-      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: cls.name }]} />
-      <header className={`page-head class-head tone-${classTone(cls.grade)}`}>
+      <Breadcrumb items={[...crumbs.slice(0, -1), { label: crumbs[crumbs.length - 1].label }]} />
+      {siblings.length > 1 && (
+        <nav className="subj-switch" aria-label={t("subjectsOfName", { name: group! })}>
+          {siblings.map((c) => (
+            <Link key={c.classCode} className={`tone-${subjectTone(c.subject)}`} href={`/classes/${c.classCode}`} aria-current={c.classCode === classCode ? "page" : undefined}>
+              <Icon name={subjectIcon(c.subject)} size={16} />{c.subject}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <header className={`page-head class-head tone-${section ? subjectTone(cls.subject) : classTone(cls.grade)}`}>
         <span className="class-head-icon" aria-hidden="true"><Icon name={subjectIcon(cls.subject)} size={30} /></span>
         <div>
-          <h1>{cls.name}</h1>
+          <h1>{section ? cls.subject : cls.name}</h1>
           <p className="row fine">
-            <span className="chip">{cls.subject}</span>
-            <span className="chip">{cls.section ? t("gradeSection", { n: cls.grade, section: cls.section }) : t("gradeN", { n: cls.grade })}</span>
+            {group ? <Link className="chip" href={groupPage}>{group}</Link> : <><span className="chip">{cls.subject}</span><span className="chip">{t("gradeN", { n: cls.grade })}</span></>}
             <span className="chip">{languageName(cls.language)}</span>
             {cls.teacherName && <span className="chip">{t("instructorN", { name: cls.teacherName })}</span>}
             <span className="class-active">{t("activeClass")}</span>
@@ -313,7 +329,7 @@ function ClassHome({ classCode }: { classCode: string }) {
           <span className="tile-top">
             <span className="stat-icon" aria-hidden="true"><Icon name="people" size={22} /></span><span className="stat-n">{students?.length ?? "–"}</span>
             <span className="faces" aria-hidden="true">{students?.slice(0, 3).map((name, i) => <Avatar key={i} name={name} size={32} />)}</span>
-          </span><strong>{t("membersTitle")}</strong><span className="muted">{t("membersTileDesc")}</span>
+          </span><strong>{t("membersTitle")}</strong><span className="muted">{section ? t("membersTileDescSubject") : t("membersTileDesc")}</span>
         </Link></li>
         <li><Link className="tile" href={`/classes/${classCode}/insights`}>
           <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="trend" size={22} /></span><span className="stat-n">{waiting ?? "–"}</span></span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
@@ -325,11 +341,11 @@ function ClassHome({ classCode }: { classCode: string }) {
 
       <section aria-labelledby="ch-h" className="chapters-section">
         <div className="chapters-head">
-          <h2 id="ch-h">{t("chapters")} {chapters && chapters.length > 0 && <span className="chip">{t("publishedOf", { n: published, total: chapters.length })}</span>}</h2>
+          <h2 id="ch-h">{t("chapters")} {chapters && chapters.length > 0 && <span className="chip">{t("publishedOf", { n: published, total })}</span>}</h2>
           <div className="chapters-tools">
             <div className="view-toggle seg" role="group" aria-label={t("chaptersView")}>
-              <button type="button" aria-pressed={view === "board"} onClick={() => showView("board")}>{t("viewBoard")}</button>
               <button type="button" aria-pressed={view === "textbook"} onClick={() => showView("textbook")}>{t("viewTextbook")}</button>
+              <button type="button" aria-pressed={view === "board"} onClick={() => showView("board")}>{t("viewBoard")}</button>
             </div>
             {canChange && <button type="button" className="primary" onClick={() => { setPlace(undefined); setAdding(true); }}><Icon name="plus" size={18} /> {t("addChapter")}</button>}
           </div>
@@ -347,9 +363,9 @@ function ClassHome({ classCode }: { classCode: string }) {
         )}
       </section>
 
-      <ShareCard cls={cls} />
+      <ShareCard cls={cls} group={group} />
 
-      {canChange && <DeleteClass cls={cls} chapterCount={chapters?.length ?? 0} onDeleted={() => router.push("/")} />}
+      {canChange && <DeleteClass cls={cls} subject={section ? cls.subject : undefined} chapterCount={chapters?.length ?? 0} onDeleted={() => router.push(siblings.length > 1 ? groupPage : "/")} />}
 
       {adding && canChange && (
         <AddChapterDialog classCode={classCode} books={books} chapters={chapters ?? []} preset={place} onClose={() => setAdding(false)} onAdded={(title) => { setAdding(false); toast(t("chapterAdded", { title })); void load(); }} />

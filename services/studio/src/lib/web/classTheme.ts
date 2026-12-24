@@ -10,8 +10,8 @@ const ICONS: [RegExp, IconName][] = [
   [/geograph/i, "globe"],
   [/bio/i, "dna"],
   [/environment|evs/i, "magnet"],
+  [/histor|civic|social|politic|econom/i, "landmark"], // before science: "Social Science"
   [/science|physic|chemi/i, "atom"],
-  [/histor|civic|social|politic|econom/i, "landmark"],
   [/english|hindi|telugu|tamil|kannada|marathi|language|literature/i, "pen"],
 ];
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Breadcrumb } from "@/components/ui";
+import { classCrumbs } from "@/lib/web/groups";
 import { t, type Key } from "@/i18n";
 import { PageProblem } from "@/components/Blank";
 import { CopyNotice } from "@/components/CopyNotice";
@@ -332,7 +333,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   if (chapter.linkedFrom) {
     return (
       <div className="page chapter-page">
-        <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
+        <Breadcrumb items={[...classCrumbs(cls, classCode), { label: chapter.title }]} />
         <header className="ch-head"><div><h1>{chapter.title}</h1>{cls && <p>{cls.name}</p>}</div></header>
         <CopyNotice chapter={chapter} />
       </div>
@@ -505,7 +506,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   return (
     <div className="page chapter-page">
       <SourceViewer basePath={base} source={viewing} open={viewOpen} onClose={() => setViewOpen(false)} />
-      <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { href: `/classes/${classCode}`, label: cls?.name ?? classCode }, { label: chapter.title }]} />
+      <Breadcrumb items={[...classCrumbs(cls, classCode), { label: chapter.title }]} />
       <header className="ch-head">
         <div>
           <h1>{chapter.title}</h1>
