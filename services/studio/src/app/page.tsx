@@ -22,7 +22,7 @@ import { useMe } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
 import "./classes/class.css";
 
-const PAGE_SIZES = [12, 24, 48] as const;
+const PAGE_SIZES = [6, 12, 24, 48] as const;
 /** By grade (the default) the classes sit under grade headings; the other orders are one list. */
 const SORTS = ["grade", "name", "new"] as const;
 type Sort = (typeof SORTS)[number];
