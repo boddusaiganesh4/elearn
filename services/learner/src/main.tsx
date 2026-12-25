@@ -6,6 +6,7 @@ import "./styles/look.css";
 import "./index.css";
 import "./styles/app.css";
 import "./styles/library.css";
+import "./styles/chapter.css";
 import "./styles/voice.css";
 import App from "./App";
 

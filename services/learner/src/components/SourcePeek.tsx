@@ -2,6 +2,7 @@
 import { t } from "../i18n";
 import { useChapter } from "../state/chapter";
 import { Dialog } from "./Dialog";
+import { Icon } from "./Icon";
 import { Markup } from "./Markup";
 import { pageOf } from "./pages";
 
@@ -13,7 +14,7 @@ export function SourceText({ ids }: { ids: string[] }) {
       {data.content.paragraphs
         .filter((p) => ids.includes(p.id))
         .map((p) => (
-          <p key={p.id} className="peek-text" lang={lang}>
+          <p key={p.id} className="quote" lang={lang}>
             {p.sentences.map((s) => (
               <span key={s.id}>
                 {level === "source" ? s.source : <Markup text={s[level]} lang={lang} />}{" "}
@@ -29,14 +30,14 @@ export function SourcePeek({ ids, onClose, onRead, onPage }: { ids: string[]; on
   const { data } = useChapter();
   const page = pageOf(data.content, ids);
   return (
-    <Dialog sheet title={t("peek.title")} onClose={onClose}>
+    <Dialog sheet title={page ? t("practice.from_page", { p: page.label }) : t("peek.title")} onClose={onClose}>
       <SourceText ids={ids} />
-      <button type="button" className="btn ghost" onClick={() => onRead(ids[0])}>
+      <button type="button" className="btn tonal" onClick={() => onRead(ids[0])}>
         {t("peek.read")}
       </button>
       {page && (
         <button type="button" className="btn ghost" onClick={() => onPage(page.n)}>
-          {t("page.original_n", { p: page.label })}
+          <Icon name="file" /> {t("page.original_n", { p: page.label })}
         </button>
       )}
     </Dialog>

@@ -10,23 +10,8 @@ import { isAudioClip } from "../sync/install";
 import { useApp } from "../state/app";
 import { InstallNotes } from "./InstallNotes";
 import { closeSheet, Dialog } from "./Dialog";
-import { Icon } from "./Icon";
 import { LanguagePicker } from "./LanguagePicker";
-
-function Row({ icon, title, sub, onClick, disabled, danger }: { icon: string; title: string; sub?: string; onClick?: () => void; disabled?: boolean; danger?: boolean }) {
-  const inside = (
-    <>
-      <span className="menu-icon" aria-hidden="true"><Icon name={icon} size={20} /></span>
-      <span className="menu-text">
-        <span className="menu-title">{title}</span>
-        {sub && <span className="menu-sub">{sub}</span>}
-      </span>
-    </>
-  );
-  // A row that only says something is not a button.
-  if (!onClick) return <p className="menu-row">{inside}</p>;
-  return <button type="button" className={`menu-row${danger ? " is-danger" : ""}`} disabled={disabled} onClick={onClick}>{inside}</button>;
-}
+import { Row } from "./Rows";
 
 export function ChapterMenu({ item, chapter, title, onClose }: { item: ChapterItem; chapter: ClassChapter; title: string; onClose: () => void }) {
   const app = useApp();
@@ -60,12 +45,12 @@ export function ChapterMenu({ item, chapter, title, onClose }: { item: ChapterIt
   return (
     <Dialog sheet title={title} onClose={onClose}>
       <InstallNotes item={item} />
-      <div className="menu-list">
+      <div className="list">
         {item.hasEnglish && (
-          <Row icon="globe" title={t("language.title")} sub={languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage)} onClick={() => setView("language")} />
+          <Row icon="globe" tone={5} title={t("language.title")} sub={languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage)} onClick={() => setView("language")} />
         )}
         {audioSize > 0 && (pack.audioReady ? (
-          <Row icon="listen" title={t("menu.audio_here")} sub={formatBytes(audioSize)} />
+          <Row icon="listen" tone={2} title={t("menu.audio_here")} sub={formatBytes(audioSize)} />
         ) : (
           <Row icon="download" title={t("menu.audio_get")} sub={app.online ? formatBytes(audioSize) : t("install.need_online")} disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)} />
         ))}

@@ -77,7 +77,7 @@ test("Read and Ask go back to the chapter's page, and then to where the chapter 
   await tab(page, "Read").click();
   await tab(page, "Chapter").click();
   await expect.poll(() => under(page)).toEqual(before);
-  await page.locator(".chapter-bar").getByRole("button", { name: "Back" }).click();
+  await page.locator(".over").getByRole("button", { name: "Back" }).click();
   await at(page, "#/subject/K7M2QX");
 });
 
@@ -97,7 +97,7 @@ test("a chapter opened straight at Read has its own page underneath; opened by i
   await page.evaluate((id) => (location.hash = `#/chapter/${id}/learn`), CH);
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.locator(".learn-hero").getByRole("button").click();
+  await page.locator(".sc-sea").getByRole("button", { name: /^(Start|Continue)/ }).click();
   await at(page, `#/chapter/${CH}/read`);
   await tab(page, "Home").click();
   await at(page, "#/");
@@ -113,7 +113,7 @@ test("a chapter opened straight at Read has its own page underneath; opened by i
   await page.goto(`/#/chapter/${CH}/ask`);
   await page.locator(".chapter-bar").getByRole("button", { name: "Back" }).click();
   await at(page, `#/chapter/${CH}/learn`);
-  await page.locator(".chapter-bar").getByRole("button", { name: "Back" }).click();
+  await page.locator(".over").getByRole("button", { name: "Back" }).click();
   await at(page, "#/");
 });
 
@@ -305,7 +305,8 @@ test("nothing is hidden behind the footer: the last line of every page can be sc
 test("the audio player covers neither the question box nor the footer, whatever its height", async ({ page }) => {
   await start(page);
   await openFromSubject(page);
-  await page.locator('[data-tile="listen"]').click();
+  await tab(page, "Read").click();
+  await page.getByRole("button", { name: "Listen to the chapter" }).click();
   const player = page.locator(".dock");
   await expect(player).toBeVisible();
   await tab(page, /^Ask/).click();

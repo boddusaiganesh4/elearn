@@ -90,6 +90,9 @@ function play(pseudo: "old" | "new", frames: Keyframe[], duration: number, easin
   root().animate(frames, { duration, easing, fill: "both", pseudoElement: `::view-transition-${pseudo}(root)`, ...more });
 }
 
+/** When the page has stopped moving: what is drawn over a travelling drawing before that would make it jump. */
+export const settled = (): Promise<unknown> => Promise.resolve(running?.finished).catch(() => undefined);
+
 const place = (): number => PLACES.findIndex((x) => document.querySelector(`${x}[aria-current="page"]`));
 
 export function changePage({ way, from, to, scroll, draw, drawNow }: { way: Way; from: string; to: string; scroll: boolean; draw: () => void; drawNow: () => void }): void {

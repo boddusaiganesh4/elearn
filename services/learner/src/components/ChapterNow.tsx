@@ -9,11 +9,11 @@ import { Icon } from "./Icon";
 import { InstallNotes } from "./InstallNotes";
 
 /** The size of the step that is next, or where it was left. */
-function detail(path: PathState): string {
+export function nextDetail(path: PathState): string {
   if (path.resume) return t(path.resume.id === "cards" ? "step.card_at" : "step.question_at", { n: path.resume.at + 1, total: path.resume.total });
   const next = path.steps.find((s) => s.id === path.next);
   if (!next) return "";
-  return next.id === "map" ? t("step.map_todo") : t(`learn.size.${next.id}`, { n: next.total });
+  return next.id === "map" ? t("step.map_todo") : t(next.pages ? "learn.size.pages" : `learn.size.${next.id}`, { n: next.total });
 }
 
 export function ChapterNow({ item }: { item: ChapterItem }) {
@@ -48,7 +48,7 @@ export function ChapterNow({ item }: { item: ChapterItem }) {
       <InstallNotes item={item} />
       {step && path ? (
         <button type="button" className="btn glow wide" onClick={item.resume}>
-          <span>{t("learn.continue")}: {t(`step.${step}`)}<small>{detail(path)}</small></span>
+          <span>{t("learn.continue")}: {t(`step.${step}`)}<small>{nextDetail(path)}</small></span>
           <Icon name="arrow" />
         </button>
       ) : opened && path ? (

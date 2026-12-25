@@ -141,7 +141,7 @@ export function Review() {
           foot={<button type="button" className="btn" onClick={exit}>{t("review.home")}</button>}
         >
           <div className="practice-end">
-            <span className="tile-icon" aria-hidden="true"><Icon name="check" /></span>
+            <span className="tile-ic" aria-hidden="true"><Icon name="check" /></span>
             <h2 tabIndex={-1} ref={heading}>{queue.length ? t("review.done") : t("review.empty")}</h2>
             {queue.length > 0 && <p role="status">{t("review.tally", { n: done.length, again: done.filter((x) => x.ease === "again").length })}</p>}
             <p className="muted">{tomorrow ? t("review.next_count", { n: tomorrow }) : t("review.next_none")}</p>
@@ -275,11 +275,11 @@ function ReviewSource({ set, ids }: { set: ChapterStudy; ids: string[] }) {
       {open && (
         <Dialog sheet title={t("peek.title")} onClose={() => setOpen(false)}>
           {found.map((p) => (
-            <p key={p.id} className="peek-text" lang={level === "source" ? "en" : set.lang}>
+            <p key={p.id} className="quote" lang={level === "source" ? "en" : set.lang}>
               {p.sentences.map((s) => stripMarkers(level === "source" ? s.source : s[level])).join(" ")}
             </p>
           ))}
-          <button type="button" className="btn ghost" onClick={read}>{t("peek.read")}</button>
+          <button type="button" className="btn tonal" onClick={read}>{t("peek.read")}</button>
         </Dialog>
       )}
     </>

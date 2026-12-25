@@ -50,7 +50,9 @@ async function openChapter(page: Page): Promise<void> {
 
 /** The sample tools sit in one closed row on the Learn page. */
 async function openSamples(page: Page): Promise<void> {
-  await page.getByText("Coming later (samples)").click();
+  const row = page.getByRole("button", { name: /^Coming later/ });
+  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
 }
 
 async function useV2Registry(page: Page, tamper = false): Promise<void> {
@@ -137,15 +139,18 @@ test("a chapter with book pages reads page by page and opens the original page o
   // Read is grouped by page, and the skipped page says so.
   await expect(page.getByRole("button", { name: "Original page 11", exact: true })).toBeVisible();
   await expect(page.getByText("Your teacher skipped this page.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Page 11 · 1 of 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Page 1 of 3" })).toBeVisible();
 
   await page.getByRole("button", { name: "Original page 12", exact: true }).click();
-  await expect(page.getByRole("img", { name: "Page 12 of the book" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Book page 12" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 12 of the book" })).toBeInViewport();
   await page.getByRole("button", { name: "Next page" }).click();
-  await expect(page.getByRole("img", { name: "Page 13 of the book" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Book page 13" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 13 of the book" })).toBeInViewport();
   await expect(page.getByRole("button", { name: "Explain this page" })).toBeDisabled();
   await page.getByRole("button", { name: "All pages" }).click();
-  await page.getByRole("dialog", { name: "All pages" }).getByRole("button", { name: /Page 12/ }).click();
+  await page.getByRole("dialog", { name: "Go to a page" }).getByRole("button", { name: /Page 12/ }).click();
+  await expect(page.getByRole("dialog", { name: "Book page 12" })).toBeVisible();
   await page.getByRole("button", { name: "Explain this page" }).click();
   await expect(page.locator("#para-p003")).toBeVisible();
   await expect(page.getByRole("img", { name: /of the book/ })).toHaveCount(0);
@@ -313,7 +318,7 @@ test("voice-only mode and English help ladder", async ({ page }) => {
   await join(page);
   await install(page);
   await openChapter(page);
-  await page.getByRole("button", { name: /^Listen mode/ }).click();
+  await page.getByRole("button", { name: /^Listen.*No reading needed/ }).click();
   for (const n of ["Play", "Back a sentence", "Next sentence"]) await expect(page.getByRole("button", { name: n, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask by voice", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Back to Learn/ }).click();
@@ -388,8 +393,8 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   await page.screenshot({ path: "screenshots/phone-390.png" });
   await tabs.getByRole("button", { name: "Chapter" }).click();
   await expect(page.getByRole("heading", { name: "Your path" })).toBeVisible();
-  await page.getByRole("button", { name: "Listen", exact: false }).first().click();
   await tabs.getByRole("button", { name: "Read" }).click();
+  await page.getByRole("button", { name: "Listen to the chapter" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
   await page.screenshot({ path: "screenshots/phone-player.png" });
 });
@@ -546,7 +551,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: /^प्रकाश संश्लेषण/ }).first().click();
     await scan("glossary");
     await page.keyboard.press("Escape");
-    for (const tile of [/^Quiz/, /^Flashcards/, /^Words/, /^Summary/, /^Listen mode/, /^English help/, /^Audio dialogue/]) {
+    for (const tile of [/^Quiz/, /^Flashcards/, /^Words/, /^Summary/, /^Listen.*No reading needed/, /^English help/, /^Audio dialogue/]) {
       if (String(tile).includes("Audio dialogue")) await openSamples(page);
       await page.getByRole("button", { name: tile }).click();
       await scan(String(tile));

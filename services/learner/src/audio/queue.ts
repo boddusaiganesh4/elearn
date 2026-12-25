@@ -23,7 +23,7 @@ export function buildQueue(data: ChapterData, level: ReadingLevel, fromParagraph
         level: lv,
         chapterId: data.pack.chapterId,
         version: data.pack.version,
-        file: data.pack.audioReady ? file : undefined,
+        file,
         lang: data.content.targetLanguage,
       });
     }

@@ -1,21 +1,32 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { pushSheet } from "../state/router";
+import { Dock } from "./Footer";
+import { Icon } from "./Icon";
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
+/** What opened the last panel. */
+let before: HTMLElement | null = null;
+
 /** Closes a panel: its history entry goes with it. `onClose` runs when the entry is left. */
-export function closeSheet(onClose: () => void): void {
-  if (history.state?.sheet) history.back();
-  else onClose();
+export function closeSheet(onClose: () => void, then?: () => void): void {
+  const after = () => then && requestAnimationFrame(() => requestAnimationFrame(then));
+  if (history.state?.sheet) {
+    window.addEventListener("popstate", after, { once: true });
+    history.back();
+  } else {
+    onClose();
+    after();
+  }
 }
 
 /**
  * Modal dialog: focus moves in, Tab stays inside, Escape closes, focus returns to the opener. With `sheet` it is a panel
- * from the bottom of the screen that the Back button closes too.
+ * from the bottom of the screen that the Back button closes too. A `room` is a sheet that fills a phone, in the colours given.
  */
-export function Dialog({ title, onClose, children, trigger, sheet = false }: { title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null; sheet?: boolean }) {
+export function Dialog({ title, onClose, children, trigger, room, sheet = !!room }: { title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null; sheet?: boolean; room?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   const latest = useRef(onClose);
@@ -30,14 +41,21 @@ export function Dialog({ title, onClose, children, trigger, sheet = false }: { t
   // In the same step as the panel appears, so that a key pressed at once is already the panel's.
   const opener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    opener.current = trigger ?? (document.activeElement as HTMLElement | null);
+    // Opened from another panel, which is gone now: what opened that one.
+    opener.current = trigger ?? (document.activeElement === document.body ? before : (document.activeElement as HTMLElement | null));
+    before = opener.current;
     const first = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((n) => !n.hasAttribute("disabled"));
     first?.focus();
   }, [trigger]);
-  useEffect(() => () => opener.current?.focus?.(), [trigger]);
-  // A button that goes away (a finished download) takes the focus with it: keep it in the panel, so Escape still works.
+  useEffect(() => () => {
+    // Not out of a panel that took the place of this one.
+    const next = document.querySelector(".scrim");
+    if (!next || next.contains(opener.current)) opener.current?.focus?.();
+  }, [trigger]);
+  // A button that goes away (a finished download) or is switched off (the last sentence) takes the focus with it: keep it in
+  // the panel, so Escape still works.
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus();
+    if (document.activeElement?.matches("body, :disabled")) ref.current?.focus();
   });
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -62,12 +80,13 @@ export function Dialog({ title, onClose, children, trigger, sheet = false }: { t
   };
 
   return createPortal(
-    <div className={sheet ? "scrim scrim-sheet" : "scrim"} onKeyDown={onKey}>
-      <div ref={ref} tabIndex={-1} className={sheet ? "dialog sheet" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id}>
-        <h2 id={id}>{title}</h2>
-        {children}
-        <button type="button" className="link-btn dialog-close" onClick={() => (sheet ? closeSheet(onClose) : onClose())}>
-          {t("common.close")}
+    <div className={`scrim${room ? " scrim-room" : sheet ? " scrim-sheet" : ""}`} onKeyDown={onKey}>
+      <div ref={ref} tabIndex={-1} className={`dialog${room ? " room look" : sheet ? " sheet" : ""}`} style={room} role="dialog" aria-modal="true" aria-labelledby={id}>
+        <header><h2 id={id}>{title}</h2>{room && <Dock small />}</header>
+        <div className="dialog-in">{children}</div>
+        {/* Last, so that the first thing in the panel gets the focus; it is drawn in the top corner. */}
+        <button type="button" className="icon-btn ghost dialog-close" aria-label={t("common.close")} onClick={() => (sheet ? closeSheet(onClose) : onClose())}>
+          <Icon name={room ? "back" : "close"} />
         </button>
       </div>
     </div>,

@@ -2,17 +2,16 @@ import { Icon } from "../components/Icon";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AboutChapter, Tips } from "../components/ChapterAbout";
 import { SourcePeek } from "../components/SourcePeek";
-import { speak, useAudio } from "../audio/AudioProvider";
+import { useAudio } from "../audio/AudioProvider";
 import { Ask } from "../components/Ask";
-import { Dialog } from "../components/Dialog";
 import { Dock } from "../components/Footer";
 import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
 import { Learn } from "../components/Learn";
+import { WordSheet } from "../components/WordSheet";
 import { getJson, readyPack, updateProgress, type PackRow } from "../db/db";
 import { t } from "../i18n";
 import type { AudioIndex, Content, Glossary, Mindmap, Qa, ReadingLevel, Study as StudyData } from "../lib/types";
-import { noteWord } from "../state/activity";
 import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
 import { useReducedMotion, useSizeClass } from "../state/hooks";
@@ -21,6 +20,8 @@ import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
 import { published } from "../lib/library";
 import { ChapterGet } from "./ChapterGet";
+import { ChapterScene } from "../components/ChapterScene";
+import { settled } from "../lib/motion";
 import { hasEnglish, inEnglish, readsEnglish, type ChapterLanguage, type ChapterText } from "../lib/chapterLanguage";
 import { cleanMindmap, cleanQa, cleanStudy } from "../lib/cleanIds";
 import { db } from "../db/db";
@@ -100,6 +101,8 @@ export function ChapterRoute({ route }: { route: Route }) {
   const tab = tabOf(route);
   const highlight = route.paragraph ?? null;
   const wide = size !== "compact" && size !== "medium";
+  /** A phone shows the chapter's page at once, and what is on it when the chapter has been read from the phone. */
+  const sceneFirst = size === "compact" && tab === "study" && !route.tool && published(app.classes).some((p) => p.chapter.chapterId === chapterId);
   const [peeked, setPeeked] = useState<string[] | null>(null);
   const [about, setAbout] = useState(false);
   const [tips, setTips] = useState(false);
@@ -124,7 +127,7 @@ export function ChapterRoute({ route }: { route: Route }) {
 
   useEffect(() => {
     let live = true;
-    void load(chapterId).then((d) => live && setFiles(d));
+    void Promise.all([load(chapterId), sceneFirst && settled()]).then(([d]) => live && setFiles(d));
     return () => {
       live = false;
     };
@@ -237,6 +240,13 @@ export function ChapterRoute({ route }: { route: Route }) {
   );
 
   if (data === undefined) {
+    if (sceneFirst) {
+      return (
+        <div className="scene-page">
+          <ChapterScene bar chapterId={chapterId} sea={<div className="sc-wait" role="status" aria-label={t("common.loading")} />} />
+        </div>
+      );
+    }
     return (
       <div className="pad" role="status" aria-label={t("common.loading")}>
         <div className="skeleton" />
@@ -257,21 +267,11 @@ export function ChapterRoute({ route }: { route: Route }) {
 
   const termData = term ? data.terms.get(term.id) : undefined;
   const firstVisit = size === "compact" && tab === "study" && !route.tool && !app.profile.tipsSeen;
-  const lang = data.content.targetLanguage;
   const support: Tab = tab === "study" ? "study" : "ask";
   // Cards and quiz on a phone have the whole screen: their own close button, and no bars.
   const practising = size === "compact" && (route.tool === "cards" || route.tool === "quiz");
   // The map, the teacher chat and the book pages have the whole screen on every size.
   const fullScreen = route.tool === "map" || route.tool === "teacher" || route.tool === "pages";
-
-  const saveWord = async (id: string) => {
-    await updateProgress(chapterId, (p) => {
-      p.savedWords = [...new Set([...p.savedWords, id])];
-    });
-    void noteWord(chapterId, id, true);
-    await recordEvent("word_saved", { termId: id }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version });
-    app.say(t("terms.saved"));
-  };
 
   const paneHead = (id: Tab) => {
     const index = PANES.indexOf(id);
@@ -316,7 +316,7 @@ export function ChapterRoute({ route }: { route: Route }) {
 
   return (
     <ChapterContext.Provider value={ctx}>
-      {size === "compact" && !practising && !fullScreen && !(tab === "chapter" && !route.tool) && (
+      {size === "compact" && !practising && !fullScreen && (tab === "ask" || route.tool) && (
         <header className="chapter-bar">
           <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}>
             <Icon name="back" />
@@ -326,7 +326,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           {route.tool && <Dock small />}
         </header>
       )}
-      <div className="workspace" data-tab={tab} data-support={support} data-size={size} data-practice={practising || undefined} ref={workspace} style={style} hidden={fullScreen}>
+      <div className="workspace" data-tab={tab} data-support={support} data-size={size} data-practice={practising || undefined} data-scene={(tab === "study" && !route.tool) || undefined} ref={workspace} style={style} hidden={fullScreen}>
         <section className="panel panel-chapter" aria-label={t("tab.chapter")}>
           <Reader />
         </section>
@@ -346,7 +346,6 @@ export function ChapterRoute({ route }: { route: Route }) {
         ) : (
           <section className="panel panel-study" aria-labelledby={size === "medium" ? undefined : "pane-study"} aria-label={size === "medium" ? t("tab.study") : undefined}>
             {size !== "compact" && paneHead("study")}
-            {size === "compact" && !route.tool && <h2 className="sr-only">{t("tab.study")}</h2>}
             <Learn key={data.language} onAbout={() => setAbout(true)} onTips={() => setTips(true)} />
           </section>
         )}
@@ -369,29 +368,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           <PagesViewer pg={route.page} />
         </Suspense>
       )}
-      {term && termData && (
-        <Dialog sheet title={termData.localized} trigger={term.trigger} onClose={() => setTerm(null)}>
-          <p className="muted" lang="en">
-            {lang === "en" ? "" : termData.en} {termData.status === "locked" ? `${lang === "en" ? "" : "· "}${t("term.locked")}` : ""}
-          </p>
-          <p lang={lang}>{termData.definition}</p>
-          <p lang={lang}>
-            <strong>{t("mm.example")}: </strong>
-            {termData.example}
-          </p>
-          <div className="dialog-actions">
-            <button type="button" className="btn ghost" onClick={() => speak(termData.localized, lang)}>
-              <Icon name="listen" size={18} /> {t("read.listen")}
-            </button>
-            <button type="button" className="btn" onClick={() => void saveWord(termData.id)}>
-              {t("terms.save")}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => { setTerm(null); navigate(chapterPath(chapterId, "glossary", { term: termData.id }), { replace: !!history.state?.sheet }); }}>
-              {t("terms.see_all")}
-            </button>
-          </div>
-        </Dialog>
-      )}
+      {term && termData && <WordSheet term={termData} trigger={term.trigger} onClose={() => setTerm(null)} />}
     </ChapterContext.Provider>
   );
 }

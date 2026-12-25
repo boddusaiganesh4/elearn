@@ -4,6 +4,13 @@ import { t } from "../i18n";
 import { stripMarkers } from "../tutor/search";
 import { checkVoices, hasVoice, speakAloud, stopSpeaking } from "../lib/tts";
 import { Dialog } from "../components/Dialog";
+import { Icon } from "../components/Icon";
+import { Pick, Toggle } from "../components/Rows";
+import { formatBytes } from "../lib/crypto";
+import { lookStyle } from "../lib/look";
+import { darkInFront } from "../lib/systemBars";
+import { useApp } from "../state/app";
+import { isAudioClip } from "../sync/install";
 
 export interface AudioItem {
   sentenceId: string;
@@ -11,6 +18,7 @@ export interface AudioItem {
   level: "standard" | "simple";
   chapterId: string;
   version: number;
+  /** The recording of the sentence, in the chapter's audio download. */
   file?: string;
   lang: string;
 }
@@ -35,22 +43,16 @@ interface AudioCtx {
 }
 
 
-const Svg = ({ d }: { d: string }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d={d} fill="currentColor" />
-  </svg>
-);
+/** Drawn full: a play button of lines looks empty. */
 const ICON = {
   prev: "M6 6h2v12H6zM9.5 12 18 6v12z",
   next: "M16 6h2v12h-2zM6 18V6l8.5 6z",
   play: "M8 5v14l11-7z",
   pause: "M6 5h4v14H6zM14 5h4v14h-4z",
-  close: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z",
 };
-
-export function PlayerIcon({ name }: { name: keyof typeof ICON }) {
-  return <Svg d={ICON[name]} />;
-}
+export const PlayerIcon = ({ name, size = 24 }: { name: keyof typeof ICON; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={ICON[name]} fill="currentColor" /></svg>
+);
 
 // The player's own height, which grows with a message or a larger text size: pages leave that much room (--player).
 const heights = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(([e]) => {
@@ -97,7 +99,15 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
   /** Minutes until the sound stops by itself; 0 is off. */
   const [sleep, setSleep] = useState(0);
 
+  const app = useApp();
+
   useEffect(() => checkVoices(), []);
+  // The full player is a dark page: the phone's own icons turn light over it.
+  useEffect(() => {
+    if (!full) return;
+    darkInFront(true);
+    return () => darkInFront(false);
+  }, [full]);
 
   const release = useCallback(() => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -232,6 +242,10 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
   );
 
   const current = active ? (queueRef.current[index] ?? null) : null;
+  const line = current ? stripMarkers(current.text) : "";
+  // Read by the phone's voice although the chapter has recordings: offer them. The next sentence uses them once they are here.
+  const pack = current?.file ? app.packs.find((p) => p.chapterId === current.chapterId) : undefined;
+  const offer = pack && !pack.audioReady && app.online && !app.progress[pack.chapterId] ? pack.manifest.files.filter((f) => isAudioClip(f.path)).reduce((n, f) => n + f.bytes, 0) : 0;
   const value = useMemo<AudioCtx>(
     () => ({ active, playing, current, mode, speed, note, follow, play, toggle, next, prev, stop, setSpeed }),
     [active, playing, current, mode, speed, note, follow, play, toggle, next, prev, stop, setSpeed],
@@ -243,11 +257,14 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
       <audio ref={audioRef} preload="none" data-testid="audio-element" />
       {active && current && (
         <section ref={measure} className="dock" aria-label={t("player.label")}>
+          {offer > 0 && (
+            <button type="button" className="btn tonal dock-get" onClick={() => void app.downloadAudio(current.chapterId)}><Icon name="download" /> {t("audio.download", { size: formatBytes(offer) })}</button>
+          )}
           <button type="button" className="play-btn" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
-            <Svg d={playing ? ICON.pause : ICON.play} />
+            <PlayerIcon name={playing ? "pause" : "play"} />
           </button>
           <button type="button" className="dock-text" onClick={() => setFull(true)}>
-            <span className="dock-line" lang={current.lang}>{stripMarkers(current.text)}</span>
+            <span className="dock-line" lang={current.lang}>{line}</span>
             {mode === "none" && <span className="dock-note">{note}</span>}
             <span className="sr-only">{t("player.open")}</span>
           </button>
@@ -255,47 +272,27 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
             {speed}×
           </button>
           <button type="button" className="icon-btn ghost" onClick={stop} aria-label={t("player.close")}>
-            <Svg d={ICON.close} />
+            <Icon name="close" />
           </button>
           <span className="sr-only" role="status">{note}</span>
         </section>
       )}
       {active && current && full && (
-        <Dialog sheet title={t("player.now")} onClose={() => setFull(false)}>
-          <p className="player-line" lang={current.lang}>{stripMarkers(current.text)}</p>
-          <div className="practice-bar" aria-hidden="true"><span style={{ width: `${((index + 1) / queueRef.current.length) * 100}%` }} /></div>
-          <p className="muted small player-pos">{t("player.pos", { n: index + 1, total: queueRef.current.length })}</p>
+        <Dialog room={lookStyle(app.classes.find((c) => c.index.chapters.some((x) => x.chapterId === current.chapterId))?.index.subject ?? "")} title={t("player.now")} onClose={() => setFull(false)}>
+          <p className="player-line" lang={current.lang}>{line}</p>
+          <div className="bar" aria-hidden="true"><span style={{ width: `${((index + 1) / queueRef.current.length) * 100}%` }} /></div>
+          <p className="player-pos">{t("player.pos", { n: index + 1, total: queueRef.current.length })}</p>
           <div className="player-controls">
-            <button type="button" className="play-btn side" onClick={prev} aria-label={t("player.prev")} disabled={index === 0}>
-              <Svg d={ICON.prev} />
-            </button>
-            <button type="button" className="play-btn big" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
-              <Svg d={playing ? ICON.pause : ICON.play} />
-            </button>
-            <button type="button" className="play-btn side" onClick={next} aria-label={t("player.next")} disabled={index + 1 >= queueRef.current.length}>
-              <Svg d={ICON.next} />
-            </button>
+            <button type="button" className="play-btn side" onClick={prev} aria-label={t("player.prev")} disabled={index === 0}><PlayerIcon name="prev" size={30} /></button>
+            <button type="button" className={`play-btn big${playing ? " on" : ""}`} onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}><PlayerIcon name={playing ? "pause" : "play"} size={40} /></button>
+            <button type="button" className="play-btn side" onClick={next} aria-label={t("player.next")} disabled={index + 1 >= queueRef.current.length}><PlayerIcon name="next" size={30} /></button>
           </div>
-          <label className="choice">
-            <span>{t("player.repeat")}</span>
-            <input type="checkbox" role="switch" className="switch" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
-          </label>
-          <label className="choice">
-            <span>{t("player.speed")}</span>
-            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-              {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
-            </select>
-          </label>
-          <label className="choice">
-            <span>{t("player.sleep")}</span>
-            <select value={sleep} onChange={(e) => setSleep(Number(e.target.value))}>
-              {[0, 10, 20, 30].map((v) => <option key={v} value={v}>{v ? t("player.minutes", { n: v }) : t("player.off")}</option>)}
-            </select>
-          </label>
-          <label className="choice">
-            <span>{t("player.follow")}</span>
-            <input type="checkbox" role="switch" className="switch" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-          </label>
+          <div className="list">
+            <Toggle title={t("player.repeat")} sub={t("player.repeat_sub")} on={repeat} onChange={setRepeat} />
+            <Pick title={t("player.speed")} value={speed} options={SPEEDS.map((v) => [v, `${v}×`])} onChange={setSpeed} />
+            <Pick title={t("player.sleep")} value={sleep} options={[0, 10, 20, 30].map((v) => [v, v ? t("player.minutes", { n: v }) : t("player.off")])} onChange={setSleep} />
+            <Toggle title={t("player.follow")} sub={t("player.follow_sub")} on={follow} onChange={setFollow} />
+          </div>
         </Dialog>
       )}
     </Ctx.Provider>

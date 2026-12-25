@@ -1,1 +1,2 @@
-@import "tailwindcss";
+/* Only the reset of Tailwind: none of its classes is used, and scanning the code for them made rules out of ordinary words. */
+@import "tailwindcss/preflight" layer(base);

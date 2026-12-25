@@ -12,9 +12,11 @@ export type StepId = (typeof STEP_IDS)[number];
 export interface Step {
   id: StepId;
   done: boolean;
-  /** Parts read, cards known or quiz questions answered correctly. */
+  /** Parts (or book pages) read, cards known or quiz questions answered correctly. */
   count: number;
   total: number;
+  /** Reading is counted in the pages of the book. */
+  pages?: boolean;
 }
 
 /** Practice left halfway. */
@@ -32,13 +34,20 @@ export interface PathState {
 
 export function chapterSteps(content: Content, study: Study, mindmap: Mindmap, progress: ProgressRow | undefined): PathState {
   const ids = content.paragraphs.map((p) => p.id);
-  const read = progress ? paragraphsRead(progress, ids).size : 0;
+  const read = paragraphsRead(progress, ids);
+  const seen = new Set(ids.filter((id) => read.has(id)));
+  const all = ids.length > 0 && seen.size === ids.length;
+  /** A page counts when everything made from it was read; a page the teacher left out counts at the end. */
+  const pagesRead = content.pages?.filter((x) => {
+    const mine = content.paragraphs.filter((p) => p.page === x.n);
+    return mine.length ? mine.every((p) => seen.has(p.id)) : all;
+  }).length;
   const branches = mindmap.nodes.filter((n) => n.depth === 1).length;
   const ratings = progress?.flashRatings ?? {};
   const results = progress?.quizResults ?? [];
   const tried = new Set(results.map((r) => r.quizId));
   const steps: Step[] = [
-    { id: "read", count: read, total: ids.length, done: ids.length > 0 && read >= ids.length },
+    { id: "read", count: pagesRead ?? seen.size, total: content.pages?.length ?? ids.length, pages: !!content.pages, done: all },
     { id: "map", count: progress?.mapSeen?.length ?? 0, total: mindmap.nodes.length, done: !!progress?.mapSeen && progress.mapSeen.length >= Math.min(2, branches) },
     {
       id: "cards",

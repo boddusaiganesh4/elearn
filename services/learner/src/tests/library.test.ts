@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ClassRow, PackRow } from "../db/db";
+import type { ClassRow, PackRow, ProgressRow } from "../db/db";
 import { booksOf, mainBook, newFromTeacher, OTHER_BOOK, studying, subjectPath } from "../lib/library";
-import type { ClassChapter } from "../lib/types";
+import { chapterSteps } from "../lib/path";
+import type { ClassChapter, Content, Mindmap, Study } from "../lib/types";
 
 const chapter = (chapterId: string, over: Partial<ClassChapter> = {}) => ({ chapterId, title: chapterId, version: 1, manifestUrl: "", publishedAt: "2026-01-01T00:00:00Z", clientBytes: 1, ...over }) as ClassChapter;
 const row = (classCode: string, chapters: ClassChapter[], over: object = {}) => ({ classCode, name: classCode, index: { classCode, subject: "Science", grade: 10, chapters, ...over } }) as unknown as ClassRow;
@@ -48,4 +49,24 @@ describe("the textbooks of a subject", () => {
 it("new from the teacher: announced and not opened, the newest first", () => {
   const rows = [row("AAA222", [chapter("old", { announce: true }), chapter("quiet"), chapter("seen", { announce: true })]), row("BBB222", [chapter("new", { announce: true, publishedAt: "2026-01-05T00:00:00Z" })])];
   expect(newFromTeacher(rows, new Set(["seen"])).map((p) => p.chapter.chapterId)).toEqual(["new", "old"]);
+});
+
+describe("the Read step of a chapter", () => {
+  const content = (pages: boolean) => ({
+    paragraphs: [{ id: "p1", page: 1 }, { id: "p2", page: 1 }, { id: "p3", page: 2 }],
+    ...(pages ? { pages: [{ n: 1 }, { n: 2 }, { n: 3 }] } : {}),
+  }) as unknown as Content;
+  const read = (pages: boolean, seen: string[]) =>
+    chapterSteps(content(pages), { flashcards: [], quiz: [] } as unknown as Study, { nodes: [] } as unknown as Mindmap, { chapterId: "a", seen } as unknown as ProgressRow).steps[0];
+
+  it("is counted in the pages of the book: a page counts when all of it was read, a page left out counts at the end", () => {
+    expect(read(true, ["p1"])).toMatchObject({ count: 0, total: 3, pages: true, done: false });
+    expect(read(true, ["p1", "p2"])).toMatchObject({ count: 1, total: 3, done: false });
+    expect(read(true, ["p1", "p2", "p3"])).toMatchObject({ count: 3, total: 3, done: true });
+    // A part that an update took away does not stand in for one that was not read.
+    expect(read(true, ["old", "p1", "p2"])).toMatchObject({ count: 1, done: false });
+  });
+  it("is counted in parts when the chapter has no pages", () => {
+    expect(read(false, ["p1", "p3"])).toMatchObject({ count: 2, total: 3, pages: false, done: false });
+  });
 });

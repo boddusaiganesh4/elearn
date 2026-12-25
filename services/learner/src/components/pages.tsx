@@ -50,14 +50,14 @@ function Thumb({ page }: { page: PageInfo }) {
 export function PageGrid({ current, onPick, onClose }: { current?: number; onPick: (n: number) => void; onClose: () => void }) {
   const { data } = useChapter();
   return (
-    <Dialog sheet title={t("page.all")} onClose={onClose}>
-      <ul className="page-grid">
+    <Dialog sheet title={t("page.go")} onClose={onClose}>
+      <ul className="thumbs">
         {(data.content.pages ?? []).map((p) => (
           <li key={p.n}>
             <button type="button" aria-current={p.n === current ? "page" : undefined} onClick={() => onPick(p.n)}>
               <Thumb page={p} />
               <span>{t("page.n", { p: p.label })}</span>
-              {p.mode !== "explain" && <span className="badge info">{t(p.mode === "short" ? "page.short" : "page.skip")}</span>}
+              {p.mode !== "explain" && <small>{t(p.mode === "short" ? "page.short" : "page.skip")}</small>}
             </button>
           </li>
         ))}
@@ -66,20 +66,16 @@ export function PageGrid({ current, onPick, onClose }: { current?: number; onPic
   );
 }
 
+/** Where a page of the book starts in Read: its number, its name, and the way to the page itself. */
 export function PageHead({ page, onOriginal, hideTitle }: { page: PageInfo; onOriginal: () => void; hideTitle?: boolean }) {
   const { data } = useChapter();
   return (
-    <div className="pagehead">
+    <div className="pagehead" data-page={page.n}>
       <div className="pagehead-row">
-        <p className="pagehead-n">
-          {t("page.n", { p: page.label })}
-          {page.mode === "short" && <span className="badge info">{t("page.short")}</span>}
-          {!hideTitle && <span className="pagehead-title" lang={data.content.targetLanguage}>{page.title}</span>}
-        </p>
-        <button type="button" className="btn ghost pill" onClick={onOriginal} aria-label={t("page.original_n", { p: page.label })}>
-          <Icon name="chapter" size={18} /> {t("page.original")}
-        </button>
+        <p className="grow"><span className="pagehead-n"><span className="sr-only">{t("page.word")} </span>{page.label}</span>{!hideTitle && <b lang={data.content.targetLanguage}>{page.title}</b>}</p>
+        <button type="button" className="link-btn" onClick={onOriginal} aria-label={t("page.original_n", { p: page.label })}><Icon name="file" size={18} /> {t("page.original")}</button>
       </div>
+      {page.mode === "short" && <p><span className="badge info">{t("page.short")}</span></p>}
       {page.mode === "skip" && <p className="muted small">{t("page.skipped")}</p>}
     </div>
   );

@@ -2,7 +2,7 @@
 import { t } from "../i18n";
 import { languageName, type ChapterLanguage } from "../lib/chapterLanguage";
 import { closeSheet, Dialog } from "./Dialog";
-import { Icon } from "./Icon";
+import { Row } from "./Rows";
 
 export function LanguagePicker({ current, classLanguage, english, onPick, onClose }: {
   current: ChapterLanguage;
@@ -19,23 +19,15 @@ export function LanguagePicker({ current, classLanguage, english, onPick, onClos
   return (
     <Dialog sheet title={t("language.title")} onClose={onClose}>
       <p className="muted small">{t("language.note")}</p>
-      {rows.map((row) => (
-        <button
-          key={row.id}
-          type="button"
-          className="lang-row"
-          aria-pressed={current === row.id}
-          disabled={!row.there}
-          onClick={() => {
-            if (row.id !== current) onPick(row.id);
-            closeSheet(onClose);
-          }}
-        >
-          <span className="lang-name" lang={row.code}>{languageName(row.code)}</span>
-          <span className="muted small">{t(row.there ? "language.on_phone" : "language.not_added")}</span>
-          <span className="lang-mark">{current === row.id && <Icon name="check" />}</span>
-        </button>
-      ))}
+      <div className="list">
+        {rows.map((row) => (
+          <Row key={row.id} title={languageName(row.code)} lang={row.code} sub={t(row.there ? "language.on_phone" : "language.not_added")} chosen={current === row.id} disabled={!row.there}
+            onClick={() => {
+              if (row.id !== current) onPick(row.id);
+              closeSheet(onClose);
+            }} />
+        ))}
+      </div>
     </Dialog>
   );
 }

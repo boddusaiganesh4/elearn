@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 3 are built; phase 4 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 4 are built; phase 5 is next** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -259,6 +259,22 @@ Built differently, or worth knowing for the next phases:
 - `e2e/school.ts` makes a student with five subjects, two textbooks and a second class. The tests are in `e2e/library.spec.ts`.
 - **Size:** 9.7 of the 10 KB are used. Phases 4 to 6 must remove about as much old code as they add.
 
+#### Phase 4 (chapter page, Read, language, the book's pages, audio players): built
+
+Built differently, or worth knowing for the next phases:
+
+- The styles are in `styles/chapter.css`: panels, list rows, the path, Read, the book's pages and both players. The old rules of these screens are gone from `app.css`.
+- **Shared parts to use in phases 5 and 6:** `Rows.tsx` (a list row, a switch, a choice from a list, a small choice), `WordSheet.tsx` (one word with its meaning, Listen and Save), `ChapterScene.tsx` (the top of a chapter).
+- `<Dialog>` has three forms: a box, a sheet from the bottom, and `room`, a full page in the subject's colours. A panel can open another panel; the keyboard goes back to the first button at the end.
+- The chapter page has one "Listen" tile, and it opens Listen mode, as in the mockup. The normal player starts from the play button in Read.
+- Read goes by the pages of the book when the chapter has them ("Page 1 of 3"), and by parts when it does not. The Read step counts the same way. A page the teacher left out counts when everything else was read.
+- The book's pages are one long page. Pictures far from the screen are let go, to save memory.
+- When a chapter has recordings that are not on the phone, the small player offers them with their size.
+- Tools that only show a sample are in one closed row, "Coming later".
+- **Tailwind:** only its reset is loaded now (`src/index.css`). It made rules out of ordinary words in the code. Do not use its class names.
+- The tests are in `e2e/reading.spec.ts`.
+- **Size:** 9.99 of the 10 KB (10,240 bytes) are used. Phase 5 has no room left: it must remove at least as much as it adds. The old practice, word and summary rules in `app.css` are the place to start.
+
 ### 4.4 Tablets and computers
 
 The mockup shows a phone only. On wider screens:
@@ -267,7 +283,8 @@ The mockup shows a phone only. On wider screens:
 - Home · Subjects · Progress · You move to the top bar. No footer and no curve; the bubble stays at the bottom right, as today.
 - Scenes keep a sensible height, and the page keeps its reading width. Subject cards sit three or four in a row.
 - Home on a computer: the chapter on the left, Today and This week beside it, and the subjects below. On a tablet it is one column.
-- Built in phase 3 for Home, Subjects and a subject. **Nobody has approved these yet**: they are not in the mockup.
+- In a chapter, the full player and the panels are boxes in the middle, and the small player stands under the panes.
+- Built in phases 3 and 4 for Home, Subjects, a subject and a chapter. **Nobody has approved these yet**: they are not in the mockup.
 
 ### 4.5 Traps
 
@@ -289,7 +306,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 | 1 (built 2026-12-25) | The base: colours, theme choice, font, drawings, scene, buttons, lists, sheets | The old screens work in the new colours, light and dark. The teacher website is unchanged |
 | 2 (built 2026-12-25) | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
 | 3 (built 2026-12-25) | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
-| 4 | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
+| 4 (built 2026-12-25) | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
 | 5 | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
 | 6 | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
 | 7 | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
@@ -322,7 +339,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 ## 7. Questions for you
 
 1. **Join a class with a code.** *Decided 2026-12-25: no.* Teachers add students. The mockup's "Join a class" screen and its buttons are not built.
-2. **Tablets and computers.** Built in phase 3 as in 4.4. Are the pictures all right, or should something change?
+2. **Tablets and computers.** Built in phases 3 and 4 as in 4.4. Are the pictures all right, or should something change?
 
 ## 8. Risks
 

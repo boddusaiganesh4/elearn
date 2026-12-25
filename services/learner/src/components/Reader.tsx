@@ -1,6 +1,7 @@
 /**
  * The Read tab: the chapter and nothing else. Tapping a sentence shows what can be done with it; reading options, listening
- * and the chapter menu are in the top bar; the bar at the bottom moves part by part. Sound never starts on its own.
+ * and the chapter menu are in the top bar; the bar at the bottom moves page by page, or part by part in a chapter that has no
+ * book pages. Sound never starts on its own.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Share } from "@capacitor/share";
@@ -19,12 +20,14 @@ import { useSizeClass } from "../state/hooks";
 import { chapterPath, goBack, navigate, openedFrom, openTab, parseHash } from "../state/router";
 import { isAudioClip } from "../sync/install";
 import { recordEvent, syncNow } from "../sync/outbox";
+import { chapterPlace } from "../lib/library";
 import { AboutChapter } from "./ChapterAbout";
 import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Markup, SourceTerms } from "./Markup";
 import { PageGrid, PageHead } from "./pages";
 import { LanguagePicker } from "./LanguagePicker";
+import { Choice, Pick, Row, Toggle } from "./Rows";
 import { languageName } from "../lib/chapterLanguage";
 
 const LEVELS: ReadingLevel[] = ["source", "standard", "simple"];
@@ -37,7 +40,7 @@ const DWELL_MS = 1200;
 /** Longest quote put in front of a question (a question may be 500 characters). */
 const QUOTE_MAX = 440;
 /** The top bar covers about this much of the screen when it is shown. */
-const BAR_PX = 130;
+const BAR_PX = 72;
 
 const plain = (s: string) => s.replace(/\[\[[^\]|]*\|?([^\]]*)\]\]/g, "$1").trim();
 
@@ -128,10 +131,12 @@ interface ParagraphProps {
   ladder: number;
   selected: string | null;
   here: boolean;
+  /** The chapter's own title: it stands at the top of the page. */
+  title?: boolean;
   onSelect: (sentenceId: string | null) => void;
 }
 
-function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect }: ParagraphProps) {
+function ParagraphView({ p, n, level, compare, ladder, selected, here, title, onSelect }: ParagraphProps) {
   const { data, highlight, openTool } = useChapter();
   const audio = useAudio();
   const page = data.content.pages?.find((x) => x.n === p.page);
@@ -143,7 +148,7 @@ function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect 
   const verified = p.sentences.every((s) => s.status === "verified");
   const eq = p.equationId ? data.content.equations?.find((e) => e.id === p.equationId) : undefined;
   const fig = p.figureId ? data.content.figures?.find((f) => f.id === p.figureId) : undefined;
-  const Tag = p.kind === "heading" ? (`h${Math.min(4, (p.headingLevel ?? 1) + 1)}` as "h2") : "p";
+  const Tag = title ? "h1" : p.kind === "heading" ? (`h${Math.min(4, (p.headingLevel ?? 1) + 1)}` as "h2") : "p";
 
   const renderSentence = (s: Sentence) => (
     <span
@@ -180,11 +185,11 @@ function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect 
         <div className="compare">
           {p.sentences.map((s) => (
             <div key={s.id} className="compare-row">
-              <div className="compare-cell">
+              <div>
                 <span className="level-tag">{t(`level.${shownLevel}`)}</span>
                 {renderSentence(s)}
               </div>
-              <div className="compare-cell" lang={textLang(compare)}>
+              <div lang={textLang(compare)}>
                 <span className="level-tag">{t(`level.${compare}`)}</span>
                 <Changed from={text(s, shownLevel)} to={text(s, compare)} />
               </div>
@@ -192,13 +197,13 @@ function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect 
           ))}
         </div>
       ) : (
-        <Tag className={p.kind === "heading" ? "para-heading" : undefined}>{p.sentences.map(renderSentence)}</Tag>
+        <Tag className={title ? "read-title" : p.kind === "heading" ? "para-heading" : undefined}>{p.sentences.map(renderSentence)}</Tag>
       )}
       {eq && <EquationBlock eq={eq} lang={lang} />}
       {fig && <FigureBlock fig={fig} lang={lang} chapterId={data.pack.chapterId} version={data.pack.version} original={page && { label: page.label, open: () => openTool("pages", { pg: String(page.n) }) }} />}
       {/* Checked paragraphs are the normal case and are said once beside the title; only an unchecked one is marked here. */}
       {!verified && (
-        <p className="verified-mark warn">
+        <p className="verified-mark">
           <Icon name="help" size={14} />
           {t("para.unverified")}
         </p>
@@ -232,13 +237,16 @@ export function Reader() {
   const bilingual = data.classLanguage !== "en";
   const chapterId = data.pack.chapterId;
   const paragraphs = data.content.paragraphs;
+  const set = (more: Partial<typeof prefs>) => void updateProfile({ prefs: { ...prefs, ...more } });
   const [picked, setCompare] = useState<ReadingLevel | null>(null);
   const compare = picked && picked !== level && levels.includes(picked) ? picked : null;
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<"aa" | "menu" | "report" | "more" | "about" | "pages" | "language" | null>(null);
   /** A report waiting for the learner's yes, because sharing is off. */
   const [asking, setAsking] = useState<Reason | null>(null);
+  /** The paragraph at the top of the screen, and the book page (or else the part) the bar at the bottom is about. */
   const [part, setPart] = useState(0);
+  const [unit, setUnit] = useState(0);
   const [away, setAway] = useState(false);
   const [wandered, setWandered] = useState(false);
   const [returnTo, setReturnTo] = useState<string | null>(null);
@@ -322,6 +330,8 @@ export function Reader() {
       const top = (ev.target === document ? 0 : box.getBoundingClientRect().top) + BAR_PX;
       const at = atEnd ? all.length - 1 : all.findIndex((el) => el.getBoundingClientRect().bottom > top);
       if (at >= 0) setPart(at);
+      const heads = [...listRef.current!.querySelectorAll<HTMLElement>("[data-page]")];
+      if (heads.length) setUnit(atEnd ? heads.length - 1 : Math.max(0, heads.findLastIndex((el) => el.getBoundingClientRect().top <= top + 64)));
     };
     document.addEventListener("scroll", on, { capture: true, passive: true });
     return () => document.removeEventListener("scroll", on, { capture: true });
@@ -350,10 +360,13 @@ export function Reader() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spoken, audio.follow, wandered, tab]);
 
-  const goPart = (i: number) => {
+  const pages = data.content.pages;
+  const units = pages?.length ?? paragraphs.length;
+  const at = pages ? unit : part;
+  const goTo = (i: number) => {
     held.current = Date.now() + 800;
     setSelected(null);
-    if (i >= paragraphs.length) {
+    if (i >= units) {
       // "Finish" is the learner saying the chapter is read.
       void updateProgress(chapterId, (p) => {
         p.seen = paragraphs.map((x) => x.id);
@@ -361,18 +374,25 @@ export function Reader() {
       listRef.current?.querySelector("[data-end]")?.scrollIntoView({ block: "center" });
       return;
     }
-    const at = Math.max(0, i);
-    setPart(at);
-    document.getElementById(`para-${paragraphs[at].id}`)?.scrollIntoView({ block: "start" });
+    const next = Math.max(0, i);
+    setUnit(next);
+    const first = pages ? paragraphs.findIndex((p) => p.page === pages[next].n) : next;
+    if (first >= 0) setPart(first);
+    const el = pages ? listRef.current?.querySelector(`[data-page="${pages[next].n}"]`) : document.getElementById(`para-${paragraphs[next].id}`);
+    el?.scrollIntoView({ block: "start" });
+  };
+  const toStart = () => {
+    goTo(0);
+    window.requestAnimationFrame(() => listRef.current?.querySelector(".read-head")?.scrollIntoView({ block: "end" }));
   };
 
   const choose = async (l: ReadingLevel) => {
-    const at = paragraphs[part]?.id;
+    const here = paragraphs[part]?.id;
     setLevel(l);
     if (compare === l) setCompare(null);
     await updateProfile({ prefs: { ...prefs, level: l } });
     // The same part stays in view although the text above it changed length.
-    if (at && part > 0) window.requestAnimationFrame(() => document.getElementById(`para-${at}`)?.scrollIntoView({ block: "start" }));
+    if (here && part > 0) window.requestAnimationFrame(() => document.getElementById(`para-${here}`)?.scrollIntoView({ block: "start" }));
   };
 
   const listenFrom = (paragraphId: string, sentenceId?: string) => {
@@ -434,10 +454,7 @@ export function Reader() {
 
   const audioBytes = data.pack.manifest.files.filter((f) => isAudioClip(f.path)).reduce((n, f) => n + f.bytes, 0);
   const allChecked = paragraphs.every((p) => p.sentences.every((s) => s.status === "verified"));
-  const last = part >= paragraphs.length - 1;
-
-  const pages = data.content.pages;
-  const herePage = pages?.findIndex((x) => x.n === paragraphs[part]?.page) ?? -1;
+  const last = at >= units - 1;
   const openPage = (n: number) => openTool("pages", { pg: String(n) });
   const sentencePage = pages?.find((x) => x.n === sentence?.p.page);
   /** The pages that start before this paragraph: its own, and any with no text in between. */
@@ -450,16 +467,17 @@ export function Reader() {
   const repeats = (i: number, title: string) => paragraphs[i]?.kind === "heading" && plain(paragraphs[i].sentences.map((s) => s.standard).join(" ")) === plain(title);
   const heads = (i: number) => pagesBefore(i).map((x) => <PageHead key={x.n} page={x} hideTitle={repeats(i, x.title)} onOriginal={() => openPage(x.n)} />);
 
-  const titleLine = (
-    <span className="reader-title-line">
-      <span>{data.pack.manifest.title}</span>
-      {allChecked && (
-        <span className="reader-tick" title={t("para.verified")}>
-          <Icon name="check" size={16} />
-          <span className="sr-only">{t("para.verified")}</span>
-        </span>
-      )}
-    </span>
+  const row = app.classes.find((c) => c.classCode === data.classCode && c.index.chapters.some((x) => x.chapterId === chapterId));
+  const title = data.content.title.target;
+  /** Many chapters start with their own title: it is the heading of the page, and is not said twice. */
+  const titled = paragraphs[0]?.kind === "heading" && plain(paragraphs[0].sentences.map((s) => s.standard).join(" ")) === plain(title);
+  const view = (p: Paragraph, i: number) => <ParagraphView p={p} n={i + 1} level={level} compare={compare} ladder={ladder} selected={selected} here={i === part} title={i === 0 && titled} onSelect={setSelected} />;
+  const atText = t(pages ? "read.page" : "read.part", { n: Math.min(at + 1, units), total: units });
+  const meter = (
+    <>
+      <span>{atText}</span>
+      <span className="bar" aria-hidden="true"><span style={{ width: `${units ? ((at + 1) / units) * 100 : 0}%` }} /></span>
+    </>
   );
   /** A sentence of the chapter, to see the reading options at work while their panel covers the text. */
   const sample = panel === "aa" ? paragraphs.find((p) => p.kind === "text")?.sentences[0] : undefined;
@@ -475,14 +493,7 @@ export function Reader() {
               <Icon name="back" />
             </button>
           )}
-          {pages && herePage >= 0 ? (
-            <button type="button" className="reader-name" aria-haspopup="dialog" onClick={() => setPanel("pages")}>
-              {titleLine}
-              <span className="reader-page">{t("page.where", { p: pages[herePage].label, n: herePage + 1, total: pages.length })}</span>
-            </button>
-          ) : (
-            <p className="reader-name">{titleLine}</p>
-          )}
+          <p className="reader-name" lang={lang}>{title}</p>
           {compact && !app.online && <span className="net off" role="status">{t("net.offline")}</span>}
           <button type="button" className="icon-btn ghost aa-btn" onClick={() => setPanel("aa")} aria-label={t("read.options")}>
             <span aria-hidden="true">Aa</span>
@@ -491,41 +502,39 @@ export function Reader() {
             <Icon name={audio.playing ? "pause" : "play"} />
           </button>
           <button type="button" className="icon-btn ghost" onClick={() => setPanel("menu")} aria-label={t("read.more")}>
-            <span aria-hidden="true" className="more-dots">⋮</span>
+            <Icon name="more" />
           </button>
         </div>
-        <div className="level-row">
-          {bilingual && (
-            <button type="button" className="btn ghost lang-chip" aria-haspopup="dialog" aria-label={t("language.button", { name: languageName(lang) })} onClick={() => setPanel("language")}>
-              <span lang={lang}>{languageName(lang)}</span>
-              <span aria-hidden="true">▾</span>
-            </button>
-          )}
-          <div role="group" aria-label={t("level.label")} className="seg levels">
-            {levels.map((l) => (
-              <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>
-                {t(`level.${l}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-        {level === "source" && <p className="muted small reader-note">{t("audio.source_note")}</p>}
       </div>
 
       <div ref={listRef} className="paras">
-        {paragraphs[0]?.kind !== "heading" && (
-          <h2 lang={lang} className="reader-title">
-            {data.content.title.target}
-          </h2>
-        )}
+        <header className="read-head">
+          {row && <p>{t("progress.place", { subject: row.index.subject, n: chapterPlace(row.index, chapterId).number })}</p>}
+          {titled ? view(paragraphs[0], 0) : <h1 className="read-title" lang={lang}>{title}</h1>}
+          {allChecked && <p className="read-checked"><Icon name="check" size={18} /> {row?.index.teacherName ? t("read.checked_by", { name: row.index.teacherName }) : t("para.verified")}</p>}
+          <div className="level-row">
+            {bilingual && (
+              <button type="button" className="btn tonal lang-chip" aria-haspopup="dialog" aria-label={t("language.button", { name: languageName(lang) })} onClick={() => setPanel("language")}>
+                <span lang={lang}>{languageName(lang)}</span><Icon name="down" size={18} />
+              </button>
+            )}
+            <div role="group" aria-label={t("level.label")} className="seg levels">
+              {levels.map((l) => (
+                <button key={l} type="button" aria-pressed={level === l} className="seg-btn" onClick={() => void choose(l)}>{t(`level.${l}`)}</button>
+              ))}
+            </div>
+          </div>
+          {level === "source" && <p className="muted small">{t("audio.source_note")}</p>}
+        </header>
         {paragraphs.map((p, i) => (
           <Fragment key={p.id}>
             {heads(i)}
-            <ParagraphView p={p} n={i + 1} level={level} compare={compare} ladder={ladder} selected={selected} here={i === part} onSelect={setSelected} />
+            {!(titled && i === 0) && view(p, i)}
           </Fragment>
         ))}
         {heads(paragraphs.length)}
         <div className="card read-end" data-end>
+          <span className="read-tick" aria-hidden="true"><Icon name="check" size={40} /></span>
           <p className="read-end-title">{t("read.finished")}</p>
           {data.study.flashcards.length > 0 && (
             <>
@@ -539,13 +548,13 @@ export function Reader() {
 
       <div className="read-foot">
         {wandered && audio.playing && (
-          <button type="button" className="btn ghost foot-pill" onClick={() => { setWandered(false); showSpoken(); }}>
+          <button type="button" className="btn tonal foot-pill" onClick={() => { setWandered(false); showSpoken(); }}>
             {t("read.back_sentence")}
           </button>
         )}
         {returnTo && (
           <div className="foot-row">
-            <button type="button" className="btn ghost foot-pill" onClick={() => history.back()}>
+            <button type="button" className="btn tonal foot-pill" onClick={() => history.back()}>
               <Icon name="back" size={18} /> {t("read.back_to", { name: returnTo })}
             </button>
             <button type="button" className="icon-btn ghost" onClick={() => setReturnTo(null)} aria-label={t("common.close")}>
@@ -563,14 +572,14 @@ export function Reader() {
             </button>
             {sentencePage && (
               <button type="button" onClick={() => openPage(sentencePage.n)} aria-label={t("page.original_n", { p: sentencePage.label })}>
-                <Icon name="chapter" />{t("page.button")}
+                <Icon name="file" />{t("page.button")}
               </button>
             )}
             <button type="button" onClick={() => setPanel("report")}>
               <Icon name="help" />{t("read.report")}
             </button>
             <button type="button" onClick={() => setPanel("more")}>
-              <span aria-hidden="true" className="more-dots">⋯</span>{t("read.sentence_more")}
+              <Icon name="more" />{t("read.sentence_more")}
             </button>
             <button type="button" className="actionbar-close" onClick={() => setSelected(null)} aria-label={t("common.close")}>
               <Icon name="close" />
@@ -578,14 +587,13 @@ export function Reader() {
           </div>
         ) : (
           <div className="partbar">
-            <button type="button" className="btn ghost" disabled={part === 0} onClick={() => goPart(part - 1)} aria-label={t("read.prev_part")}>
+            <button type="button" className="btn" disabled={at === 0} onClick={() => goTo(at - 1)} aria-label={t(pages ? "page.prev" : "read.prev_part")}>
               <Icon name="chevron-left" size={18} /> {t("read.prev")}
             </button>
-            <div className="partbar-at">
-              <span>{t("read.part", { n: Math.min(part + 1, paragraphs.length), total: paragraphs.length })}</span>
-              <span className="practice-bar" aria-hidden="true"><span style={{ width: `${paragraphs.length ? ((part + 1) / paragraphs.length) * 100 : 0}%` }} /></span>
-            </div>
-            <button type="button" className="btn ghost" onClick={() => goPart(part + 1)} aria-label={t(last ? "read.finish" : "read.next_part")}>
+            {pages ? (
+              <button type="button" className="partbar-at" aria-haspopup="dialog" onClick={() => setPanel("pages")} aria-label={`${atText}. ${t("page.go")}`}>{meter}</button>
+            ) : <div className="partbar-at">{meter}</div>}
+            <button type="button" className="btn" onClick={() => goTo(at + 1)} aria-label={t(last ? "read.finish" : pages ? "page.next" : "read.next_part")}>
               {t(last ? "read.finish" : "read.next")} <Icon name="chevron-right" size={18} />
             </button>
           </div>
@@ -594,40 +602,29 @@ export function Reader() {
 
       {panel === "aa" && (
         <Dialog sheet title={t("read.options")} onClose={() => setPanel(null)}>
-          {bilingual && (
-            <button type="button" className="btn ghost" onClick={() => setPanel("language")}>{t("language.button", { name: languageName(lang) })}</button>
-          )}
-          <Choice label={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => [v, t(`settings.size.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, textSize: v } })} />
-          <Choice label={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => [v, t(`settings.line.${v}`)])} onChange={(v) => void updateProfile({ prefs: { ...prefs, lineSpacing: v } })} />
-          {sample && <p className="aa-sample" lang={level === "source" ? "en" : lang}>{level === "source" ? sample.source : plain(sample[level])}</p>}
-          <Toggle label={t("read.focus")} help={t("read.focus_help")} on={!!prefs.focusRead} onChange={(v) => void updateProfile({ prefs: { ...prefs, focusRead: v } })} />
-          {other && <Toggle label={t("compare.together")} help={t("compare.together_help")} on={!!compare} onChange={(v) => setCompare(v ? other : null)} />}
-          {lang !== "en" && (
-            <label className="choice">
-              <span>{t("tile.ladder")}</span>
-              <select value={prefs.ladder} onChange={(e) => void updateProfile({ prefs: { ...prefs, ladder: Number(e.target.value) as 0 | 1 | 2 | 3 } })}>
-                {[0, 1, 2, 3].map((l) => <option key={l} value={l}>{t("ladder.l", { n: l })}</option>)}
-              </select>
-            </label>
-          )}
-          <Toggle label={t("settings.contrast")} on={prefs.highContrast} onChange={(v) => void updateProfile({ prefs: { ...prefs, highContrast: v } })} />
-          <Toggle label={t("settings.calm")} help={t("settings.calm_help")} on={!!prefs.calm} onChange={(v) => void updateProfile({ prefs: { ...prefs, calm: v } })} />
+          <Choice title={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => [v, ["A-", "A", "A+", "A++"][v], t(`settings.size.${v}`)])} onChange={(textSize) => set({ textSize })} />
+          <Choice title={t("settings.line_spacing")} value={prefs.lineSpacing ?? 1} options={([0, 1, 2] as const).map((v) => [v, t(`settings.line.${v}`)])} onChange={(lineSpacing) => set({ lineSpacing })} />
+          {sample && <p className="quote paras" lang={level === "source" ? "en" : lang}>{level === "source" ? sample.source : plain(sample[level])}</p>}
+          <div className="list">
+            <Toggle title={t("read.focus")} sub={t("read.focus_help")} on={!!prefs.focusRead} onChange={(focusRead) => set({ focusRead })} />
+            {other && <Toggle title={t("compare.together")} sub={t("compare.together_help")} on={!!compare} onChange={(v) => setCompare(v ? other : null)} />}
+            {bilingual && <Row title={t("language.title")} sub={languageName(lang)} onClick={() => setPanel("language")} end={<Icon name="chevron-right" />} />}
+            {lang !== "en" && <Pick title={t("tile.ladder")} value={prefs.ladder} options={([0, 1, 2, 3] as const).map((l) => [l, l ? t("ladder.l", { n: l }) : t("ladder.off")])} onChange={(l) => set({ ladder: l })} />}
+            <Toggle title={t("settings.contrast")} on={prefs.highContrast} onChange={(highContrast) => set({ highContrast })} />
+            <Toggle title={t("settings.calm")} sub={t("settings.calm_help")} on={!!prefs.calm} onChange={(calm) => set({ calm })} />
+          </div>
         </Dialog>
       )}
       {panel === "menu" && (
         <Dialog sheet title={t("tab.chapter")} onClose={() => setPanel(null)}>
-          <button type="button" className="btn ghost" onClick={() => { closeSheet(() => setPanel(null)); goPart(0); window.requestAnimationFrame(() => listRef.current?.querySelector(".reader-title, .para")?.scrollIntoView({ block: "end" })); }}>
-            {t("reader.to_top")}
-          </button>
-          {!data.pack.audioReady && audioBytes > 0 && (
-            <button type="button" className="btn ghost" disabled={!app.online} onClick={() => { closeSheet(() => setPanel(null)); void app.downloadAudio(chapterId); }}>
-              <Icon name="download" size={18} /> {t("audio.download", { size: formatBytes(audioBytes) })}
-            </button>
-          )}
-          {pages && (
-            <button type="button" className="btn ghost" onClick={() => setPanel("pages")}>{t("tile.pages")}</button>
-          )}
-          <button type="button" className="btn ghost" onClick={() => setPanel("about")}>{t("chapter.about")}</button>
+          <div className="list">
+            {pages && <Row icon="file" tone={6} title={t("tile.pages")} sub={t("tile.pages.desc", { n: pages.length })} onClick={() => { setPanel(null); navigate(chapterPath(chapterId, "pages", { pg: String(pages[unit]?.n ?? 1) }), { replace: !!history.state?.sheet }); }} />}
+            <Row icon="arrow" title={t("reader.to_top")} onClick={() => closeSheet(() => setPanel(null), toStart)} />
+            {!data.pack.audioReady && audioBytes > 0 && (
+              <Row icon="download" tone={2} title={t("menu.audio_get")} sub={app.online ? formatBytes(audioBytes) : t("install.need_online")} disabled={!app.online} onClick={() => { closeSheet(() => setPanel(null)); void app.downloadAudio(chapterId); }} />
+            )}
+            <Row icon="info" tone={4} title={t("chapter.about")} onClick={() => setPanel("about")} />
+          </div>
         </Dialog>
       )}
       {panel === "about" && <AboutChapter onClose={() => setPanel(null)} />}
@@ -636,26 +633,27 @@ export function Reader() {
       )}
       {panel === "pages" && (
         <PageGrid
-          current={paragraphs[part]?.page}
+          current={pages?.[unit]?.n}
           onClose={() => setPanel(null)}
           onPick={(n) => {
-            setPanel(null);
-            navigate(chapterPath(chapterId, "pages", { pg: String(n) }), { replace: !!history.state?.sheet });
+            closeSheet(() => setPanel(null), () => goTo(pages!.findIndex((x) => x.n === n)));
           }}
         />
       )}
       {panel === "report" && (
         <Dialog sheet title={t("read.report_title")} onClose={() => setPanel(null)}>
-          {REASONS.map((r) => (
-            <button key={r} type="button" className="btn ghost" onClick={() => flag(r)}>{t(`flag.${r}`)}</button>
-          ))}
+          <div className="list">
+            {REASONS.map((r) => <Row key={r} title={t(`flag.${r}`)} end={<Icon name="chevron-right" />} onClick={() => flag(r)} />)}
+          </div>
           <p className="muted small">{t(app.profile.shareProgress ? "read.report_on" : "read.report_off")}</p>
         </Dialog>
       )}
       {panel === "more" && (
         <Dialog sheet title={t("read.sentence_more")} onClose={() => setPanel(null)}>
-          <button type="button" className="btn ghost" onClick={share}>{t(native ? "read.share_sentence" : "para.copy_link")}</button>
-          <button type="button" className="btn ghost" onClick={copyText}>{t("read.copy_text")}</button>
+          <div className="list">
+            <Row icon="share" tone={2} title={t(native ? "read.share_sentence" : "para.copy_link")} onClick={share} />
+            <Row icon="copy" title={t("read.copy_text")} onClick={copyText} />
+          </div>
         </Dialog>
       )}
       {asking && (
@@ -668,30 +666,5 @@ export function Reader() {
         </Dialog>
       )}
     </div>
-  );
-}
-
-function Choice<V extends number>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (v: V) => void }) {
-  return (
-    <div className="choice-seg">
-      <p className="muted small">{label}</p>
-      <div role="group" aria-label={label} className="seg">
-        {options.map(([v, text]) => (
-          <button key={v} type="button" className="seg-btn" aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Toggle({ label, help, on, onChange }: { label: string; help?: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="choice">
-      <span>
-        {label}
-        {help && <span className="muted small choice-help">{help}</span>}
-      </span>
-      <input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
-    </label>
   );
 }

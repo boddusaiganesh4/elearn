@@ -6,6 +6,7 @@ import { ChapterNow } from "../components/ChapterNow";
 import { BrandMark, Icon } from "../components/Icon";
 import { OverBar } from "../components/OverBar";
 import { Scene, Thumb } from "../components/Scene";
+import { Tone } from "../components/Rows";
 import { readyFirst, SubjectCard } from "../components/SubjectCard";
 import { db, type DayRow, type ProgressRow } from "../db/db";
 import { getLang, t } from "../i18n";
@@ -129,7 +130,7 @@ function Today({ fresh }: { fresh: Published[] }) {
           {more > 0 && (
             <li>
               <button type="button" className="item" onClick={() => go("/subjects")}>
-                <span className="tile-ic" aria-hidden="true"><Icon name="subjects" /></span>
+                <Tone icon="subjects" />
                 <span className="grow"><b>{t(more === 1 ? "today.one_more" : "today.n_more", { n: more })}</b></span>
                 <Icon name="chevron-right" size={20} />
               </button>
@@ -147,7 +148,7 @@ function Today({ fresh }: { fresh: Published[] }) {
           {review && (
             <li>
               <button type="button" className="item" onClick={() => go("/review")}>
-                <span className="tile-ic" data-tone="review" aria-hidden="true"><Icon name="flashcards" /></span>
+                <Tone icon="flashcards" tone={3} />
                 <span className="grow"><b>{reviewTitle(review.n)}</b><small>{t("today.min", { n: review.min })}</small></span>
                 <Icon name="chevron-right" size={20} />
               </button>
