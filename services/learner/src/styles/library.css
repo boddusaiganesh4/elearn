@@ -144,7 +144,6 @@ button.item:hover { background: color-mix(in srgb, var(--subtle) 55%, transparen
 .none-yet .art { width: 128px; height: 128px; }
 .none-yet h2, .none-yet p { margin: 0; }
 
-.class-code { display: flex; align-items: center; gap: 12px; }
 
 /* ---------- high contrast ---------- */
 html[data-contrast="high"] :is(.list, .week, .subject, .chapter) { border: 2px solid var(--border); }

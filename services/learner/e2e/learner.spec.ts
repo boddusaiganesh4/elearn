@@ -13,6 +13,12 @@ function track(page: Page): Request[] {
   return log;
 }
 
+/** A picture of the page when nothing on it moves any more, without the short message at the edge. */
+async function picture(page: Page, path: string): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.timeline !== document.timeline || a.effect?.getTiming().iterations === Infinity));
+  await page.screenshot({ path, style: ".toast { display: none !important; }" });
+}
+
 async function signIn(page: Page, email = STUDENT.email, password = STUDENT.password): Promise<void> {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -236,9 +242,10 @@ test("study progress is never sent, and nothing asks to send it", async ({ page 
 });
 
 test("outbox: a message written offline reaches the stub once and replays are duplicates", async ({ page, context, request }) => {
-  const posts: { events: { eventId: string }[] }[] = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/v1/events")) posts.push(r.postDataJSON());
+  // Only what the server answered: without a connection the app may try, and the try fails.
+  let arrived = 0;
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && r.url().includes("/v1/events")) arrived++;
   });
   await join(page);
   await install(page);
@@ -248,16 +255,16 @@ test("outbox: a message written offline reaches the stub once and replays are du
   await page.getByLabel("Message your teacher").fill("Can we see this in class?");
   await page.getByRole("button", { name: "Send to teacher" }).click();
   await expect(page.getByRole("log").getByText("Can we see this in class?")).toBeVisible();
-  expect(posts).toHaveLength(0);
+  expect(arrived).toBe(0);
   await context.setOffline(false);
   const sent = page.waitForResponse((r) => r.url().includes("/v1/events") && r.request().method() === "POST", { timeout: 15000 });
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await sent;
-  const batch = posts[posts.length - 1];
+  const batch = (await sent).request().postDataJSON() as { events: { eventId: string }[] };
   const replay = await request.post("http://localhost:8102/v1/events", { data: batch });
   const body = await replay.json();
   expect(body.accepted).toBe(0);
   expect(body.duplicates).toBe(batch.events.length);
+  expect(arrived).toBe(1);
 });
 
 test("escalation sends nothing before consent, then sends the question", async ({ page }) => {
@@ -382,7 +389,7 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   await expect(page.locator(".panel-study")).toHaveCount(0);
   await page.getByRole("button", { name: "Show the Learn panel" }).click();
   await expect(page.locator(".panel-study")).toBeVisible();
-  await page.screenshot({ path: "screenshots/desktop-1280.png" });
+  await picture(page, "screenshots/desktop-1280.png");
   // Medium (700): chapter plus one supporting pane, switched in its header.
   await page.setViewportSize({ width: 700, height: 900 });
   await page.locator(".panel-study").getByRole("button", { name: /^Ask/ }).click(); // may carry the unread-reply badge
@@ -391,7 +398,7 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   await page.locator(".panel-ask").getByRole("button", { name: "Learn", exact: true }).click();
   await expect(page.locator(".panel-study")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
-  await page.screenshot({ path: "screenshots/tablet-700.png" });
+  await picture(page, "screenshots/tablet-700.png");
   // Compact (390): one pane and a bottom tab bar.
   await page.setViewportSize({ width: 390, height: 800 });
   // A phone shows the three tips on the first visit to Learn.
@@ -401,13 +408,13 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   await tabs.getByRole("button", { name: "Read" }).click();
   await expect(page.locator(".panel-chapter")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
-  await page.screenshot({ path: "screenshots/phone-390.png" });
+  await picture(page, "screenshots/phone-390.png");
   await tabs.getByRole("button", { name: "Chapter" }).click();
   await expect(page.getByRole("heading", { name: "Your path" })).toBeVisible();
   await tabs.getByRole("button", { name: "Read" }).click();
   await page.getByRole("button", { name: "Listen to the chapter" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
-  await page.screenshot({ path: "screenshots/phone-player.png" });
+  await picture(page, "screenshots/phone-player.png");
 });
 
 test("no horizontal overflow across the size-class matrix (plan 3b.4)", async ({ page }) => {
@@ -422,7 +429,7 @@ test("no horizontal overflow across the size-class matrix (plan 3b.4)", async ({
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
     await expect(page.locator("#para-p003")).toBeAttached();
-    await page.screenshot({ path: `screenshots/matrix/chapter-${width}x${height}.png` });
+    await picture(page, `screenshots/matrix/chapter-${width}x${height}.png`);
   }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(page.url().replace(/#.*$/, "#/chapter/how-plants-make-food/map"));
@@ -431,7 +438,7 @@ test("no horizontal overflow across the size-class matrix (plan 3b.4)", async ({
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: "screenshots/matrix/map-360x800.png" });
+  await picture(page, "screenshots/matrix/map-360x800.png");
 });
 
 test("every place has an address: deep links, reload and the Back button (plan 3a)", async ({ page }) => {
@@ -487,6 +494,9 @@ test("mind map: full screen, expand and fold, zoom, node details and links (plan
   const start = await zoom();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(zoom).toBeGreaterThan(start);
+  // The map fits itself a moment after "Show 2 levels": that must not undo the zoom.
+  await page.waitForTimeout(600);
+  expect(await zoom()).toBeGreaterThan(start);
   await page.getByRole("button", { name: "See all" }).click();
   await expect(map.getByRole("treeitem")).toHaveCount(9);
   // Selecting a node opens details and puts it in the URL; reload keeps it.
@@ -497,7 +507,7 @@ test("mind map: full screen, expand and fold, zoom, node details and links (plan
   await expect(page.getByRole("complementary", { name: "हरा पदार्थ" })).toBeVisible();
   await menu("Expand all");
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "screenshots/map-1280.png" });
+  await picture(page, "screenshots/map-1280.png");
   // "Read in chapter" leaves the map for the reader; Back returns to the same node.
   await page.getByRole("button", { name: "Read in chapter" }).click();
   await expect(page.locator("#para-p003")).toHaveAttribute("data-highlight", "true");
@@ -526,7 +536,7 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
   await expect(page.locator(".node-detail.sheet")).toBeVisible();
   await expect(page.locator(".node-detail.sheet")).toContainText("कहाँ होता है");
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "screenshots/map-phone-390.png" });
+  await picture(page, "screenshots/map-phone-390.png");
   await page.locator(".node-detail").getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page).toHaveURL(/\/ask$/);
   await expect(page.locator(".panel-ask")).toBeVisible();
@@ -802,7 +812,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   await expect(ratings.getByRole("button", { name: "I know it" })).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: "screenshots/review-phone-390.png" });
+  await picture(page, "screenshots/review-phone-390.png");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.keyboard.press("2"); // I know it, by keyboard
 

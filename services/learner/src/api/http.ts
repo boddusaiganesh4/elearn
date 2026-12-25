@@ -38,12 +38,6 @@ export async function request(url: string, init?: RequestInit & { timeoutMs?: nu
   }
 }
 
-export async function getJsonOk<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await request(url, init);
-  if (!res.ok) throw await problemFrom(res);
-  return (await res.json()) as T;
-}
-
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** Asks a second time when the network failed for a moment. */

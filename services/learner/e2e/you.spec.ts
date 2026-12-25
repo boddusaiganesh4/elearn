@@ -219,8 +219,13 @@ test("Ask says what is missing, shows where the answer is from, and hands over t
 test("classes that cannot be fetched: \"No connection\", and Try again brings them", async ({ page }) => {
   await page.route(/\/v1\/me\/classes$/, (route) => route.abort());
   await page.goto("/");
+  // Nothing on the way may claim that the student has no class.
+  await page.evaluate(() => new MutationObserver(() => {
+    if (document.body.innerText.includes("not in a class")) (window as unknown as { wrong?: boolean }).wrong = true;
+  }).observe(document.body, { childList: true, subtree: true, characterData: true }));
   await signIn(page);
   await expect(page.getByRole("heading", { name: "No connection" })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { wrong?: boolean }).wrong)).toBeUndefined();
   await page.unroute(/\/v1\/me\/classes$/);
   await button(page, "Try again").click();
   await expect(button(page, "Download")).toBeVisible({ timeout: 15_000 });

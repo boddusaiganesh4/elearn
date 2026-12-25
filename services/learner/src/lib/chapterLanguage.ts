@@ -90,12 +90,3 @@ export function inEnglish({ content, glossary, study, mindmap, qa }: ChapterText
     qa: { ...qa, items: merge(qa.items, qa.english?.items) },
   };
 }
-
-/** "हिन्दी" or "Hindi": the language's own name in the app's language. Falls back to the code. */
-export function languageIn(code: string, uiLang: string): string {
-  try {
-    return new Intl.DisplayNames([uiLang], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}

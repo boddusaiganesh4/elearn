@@ -22,7 +22,7 @@
 
   --font: "eLearn Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --xs: max(13px, 0.74rem); --sm: max(14px, 0.84rem);
-  --radius-sm: 12px; --radius: 18px; --radius-lg: 24px; --radius-sheet: 30px;
+  --radius: 18px; --radius-lg: 24px; --radius-sheet: 30px;
   --glide: cubic-bezier(0.2, 0, 0, 1); --soft: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 html[data-theme="dark"] {

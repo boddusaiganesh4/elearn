@@ -252,6 +252,8 @@ def main():
     handler, port = {"registry": (Registry, 8103), "tutor": (Tutor, 8104), "studio-public": (StudioPublic, 8102)}[ARGS.service]
     port = ARGS.port or port
     print(f"stub {ARGS.service} on http://localhost:{port}", flush=True)
+    # Python lets only 5 connections wait, and turns the rest away when several browser tests start at once.
+    ThreadingHTTPServer.request_queue_size = 64
     ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
 
 

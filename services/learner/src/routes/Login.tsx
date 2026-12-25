@@ -279,17 +279,18 @@ export function Reset({ token }: { token?: string }) {
 export function NoClass() {
   const app = useApp();
   const [busy, setBusy] = useState(false);
-  const cut = app.classTrouble || !app.online;
+  const cut = app.classCheck === "failed" || !app.online;
+  const asking = !cut && app.classCheck === "asking";
   return (
     <div className="scene-page home">
       <OverBar brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>} />
       <Scene name="book" className="hero" sea={
         <>
-          <h2 className="sc-title"><b>{t(cut ? "login.no_net_title" : "login.no_class_title")}</b></h2>
-          <p className="sc-note">{t(cut ? "login.no_net_help" : "login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>
-          <button type="button" className="btn glow" disabled={busy || !app.online} onClick={() => { setBusy(true); void app.syncClasses().finally(() => setBusy(false)); }}>
+          <h2 className="sc-title" role={asking ? "status" : undefined}><b>{t(asking ? "login.asking" : cut ? "login.no_net_title" : "login.no_class_title")}</b></h2>
+          {!asking && <p className="sc-note">{t(cut ? "login.no_net_help" : "login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>}
+          {!asking && <button type="button" className="btn glow" disabled={busy || !app.online} onClick={() => { setBusy(true); void app.syncClasses().finally(() => setBusy(false)); }}>
             {t(busy ? "common.loading" : cut ? "login.try_again" : "login.check_again")}
-          </button>
+          </button>}
           <button type="button" className="btn on-sea" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>
         </>
       }>

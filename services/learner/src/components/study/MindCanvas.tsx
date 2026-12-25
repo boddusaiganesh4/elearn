@@ -39,6 +39,8 @@ export interface CanvasApi {
   /** Like fit, but never so small that the names cannot be read: the main topic stays in view and the rest is a drag away. */
   home: () => void;
   zoomBy: (factor: number) => void;
+  /** The student has zoomed or dragged since this moment (performance.now()): a fit that was waiting must not undo it. */
+  movedSince: (time: number) => boolean;
   /** The node whose screen position should stay put during the next relayout (null: none). */
   anchor: (id: string | null) => void;
   snapshot: () => Snapshot | undefined;
@@ -99,6 +101,8 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
   const plan = useRef<Plan | null>(null);
   const anim = useRef<number | null>(null);
   const viewAnim = useRef<number | null>(null);
+  /** When the student last zoomed or dragged the map. */
+  const movedAt = useRef(-1);
   const anchorId = useRef<string | null>(null);
   const first = useRef(true);
   const suppressClick = useRef(false);
@@ -223,7 +227,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
   }, []);
 
   const apply = useCallback(
-    (p: Plan, e: number) => {
+    (p: Plan, e: number, moveView = true) => {
       for (const id of p.ids) {
         const a = p.from.get(id) as Pos, b = p.to.get(id) as Pos;
         const pos = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e) };
@@ -243,7 +247,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         path.setAttribute("d", edgePath(shown.current.get(parent) as Pos, size(parent), shown.current.get(id) as Pos, size(id)));
         path.style.opacity = String(opacity.current.get(id) ?? 1);
       }
-      applyView({ x: lerp(p.v0.x, p.v1.x, e), y: lerp(p.v0.y, p.v1.y, e), k: lerp(p.v0.k, p.v1.k, e) });
+      if (moveView) applyView({ x: lerp(p.v0.x, p.v1.x, e), y: lerp(p.v0.y, p.v1.y, e), k: lerp(p.v0.k, p.v1.k, e) });
     },
     [tree, size, applyView],
   );
@@ -261,7 +265,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     const start = performance.now();
     const step = (now: number) => {
       const k = Math.min(1, (now - start) / d);
-      apply(p, easeOut(k));
+      apply(p, easeOut(k), movedAt.current < start);
       if (k < 1) anim.current = requestAnimationFrame(step);
       else {
         anim.current = null;
@@ -293,7 +297,9 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         if (root) next = panIntoView(next, bounds(target, sizes, [root]), vw, vh, EDGE);
         animateView(next, 240);
       },
+      movedSince: (time: number) => movedAt.current >= time,
       zoomBy: (f: number) => {
+        movedAt.current = performance.now();
         const { vw, vh } = viewportSize();
         animateView(zoomAt(view.current, view.current.k * f, vw / 2, vh / 2), 160);
       },
@@ -379,6 +385,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size >= 2 && g.dist && g.mid) {
       const p = pinchInfo();
+      movedAt.current = performance.now();
       let v = zoomAt(view.current, view.current.k * (p.dist / g.dist), p.mid.x, p.mid.y);
       v = { ...v, x: v.x + (p.mid.x - g.mid.x), y: v.y + (p.mid.y - g.mid.y) };
       applyView(v);
@@ -391,7 +398,9 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
       viewport.current?.setPointerCapture(e.pointerId);
       viewport.current?.classList.add("panning");
     }
-    if (g.moved) applyView({ ...view.current, x: view.current.x + e.clientX - prev.x, y: view.current.y + e.clientY - prev.y });
+    if (!g.moved) return;
+    movedAt.current = performance.now();
+    applyView({ ...view.current, x: view.current.x + e.clientX - prev.x, y: view.current.y + e.clientY - prev.y });
   };
   const onPointerEnd = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
@@ -412,6 +421,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      movedAt.current = performance.now();
       if (e.ctrlKey || e.metaKey) {
         const p = local(e.clientX, e.clientY);
         applyView(zoomAt(view.current, view.current.k * Math.exp(-e.deltaY * 0.0015), p.x, p.y));
@@ -427,9 +437,8 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
 
   // ---- keyboard on the canvas: arrows pan (canvas focused), + - 0 zoom and fit (anywhere in the map).
   const onCanvasKey = (e: React.KeyboardEvent) => {
-    const { vw, vh } = viewportSize();
-    if (e.key === "+" || e.key === "=") { e.preventDefault(); animateView(zoomAt(view.current, view.current.k * 1.25, vw / 2, vh / 2), 160); return; }
-    if (e.key === "-" || e.key === "_") { e.preventDefault(); animateView(zoomAt(view.current, view.current.k / 1.25, vw / 2, vh / 2), 160); return; }
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); apiRef.current?.zoomBy(1.25); return; }
+    if (e.key === "-" || e.key === "_") { e.preventDefault(); apiRef.current?.zoomBy(1 / 1.25); return; }
     if (e.key === "0") { e.preventDefault(); apiRef.current?.fit(); return; }
     if (e.target !== viewport.current) return;
     const step = e.shiftKey ? 160 : 48;
@@ -437,6 +446,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     const d = pan[e.key];
     if (d) {
       e.preventDefault();
+      movedAt.current = performance.now();
       animateView({ ...view.current, x: view.current.x + d[0], y: view.current.y + d[1] }, 120);
     }
   };

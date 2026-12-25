@@ -22,5 +22,3 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   const text = Array.isArray(raw) ? raw.join(" ") : raw;
   return vars ? text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? "")) : text;
 }
-
-export const allKeys = (lang: Lang): string[] => Object.keys(dicts[lang]).filter((k) => !k.startsWith("_"));

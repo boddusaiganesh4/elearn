@@ -230,3 +230,12 @@ holds progress (the app was not on this phone before this install).
 back to the front, or within 5 minutes while it stays open.
 
 The APK on the phone is a `CAP_DEV=1` test build (plain http to this laptop through `adb reverse`, section 11). Do not share it.
+
+## 14. Changes on 2026-12-25 (the new look)
+
+The student app was rebuilt to match the mockup, in light and dark. What changed and why is in `UI-OVERHAUL-PLAN.md`; descriptions of screens in
+the older sections above are out of date where the two differ.
+
+- Study progress is not sent from the phone any more, and the question about sharing it is gone. Only questions to the teacher and marks on a sentence are
+  sent, each after the student agrees.
+- **Not checked on a real phone yet:** the new screens. The list is in section 6 of `UI-OVERHAUL-PLAN.md`.

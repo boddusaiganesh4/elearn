@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode } from "react";
 import { t } from "../i18n";
-import { shortId } from "../lib/shortId";
 import { useChapter } from "../state/chapter";
 
 const MARKER = /\[\[([a-z0-9-]+)\|([^\]]*)\]\]/g;
@@ -56,21 +55,6 @@ export function Markup({ text, lang, ladder = 0, seen }: MarkupProps) {
   }
   if (last < text.length) nodes.push(<Fragment key={`t${n++}`}>{text.slice(last)}</Fragment>);
   return <span lang={lang}>{nodes}</span>;
-}
-
-/** `open` replaces the jump to the reader, for screens that must keep their place. */
-export function Cites({ ids, open }: { ids: string[]; open?: (id: string) => void }) {
-  const { openParagraph } = useChapter();
-  if (!ids.length) return null;
-  return (
-    <span className="cites" role="group" aria-label={t("cite.group")}>
-      {ids.map((id, i) => (
-        <button key={id} type="button" className="chip cite" onClick={() => (open ?? openParagraph)(id)} aria-label={t("cite.label", { n: i + 1, id: shortId(id) })}>
-          {i + 1}
-        </button>
-      ))}
-    </span>
-  );
 }
 
 /** Ladder level 3: English source text where only glossary terms become tappable local-language tooltips. */

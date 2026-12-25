@@ -178,19 +178,27 @@ export default function MapPage({ branch }: { branch?: string }) {
     [setNodeParam],
   );
 
+  /** Fits the map once the topics have moved to their places, unless the student zooms or drags it before that. */
+  const settle = (how: "home" | "fit") => {
+    const asked = performance.now();
+    window.setTimeout(() => {
+      if (!canvas.current?.movedSince(asked)) canvas.current?.[how]();
+    }, 350);
+  };
+
   /** Changes which branches of the picture are open, and shows the picture. */
   const setAll = (next: Set<string>, message: string) => {
     setTab("map");
     canvas.current?.anchor(null);
     setExpanded(next);
     setAnnounce(message);
-    window.setTimeout(() => canvas.current?.home(), 350);
+    settle("home");
   };
   const seeAll = () => {
     canvas.current?.anchor(null);
     setExpanded(allParents(tree));
     setAnnounce(t("mm.announce.all_open"));
-    window.setTimeout(() => canvas.current?.fit(), 350);
+    settle("fit");
   };
 
   const savePicture = () => {

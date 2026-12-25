@@ -53,8 +53,8 @@ interface AppCtx {
   disableFingerprint: () => Promise<void>;
   /** The session token, for calls that need it. */
   token: () => string;
-  /** The classes could not be fetched last time, so "no class" on this phone may not be true. */
-  classTrouble: boolean;
+  /** Whether the server has said which classes the student is in. Until then, "no class" on this phone may not be true. */
+  classCheck: "asking" | "failed" | "known";
   /** Fetches the class list again (new classes from the teacher). */
   syncClasses: () => Promise<void>;
   switchClass: (code: string) => Promise<void>;
@@ -227,7 +227,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   const classes = useLive(() => db.classes.toArray(), [], [] as ClassRow[]);
 
-  const [classTrouble, setClassTrouble] = useState(false);
+  const [classCheck, setClassCheck] = useState<AppCtx["classCheck"]>("asking");
   /** The first screen the teacher chose may have changed since the last sign-in. */
   const syncHome = useCallback(async (token: string) => {
     const home = await myHome(token).catch(() => undefined);
@@ -247,11 +247,11 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       // A weak network must not look like "you are not in a class yet".
       const mine = await onceMore(() => myClasses(token));
       const kept = await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
-      setClassTrouble(kept.length < mine.length);
+      setClassCheck(kept.length < mine.length ? "failed" : "known");
     } catch (e) {
       // The session ended on the server (expired, password changed, account disabled): sign in again.
       if (e instanceof AccountError && e.status === 401) await updateProfile({ sessionExpired: true });
-      else setClassTrouble(true);
+      else setClassCheck("failed");
     }
   }, []);
 
@@ -266,6 +266,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     // A fresh password sign-in replaces any fingerprint-locked session; the offer to lock this one comes after.
     await clearToken();
     holdToken(account.token);
+    setClassCheck("asking");
     await updateProfile({ account, sessionExpired: false, fingerprint: false });
     setUnlocked(true);
     await syncClasses();
@@ -393,7 +394,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       enableFingerprint,
       disableFingerprint,
       token: () => tokenOf(profile.account),
-      classTrouble,
+      classCheck,
       syncClasses,
       switchClass,
       classes,
@@ -405,7 +406,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, classTrouble, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
+    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, classCheck, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

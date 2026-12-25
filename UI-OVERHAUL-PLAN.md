@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 6 are built; phase 7 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 6 are built. Phase 7 is done except for the real phone** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -306,7 +306,17 @@ Built differently, or worth knowing for the next phase:
 - When the classes cannot be fetched, the app says "No connection" with "Try again", not "You are not in a class yet".
 - `<Dialog low>` is a sheet the app opens by itself (the fingerprint question). It adds no step to Back.
 - The tests are in `e2e/you.spec.ts`. The fingerprint screen can only be tried on a real phone.
-- **Size:** 285,119 bytes, less than before phase 6.
+- **Size:** 285,173 bytes, less than before phase 6.
+
+#### Phase 7 (clean up): done, except for the real phone
+
+- Removed: styles, words and small parts that nothing used, and two helper libraries (`clsx`, `tailwind-merge`).
+- New test, `e2e/sizes.spec.ts`: every page at the four phone sizes of section 6, with normal and largest text. Nothing is wider than the screen and no words are cut off.
+- Fixed on the way: a panel kept the keyboard only until something inside it was switched off (the password form); "You are not in a class yet" showed for a moment while the classes were still on their way (now "Getting your classes…"); the box beside "Show password" touched its words; the mind map undid a zoom made in the first moment after opening or closing topics.
+- The pictures in `screenshots/` are now taken when nothing on the page moves any more.
+- The code of the teacher website is the same as on `main`.
+- **Size:** 285,140 bytes; the limit is 295,028.
+- **Still open: the real phone.** Everything in the last list of section 6: movement, the status bar, Android Back, TalkBack, the fingerprint, the voice bubble, Voice home and one whole audio lesson.
 
 ### 4.4 Tablets and computers
 
@@ -343,7 +353,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 | 4 (built 2026-12-25) | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
 | 5 (built 2026-12-25) | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
 | 6 (built 2026-12-25) | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
-| 7 | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
+| 7 (real phone still open) | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
 
 **Size rule:** the app's code and styles together may grow by at most 10 KB (compressed) over phase 0. The font may add about 2 KB once Noto Sans Latin is gone.
 

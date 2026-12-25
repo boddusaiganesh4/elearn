@@ -54,8 +54,6 @@ button, input, select { font: inherit; color: inherit; }
 .chip[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 
-.cites { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.chip.cite { min-width: 48px; padding: 6px 12px; background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; justify-content: center; }
 .seg { display: inline-flex; gap: 2px; max-width: 100%; box-sizing: border-box; padding: 4px; border-radius: 18px; background: var(--subtle); overflow-x: auto; }
 .seg-btn { min-height: 48px; min-width: 48px; padding: 6px 14px; border: 0; border-radius: 14px; background: transparent; color: var(--text2); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 0.2s, color 0.2s; }
 .seg-btn[aria-pressed="true"] { background: var(--raise); color: var(--text); font-weight: 700; box-shadow: 0 1px 4px rgba(10, 20, 60, 0.2); }
@@ -66,14 +64,9 @@ html[data-theme="dark"] .seg-btn[aria-pressed="true"] { background: var(--primar
 /* Form fields need an edge with 3:1 contrast against the page (WCAG 1.4.11); --border is too faint for that. */
 select, input[type="text"], input[type="email"], input[type="password"], input:not([type]), input[type="search"] { min-height: 52px; border: 1.5px solid var(--text2); border-radius: 16px; background: var(--surface); padding: 6px 14px; }
 input::placeholder { color: var(--text2); opacity: 1; }
-/* Sign-in and password forms: the label above, one field per row. */
-form.card > label:not(.check) { display: block; font-weight: 600; }
-form.card > input { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 14px; }
-form.card > .btn { margin-right: 8px; }
 input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; accent-color: var(--primary); flex: none; }
 .check, .option { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
 .option { padding: 6px 10px; border: 2px solid var(--border); border-radius: 18px; margin-bottom: 8px; }
-.tag.ok { color: var(--success); font-weight: 700; } .tag.warn { color: var(--error); font-weight: 700; }
 progress { width: 100%; height: 14px; accent-color: var(--primary); }
 
 /* Cards */
@@ -83,7 +76,6 @@ fieldset.card { min-width: 0; } legend { font-weight: 600; padding: 0 4px; }
 fieldset.card > legend { float: left; width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 fieldset.card > legend + * { clear: both; }
 .card.notice { background: var(--warn-bg); color: var(--warn-text); }
-.cards { list-style: none; padding: 0; }
 
 .skeleton { height: 120px; border-radius: 22px; background: linear-gradient(90deg, var(--subtle), var(--surface), var(--subtle)); background-size: 200% 100%; }
 
@@ -252,7 +244,7 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .bar > span { display: block; height: 100%; border-radius: 999px; background: var(--success); transition: width 0.5s var(--glide); }
 
 /* Forms inside a dialog: label above the field, field full width */
-.dialog form label { display: block; margin: var(--sp-2) 0 4px; font-weight: 600; }
+.dialog form label:not(.check) { display: block; margin: var(--sp-2) 0 4px; font-weight: 600; }
 .dialog form input[type="password"], .dialog form input[type="text"] { width: 100%; box-sizing: border-box; }
 
 /* ===================================== Short confirmations ===================================== */

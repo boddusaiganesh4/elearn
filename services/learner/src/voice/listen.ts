@@ -43,11 +43,6 @@ async function findWay(): Promise<typeof way> {
   return available ? { language: LANGS[0], onDevice: false } : null;
 }
 
-/** False only when it is certain that this phone or browser cannot listen. */
-export async function canListen(): Promise<boolean> {
-  return native ? !!(await findWay()) : !!browserRecognition();
-}
-
 const why = (code: string | undefined): Trouble => (/permission|not-allowed|service-not-allowed|insufficient/i.test(code ?? "") ? "denied" : /network|server/i.test(code ?? "") ? "network" : /no.?match|no-speech|timeout|silence/i.test(code ?? "") ? "silence" : "unavailable");
 
 /** Listens for one sentence. Returns what stops it; nothing is reported after that. */
