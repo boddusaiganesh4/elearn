@@ -2,25 +2,32 @@
  * Hash router (plan section 3a). The URL is the source of truth for the page, the chapter tab, the study tool and the
  * selected object, so links, reloads and the Back button work, also offline and from a static host.
  *
- *   #/class/:key  #/subject/:classCode  #/book/:classCode/:textbookId   the library
- *   #/  #/login  #/reset?token=  #/progress  #/review  #/settings[/look|/reading|/study|/language|/storage|/data]  #/privacy
+ *   #/  #/subjects[/:class]  #/progress  #/settings       the four places of the main footer
+ *   #/subject/:classCode  #/book/:classCode/:textbookId   a subject and one of its textbooks; #/class/:key is an old address
+ *   #/login  #/reset?token=  #/review  #/settings/(account|look|reading|study|language|storage|data|help)  #/privacy
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
  *   #/chapter/:id/teacher                     the chat with the teacher, full screen
  *   #/chapter/:id/pages                       the original pages of the book, full screen (query pg: page number)
  *   query: p (paragraph), level, node (mind-map node), b (mind-map branch list), term, m (teacher message), only (cards: saved words)
  *
- * Tab switches replace the history entry; opening something pushes one (plan 3a.3). Each pushed entry remembers the
- * address it was opened from, so "go to Learn" can step back to it instead of adding a second copy.
+ * Where Back leads (UI-OVERHAUL-PLAN.md 3.2):
+ *   - Home is underneath everything. Subjects, Progress and You sit straight on it.
+ *   - On a phone a chapter's own page is underneath Read and Ask, one at a time.
+ *   - Anything else goes back to the page it was opened from.
+ * Every history entry holds the addresses underneath it, so a page that is already there is stepped back to and never
+ * added a second time.
  */
-import { useEffect, useState } from "react";
+import { sizeClassFor } from "@design/size-classes";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { changePage, type Way } from "../lib/motion";
 
-export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review" | "class" | "subject" | "book";
+export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "settings" | "privacy" | "progress" | "review" | "subjects" | "subject" | "book";
 export type ChapterTab = "learn" | "read" | "ask";
 export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons", "teacher", "pages"] as const;
 export type StudyTool = (typeof TOOLS)[number];
-export const SETTINGS_SECTIONS = ["account", "look", "reading", "study", "language", "storage", "data"] as const;
+export const SETTINGS_SECTIONS = ["account", "look", "reading", "study", "language", "storage", "data", "help"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export interface Route {
@@ -83,7 +90,9 @@ export function parseHash(hash: string): Route {
       return { name: "settings", section: s && SETTINGS_SECTIONS.includes(s) ? s : undefined };
     }
     case "class":
-      return CLASS_KEY.test(parts[1] ?? "") ? { name: "class", classKey: parts[1] } : { name: "home" };
+      return CLASS_KEY.test(parts[1] ?? "") ? { name: "subjects", classKey: parts[1] } : { name: "home" };
+    case "subjects":
+      return { name: "subjects", classKey: CLASS_KEY.test(parts[1] ?? "") ? parts[1] : undefined };
     case "subject":
       return CODE.test(parts[1] ?? "") ? { name: "subject", classCode: parts[1] } : { name: "home" };
     case "book":
@@ -145,60 +154,180 @@ function readRoute(): Route {
   return route;
 }
 
-const depth = (): number => (typeof history !== "undefined" && typeof history.state?.alp === "number" ? history.state.alp : 0);
+const inBrowser = typeof window !== "undefined";
+const compact = (): boolean => inBrowser && sizeClassFor(window.innerWidth) === "compact";
+const address = (to: string): string => `#${to.replace(/^#/, "")}`;
+const here = (): string => window.location.hash || "#/";
 
-/** Push (default) or replace a hash route. Does nothing if the URL would not change. */
-export function navigate(to: string, opts: { replace?: boolean } = {}): void {
-  const url = `#${to.replace(/^#/, "")}`;
-  if (url === window.location.hash) return;
-  if (opts.replace) {
-    // A panel's history entry that is replaced by a page is no longer a panel.
-    const { sheet: _sheet, ...state } = history.state ?? {};
-    history.replaceState({ ...state, alp: depth() }, "", url);
-  } else history.pushState({ alp: depth() + 1, from: window.location.hash }, "", url);
+/** The addresses underneath this entry, the oldest first. A panel's entry repeats the address of its page. */
+const trail = (): string[] => (inBrowser && Array.isArray(history.state?.trail) ? (history.state.trail as string[]) : []);
+const push = (url: string, more: object = {}) => history.pushState({ trail: [...trail(), here()], ...more }, "", url);
+// A panel's history entry that is replaced by a page is no longer a panel.
+const put = (url: string) => history.replaceState({ trail: trail() }, "", url);
+
+/** One address can be written in two ways: a chapter without a tab is its Learn page. */
+const same = (a: string, b: string): boolean => {
+  const plain = (x: string) => {
+    const r = parseHash(x);
+    return JSON.stringify(r.name === "chapter" && !r.tab ? { ...r, tab: "learn" } : r);
+  };
+  return a === b || plain(a) === plain(b);
+};
+const underneath = (to: string): number => trail().findLastIndex((x) => same(x, address(to)));
+
+let shown = { url: "", trail: [] as string[] };
+let way: Way = "swap";
+const changed = (how: Way): void => {
+  way = how;
+  shown = { url: here(), trail: trail() };
   window.dispatchEvent(new Event(EVENT));
+};
+
+/** Steps through the history. `then` runs on arrival, before anything is drawn. */
+let arriving: { how: Way; then?: () => void } | null = null;
+function hop(steps: number, how: Way, then?: () => void): void {
+  if (steps) {
+    arriving = { how, then };
+    history.go(steps);
+  } else {
+    then?.();
+    changed(how);
+  }
 }
 
+if (inBrowser) {
+  if (!history.state) history.replaceState({ trail: [] }, "");
+  shown = { url: here(), trail: trail() };
+  window.addEventListener("popstate", () => {
+    const a = arriving;
+    arriving = null;
+    a?.then?.();
+    if (!a && !history.state && here() !== shown.url) return; // a new address, not a step: hashchange follows
+    changed(a?.how ?? (trail().length < shown.trail.length ? "back" : "in"));
+  });
+  // An address that was typed or set by a link knows nothing of the pages before it.
+  window.addEventListener("hashchange", () => {
+    if (here() === shown.url) return;
+    if (!history.state) history.replaceState({ trail: [...shown.trail, shown.url] }, "");
+    changed("in");
+  });
+}
+
+/** Push (default) or replace a hash route. Does nothing if the URL would not change. */
+export function navigate(to: string, opts: { replace?: boolean; how?: Way } = {}): void {
+  const url = address(to);
+  if (url === here()) return;
+  if (opts.replace) put(url);
+  else {
+    const next = parseHash(url);
+    const now = parseHash(here());
+    // Read or Ask opened from outside a chapter gets the chapter's page underneath. "Open in the chapter" in the daily
+    // review does not: there Back returns to the review.
+    if (compact() && next.name === "chapter" && next.tab && next.tab !== "learn" && !next.tool && now.name !== "review" && now.chapterId !== next.chapterId) push(address(chapterPath(next.chapterId!, "learn")));
+    push(url);
+  }
+  changed(opts.how ?? (opts.replace ? "swap" : "in"));
+}
+
+/** A panel gets an entry of its own, so Back closes it. */
+export const pushSheet = (): void => {
+  push(here(), { sheet: true });
+  shown = { url: here(), trail: trail() };
+};
+
+/** The address this one was opened from. */
+export const openedFrom = (): string | undefined => trail().at(-1);
 /** True when the previous history entry is this address, so going there is a step back. */
-export const cameFrom = (to: string): boolean => history.state?.from === `#${to.replace(/^#/, "")}`;
+export const cameFrom = (to: string): boolean => openedFrom() === address(to);
 
 /** Go back if the previous entry is ours, otherwise replace with a fallback (e.g. after opening a deep link). */
 export function back(fallback: string, steps = 1): void {
-  if (depth() >= steps) history.go(-steps);
-  else navigate(fallback, { replace: true });
+  if (trail().length >= steps) history.go(-steps);
+  else navigate(fallback, { replace: true, how: "back" });
 }
 
-/** Kept for existing callers: a plain push. */
-export const go = (to: string): void => navigate(to);
+/** The page above a page, for one that was opened by its address. */
+export function parentOf(r: Route): string {
+  if (r.name === "chapter") {
+    if (r.tool) return chapterPath(r.chapterId!, r.tab);
+    return compact() && r.tab && r.tab !== "learn" ? chapterPath(r.chapterId!, "learn") : "/";
+  }
+  if (r.name === "settings" && r.section) return "/settings";
+  if (r.name === "subject") return "/subjects";
+  if (r.name === "book") return `/subject/${r.classCode}`;
+  return "/";
+}
 
-const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" || r.tool === "pages" ? r.tool : undefined);
-const bigChange = (a: Route, b: Route) => a.name !== b.name || a.chapterId !== b.chapterId || a.classKey !== b.classKey || a.classCode !== b.classCode || a.bookId !== b.bookId || fullScreen(a) !== fullScreen(b);
+/** Back, for the arrow on the screen and the Android button. */
+export function goBack(): void {
+  const r = readRoute();
+  if (MAIN.includes(here().slice(1))) goMain("/");
+  else back(parentOf(r));
+}
+
+/** Steps back to a page that is underneath, or opens it. */
+export function stepTo(to: string): void {
+  const i = underneath(to);
+  if (i >= 0) hop(i - trail().length, "back");
+  else go(to);
+}
+
+/** The places of the main footer. */
+const MAIN = ["/", "/subjects", "/progress", "/settings"];
+
+/** Starts the history again with this page, so nothing from before can be reached by going back. */
+export function startOver(to: string): void {
+  hop(-trail().length, "swap", () => put(address(to)));
+}
+
+/** Changing tabs never makes a long trail: Home, and at most one page on it. */
+export function goMain(to: string): void {
+  const url = address(to);
+  if (here() === url && !trail().length) return window.scrollTo({ top: 0 });
+  hop(-trail().length, "tab", () => {
+    put("#/");
+    if (url !== "#/") push(url);
+  });
+}
+
+/** The tabs of a chapter. On a phone Read and Ask sit on the chapter's page; side by side there is nothing to go back to. */
+export function openTab(chapterId: string, tab: ChapterTab): void {
+  const to = chapterPath(chapterId, tab);
+  const now = parseHash(here());
+  if (now.chapterId === chapterId && !now.tool && (now.tab ?? "learn") === tab) return;
+  const i = underneath(to);
+  if (i >= 0) hop(i - trail().length, "tab");
+  else navigate(to, { replace: !(compact() && !now.tool && (now.tab ?? "learn") === "learn"), how: "tab" });
+}
+
+/** A plain push; the places of the main footer have their own rule. */
+export const go = (to: string): void => (MAIN.includes(to) ? goMain(to) : navigate(to));
+
+const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" || r.tool === "pages" ? r.tool : "");
+/** Pages with the same name share a screen. Side by side the tabs, the tools and the settings are parts of one page. */
+const screenOf = (r: Route): string =>
+  [r.name, r.chapterId, r.classCode, r.bookId, r.classKey, ...(compact() ? [r.name === "chapter" ? (r.tab ?? "learn") : "", r.tool, r.section] : [fullScreen(r)])].join("|");
 
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(readRoute);
+  const now = useRef({ route, key: `${trail().length}|${inBrowser ? here() : ""}` });
   useEffect(() => {
     const on = () => {
-      const next = readRoute();
-      setRoute((prev) => {
-        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
-        return next;
-      });
+      const next = readRoute(), from = now.current, key = `${trail().length}|${here()}`;
+      now.current = { route: next, key };
+      if (JSON.stringify(from.route) === JSON.stringify(next)) return;
+      if (screenOf(from.route) === screenOf(next)) setRoute(next);
+      else
+        changePage({
+          way, from: from.key, to: key,
+          // Inside a chapter each tab keeps its own place (routes/Chapter.tsx).
+          scroll: !(next.name === "chapter" && next.chapterId === from.route.chapterId),
+          draw: () => setRoute(next),
+          drawNow: () => flushSync(() => setRoute(next)),
+        });
     };
-    const onWithTransition = () => {
-      const next = readRoute();
-      const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-      const calm = document.documentElement.dataset.motion === "calm" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      if (doc.startViewTransition && !calm && bigChange(route, next)) doc.startViewTransition(() => flushSync(on));
-      else on();
-    };
-    window.addEventListener(EVENT, onWithTransition);
-    window.addEventListener("popstate", on);
-    window.addEventListener("hashchange", on);
-    return () => {
-      window.removeEventListener(EVENT, onWithTransition);
-      window.removeEventListener("popstate", on);
-      window.removeEventListener("hashchange", on);
-    };
-  }, [route]);
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, []);
   return route;
 }

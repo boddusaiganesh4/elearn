@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { t } from "../i18n";
+import { Dock } from "./Footer";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -32,6 +33,7 @@ export function PracticeFrame({ title, heading: Heading = "h2", at, total, count
           <span style={{ width: `${total ? (Math.min(at, total) / total) * 100 : 0}%` }} />
         </div>
         <span className="muted small practice-count">{count ?? `${Math.min(at + 1, total)} / ${total}`}</span>
+        <Dock small />
       </div>
       <Heading className="sr-only">{title}</Heading>
       <div className="practice-body">{children}</div>

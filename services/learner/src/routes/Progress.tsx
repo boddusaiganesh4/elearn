@@ -1,4 +1,5 @@
 /** What you know now, per chapter, and what to do next (UI §9, plan 4.2). Worked out on this phone; no ranks. */
+import { MainHead } from "../components/PageHead";
 import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { getLang, t } from "../i18n";
@@ -85,7 +86,7 @@ export function Progress() {
 
   return (
     <div className="pad progress-page">
-      <h1>{t("progress.title")}</h1>
+      <MainHead title={t("progress.title")} />
 
       {!sets.length && (
         <div className="card empty-state">

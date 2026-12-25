@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { useChapter } from "../../state/chapter";
-import { back, chapterPath, navigate, parseHash } from "../../state/router";
+import { back, chapterPath, navigate, openedFrom, parseHash } from "../../state/router";
+import { Dock } from "../Footer";
 import { Icon } from "../Icon";
 import { PageGrid, usePageImage } from "../pages";
 
@@ -39,7 +40,8 @@ export default function PagesViewer({ pg }: { pg?: string }) {
   const first = page ? data.content.paragraphs.find((p) => p.page === page.n) : undefined;
   const explain = () => {
     if (!first) return;
-    const from = history.state?.from ? parseHash(history.state.from as string) : undefined;
+    const before = openedFrom();
+    const from = before ? parseHash(before) : undefined;
     // Opened from Read and still on the same page: going back is the same place in the text.
     if (from?.tab === "read" && !from.tool && page.n === opened.current) history.back();
     else navigate(chapterPath(chapterId, "read", { p: first.id }), { replace: true });
@@ -65,7 +67,8 @@ export default function PagesViewer({ pg }: { pg?: string }) {
         </h1>
         <button type="button" className="icon-btn ghost" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} aria-label={t("page.zoom_out")}>−</button>
         <button type="button" className="icon-btn ghost" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)} aria-label={t("page.zoom_in")}>+</button>
-        <button type="button" className="btn ghost pill" onClick={() => setGrid(true)}>{t("page.all")}</button>
+        <button type="button" className="icon-btn ghost" onClick={() => setGrid(true)} aria-label={t("page.all")} title={t("page.all")}><Icon name="study" /></button>
+        <Dock small />
       </header>
       <div ref={scroll} className="page-viewer-body" tabIndex={0}>
         {src === undefined ? (

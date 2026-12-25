@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterPath, parseHash } from "../state/router";
+import { chapterPath, parentOf, parseHash } from "../state/router";
 import {
   allParents, ancestors, bounds, buildTree, expandToLevel, fitView, layout, panIntoView, visibleOrder, zoomAt,
 } from "../components/study/mapLayout";
@@ -33,6 +33,17 @@ describe("router (plan 3a)", () => {
     expect(parseHash("#/reset?token=short")).toEqual({ name: "reset", token: undefined });
     expect(parseHash("#/reset?token=<script>alert(1)</script>xxxxxxxxxxxx")).toEqual({ name: "reset", token: undefined });
     expect(parseHash("#/whatever")).toEqual({ name: "home" });
+  });
+  it("knows the page above a page that was opened by its address", () => {
+    const up = (hash: string) => parentOf(parseHash(hash));
+    expect(up("#/subjects")).toBe("/");
+    expect(up("#/subject/K7M2QX")).toBe("/subjects");
+    expect(up("#/book/K7M2QX/science-10")).toBe("/subject/K7M2QX");
+    expect(up("#/settings/help")).toBe("/settings");
+    expect(up("#/chapter/c1/quiz")).toBe("/chapter/c1/learn");
+    expect(up("#/chapter/c1/teacher")).toBe("/chapter/c1/ask");
+    expect(up("#/chapter/c1/pages")).toBe("/chapter/c1/read");
+    expect(up("#/chapter/c1/learn")).toBe("/");
   });
   it("builds paths and leaves out empty params", () => {
     expect(chapterPath("c1", "read", { p: "p1", level: undefined })).toBe("/chapter/c1/read?p=p1");
@@ -104,8 +115,11 @@ describe("mind map layout (plan 4.5)", () => {
 
 describe("library addresses", () => {
   it("reads class, subject and textbook pages", () => {
-    expect(parseHash("#/class/6-a")).toEqual({ name: "class", classKey: "6-a" });
-    expect(parseHash("#/class/6-%E0%A4%85")).toEqual({ name: "class", classKey: "6-%E0%A4%85" });
+    expect(parseHash("#/subjects")).toEqual({ name: "subjects", classKey: undefined });
+    expect(parseHash("#/subjects/6-a")).toEqual({ name: "subjects", classKey: "6-a" });
+    // The address before the class page became part of Subjects.
+    expect(parseHash("#/class/6-a")).toEqual({ name: "subjects", classKey: "6-a" });
+    expect(parseHash("#/class/6-%E0%A4%85")).toEqual({ name: "subjects", classKey: "6-%E0%A4%85" });
     expect(parseHash("#/subject/K7M2QX")).toEqual({ name: "subject", classCode: "K7M2QX" });
     expect(parseHash("#/book/K7M2QX/science-10")).toEqual({ name: "book", classCode: "K7M2QX", bookId: "science-10" });
     expect(parseHash("#/book/K7M2QX/_other")).toEqual({ name: "book", classCode: "K7M2QX", bookId: "_other" });

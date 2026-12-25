@@ -128,11 +128,14 @@ export async function pollReplies(classCode: string, learnerId: string): Promise
   const body = (await res.json()) as { replies: { eventId: string; text: string; repliedAt: string }[] };
   let added = 0;
   for (const r of body.replies ?? []) {
-    const have = await db.replies.get(r.eventId);
-    // A reply the teacher corrected replaces the old one and counts as new again.
-    const changed = !have || have.text !== r.text;
-    await db.replies.put({ ...r, classCode, seen: changed ? false : have.seen, helped: changed ? undefined : have.helped });
-    if (changed) added++;
+    // In one step, so that a reply being read at this moment does not turn unread again.
+    await db.transaction("rw", db.replies, async () => {
+      const have = await db.replies.get(r.eventId);
+      // A reply the teacher corrected replaces the old one and counts as new again.
+      const changed = !have || have.text !== r.text;
+      await db.replies.put({ ...r, classCode, seen: changed ? false : have.seen, helped: changed ? undefined : have.helped });
+      if (changed) added++;
+    });
   }
   return added;
 }

@@ -47,7 +47,7 @@ export function SubjectPage({ classCode }: { classCode: string }) {
 
   return (
     <div className="pad library">
-      <PageHead title={index.subject} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/class/${group.key}` }]} />
+      <PageHead title={index.subject} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/subjects/${group.key}` }]} />
       <p className="class-line">
         {[t("home.grade", { n: index.grade }), languageIn(row.language, getLang())].filter(Boolean).join(" · ")}
       </p>

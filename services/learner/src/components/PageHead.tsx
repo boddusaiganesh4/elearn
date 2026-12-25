@@ -1,7 +1,7 @@
 /** The top of a library page: back one level, where you are, and the title. */
 import { t } from "../i18n";
 import { useApp } from "../state/app";
-import { cameFrom, navigate } from "../state/router";
+import { goBack, stepTo } from "../state/router";
 import { Icon } from "./Icon";
 
 export interface Crumb {
@@ -15,7 +15,7 @@ export function Crumbs({ items }: { items: Crumb[] }) {
       <ol>
         {items.map((c) => (
           <li key={c.to}>
-            <button type="button" onClick={() => navigate(c.to)}>{c.label}</button>
+            <button type="button" onClick={() => stepTo(c.to)}>{c.label}</button>
           </li>
         ))}
       </ol>
@@ -23,12 +23,22 @@ export function Crumbs({ items }: { items: Crumb[] }) {
   );
 }
 
+/** The title of Subjects, Progress and You. On a phone these pages have no other bar at the top. */
+export function MainHead({ title }: { title: string }) {
+  const app = useApp();
+  return (
+    <header className="main-head">
+      <h1>{title}</h1>
+      {!app.online && <span className="net off phone-only" role="status">{t("net.offline")}</span>}
+    </header>
+  );
+}
+
 export function PageHead({ title, crumbs, lang }: { title: string; crumbs: Crumb[]; lang?: string }) {
   const app = useApp();
-  const up = crumbs[crumbs.length - 1].to;
   return (
     <header className="lib-head">
-      <button type="button" className="icon-btn ghost" aria-label={t("common.back")} onClick={() => (cameFrom(up) ? history.back() : navigate(up))}>
+      <button type="button" className="icon-btn ghost" aria-label={t("common.back")} onClick={goBack}>
         <Icon name="back" />
       </button>
       <div className="lib-head-text">

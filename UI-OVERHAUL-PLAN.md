@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phase 1 is built; phase 2 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 and 2 are built; phase 3 is next** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -199,7 +199,6 @@ What was planned is in the table. Built differently, or earlier than planned:
 - The settings page **Appearance** (`#/settings/look`) already exists. High contrast and Calm mode moved there from Reading comfort.
 - Sign-in already has the scene from the mockup. Its movements and the fingerprint screen are still phase 6.
 - `Scene.tsx` has two parts: `Scene` (sky, drawing, waves) and `Thumb` (the small drawing of a subject). Lists use `Thumb` now; `Scene` is only on sign-in until phases 3 and 4.
-- Still to fix in phase 2, and older than this work: the bubble covers some buttons and the short messages at the bottom.
 
 | File | Change |
 |---|---|
@@ -214,7 +213,18 @@ What was planned is in the table. Built differently, or earlier than planned:
 | `index.html`, `vite.config.ts` | The new background colours for the browser bar and the start screen |
 | `components/Icon.tsx` | The new icons from `art.js` and `icons.js` |
 
-### 4.2 Moving around (phase 2)
+### 4.2 Moving around (phase 2): built
+
+Built differently, or worth knowing for the next phases:
+
+- `components/Footer.tsx` is one bar (`.footbar`) for both footers; `.appnav` and `.tabbar` are gone. Its height and the room above it are the CSS values `--foot`, `--bar-at`, `--bar-room` and `--player` in `app.css`. A new bar at the bottom of a page must use them.
+- `<Dock small />` marks the bubble's place in the top corner. **Every new page without a footer needs one.**
+- Each history entry holds the addresses underneath it (`history.state.trail`). Use `go`, `goBack`, `goMain`, `openTab` and `stepTo` from `state/router.ts`, never `history` directly.
+- For a drawing that travels between two pages, give both the same `share` on `Thumb`. The card that was tapped opens by itself.
+- `routes/Subjects.tsx` replaces `routes/Class.tsx` and works, but still has the plain cards; its look is phase 3. The textbook page (`#/book/...`) stays until phase 3 joins it to the subject. Home keeps its top bar until it gets its scene in phase 3.
+- **You** already has its new name, and its **Help** page is built. The rest of You is phase 6.
+- With a sentence picked in Read, the arrow and the Android button let it go first. In a web browser the browser's own Back button leaves the page.
+- The tests are in `e2e/moving.spec.ts`. Run at most two at a time (`--workers=2`), because the small test server drops sign-ins when more come at once.
 
 | File | Change |
 |---|---|
@@ -262,7 +272,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 |---|---|---|
 | 0 | Commit the mockup. Take pictures of every screen of today's app and note its size | The reference is safe and there is a "before" |
 | 1 (built 2026-12-25) | The base: colours, theme choice, font, drawings, scene, buttons, lists, sheets | The old screens work in the new colours, light and dark. The teacher website is unchanged |
-| 2 | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
+| 2 (built 2026-12-25) | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
 | 3 | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
 | 4 | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
 | 5 | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |

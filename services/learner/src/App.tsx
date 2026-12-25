@@ -4,13 +4,13 @@ import { AudioProvider } from "./audio/AudioProvider";
 import { StudyClock } from "./components/StudyClock";
 import brand from "@brand";
 import { Dialog } from "./components/Dialog";
+import { Footer, mainOf, MAIN_PLACES } from "./components/Footer";
 import { FingerprintOffer, Unlock, useFingerprintOffer } from "./components/Fingerprint";
 import { installBackButton } from "./lib/backButton";
 import { isNativeApp } from "./lib/biometric";
 import { getProfile, updateProfile, type Profile } from "./db/db";
 import { setLang, t } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
-import { ClassPage } from "./routes/Class";
 import { Home } from "./routes/Home";
 import { ChoosePassword, Login, NoClass, OAuthReturn, Reset } from "./routes/Login";
 import { Privacy } from "./routes/Privacy";
@@ -18,12 +18,14 @@ import { Progress } from "./routes/Progress";
 import { Review } from "./routes/Review";
 import { Settings } from "./routes/Settings";
 import { SubjectPage } from "./routes/Subject";
+import { Subjects } from "./routes/Subjects";
 import { TextbookPage } from "./routes/Textbook";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
-import { go, useRoute } from "./state/router";
+import { go, goBack, startOver, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
+import { watchTaps } from "./lib/motion";
 import { applyTheme } from "./lib/theme";
 import { VoiceBubble } from "./voice/VoiceBubble";
 
@@ -59,6 +61,16 @@ function Shell() {
   lockedRef.current = app.locked;
   useEffect(() => installBackButton(() => lockedRef.current), []);
   useEffect(() => followSystemBars(), []);
+  useEffect(() => watchTaps(), []);
+  // Signed in or out by hand: the pages from before cannot be reached by going back. (Not when a session ran out: the
+  // student signs in again and stays on the page.)
+  const had = useRef(!!account);
+  useEffect(() => {
+    if (had.current === !!account) return;
+    had.current = !!account;
+    if (!account) startOver("/login");
+    else if (route.name === "login") startOver("/");
+  }, [!!account]); // eslint-disable-line react-hooks/exhaustive-deps
   // Short confirmations ("Link copied") are shown for a few seconds; the same line is what screen readers hear.
   const [toast, setToast] = useState(false);
   useEffect(() => {
@@ -68,7 +80,7 @@ function Shell() {
     return () => window.clearTimeout(timer);
   }, [app.status]);
 
-  const library = route.name === "class" || route.name === "subject" || route.name === "book";
+  const library = route.name === "subject" || route.name === "book";
   const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : library ? (app.classes.find((c) => c.classCode === route.classCode)?.index.subject ?? t("home.my_classes")) : t(`nav.${route.name}`);
   useEffect(() => {
     document.title = route.name === "reset" || route.name === "login" ? `${t("login.title")} · ${brand.name}` : pageName ? `${pageName} · ${brand.name}` : brand.name;
@@ -79,15 +91,16 @@ function Shell() {
       first.current = false;
       return;
     }
-    mainRef.current?.focus();
+    mainRef.current?.focus({ preventScroll: true });
   }, [route.name, route.chapterId, route.classKey, route.classCode, route.bookId]);
 
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
   // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
-  // Inside a chapter or the library a phone has the page's own top bar.
-  // Daily review on a phone is a practice screen with its own close button.
-  const practising = compact && route.name === "review";
-  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && (route.name === "chapter" || library || practising));
+  // On a phone every page but Home has its own title row.
+  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && route.name !== "home" && route.name !== "privacy");
+  // Pages for one task fill the phone: no footer, and the voice bubble is small in the top corner.
+  const task = route.name === "review" || (route.name === "chapter" && !!route.tool);
+  const inChapter = route.name === "chapter" && app.packs.some((p) => p.chapterId === route.chapterId);
   const view = route.name === "reset" ? (
     <Reset token={route.token} />
   ) : route.name === "oauth" ? (
@@ -100,8 +113,8 @@ function Shell() {
     <NoClass />
   ) : route.name === "chapter" && route.chapterId ? (
     <ChapterRoute key={route.chapterId} route={route} />
-  ) : route.name === "class" && route.classKey ? (
-    <ClassPage key={route.classKey} classKey={route.classKey} />
+  ) : route.name === "subjects" ? (
+    <Subjects classKey={route.classKey} />
   ) : route.name === "subject" && route.classCode ? (
     <SubjectPage key={route.classCode} classCode={route.classCode} />
   ) : route.name === "book" && route.classCode && route.bookId ? (
@@ -135,13 +148,13 @@ function Shell() {
       </a>
       {!bare && (
       <header className="topbar">
-        {joined && route.name === "chapter" && !route.tool && <button type="button" className="icon-btn ghost back-btn" onClick={() => go("/")} aria-label={t("nav.home")}><Icon name="back" /></button>}
+        {route.name === "privacy" && <button type="button" className="icon-btn ghost back-btn" onClick={goBack} aria-label={t("common.back")}><Icon name="back" /></button>}
         <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></button>
         <nav aria-label={t("nav.label")} className="topnav">
-          {joined && <button type="button" className="nav-link" aria-current={route.name === "home" ? "page" : undefined} onClick={() => go("/")}>{t("nav.home")}</button>}
-          {joined && <button type="button" className="nav-link" aria-current={route.name === "progress" ? "page" : undefined} onClick={() => go("/progress")}>{t("nav.progress")}</button>}
-          {signedIn && <button type="button" className="nav-link" aria-current={route.name === "settings" ? "page" : undefined} onClick={() => go("/settings")}>{t("nav.settings")}</button>}
-          <button type="button" className="nav-link" aria-current={route.name === "privacy" ? "page" : undefined} onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+          {MAIN_PLACES.filter((p) => joined || (signedIn && p.id === "settings")).map((p) => (
+            <button key={p.id} type="button" className="nav-link" aria-current={mainOf(route) === p.id ? "page" : undefined} onClick={() => go(p.to)}>{t(p.label)}</button>
+          ))}
+          {!signedIn && <button type="button" className="nav-link" aria-current={route.name === "privacy" ? "page" : undefined} onClick={() => go("/privacy")}>{t("nav.privacy")}</button>}
         </nav>
         <span className={app.online ? "sr-only" : "net off"} role="status">
           {app.online ? "" : `● ${t("net.offline")}`}
@@ -164,16 +177,7 @@ function Shell() {
         {view}
       </main>
       <StudyClock studying={joined && (route.name === "chapter" || route.name === "review")} />
-      {joined && route.name !== "chapter" && !practising && (
-        <nav aria-label={t("nav.label")} className="appnav">
-          {([["home", "/", "home"], ["progress", "/progress", "progress"], ["settings", "/settings", "settings"]] as const).map(([name, to, icon]) => (
-            <button key={name} type="button" className="appnav-item" aria-current={route.name === name || (name === "home" && library) ? "page" : undefined} onClick={() => go(to)}>
-              <Icon name={icon} size={22} />
-              <span>{t(`nav.${name}`)}</span>
-            </button>
-          ))}
-        </nav>
-      )}
+      {joined && compact && !task && <Footer route={inChapter ? route : { ...route, name: route.name === "chapter" ? "home" : route.name }} unseen={replies.unseen} />}
       </div>
       <p className={toast ? "toast" : "sr-only"} role="status" aria-live="polite">{app.status}</p>
       {joined && <VoiceBubble key={account.userId} settled={!offerFingerprint && app.profile.sharePrompted} />}

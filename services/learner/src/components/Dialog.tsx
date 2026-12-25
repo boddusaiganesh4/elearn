@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
+import { pushSheet } from "../state/router";
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -21,17 +22,19 @@ export function Dialog({ title, onClose, children, trigger, sheet = false }: { t
   latest.current = onClose;
   useEffect(() => {
     if (!sheet) return;
-    if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, "");
+    if (!history.state?.sheet) pushSheet();
     const left = () => latest.current();
     window.addEventListener("popstate", left);
     return () => window.removeEventListener("popstate", left);
   }, [sheet]);
-  useEffect(() => {
-    const opener = trigger ?? (document.activeElement as HTMLElement | null);
+  // In the same step as the panel appears, so that a key pressed at once is already the panel's.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    opener.current = trigger ?? (document.activeElement as HTMLElement | null);
     const first = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((n) => !n.hasAttribute("disabled"));
     first?.focus();
-    return () => opener?.focus?.();
   }, [trigger]);
+  useEffect(() => () => opener.current?.focus?.(), [trigger]);
   // A button that goes away (a finished download) takes the focus with it: keep it in the panel, so Escape still works.
   useEffect(() => {
     if (document.activeElement === document.body) ref.current?.focus();

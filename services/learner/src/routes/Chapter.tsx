@@ -5,6 +5,7 @@ import { SourcePeek } from "../components/SourcePeek";
 import { speak, useAudio } from "../audio/AudioProvider";
 import { Ask } from "../components/Ask";
 import { Dialog } from "../components/Dialog";
+import { Dock } from "../components/Footer";
 import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
 import { Learn } from "../components/Learn";
@@ -15,7 +16,7 @@ import { noteWord } from "../state/activity";
 import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
 import { useReducedMotion, useSizeClass } from "../state/hooks";
-import { back, cameFrom, chapterPath, go, navigate, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
+import { back, cameFrom, chapterPath, go, goBack, navigate, openTab, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
 import { hasEnglish, inEnglish, readsEnglish, type ChapterLanguage, type ChapterText } from "../lib/chapterLanguage";
@@ -74,8 +75,6 @@ const tabOf = (route: Route): Tab => (route.tab === "ask" ? "ask" : route.tab ==
 const segOf = (tab: Tab): ChapterTab => (tab === "chapter" ? "read" : tab === "study" ? "learn" : "ask");
 /** Side by side on wide screens: the text, the tutor, and Learn. */
 const PANES: Tab[] = ["chapter", "ask", "study"];
-/** The bar at the bottom of a phone, inside a chapter. */
-const TABS: Tab[] = ["study", "chapter", "ask"];
 
 export function ChapterRoute({ route }: { route: Route }) {
   const chapterId = route.chapterId as string;
@@ -176,12 +175,7 @@ export function ChapterRoute({ route }: { route: Route }) {
     }
   }, [chapterId, audio]);
 
-  // Switching tabs does not add to the history; going back to the tab this screen was opened from steps back to it.
-  const setTab = useCallback((next: Tab) => {
-    const to = chapterPath(chapterId, segOf(next));
-    if (cameFrom(to)) history.back();
-    else navigate(to, { replace: true });
-  }, [chapterId]);
+  const setTab = useCallback((next: Tab) => openTab(chapterId, segOf(next)), [chapterId]);
   const openParagraph = useCallback((paragraphId: string) => navigate(chapterPath(chapterId, "read", { p: paragraphId })), [chapterId]);
   const openTool = useCallback(
     (tool: StudyTool, params: Record<string, string | undefined> = {}) => navigate(chapterPath(chapterId, tool, params)),
@@ -320,11 +314,12 @@ export function ChapterRoute({ route }: { route: Route }) {
     <ChapterContext.Provider value={ctx}>
       {size === "compact" && !practising && !fullScreen && !(tab === "chapter" && !route.tool) && (
         <header className="chapter-bar">
-          <button type="button" className="icon-btn ghost" onClick={() => back(route.tool ? chapterPath(chapterId, "learn") : "/")} aria-label={t("common.back")}>
+          <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}>
             <Icon name="back" />
           </button>
           <h1>{data.pack.manifest.title}</h1>
           {!app.online && <span className="net off" role="status">{t("net.offline")}</span>}
+          {route.tool && <Dock small />}
         </header>
       )}
       <div className="workspace" data-tab={tab} data-support={support} data-size={size} data-practice={practising || undefined} ref={workspace} style={style} hidden={fullScreen}>
@@ -352,17 +347,6 @@ export function ChapterRoute({ route }: { route: Route }) {
           </section>
         )}
       </div>
-      {size === "compact" && route.tool !== "pages" && (
-        <nav className="tabbar" aria-label={t("tabs.label")}>
-          {TABS.map((id) => (
-            <button key={id} type="button" id={`tab-${id}`} className={`tab tab-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
-              <Icon name={id} size={22} />
-              <span>{t(`tab.${id}`)}</span>
-              {id === "ask" && unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
-            </button>
-          ))}
-        </nav>
-      )}
       {peeked && <SourcePeek ids={peeked} onClose={() => setPeeked(null)} onRead={(id) => { setPeeked(null); navigate(chapterPath(chapterId, "read", { p: id }), { replace: !!history.state?.sheet }); }} onPage={(n) => { setPeeked(null); navigate(chapterPath(chapterId, "pages", { pg: String(n) }), { replace: !!history.state?.sheet }); }} />}
       {about && <AboutChapter onClose={() => setAbout(false)} />}
       {(tips || firstVisit) && <Tips onClose={() => setTips(false)} />}

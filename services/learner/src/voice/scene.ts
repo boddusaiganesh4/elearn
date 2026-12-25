@@ -45,8 +45,10 @@ const MORE_TIME = 8;
 const NOWHERE: VoiceSubject = { id: "", name: "", book: "", group: "", teacher: "", look: { sky: "#0b1636", alt: "#0b1636", sea: "#050b1e", light: "#8fc4ff", accent: "#ffd257" }, art: "book", chapters: [] };
 const NOTHING: VoiceChapter = { id: "", n: 0, title: "", art: "book", soon: true };
 const NIGHT: Colours = { sky: rgb("#0b1636"), sea: rgb("#050b1e"), light: rgb("#8fc4ff"), accent: rgb("#ffd257") };
-/** Fixed bars at the bottom of the app that the bubble stays above. */
-const BARS = ".appnav, .tabbar, .dock, .ask-composer, .chat-composer, .practice-foot, .actionbar, .read-foot, .words-foot";
+/** Fixed bars at the bottom of the app that the bubble stays above, where a page has no place for it. */
+const BARS = ".footbar, .dock, .ask-composer, .chat-composer, .practice-foot, .actionbar, .read-foot, .words-foot";
+/** Dropped this near to its place, the bubble goes back into it. */
+const NEAR = 90;
 const PLAY = ["M8 4.5 L14 8.4 L14 15.6 L8 19.5 Z M13.9 8.3 L19.5 12 L19.5 12 L13.9 15.7 Z", "M7 5 L10.5 5 L10.5 19 L7 19 Z M13.5 5 L17 5 L17 19 L13.5 19 Z"];
 const MOODS: Record<Mood, string> = { idle: "Ready", listening: "Listening", thinking: "Thinking", speaking: "Speaking" };
 
@@ -1238,7 +1240,8 @@ export function createScene(host: Host): Scene {
     const moved = grab.moved;
     grab = null;
     if (moved && held) {
-      V.home = { side: held.x < W / 3 ? "left" : held.x > (W * 2) / 3 ? "right" : "middle", up: H - held.y };
+      const near = berth && Math.hypot(held.x - berth.x, held.y - berth.y) < NEAR;
+      V.home = near ? null : { side: held.x < W / 3 ? "left" : held.x > (W * 2) / 3 ? "right" : "middle", up: H - held.y };
       remember("voice-bubble", V.home);
       held = null;
     } else if (tap) tapBubble();
@@ -1475,15 +1478,23 @@ export function createScene(host: Host): Scene {
 
   /** The lowest place that is free of the app's own bars. Looked up a few times a second, not with every frame. */
   let free = 0, looked = 0, covered = true;
+  /** The bubble's own place on this page: in the curve of the footer, or small in the top corner. Wide screens have none. */
+  /** The hint is for the first page: elsewhere it would cover buttons, and never a short message. */
+  let hinting = true;
+  let berth: { x: number; y: number; small: boolean } | null = null;
   const look = (now: number) => {
-    if (now - looked < 260) return;
+    if (now - looked < 120) return;
     looked = now;
+    const spot = [...document.querySelectorAll<HTMLElement>("[data-dock]")].filter((el) => el.getClientRects().length).pop();
+    const r = spot?.getBoundingClientRect(), bar = spot?.closest(".footbar")?.getBoundingClientRect();
+    berth = r ? { x: r.left + r.width / 2, y: bar ? bar.top + 15 : r.top + r.height / 2, small: !bar } : null;
+    hinting = (!berth || !!document.querySelector(".home")) && !document.querySelector(".toast");
     free = H - nb;
     document.querySelectorAll(BARS).forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.height && r.bottom > H * 0.5 && r.top > H * 0.35 && r.top < free) free = r.top;
     });
-    covered = [...document.querySelectorAll('[role="dialog"]')].some((el) => el !== layer) || !!document.querySelector(".page-viewer, .sheet");
+    covered = [...document.querySelectorAll('[role="dialog"]')].some((el) => el !== layer && !(spot && el.contains(spot))) || !!document.querySelector(".sheet") || (!spot && !!document.querySelector(".page-viewer"));
   };
   const place = (now: number) => {
     const line = V.open && V.mode === "player" && lesson() && !missing() ? P.lines[P.i] : undefined;
@@ -1497,10 +1508,13 @@ export function createScene(host: Host): Scene {
       sp.size.to = V.ear ? gapSize : V.mode === "home" ? big * breathe : V.mode === "tutor" ? Math.max(84, orb) : side ? 68 : 78;
     } else {
       look(now);
-      const wide = W >= 840;
-      sp.x.to = held?.x ?? homeX(V.home?.side ?? (wide ? "right" : "middle"));
-      sp.y.to = held?.y ?? clamp(V.home ? H - V.home.up : free, sb + 60, free - 46);
-      sp.size.to = covered ? 0 : 68;
+      const own = !V.home && berth, wide = W >= 840;
+      sp.x.to = held?.x ?? (own ? own.x : homeX(V.home?.side ?? (wide ? "right" : "middle")));
+      sp.y.to = held?.y ?? (own ? own.y : clamp(V.home ? H - V.home.up : free, sb + 60, free - 46));
+      sp.size.to = covered ? 0 : own ? (own.small && !held ? 46 : 66) : 68;
+      // The footer rises around the bubble only while it is there.
+      const away = V.home || held ? "away" : "";
+      if ((document.documentElement.dataset.bubble ?? "") !== away) document.documentElement.dataset.bubble = away;
     }
     if (grab) sp.size.to *= 0.88;
   };
@@ -1511,7 +1525,7 @@ export function createScene(host: Host): Scene {
     const x = clamp(sp.x.v, w + 8, W - w - 8);
     tipEl.style.transform = `translate(${x - w}px,${sp.y.v - 92}px)`;
     tipEl.style.setProperty("--at", `${sp.x.v - x + w}px`);
-    tipEl.style.visibility = sp.size.to ? "" : "hidden";
+    tipEl.style.visibility = sp.size.to && hinting ? "" : "hidden";
   };
   let last = performance.now(), raf = 0, sleeping = 0, awake = performance.now() + 2500;
   /** The screen is about to change, so draw every frame for a while. */
@@ -1628,6 +1642,12 @@ export function createScene(host: Host): Scene {
     wake();
   };
   window.addEventListener("resize", onResize);
+  // Another page has its own place for the bubble.
+  const onPage = () => {
+    looked = 0;
+    wake();
+  };
+  window.addEventListener("alp:route", onPage);
   measure();
   bubbleName();
   look(performance.now());
@@ -1691,6 +1711,8 @@ export function createScene(host: Host): Scene {
       clearInterval(listening);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("alp:route", onPage);
+      delete document.documentElement.dataset.bubble;
       root.remove();
     },
   };

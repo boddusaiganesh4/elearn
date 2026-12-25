@@ -124,7 +124,7 @@ function MyClasses() {
           const teachers = [...new Set(g.classes.map((c) => c.index.teacherName).filter(Boolean))].join(", ");
           return (
             <li key={g.key}>
-              <button type="button" className="class-card" onClick={() => go(`/class/${g.key}`)}>
+              <button type="button" className="class-card" onClick={() => go(`/subjects/${g.key}`)}>
                 <Thumb subject={g.classes.length === 1 ? g.classes[0].index.subject : ""} />
                 <span className="class-card-text">
                   <strong>{groupName(g)}</strong>

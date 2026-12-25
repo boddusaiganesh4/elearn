@@ -8,7 +8,8 @@ import { formatBytes } from "../lib/crypto";
 import type { ReadingLevel } from "../lib/types";
 import { useApp } from "../state/app";
 import { useMediaQuery } from "../state/hooks";
-import { back, chapterPath, go, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
+import { MainHead } from "../components/PageHead";
+import { chapterPath, go, goBack, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
 import { NewPasswordForm } from "./Login";
 import { AccountError, deleteAccount } from "../api/account";
 import { isDark, THEMES } from "../lib/theme";
@@ -183,13 +184,14 @@ function Overview({ active, total }: { active?: SettingsSection; total: string }
     language: t("settings.sum.language", { lang, speed: prefs.speed }),
     storage: app.packs.length ? t("settings.sum.storage", { n: app.packs.length, size: total || "…" }) : t("settings.sum.storage_none"),
     data: app.profile.shareProgress ? t("settings.sum.data_on") : t("settings.sum.data_off"),
+    help: t("settings.sum.help"),
   };
-  const icons: Record<SettingsSection, string> = { account: "user", look: isDark() ? "moon" : "sun", reading: "text", study: "flashcards", language: "globe", storage: "storage", data: "privacy" };
+  const icons: Record<SettingsSection, string> = { account: "user", look: isDark() ? "moon" : "sun", reading: "text", study: "flashcards", language: "globe", storage: "storage", data: "privacy", help: "help" };
   const row = (s: SettingsSection) => <NavRow key={s} icon={icons[s]} title={t(`settings.tab.${s}`)} summary={summary[s]} current={active === s} onClick={() => open(s)} />;
 
   return (
     <>
-      <h1>{t("settings.title")}</h1>
+      <MainHead title={t("settings.title")} />
       {account && (
         <button type="button" className="profile-card" aria-label={t("settings.tab.account")} aria-current={active === "account" ? "page" : undefined} onClick={() => open("account")}>
           <span className="avatar" aria-hidden="true">{account.name.trim().charAt(0).toUpperCase() || "?"}</span>
@@ -202,7 +204,7 @@ function Overview({ active, total }: { active?: SettingsSection; total: string }
         </button>
       )}
       <div className="pref-group"><div className="pref-card">{(["look", "reading", "study", "language"] as const).map(row)}</div></div>
-      <div className="pref-group"><div className="pref-card">{(["storage", "data"] as const).map(row)}</div></div>
+      <div className="pref-group"><div className="pref-card">{(["storage", "data", "help"] as const).map(row)}</div></div>
     </>
   );
 }
@@ -218,7 +220,7 @@ function SectionPage({ section, wide, used, total, ask }: { section: SettingsSec
         <h2 className="sub-title">{title}</h2>
       ) : (
         <header className="sub-head">
-          <button type="button" className="icon-btn ghost" onClick={() => back("/settings")} aria-label={t("settings.back")}><Icon name="back" /></button>
+          <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("settings.back")}><Icon name="back" /></button>
           <h1>{title}</h1>
         </header>
       )}
@@ -229,6 +231,21 @@ function SectionPage({ section, wide, used, total, ask }: { section: SettingsSec
       {section === "language" && <LanguageSection />}
       {section === "storage" && <StorageSection used={used} total={total} ask={ask} />}
       {section === "data" && <DataSection ask={ask} />}
+      {section === "help" && <HelpSection />}
+    </div>
+  );
+}
+
+/** Short answers, one open at a time. */
+function HelpSection() {
+  return (
+    <div className="card help-list">
+      {(["path", "bubble", "offline", "questions"] as const).map((id) => (
+        <details key={id} name="help">
+          <summary>{t(`help.${id}.q`)}</summary>
+          <p>{t(`help.${id}.a`)}</p>
+        </details>
+      ))}
     </div>
   );
 }

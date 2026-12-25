@@ -15,6 +15,7 @@ import { useApp } from "../../state/app";
 import { rateItem } from "../../state/reviews";
 import { nodeClue } from "../../lib/srs";
 import { back, cameFrom, chapterPath, navigate } from "../../state/router";
+import { Dock } from "../Footer";
 
 type Filter = "all" | "exam" | "weak" | "terms";
 type MapTab = "list" | "map";
@@ -376,6 +377,7 @@ export default function MapPage({ branch }: { branch?: string }) {
         <button type="button" className="icon-btn ghost" onClick={() => setSheet("menu")} aria-label={t("mm.actions")} aria-haspopup="dialog">
           <Icon name="more" />
         </button>
+        <Dock small />
       </header>
 
       <div className={`map-body ${sel ? "has-detail" : ""}`} data-wide={wide}>

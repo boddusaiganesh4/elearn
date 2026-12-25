@@ -71,7 +71,8 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
     else if (last.current) {
       const id = last.current;
       last.current = null;
-      window.setTimeout(() => refs.current[id]?.focus(), 0);
+      // Not from under the tips of a first visit: focus stays in them, so Escape still closes them.
+      window.setTimeout(() => { if (!document.querySelector(".scrim")) refs.current[id]?.focus(); }, 0);
     }
   }, [tool]);
   const chapterId = data.pack.chapterId;
@@ -112,7 +113,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
     const group = groupClasses(app.classes).find((g) => g.classes.some((c) => c.classCode === row.classCode))!;
     const place = chapterPlace(row.index, chapterId);
     crumbs.push(
-      { label: groupName(group), to: `/class/${group.key}` },
+      { label: groupName(group), to: `/subjects/${group.key}` },
       { label: row.index.subject, to: `/subject/${row.classCode}` },
       { label: t("crumbs.chapter_n", { n: place.number }), to: place.book ? `/book/${row.classCode}/${place.book.id}` : `/subject/${row.classCode}` },
     );

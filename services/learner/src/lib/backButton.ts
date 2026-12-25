@@ -1,15 +1,14 @@
 import { App } from "@capacitor/app";
 import { isNativeApp } from "./biometric";
 import { voiceBack } from "../voice/back";
-import { navigate, parseHash } from "../state/router";
+import { goBack, parseHash } from "../state/router";
 
 /**
  * The Android Back button (and the back gesture). Capacitor 8 leaves it to the app, and without this it closes the app.
  *   0. The voice screens are in front of everything else and go back one step of their own.
  *   1. An open dialog closes first.
  *   2. The lock screen and the first screen (Home) send the app to the background, like most Android apps.
- *   3. Progress and the Settings list are top-level tabs: Back goes to Home.
- *   4. Anything deeper (a chapter, a Settings page, the review) goes back one step in the app's own history.
+ *   3. Everything else goes where the arrow on the screen goes (goBack in state/router.ts).
  * Does nothing in a browser, where the browser's Back button already works.
  */
 export function installBackButton(isLocked: () => boolean): () => void {
@@ -36,10 +35,7 @@ export function installBackButton(isLocked: () => boolean): () => void {
       void App.minimizeApp();
       return;
     }
-    const topLevel = route.name === "progress" || (route.name === "settings" && !route.section);
-    const depth = typeof history.state?.alp === "number" ? (history.state.alp as number) : 0;
-    if (topLevel || depth <= 0) navigate("/", { replace: true });
-    else history.back();
+    goBack();
   });
   return () => void listener.then((l) => l.remove());
 }

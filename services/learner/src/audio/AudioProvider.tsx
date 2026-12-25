@@ -52,6 +52,13 @@ export function PlayerIcon({ name }: { name: keyof typeof ICON }) {
   return <Svg d={ICON[name]} />;
 }
 
+// The player's own height, which grows with a message or a larger text size: pages leave that much room (--player).
+const heights = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(([e]) => {
+  const h = (e?.target as HTMLElement | undefined)?.offsetHeight;
+  if (h) document.documentElement.style.setProperty("--dock-h", `${h}px`);
+});
+const measure = (el: HTMLElement | null) => (el ? heights?.observe(el) : heights?.disconnect());
+
 const SPEEDS = [0.75, 1, 1.25, 1.5];
 export const nextSpeed = (s: number) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length];
 
@@ -235,7 +242,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
       {children}
       <audio ref={audioRef} preload="none" data-testid="audio-element" />
       {active && current && (
-        <section className="dock" aria-label={t("player.label")}>
+        <section ref={measure} className="dock" aria-label={t("player.label")}>
           <button type="button" className="play-btn" onClick={toggle} aria-label={playing ? t("player.pause") : t("player.play")}>
             <Svg d={playing ? ICON.pause : ICON.play} />
           </button>

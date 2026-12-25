@@ -170,7 +170,7 @@ test("a student switches between English and Hindi offline and keeps the place a
   await expect(page.locator("#para-p002")).toContainText("Plants make food with sunlight");
 
   // One quiz question answered in English.
-  await tabs.getByRole("button", { name: "Learn" }).click();
+  await tabs.getByRole("button", { name: "Chapter" }).click();
   await page.getByRole("button", { name: /^Quiz/ }).first().click();
   await page.getByLabel("It catches sunlight").check();
   await page.getByRole("button", { name: "Check answer" }).click();
@@ -183,7 +183,7 @@ test("a student switches between English and Hindi offline and keeps the place a
   await page.getByRole("button", { name: "Chapter language: English" }).click();
   await page.getByRole("dialog", { name: "Chapter language" }).getByRole("button", { name: /हिन्दी/ }).click();
   await expect(page.locator("#para-p002")).toContainText("धूप, पानी और हवा की एक गैस");
-  await tabs.getByRole("button", { name: "Learn" }).click();
+  await tabs.getByRole("button", { name: "Chapter" }).click();
   await page.getByRole("button", { name: /^Quiz/ }).first().click();
   await expect(page.getByText("प्रकाश संश्लेषण मुख्य रूप से कहाँ होता है?")).toBeVisible();
   await page.getByRole("button", { name: /Back to Learn|Close/ }).first().click();
@@ -381,12 +381,13 @@ test("adaptive layouts: three resizable panes, two panes, one pane with a tab ba
   // A phone shows the three tips on the first visit to Learn.
   await page.getByRole("dialog", { name: "Follow your path" }).getByRole("button", { name: "Close" }).click();
   const tabs = page.getByRole("navigation", { name: "Chapter areas" });
-  for (const n of ["Learn", "Read", "Ask"]) await expect(tabs.getByRole("button", { name: n })).toBeVisible();
+  for (const n of ["Home", "Chapter", "Read", "Ask"]) await expect(tabs.getByRole("button", { name: n })).toBeVisible();
   await tabs.getByRole("button", { name: "Read" }).click();
   await expect(page.locator(".panel-chapter")).toBeVisible();
   await expect(page.locator(".panel-ask")).toBeHidden();
   await page.screenshot({ path: "screenshots/phone-390.png" });
-  await tabs.getByRole("button", { name: "Learn" }).click();
+  await tabs.getByRole("button", { name: "Chapter" }).click();
+  await expect(page.getByRole("heading", { name: "Your path" })).toBeVisible();
   await page.getByRole("button", { name: "Listen", exact: false }).first().click();
   await tabs.getByRole("button", { name: "Read" }).click();
   await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
@@ -572,13 +573,14 @@ for (const scheme of ["light", "dark"] as const) {
     await scan("review");
     await page.getByRole("button", { name: "Show answer" }).click();
     await scan("review answer");
-    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "You", exact: true }).click();
     await scan("settings reading");
-    for (const tab of ["Appearance", "Study", "Language and audio", "Storage", "Data and privacy"]) {
+    for (const tab of ["Appearance", "Study", "Language and audio", "Storage", "Data and privacy", "Help"]) {
       await page.getByRole("button", { name: tab }).click();
       await scan(`settings ${tab}`);
     }
-    await page.getByRole("button", { name: "Privacy" }).first().click();
+    await page.getByRole("button", { name: "Data and privacy" }).click();
+    await page.getByRole("button", { name: "Privacy", exact: true }).click();
     await scan("privacy");
   });
 }
@@ -603,7 +605,7 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await expect(page.getByRole("heading", { name: "How plants make food" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Days you studied" })).toBeVisible();
   await expect(page.getByText("Only on this phone. Not shared with your teacher.")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "You", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
   await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Relaxed" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-line", "2");
@@ -615,9 +617,9 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
 test("settings on a phone: a list with current values, one page per group, and back returns to the list", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await join(page);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "You", exact: true }).click();
   await expect(page).toHaveURL(/#\/settings$/);
-  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You", level: 1 })).toBeVisible();
   // Each row of the list shows what is set now.
   await expect(page.getByRole("button", { name: "Reading comfort" })).toContainText("Standard");
   await expect(page.getByRole("button", { name: "Study", exact: true })).toContainText("10 new items a day");
@@ -625,12 +627,12 @@ test("settings on a phone: a list with current values, one page per group, and b
   await page.getByRole("button", { name: "Reading comfort" }).click();
   await expect(page).toHaveURL(/#\/settings\/reading$/);
   await expect(page.getByRole("heading", { name: "Reading comfort", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await page.getByRole("button", { name: "Back to You" }).click();
   await page.getByRole("button", { name: "Appearance" }).click();
   await expect(page).toHaveURL(/#\/settings\/look$/);
   await page.getByLabel("Calm mode").click();
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
-  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await page.getByRole("button", { name: "Back to You" }).click();
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(page.getByRole("button", { name: "Reading comfort" })).toBeVisible();
   // The same page opened wide shows the list and the first group side by side.
@@ -888,6 +890,8 @@ test("a teacher reply stays unread until it is on the screen", async ({ page }) 
   await expect(dot.first()).toBeAttached({ timeout: 15000 });
   await page.goto("/#/chapter/how-plants-make-food/teacher");
   await expect(page.getByText("हम अगली कक्षा में इसे देखेंगे")).toBeInViewport({ timeout: 15000 });
+  // Marked by being on the screen, a moment after it appears.
+  await expect(page.locator("[data-unseen]")).toHaveCount(0);
   await page.goto("/#/chapter/how-plants-make-food/ask");
   await expect(page.getByLabel("Your question")).toBeVisible();
   await expect(dot).toHaveCount(0);

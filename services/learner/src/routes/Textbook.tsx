@@ -19,7 +19,7 @@ export function TextbookPage({ classCode, bookId }: { classCode: string; bookId:
   const lines: BookLine[] = book ? bookLines(row.index, book) : looseChapters(row.index).map((c, i) => ({ number: i + 1, title: c.title, chapter: c }));
   return (
     <div className="pad library">
-      <PageHead title={book?.title ?? t("subject.other")} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/class/${group.key}` }, { label: row.index.subject, to: `/subject/${classCode}` }]} />
+      <PageHead title={book?.title ?? t("subject.other")} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/subjects/${group.key}` }, { label: row.index.subject, to: `/subject/${classCode}` }]} />
       <div className="book-head">
         <Thumb subject={row.index.subject} big />
         <span className="textbook-text">

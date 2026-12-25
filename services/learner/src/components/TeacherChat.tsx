@@ -11,6 +11,7 @@ import { useChapter } from "../state/chapter";
 import { useLive } from "../state/hooks";
 import { QUESTION_MAX, sendQuestion } from "../state/questions";
 import { back, chapterPath, navigate } from "../state/router";
+import { Dock } from "./Footer";
 import { syncNow } from "../sync/outbox";
 import { stripMarkers } from "../tutor/search";
 import { closeSheet, Dialog } from "./Dialog";
@@ -253,6 +254,7 @@ export default function TeacherChat({ message }: { message?: string }) {
         <button type="button" className="icon-btn ghost" onClick={() => setSheet("about")} aria-label={t("teacher.about")}>
           <Icon name="info" />
         </button>
+        <Dock small />
       </header>
 
       <div className="chat-scroll" ref={scroller}>

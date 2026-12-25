@@ -13,6 +13,7 @@ export const PATHS: Record<string, string> = {
   ladder: "M4 5h9 M8 3v2 M6 11c3-1 5-3 6-6 M7 8c1 2 3 4 6 5 M13 21l4-10 4 10 M14.5 18h5",
   soon: "M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7 M12 17h.01",
+  subjects: "M4 5h5v14H4z M9 7.500h5V19H9z M14.300 8.600l4.300-1.200 3 11-4.300 1.200z",
   home: "M4 11l8-7 8 7 M6 10v10h12V10",
   back: "M15 5l-7 7 7 7",
   expand: "M15 4h5v5 M9 20H4v-5 M20 4l-6 6 M4 20l6-6",

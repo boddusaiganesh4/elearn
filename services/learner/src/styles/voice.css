@@ -194,5 +194,7 @@ html[data-contrast="high"] .v-full { border:2px solid #fff; } .v-brand { display
 .v-gate :is(h2,p) { margin-inline:0; } .v-gate p { margin-block:0; } .v-gate button { font:inherit; color:#fff; } .v-gate .brand-mark { width:64px; height:64px; }
 .v-gate-foot { display:flex; flex-direction:column; align-items:center; gap:8px; min-height:92px; } .v-gate-foot button { min-height:48px; padding:0 18px; border:0; background:none; text-decoration:underline; }
 .v-gate :focus-visible { outline:3px solid #fff; outline-offset:4px; }
-/* room at the end of a page, so the bubble never hides its last button */
-body:has(.vb) .main > .pad { padding-bottom:104px; }
+/* Room at the end of a page, so the bubble never hides its last button. In its own place it needs none. */
+@media (min-width:600px) { body:has(.vb) .main > .pad { padding-bottom:104px; } }
+@media (max-width:599.98px) { html[data-bubble="away"] .main > .pad { padding-bottom:104px; } }
+.vb { view-transition-name:bubble; }

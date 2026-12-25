@@ -9,9 +9,9 @@ function useDrawing(name: ArtName): { __html: string } {
 }
 
 /** A small cover: the drawing of a subject (or of one of its chapters) on the subject's colour. */
-export function Thumb({ subject, name, big }: { subject: string; name?: ArtName; big?: boolean }) {
+export function Thumb({ subject, name, big, share }: { subject: string; name?: ArtName; big?: boolean; /** The same on two pages: the drawing travels between them (lib/motion.ts). */ share?: string }) {
   const drawing = useDrawing(name ?? themeOf(subject).art);
-  return <span className={`thumb look${big ? " big" : ""}`} style={lookStyle(subject)} aria-hidden="true" dangerouslySetInnerHTML={drawing} />;
+  return <span className={`thumb look${big ? " big" : ""}`} style={lookStyle(subject)} aria-hidden="true" data-share={share} dangerouslySetInnerHTML={drawing} />;
 }
 
 const BACK = "M0 30Q150 2 300 30T600 30T900 30T1200 30V60H0z";

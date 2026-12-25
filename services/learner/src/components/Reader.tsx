@@ -16,7 +16,7 @@ import type { Equation, Figure, Paragraph, ReadingLevel } from "../lib/types";
 import { useApp } from "../state/app";
 import { useChapter } from "../state/chapter";
 import { useSizeClass } from "../state/hooks";
-import { back, chapterPath, navigate, parseHash } from "../state/router";
+import { chapterPath, goBack, navigate, openedFrom, openTab, parseHash } from "../state/router";
 import { isAudioClip } from "../sync/install";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { AboutChapter } from "./ChapterAbout";
@@ -209,7 +209,7 @@ function ParagraphView({ p, n, level, compare, ladder, selected, here, onSelect 
 
 /** Where a link into the text was followed from, so there is one button back to it. */
 function cameFromName(): string | null {
-  const from = history.state?.from as string | undefined;
+  const from = openedFrom();
   if (!from) return null;
   const route = parseHash(from);
   if (route.name !== "chapter") return null;
@@ -471,7 +471,7 @@ export function Reader() {
       <div className={`reader-chrome${away ? " away" : ""}`}>
         <div className="reader-bar">
           {compact && (
-            <button type="button" className="icon-btn ghost" onClick={() => back("/")} aria-label={t("common.back")}>
+            <button type="button" className="icon-btn ghost" onClick={() => (selected ? setSelected(null) : goBack())} aria-label={t("common.back")}>
               <Icon name="back" />
             </button>
           )}
@@ -533,7 +533,7 @@ export function Reader() {
               <button type="button" className="btn" onClick={() => openTool("cards")}>{t("read.start_cards")}</button>
             </>
           )}
-          <button type="button" className="link-btn" onClick={() => navigate(chapterPath(chapterId, "learn"))}>{t("read.choose")}</button>
+          <button type="button" className="link-btn" onClick={() => openTab(chapterId, "learn")}>{t("read.choose")}</button>
         </div>
       </div>
 

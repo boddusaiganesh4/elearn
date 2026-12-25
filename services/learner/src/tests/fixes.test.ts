@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import Dexie from "dexie";
 import { db, updateProgress } from "../db/db";
 import { withoutIds } from "../lib/cleanIds";
 import { paragraphsRead, percentRead } from "../lib/progress";
@@ -92,6 +93,20 @@ describe("teacher replies", () => {
     serve("At night it does not make food.", "2026-12-20T11:00:00Z");
     expect(await pollReplies(ctx.classCode, "0123456789abcdef")).toBe(1);
     expect(await db.replies.get("E1")).toMatchObject({ text: "At night it does not make food.", seen: false });
+  });
+  it("keeps a reply read when it is read while the replies are being fetched", async () => {
+    serve("Same.", "2026-12-20T10:00:00Z");
+    await pollReplies(ctx.classCode, "0123456789abcdef");
+    const get = db.replies.get.bind(db.replies);
+    let reading: Promise<unknown> | undefined;
+    const spy = vi.spyOn(db.replies, "get").mockImplementation(((id: string) => get(id).then((row) => {
+      reading ??= Dexie.ignoreTransaction(() => db.replies.update("E1", { seen: true }));
+      return row;
+    })) as never);
+    await pollReplies(ctx.classCode, "0123456789abcdef");
+    await reading;
+    spy.mockRestore();
+    expect((await db.replies.get("E1"))?.seen).toBe(true);
   });
   it("leaves an unchanged reply read", async () => {
     serve("Same.", "2026-12-20T10:00:00Z");

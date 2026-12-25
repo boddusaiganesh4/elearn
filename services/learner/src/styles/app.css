@@ -164,10 +164,10 @@ fieldset.card > legend + * { clear: both; }
 .tile[data-tile="voice"] .tile-icon, .tile[data-tile="ladder"] .tile-icon { background: color-mix(in srgb, var(--accent-3) 15%, var(--surface)); color: var(--accent-3); }
 .tile[data-tile="quiz"] .tile-icon, .tile[data-tile="cards"] .tile-icon { background: color-mix(in srgb, var(--success) 16%, var(--surface)); color: var(--success); }
 
-.tabbar { gap: 4px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -3px 14px rgba(8, 16, 50, 0.12); }
-.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: max(13px, 0.78rem); border-radius: 16px; }
-.tab[aria-current="page"] { background: var(--primary-container); color: var(--on-primary-container); }
-.tab[aria-current="page"] .icon { stroke-width: 2.2; }
+
+
+
+
 
 .paras { line-height: 1.75; }
 .para { transition: background-color 0.2s; }
@@ -185,23 +185,52 @@ fieldset.card > legend + * { clear: both; }
   .net { margin-inline-start: auto; }
   .topbar .bell { margin-inline-start: auto; }
   .topbar .net + .bell { margin-inline-start: 0; }
-  .main { padding-bottom: calc(72px + var(--safe-bottom)); }
+  .main { padding-bottom: calc(var(--foot) + var(--player) + 40px); }
   .main:has(.workspace), .main:has(.map-page) { padding-bottom: 0; }
-  /* The class, subject and book pages have no app bar: keep their heading, and what scrolls, out from under the status bar. */
-  .shell:has(.library):not(:has(> .topbar))::before { content: ""; position: sticky; top: 0; z-index: 20; flex: none; height: var(--safe-top); background: var(--bg); }
+  /* Pages without the app's top bar: keep their heading, and what scrolls, out from under the status bar. */
+  .shell:has(> .main > .pad):not(:has(> .topbar), :has(.review))::before { content: ""; position: sticky; top: 0; z-index: 20; flex: none; height: var(--safe-top); background: var(--bg); }
 }
 /* App feel: no tap flash, no rubber-band reload, no accidental text selection on controls, room for notches */
 html { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
-button, .btn, .chip, .tab, .nav-link, .appnav-item { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+button, .btn, .chip, .nav-link { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .back-btn { margin-inline-end: -4px; }
-@media (min-width: 600px) { .icon-btn.ghost.back-btn { display: none; } .appnav { display: none !important; } }
+@media (min-width: 600px) { .icon-btn.ghost.back-btn, .phone-only { display: none; } }
 
-/* Bottom navigation (phones, outside a chapter) */
-.appnav { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-nav); display: flex; background: var(--raise); box-shadow: 0 -3px 14px rgba(8, 16, 50, 0.12); padding: 4px calc(8px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
-.appnav-item { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: transparent; color: var(--text2); font-size: max(13px, 0.75rem); font-weight: 600; cursor: pointer; border-radius: 16px; position: relative; }
-.appnav-item svg { padding: 5px 17px; box-sizing: content-box; border-radius: 999px; width: 22px; height: 22px; transition: background-color var(--dur-2); }
-.appnav-item[aria-current="page"] { color: var(--text); font-weight: 700; }
-.appnav-item[aria-current="page"] svg { background: var(--primary-container); color: var(--on-primary-container); fill: color-mix(in srgb, currentColor 26%, transparent); }
+/* The bar at the bottom of a phone (components/Footer.tsx). Its edge rises around the voice bubble and goes flat when the
+   bubble is somewhere else. --foot: how high it is. Bars of a page start under its round corners (--bar-at) and keep their
+   buttons above the curve (--bar-room). --player: the small audio player, which stands above it. */
+:root { --foot: 0px; --player: 0px; --bar-at: 0px; --bar-room: 8px; }
+@media (max-width: 599.98px) {
+  body { --bar-room: calc(12px + var(--safe-bottom) + var(--player)); }
+  body:has(.footbar) { --foot: calc(71px + var(--safe-bottom)); --bar-at: calc(var(--foot) - 26px); --bar-room: calc(58px + var(--player)); }
+  body:has(.dock) { --player: calc(var(--dock-h, 66px) + 8px); }
+}
+.footbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-nav); display: flex; align-items: stretch; box-sizing: border-box; padding: 9px calc(6px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(6px + var(--safe-left)); border-radius: 28px 28px 0 0; background: var(--raise); filter: drop-shadow(0 -3px 9px rgba(8, 16, 50, 0.16)); view-transition-name: footbar; }
+.footbar::before { content: ""; position: absolute; left: 50%; bottom: calc(100% - 1px); width: 148px; height: 31px; margin-left: -74px; background: var(--raise); clip-path: path("M0 31C20 31 29 25 37 15C46 5 58 0 74 0C90 0 102 5 111 15C119 25 128 31 148 31Z"); pointer-events: none; transform-origin: 50% 100%; transition: transform 0.3s var(--soft); }
+html[data-bubble="away"] .footbar::before { transform: scaleY(0); }
+.footbar button { flex: 1; min-width: 0; min-height: 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--text2); font-size: clamp(13px, 0.78rem, 15px); line-height: 1.45; font-weight: 600; cursor: pointer; }
+.footbar .ic { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 16px; transition: background-color 0.2s; }
+.footbar [aria-current="page"] { color: var(--text); font-weight: 700; }
+.footbar [aria-current="page"] .ic { background: var(--primary-container); color: var(--on-primary-container); }
+.footbar [aria-current="page"] svg { fill: color-mix(in srgb, currentColor 26%, transparent); }
+.footbar .dot { position: absolute; top: -2px; left: calc(50% + 6px); margin: 0; line-height: 1.5; }
+.vb-dock { flex: none; width: 84px; height: 58px; }
+.vb-dock.small { width: 54px; height: 48px; }
+@media (min-width: 600px) { .vb-dock { display: none; } }
+@media (max-width: 380px) { .vb-dock { width: 74px; } .footbar .ic { width: 48px; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) .footbar [aria-current="page"] .ic { animation: pill 0.3s var(--soft); }
+}
+@keyframes pill { from { transform: scaleX(0.5); } }
+
+/* The title row of Subjects, Progress and You */
+.main-head { display: flex; align-items: center; gap: var(--sp-3); }
+.main-head h1 { flex: 1; min-width: 0; margin: 4px 0 var(--sp-3); font-size: 1.75rem; line-height: 1.2; }
+.class-pick { margin: 0 0 var(--sp-3); }
+.help-list { padding-block: 4px; }
+.help-list details + details { border-top: 1px solid var(--border); }
+.help-list summary { font-weight: 700; cursor: pointer; }
+.help-list p { margin: 0 0 14px; }
 
 /* Sign-in: a welcoming first screen */
 .join.auth { min-height: calc(100svh - 56px); display: flex; flex-direction: column; justify-content: center; max-width: 440px; }
@@ -236,15 +265,15 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 .empty-state { text-align: center; padding-block: var(--sp-7); }
 
 /* Workspace: compact = one pane and a bottom tab bar */
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-3); padding-bottom: calc(150px + var(--safe-bottom)); }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-3); padding-bottom: calc(var(--foot) + var(--player) + 44px); }
 
 .workspace[data-tab="chapter"] .panel-chapter, .workspace[data-tab="ask"] .panel-ask, .workspace[data-tab="study"] .panel-study { display: block; }
 
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); min-height: 44px; }
-.tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-nav); display: flex; background: var(--raise); padding-inline: calc(8px + var(--safe-left)) calc(8px + var(--safe-right)); }
-.tab { flex: 1; border: 1px solid transparent; background: transparent; font-weight: 600; cursor: pointer; color: var(--text2); position: relative; }
+
+
 .dot { display: inline-block; margin-inline-start: 6px; min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--error); color: var(--surface); font-size: max(13px, 0.8rem); }
-.tab .dot { position: absolute; top: 1px; inset-inline-end: calc(50% - 38px); margin: 0; }
+
 .icon-btn.ghost { background: transparent; color: inherit; display: inline-grid; place-items: center; }
 .icon-btn.ghost:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
 .gutter { min-width: 0; }
@@ -280,11 +309,6 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 @media (min-width: 1600px) {
   .workspace { max-width: 2000px; margin-inline: auto; width: 100%; }
 }
-/* Phones in landscape: little height, so the tab bar gets slimmer */
-@media (max-height: 480px) and (max-width: 599.98px) {
-  .tab { min-height: 48px; flex-direction: row; }
-}
-
 /* Study tiles follow the pane width, not the window (container queries) */
 .tiles { grid-template-columns: minmax(0, 1fr); }
 @container pane (min-width: 18.75rem) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -296,6 +320,7 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 @media (max-width: 599.98px) { .shell:has(.map-page) { height: 100svh; } .shell:has(.map-page) .main { overflow: hidden; display: flex; flex-direction: column; } .map-page { flex: 1; min-height: 0; } }
 .map-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--border); }
 .map-views .seg-btn { min-width: 92px; }
+@media (max-width: 599.98px) { .map-toolbar { gap: 2px; padding-inline: 8px 4px; } .map-views .seg-btn { min-width: 64px; } .practice-top { padding-top: 6px; } }
 .map-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); position: relative; padding: var(--sp-2) var(--sp-3) var(--sp-3); gap: var(--sp-3); }
 .map-body[data-wide="true"].has-detail { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); }
 .map-main { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
@@ -375,7 +400,14 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 @keyframes side-in { from { transform: translateX(16px); opacity: 0; } }
 
 /* Page-to-page cross-fade (View Transitions, progressive enhancement; off under reduced motion via tokens) */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-3); }
+/* Pages move with lib/motion.ts. The footer and the voice bubble are not part of the picture: they stay where they are. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-move="back"]::view-transition-old(root) { z-index: 1; }
+::view-transition-group(footbar), ::view-transition-group(bubble) { animation: none; }
+::view-transition-old(footbar):not(:only-child), ::view-transition-old(bubble) { display: none; }
+::view-transition-new(footbar):not(:only-child), ::view-transition-new(bubble) { animation: none; }
+::view-transition-old(footbar):only-child, ::view-transition-new(footbar):only-child { animation-duration: 160ms; }
+::view-transition-group(drawing) { animation-duration: 480ms; animation-timing-function: var(--glide); }
 
 /* Calmer reader: one quiet row per paragraph; actions behind "More" (plan 4.2) */
 .verified-mark { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: auto; font-size: max(13px, var(--fs-xs)); font-weight: 600; color: var(--text2); }
@@ -641,16 +673,15 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .fp-offer-icon { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto var(--sp-2); border-radius: 20px; background: var(--primary-container); color: var(--link); }
 
 /* ===================================== Short confirmations ===================================== */
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + var(--safe-bottom)); z-index: var(--z-dock); width: fit-content; max-width: min(520px, calc(100vw - 32px)); margin: 0 auto; padding: 10px 16px; border-radius: 18px; font-weight: 600; background: var(--text); color: var(--bg); box-shadow: var(--elev-2); text-align: center; pointer-events: none; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(max(var(--foot), 48px + var(--safe-bottom)) + var(--player) + 42px); z-index: var(--z-dock); width: fit-content; max-width: min(520px, calc(100vw - 32px)); margin: 0 auto; padding: 10px 16px; border-radius: 18px; font-weight: 600; background: var(--text); color: var(--bg); box-shadow: var(--elev-2); text-align: center; pointer-events: none; }
 
 /* The mind map fills the screen, so it keeps clear of the phone's own buttons itself. */
 .map-page { padding-bottom: var(--safe-bottom); }
 
 /* High contrast has no tint to mark what is selected, so the selected control is filled. */
-html[data-contrast="high"] :is(.card, .tile, .dialog, .pref-card, .profile-card, .class-card, .subject-tile, .textbook-row, .seg, .btn, .opt, .chip, .badge, .msg, .appnav, .tabbar, .topbar, .chapter-bar) { border: 2px solid var(--border); }
-html[data-contrast="high"] :is(.tab[aria-current="page"], .seg-btn[aria-pressed="true"], .chip[aria-pressed="true"], .nav-link[aria-current="page"], .nav-row[aria-current="page"], .lang-seg button[aria-pressed="true"], .appnav-item[aria-current="page"]) { background: var(--text); color: var(--bg); border-color: var(--text); }
-html[data-contrast="high"] .appnav-item[aria-current="page"] { border-radius: var(--radius); }
-html[data-contrast="high"] .appnav-item[aria-current="page"] svg { background: transparent; color: inherit; }
+html[data-contrast="high"] :is(.card, .tile, .dialog, .pref-card, .profile-card, .class-card, .subject-tile, .textbook-row, .seg, .btn, .opt, .chip, .badge, .msg, .topbar, .chapter-bar) { border: 2px solid var(--border); }
+html[data-contrast="high"] :is(.seg-btn[aria-pressed="true"], .chip[aria-pressed="true"], .nav-link[aria-current="page"], .nav-row[aria-current="page"], .lang-seg button[aria-pressed="true"], .footbar [aria-current="page"] .ic) { background: var(--text); color: var(--bg); border-color: var(--text); }
+html[data-contrast="high"] .footbar { filter: drop-shadow(0 -2px 0 var(--border)); }
 /* On a phone a panel is the whole page, so only wider screens frame it. */
 @media (min-width: 600px) { html[data-contrast="high"] .panel { border: 2px solid var(--border); } }
 html[data-contrast="high"] .nav-row[aria-current="page"] .pref-icon { color: var(--text); }
@@ -717,7 +748,7 @@ html[data-contrast="high"] .btn.tonal { border: 2px solid var(--text); }
 
 @media (max-width: 599.98px) {
   .workspace .study-view > .back { display: none; }
-  .map-page { min-height: 100svh; padding-bottom: calc(76px + var(--safe-bottom)); }
+  .map-page { min-height: 100svh; padding-bottom: calc(var(--safe-bottom) + var(--player)); }
   .map-toolbar { padding-top: calc(var(--sp-2) + var(--safe-top)); }
 }
 /* Learn is a page of its own cards on a phone, not a card inside a card. */
@@ -739,7 +770,7 @@ button.reader-name .reader-title-line > span:first-child { -webkit-line-clamp: 1
 .reader-tick { flex: none; color: var(--success); }
 .aa-btn { font-weight: 700; }
 .reader-chrome .levels { display: flex; flex-wrap: wrap; margin: 0 10px 8px; }
-.reader-chrome .levels .seg-btn { flex: 1 1 0; min-width: min-content; padding-inline: 6px; white-space: normal; line-height: 1.2; }
+.reader-chrome .levels .seg-btn { flex: 1 1 0; min-width: min-content; padding-inline: 4px; white-space: normal; line-height: 1.2; }
 .reader-note { margin: 0 12px 6px; }
 .reader-title { margin: 12px 0 8px; }
 .para { position: relative; scroll-margin: 130px 0 200px; }
@@ -773,8 +804,8 @@ p.verified-mark { margin: 0; }
 .choice-seg .seg-btn { flex: 1 1 0; min-width: min-content; padding-inline: 4px; white-space: normal; line-height: 1.2; }
 
 /* ---------- Audio: one row above the tabs, and a full player ---------- */
-.dock { position: fixed; left: 8px; right: 8px; bottom: calc(72px + var(--safe-bottom)); z-index: 50; display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--elev-2); }
-body:not(:has(.tabbar)) .dock { bottom: calc(12px + var(--safe-bottom)); }
+.dock { position: fixed; left: 8px; right: 8px; bottom: calc(12px + var(--safe-bottom)); z-index: 50; display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--elev-2); }
+@media (max-width: 599.98px) { .dock { bottom: calc(var(--foot) + 36px); } body:not(:has(.footbar)) .dock { bottom: calc(12px + var(--safe-bottom)); } }
 .dock-text { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; border: 0; background: transparent; text-align: start; cursor: pointer; }
 .dock-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .dock-note { font-size: max(13px, 0.8rem); color: var(--text2); line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -790,14 +821,12 @@ body:not(:has(.tabbar)) .dock { bottom: calc(12px + var(--safe-bottom)); }
 .dialog .practice-bar { display: block; }
 
 @media (max-width: 599.98px) {
-  .workspace[data-tab="chapter"] { padding: 0 0 calc(72px + var(--safe-bottom)); }
+  .workspace[data-tab="chapter"] { padding: 0 0 var(--bar-at); }
   .workspace .panel-chapter { background: transparent; border: 0; box-shadow: none; padding: 0; container-type: normal; }
-  .reader { min-height: calc(100svh - 72px - var(--safe-bottom)); }
+  .reader { min-height: calc(100svh - var(--bar-at)); }
   .reader .paras { padding: 0 16px 16px; }
-  .read-foot { bottom: calc(72px + var(--safe-bottom)); }
-  body:has(.dock) .workspace[data-tab="chapter"] { padding-bottom: calc(140px + var(--safe-bottom)); }
-  body:has(.dock) .read-foot { bottom: calc(140px + var(--safe-bottom)); }
-  body:has(.dock) .read-foot > :last-child { box-shadow: 0 70px 0 var(--surface); }
+  .read-foot { bottom: var(--bar-at); }
+  .read-foot > :last-child { padding-bottom: var(--bar-room); }
 }
 @media (min-width: 600px) {
   .workspace .panel-chapter { padding-top: 0; }
@@ -894,9 +923,7 @@ body:has(.practice-foot, .read-foot) .toast { top: calc(60px + var(--safe-top));
   .workspace[data-practice] { padding: var(--safe-top) 0 0; }
   .workspace[data-practice] .panel-study { padding: 0 16px; }
   .workspace[data-practice] .practice { min-height: calc(100svh - var(--safe-top)); }
-  .workspace[data-practice] .practice-foot { margin-inline: -16px; padding: 8px 16px calc(12px + var(--safe-bottom)); background: var(--bg); }
-  body:has(.dock) .workspace[data-practice] .practice-foot { bottom: calc(76px + var(--safe-bottom)); }
-  .review .practice-foot { bottom: calc(68px + var(--safe-bottom)); }
+  .workspace[data-practice] .practice-foot { margin-inline: -16px; padding: 8px 16px var(--bar-room); background: var(--bg); }
 }
 
 /* Ask: the tutor chat (plan phase 5) */
@@ -939,10 +966,10 @@ body:has(.practice-foot, .read-foot) .toast { top: calc(60px + var(--safe-top));
 .attach-list button[aria-pressed="true"] { border-color: var(--link); background: var(--primary-container); color: var(--on-primary-container); }
 .attach-list button > b, .attach-list button > span { display: block; }
 @media (max-width: 599.98px) {
-  .workspace[data-tab="ask"] { padding: 0 0 calc(64px + var(--safe-bottom)); }
+  .workspace[data-tab="ask"] { padding: 0 0 var(--bar-at); }
   .workspace[data-tab="ask"] .panel-ask { background: var(--surface); border: 0; border-radius: 0; box-shadow: none; padding: 8px 14px 0; }
-  .workspace[data-tab="ask"] .ask { min-height: calc(100svh - 130px - var(--safe-top) - var(--safe-bottom)); }
-  .ask-composer { bottom: calc(64px + var(--safe-bottom)); }
+  .workspace[data-tab="ask"] .ask { min-height: calc(100svh - 66px - var(--safe-top) - var(--bar-at)); }
+  .ask-composer { bottom: var(--bar-at); margin-inline: -14px; padding: 8px 14px var(--bar-room); }
 }
 
 /* The chat with the teacher, over the whole screen */
@@ -1028,7 +1055,7 @@ body:has(.chat-page) .toast { top: calc(68px + var(--safe-top)); bottom: auto; }
 body:has(.listen-page) .dock { display: none; }
 
 @media (max-width: 599.98px) {
-  .words-foot { bottom: calc(68px + var(--safe-bottom)); }
+  .words-foot { bottom: 0; padding-bottom: var(--bar-room); }
 }
 
 /* ---------- the library: class, subject, textbook, chapter ---------- */
@@ -1134,30 +1161,11 @@ button.book-main:disabled { cursor: not-allowed; }
 .lang-row:disabled { opacity: 0.6; }
 .lang-row[aria-pressed="true"] .lang-name { font-weight: 700; }
 
-/* Room for the small player, so it sits above the tabs without covering the page. */
-@media (max-width: 599.98px) {
-  body:has(.dock) .main:not(:has(.workspace), :has(.map-page)) { padding-bottom: calc(148px + var(--safe-bottom)); }
-  body:has(.dock) .workspace:not([data-tab="chapter"]) { padding-bottom: calc(220px + var(--safe-bottom)); }
-  body:has(.dock) .words-foot { bottom: calc(140px + var(--safe-bottom)); }
-  body:has(.dock) .ask-composer { bottom: calc(140px + var(--safe-bottom)); }
-  body:has(.dock) .map-page { padding-bottom: calc(148px + var(--safe-bottom)); }
-}
-
-/* The tab bar stays on every screen of a chapter (UI 4.1), so the full-screen ones stop above it. */
-@media (max-width: 599.98px) {
-  .workspace[data-practice] .practice { min-height: calc(100svh - 72px - var(--safe-top) - var(--safe-bottom)); }
-  .workspace[data-practice] .practice-foot { bottom: calc(72px + var(--safe-bottom)); padding-bottom: 8px; }
-  .workspace[data-practice] { padding-bottom: calc(72px + var(--safe-bottom)); }
-  .ask-composer { bottom: calc(72px + var(--safe-bottom)); }
-  body:has(.tabbar) .chat-page { bottom: calc(72px + var(--safe-bottom)); }
-  body:has(.tabbar) .chat-composer { padding-bottom: 10px; }
-}
-
 /* Daily review is a practice screen of its own: no app bars around it on a phone. */
 @media (max-width: 599.98px) {
   .review { padding: var(--safe-top) 16px 0; }
   .review .practice { min-height: calc(100svh - var(--safe-top)); }
-  .review .practice-foot { bottom: 0; padding-bottom: calc(12px + var(--safe-bottom)); }
+  .review .practice-foot { padding-bottom: var(--bar-room); }
 }
 
 /* A sample line inside the reading options. */
