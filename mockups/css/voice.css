@@ -125,7 +125,6 @@ html[data-contrast="high"] .v-help { border:2px solid #fff; }
 .vb-tip::after { content:""; position:absolute; left:50%; bottom:-6px; width:14px; height:14px; margin-left:-7px; background:inherit; transform:rotate(45deg); border-radius:3px; }
 .vb-label { position:absolute; left:0; right:0; z-index:31; text-align:center; color:#fff; font-size:var(--xs); font-weight:700; pointer-events:none; }
 .desk :is(.vb,.vb-ring,.vb-tip,.vb-label,.voice) { display:none; }
-.app .scroll { padding-bottom:104px; }
 @media (max-width:760px) { .device { position:relative !important; } }
 @media (max-width:400px) { .v-play { width:74px; height:74px; } .v-ctrl .v-side { width:54px; height:54px; } }
 @media (max-height:800px) and (max-width:760px) { .v-cap { height:6.6rem; } .v-cap p { font-size:1.15rem; } .v-cap p.long { font-size:1rem; } .v-panel { padding-top:18px; } .has-lesson .v-panel { padding-top:10px; padding-bottom:8px; } .has-lesson .v-cap { height:7.6rem; } .has-lesson .v-cap p.longer { font-size:.86rem; line-height:1.3; } .has-lesson .v-topic p { font-size:.95rem; } .v-talk { min-height:0; gap:8px; } .v-talk .v-type,.v-talk .v-chip:nth-child(n+4) { display:none; } .v-talk .v-chip { font-size:.8rem; padding:6px 12px; } .v-talk .ans { font-size:1.02rem; } .v-talk .ans.long { font-size:.92rem; } .v-talk .you { font-size:.86rem; padding:7px 13px; } .v-note { padding:10px 14px; } .v-panel .v-row { margin-top:12px; } .v-go { min-height:56px; } .v-ear .v-chip { padding:6px 13px; font-size:.82rem; } .v-dock { height:108px; } .v-title h2 { font-size:2.2rem; } .v-heard { min-height:4.6rem; font-size:1.6rem; } }
@@ -134,7 +133,7 @@ html[data-contrast="high"] .voice :is(.v-ico,.v-side,.v-chip,.v-state) { border:
 
 /* ---------- motion for the whole app ---------- */
 :root { --spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1); --glide:cubic-bezier(.2,0,0,1); }
-.ghost { position:absolute; left:0; right:0; display:flex; flex-direction:column; background:var(--bg); overflow:hidden; pointer-events:none; }
+.ghost { isolation:isolate; position:absolute; left:0; right:0; display:flex; flex-direction:column; background:var(--bg); overflow:hidden; pointer-events:none; }
 .device > .app { z-index:auto; }
 .device .sheet { animation:sheet-in .5s var(--glide); } .device .scrim { animation:fade-in .25s; }
 .device .scrim.still,.device .scrim.still .sheet { animation:none; }

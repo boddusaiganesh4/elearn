@@ -559,7 +559,7 @@
     grab.moved = true; tip(false);
     V.home = { x: clamp(grab.bx + dx, 40, W - 40), y: clamp(grab.by + dy, sb + 50, H - nb - 40) };
   });
-  const drop = () => { if (!grab) return; if (grab.moved) { V.home.x = V.home.x < W / 3 ? 44 : V.home.x > W * 2 / 3 ? W - 44 : W / 2; } else tapBubble(); grab = null; };
+  const drop = () => { if (!grab) return; if (grab.moved) { const d = dockAt(), near = Math.hypot(V.home.x - d.x, V.home.y - d.y) < 90; V.home.x = V.home.x < W / 3 ? 44 : V.home.x > W * 2 / 3 ? W - 44 : W / 2; if (near) V.home = null; } else tapBubble(); grab = null; };
   bubble.addEventListener('pointerup', drop);
   bubble.addEventListener('pointercancel', () => { grab = null; });
   bubble.addEventListener('click', e => { if (e.detail === 0) tapBubble(); });
@@ -723,6 +723,21 @@
     if (l) { const words = q('.v-cap', panel).querySelectorAll('i'), total = l.text.length || 1, f = l.src ? rec.currentTime / l.spoken : inLine() / l.dur; let seen = 0; words.forEach(el => { el.classList.toggle('on', seen / total <= f || (!P.playing && !f)); seen += el.textContent.length + 1; }); }
   };
 
+  // The bubble's own place: the middle of the bottom bar, or the top corner on screens for one task. Each screen marks it with [data-dock].
+  let dock = {};
+  const dockAt = () => {
+    const el = app.querySelector('[data-dock]');
+    if (el && (el !== dock.el || dock.w !== W + H + app.offsetTop + el.offsetTop)) {
+      let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
+      for (let n = el; n && n !== device; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+      const small = el.classList.contains('small'), bar = el.closest('.tabs');
+      // In the footer the bubble sits inside the bar's curve, a little below its straight edge.
+      if (bar) { y = 15; for (let n = bar; n && n !== device; n = n.offsetParent) y += n.offsetTop; }
+      dock = { el, w: W + H + app.offsetTop + el.offsetTop, x, y, size: small ? 46 : 66 };
+    }
+    return el ? dock : { x: W / 2, y: H - nb - 60, size: 64 };
+  };
+
   const place = () => {
     const s = spring, line = V.mode === 'player' && P.parts && V.open && !away(chap()) && P.lines[P.i];
     s.duo.to = line ? 1 : 0;
@@ -732,8 +747,9 @@
       const orb = Math.min(216, (s.water.to - sb - 64) * .84);
       s.x.to = W / 2; s.y.to = V.ear ? V.gap.y : V.mode === 'home' ? s.water.to - V.big * .34 : V.mode === 'tutor' ? s.water.to - orb * .46 - 8 : H - nb - 68; s.size.to = V.ear ? V.gap.size : V.mode === 'home' ? V.big * (calm() ? 1 : 1 + .018 * Math.sin(time * 1.7)) : V.mode === 'tutor' ? orb : 78;
     } else {
-      const sc = app.querySelector('.scroll'), free = app.offsetTop + (sc ? sc.offsetTop + sc.offsetHeight : app.offsetHeight - 100) - 48;
-      s.x.to = V.home ? V.home.x : W / 2; s.y.to = Math.min(V.home ? V.home.y : free, free); s.size.to = M.route().sheet ? 0 : 68;
+      const d = dockAt();
+      device.toggleAttribute('data-away', !!V.home);
+      s.x.to = V.home ? V.home.x : d.x; s.y.to = V.home ? Math.min(V.home.y, H - nb - 118) : d.y; s.size.to = M.route().sheet || M.route().name === 'login' ? 0 : V.home ? 64 : d.size;
     }
     if (grab) s.size.to *= .9;
   };

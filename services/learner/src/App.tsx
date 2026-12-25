@@ -24,9 +24,11 @@ import { useReplies } from "./state/replies";
 import { go, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
+import { applyTheme } from "./lib/theme";
 import { VoiceBubble } from "./voice/VoiceBubble";
 
 function applyPrefs(profile: Profile): void {
+  applyTheme(profile.prefs.theme);
   const el = document.documentElement;
   el.dataset.textSize = String(profile.prefs.textSize);
   el.dataset.contrast = profile.prefs.highContrast ? "high" : "normal";

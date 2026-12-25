@@ -3,7 +3,7 @@
  * selected object, so links, reloads and the Back button work, also offline and from a static host.
  *
  *   #/class/:key  #/subject/:classCode  #/book/:classCode/:textbookId   the library
- *   #/  #/login  #/reset?token=  #/progress  #/review  #/settings[/reading|/study|/language|/storage|/data]  #/privacy
+ *   #/  #/login  #/reset?token=  #/progress  #/review  #/settings[/look|/reading|/study|/language|/storage|/data]  #/privacy
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
  *   #/chapter/:id/teacher                     the chat with the teacher, full screen
@@ -20,7 +20,7 @@ export type RouteName = "home" | "login" | "reset" | "oauth" | "chapter" | "sett
 export type ChapterTab = "learn" | "read" | "ask";
 export const TOOLS = ["map", "cards", "quiz", "glossary", "summary", "voice", "ladder", "dialogue", "atlas", "commons", "teacher", "pages"] as const;
 export type StudyTool = (typeof TOOLS)[number];
-export const SETTINGS_SECTIONS = ["account", "reading", "study", "language", "storage", "data"] as const;
+export const SETTINGS_SECTIONS = ["account", "look", "reading", "study", "language", "storage", "data"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export interface Route {

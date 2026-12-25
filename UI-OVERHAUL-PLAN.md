@@ -1,0 +1,322 @@
+# UI overhaul plan: rebuild the student app to match the mockup
+
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phase 1 is built; phase 2 is next** (see section 5).
+
+**The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
+can do, its data and its servers stay the same.
+
+## 0. Read this first: the mockup is the design
+
+**Open the mockup before building any screen, and re-create the UI as it is there.** The mockup decides how everything looks, moves and is arranged. This
+plan says where each part goes in the real code, and what to do where the mockup only pretends.
+
+### 0.1 The references
+
+| Reference | What it gives |
+|---|---|
+| [mockups/index.html](mockups/index.html) | Every student screen, clickable. Double-click it, then pick a name from the list on the left. **Dark**, **Light**, **Text size** and **Offline** are above the list |
+| [mockups/css/app.css](mockups/css/app.css) | Exact colours, sizes, spacing, the footer curve, the scenes |
+| [mockups/js/motion.js](mockups/js/motion.js) | Exact movement and timing between screens |
+| [mockups/js/art.js](mockups/js/art.js), [voice-data.js](mockups/js/voice-data.js) | Drawings and the colours of each subject |
+| [mockups/css/type.css](mockups/css/type.css) | The font (Atkinson Hyperlegible Next with a plain zero) |
+| [screens-library.js](mockups/js/screens-library.js), [screens-chapter.js](mockups/js/screens-chapter.js), [screens-practice.js](mockups/js/screens-practice.js), [screens-original.js](mockups/js/screens-original.js), [screens-ask.js](mockups/js/screens-ask.js), [screens-chat.js](mockups/js/screens-chat.js), [screens-you.js](mockups/js/screens-you.js) | What is on each screen, and its words |
+| [mockups/js/core.js](mockups/js/core.js), [library.js](mockups/js/library.js) | How Back, the tabs and "the chapter being studied" behave |
+| [mockups/README.md](mockups/README.md) | What in the mockup is made up |
+
+The new mockup files are **not committed yet**. Commit them before building starts, so the reference cannot be lost. `mockups/book/` (textbook pictures) and
+`TestBook.pdf` must never be committed, because the repository is public.
+
+### 0.2 Which mockup screen is which part
+
+All code paths are inside `services/learner/src`.
+
+| Name in the mockup's list | Real code | Phase |
+|---|---|---|
+| **Home to chapter (new look)** | | |
+| Home | `routes/Home.tsx` | 3 |
+| Subjects; Another class: Science Club | New `routes/Subjects.tsx`, replaces `routes/Class.tsx` | 3 |
+| Science: chapters; Mathematics: no chapters yet; English; Hindi; Social Science; Biology | `routes/Subject.tsx`, takes over `routes/Textbook.tsx` | 3 |
+| Chapter 4: download, your path | `routes/Chapter.tsx`, `components/Learn.tsx`, `ChapterPath.tsx` | 4 |
+| Join a class | Not built: teachers add students (decided, section 7) | – |
+| **6.1 Home and chapter card** (all card states, Card menu, Loading, Not in a class yet) | `routes/Home.tsx`, `ChapterCard.tsx`, `ChapterMenu.tsx` | 3 |
+| **6.2 Learn** (your path, tips, samples, about) | `Learn.tsx`, `ChapterPath.tsx`, `ChapterAbout.tsx`, `study/Previews.tsx` | 4 |
+| **6.3 Read**, **6.8 Chapter language**, **4.5 The textbook's pages** | `Reader.tsx`, `LanguagePicker.tsx`, `pages.tsx`, `study/PagesViewer.tsx` | 4 |
+| **6.4 Audio** (small and full player) | `audio/AudioProvider.tsx` and `Reader.tsx` | 4 |
+| **6.5 to 6.7** (Words, Summary, Listen mode, Ask by voice) | `study/Words.tsx`, `Summary.tsx`, `Voice.tsx` | 5 |
+| **7 Practice** (flashcards, quiz, daily review) | `study/Cards.tsx`, `Quiz.tsx`, `Ratings.tsx`, `PracticeFrame.tsx`, `routes/Review.tsx` | 5 |
+| **7.5 Mind map** | `study/MapPage.tsx`, `MindCanvas.tsx` | 5 |
+| **8 Ask and teacher** | `Ask.tsx`, `TeacherChat.tsx` | 6 |
+| **9 Progress and You** | `routes/Progress.tsx`, `routes/Settings.tsx` | 6 |
+| **Sign in (new look)** | `routes/Login.tsx`, `Fingerprint.tsx` | 6 |
+| **Voice bubble**, **Audio lesson**, **Voice home** | Already in the app (`voice/`). Only the bubble's place in the footer changes | 2 |
+| **4.4 Teacher's website** | Already built. **Do not touch it in this work** | – |
+
+### 0.3 How to build from it
+
+1. **Match it closely:** layout, colours, spacing, words, drawings and movement. Compare the app and the mockup side by side, in light and dark.
+2. **Every control must work.** Nothing is there only for show. If the app cannot do something, leave the control out (section 0.4).
+3. **Do not copy the mockup's code.** It draws the whole screen again as text on every tap. Rebuild it in React with the app's own parts. Values, drawings
+   and icon shapes may be copied exactly.
+4. **Keep what already works:** downloads, checks, offline use, progress, reviews, the outbox, addresses and screen reader words.
+5. A screen is finished only with its loading, empty, offline and error states, the largest text, high contrast, calm mode and both themes.
+6. Where the mockup and this plan disagree, ask.
+
+### 0.4 What the mockup pretends
+
+| In the mockup | In the real app |
+|---|---|
+| Kabir Singh, "Good afternoon", 4 December | The student's own name, the time of day and today's date |
+| Fixed numbers (32 minutes, 3 days, quiz scores) | The stored numbers (`lib/stats.ts`, `lib/progress.ts`). With none yet, show the empty state, never a sample |
+| Sign-in accepts anything; Google and Microsoft do nothing | The real sign-in, as today. Forgot password and temporary passwords keep working |
+| "Join a class" and "Enter class code" | Not in the app: the teacher adds students. Say "Ask your teacher to add you to a class" |
+| Change password, save a copy, load a copy only show a message | The working versions in `routes/Settings.tsx` |
+| "Message" the teacher from a subject with no chapters | A question always belongs to a downloaded chapter, so the button shows only when there is one |
+| Two chapters with their sizes typed in | The real list of downloaded chapters and their real sizes |
+| Theme buttons above the list, the phone frame, status bar and Android buttons | Not part of the app |
+
+### 0.5 What the app has and the mockup does not show
+
+These must not disappear by accident.
+
+| In the app today | What to do |
+|---|---|
+| Tablet and computer layouts (two and three panes) | Keep the layouts; give them the new colours, font and parts (section 4.4) |
+| Imported chapters | A short "Imported" list at the end of Subjects |
+| Class code with a copy button | Move it to You → Account → Classes |
+| Chapters on a textbook's list that are not published | "N more chapters" at the end of the subject, closed at first, as in the mockup |
+| Update banner, "share your progress?" question, fingerprint offer, privacy page | Keep; restyle as sheets and banners |
+| Line length setting | Keep in You → Reading; show it only on wide screens |
+
+## 1. The plan in one minute
+
+- **One world:** every subject has its own colour and drawing. Home, a subject and a chapter open on a small scene of sky, drawing and waves: day in light, night in dark.
+- **Fewer steps:** Home → Subject → Chapter. The separate class page and textbook page go away.
+- **One clear next step:** one gold button on Home and on the chapter page.
+- **A footer that wraps the voice bubble:** Home · Subjects · bubble · Progress · You. Inside a chapter: Home · Chapter · bubble · Read · Ask.
+- **Calm where students read:** reading, quiz and chat stay plain. Drawings are for finding your way.
+- **Movement that explains:** a card opens into its page, and Back folds it up again. It can be switched off.
+- **Everything about the student in one place:** You, with short settings pages, now including Light, Dark or Same as the phone.
+
+Seven phases. After each one the app still works and can be shown.
+
+## 2. What is already decided
+
+1. The look in the mockup is approved. The bubble keeps its white rim and yellow wave.
+2. Voice stays in English only, with recordings only for "Exploring Magnets". This work does not change what the voice says or does.
+3. The teacher website keeps its look.
+4. No change to servers, chapter files or how data leaves the phone.
+5. All drawings are original. No characters or pictures from other companies.
+6. No heavy new library. The app's code is already over its size limit (170 KB against 150 KB; fixing that comes later), so it must not grow much (section 5).
+
+## 3. How it must behave
+
+### 3.1 What Home shows
+
+- The top of Home is **the chapter being studied**: the downloaded chapter opened or downloaded last (`lastOpenedAt` and `installedAt` are already stored). An update to an old chapter does not count as a download.
+- **Only looking** at a chapter that is not on the phone changes nothing. It stays "New" under Today.
+- If that chapter is deleted from the phone, Home goes back to the one before it.
+- **Today** lists a new chapter from the teacher, a teacher's reply, and the daily review. A row appears only when there is something to do, and the count beside the heading is right ("1 thing to do").
+
+### 3.2 Back
+
+| Where the student is | Back goes to |
+|---|---|
+| A sheet is open, or a sentence is picked | Closes that first |
+| The voice screens | One step back inside voice, as today |
+| Subjects, Progress, You | Home |
+| Read or Ask in a chapter | The chapter page, then where the chapter was opened from |
+| Any other page | The page before it |
+| Home | Leaves the app (Android) |
+| Just signed in or just signed out | Stays there; the old screens cannot be reached |
+
+- Changing tabs never makes a long trail of steps.
+- "Open in the chapter" and "See every place it is used" keep the page the student came from.
+- The arrow on the screen, the Android button and the browser's Back do the same.
+- Every page still has its own address, and reloading stays on it.
+
+### 3.3 The footer and the bubble
+
+- The bubble sits in the middle of the footer, and the footer rises in a soft curve around it.
+- Drag the bubble away and the curve goes flat. Drop it near its place and it goes back.
+- Screens for one task (flashcards, quiz, words, mind map, listen mode, full player, chat, original page) have no footer. There the bubble is small, in the top corner.
+- Nothing may be hidden behind the footer or the bubble: the last line of every page can be scrolled above them.
+
+### 3.4 Look values
+
+The full list is at the top of [mockups/css/app.css](mockups/css/app.css). The main ones:
+
+| | Light | Dark |
+|---|---|---|
+| Page / card / raised | `#f1f4fc` / `#ffffff` / `#ffffff` | `#070d20` / `#121b38` / `#1a2547` |
+| Text / quiet text / line | `#0c1638` / `#465077` / `#d5dcef` | `#eff3ff` / `#aebbe0` / `#2a3764` |
+| Button / link | `#1f4fd8` / `#1b45c4` | `#3b66ee` / `#a3bdff` |
+| Right / careful / wrong | `#0a6b3d` / `#7d4300` / `#b3261e` | `#79e3a6` / `#ffd079` / `#ffb4ab` |
+| Scene colours | The subject's own | The same, mixed with 34% night |
+
+| Subject | Sky | Sea | Light | Gold | Drawing |
+|---|---|---|---|---|---|
+| Science | `#0b7d63` | `#04382d` | `#a9f0d4` | `#ffd257` | flask |
+| Mathematics | `#2b5be0` | `#0c1d5e` | `#c3d4ff` | `#ff9d6b` | solids |
+| Social Science | `#b04c0b` | `#4b1d03` | `#ffd6ad` | `#7fe0ef` | globe |
+| English | `#bf2c59` | `#520a27` | `#ffc9d8` | `#ffd36b` | book |
+| Hindi and other Indian languages | `#6d3fc4` | `#28105a` | `#dccbff` | `#ffc2dd` | lotus |
+| Biology | `#0c6f8f` | `#04303f` | `#a8e6ff` | `#ffd257` | leaf |
+| Anything else, and pages of the app itself | `#1f4fd8` | `#0b1d5c` | `#b9ceff` | `#ffd257` | book |
+
+- **Font:** Atkinson Hyperlegible Next, with Noto Sans for Hindi and signs it does not have. Made by the Braille Institute for people with low vision.
+- **Sizes:** things to tap at least 48 px, main button at least 52 px, no text under 13 px. Round corners 24 px.
+- **Text settings:** 16, 18 (normal), 21 and 26 px. The mockup's largest is 24; keep the app's 26, because students with low vision may already use it.
+- **High contrast:** plain black and white, thicker lines, scenes plain black.
+- **Footer:** corners 28 px; curve 148 × 31 px with the shape in `.tabs::before`; bubble 66 px with its centre 15 px below the footer's straight top edge; it goes back when dropped within 90 px.
+
+### 3.5 Movement values
+
+| What happens | How long |
+|---|---|
+| A card opens into its page / Back folds it up | 440 ms / 380 ms |
+| The drawing travels to its new place | 480 ms |
+| Changing tabs | Old page out in 100 ms, new page in over 260 ms |
+| A sheet comes up / goes down | 420 ms / 230 ms |
+| An answered flashcard leaves to its side | 380 ms |
+| Quiz options appear one after another | 360 ms each, 35 ms apart |
+| Numbers count up | 800 ms |
+
+- Easing: `cubic-bezier(.2,0,0,1)` for pages, `cubic-bezier(.2,.9,.25,1)` for things arriving.
+- Only position, size, clipping and see-through change, so it stays smooth on cheap phones.
+- **Calm mode or the phone's "remove animations" turns all of it off**, including the waves and the slow rocking of the drawings.
+- A tap during a movement is never lost: the movement ends at once and the tap counts.
+
+## 4. Changes in the code
+
+Paths are inside `services/learner` unless they start from the root.
+
+### 4.1 The base (phase 1): built
+
+What was planned is in the table. Built differently, or earlier than planned:
+
+- `lib/look.ts` **replaces** `voice/art.ts` and `lib/classTheme.ts`, which are gone. The language function from `classTheme.ts` is `languageIn` in `lib/chapterLanguage.ts`.
+- The theme is set by a few lines inside `index.html`, not in `main.tsx`, so it is right before the app's code has even loaded. `lib/theme.ts` does the rest.
+- The settings page **Appearance** (`#/settings/look`) already exists. High contrast and Calm mode moved there from Reading comfort.
+- Sign-in already has the scene from the mockup. Its movements and the fingerprint screen are still phase 6.
+- `Scene.tsx` has two parts: `Scene` (sky, drawing, waves) and `Thumb` (the small drawing of a subject). Lists use `Thumb` now; `Scene` is only on sign-in until phases 3 and 4.
+- Still to fix in phase 2, and older than this work: the bubble covers some buttons and the short messages at the bottom.
+
+| File | Change |
+|---|---|
+| New `src/styles/look.css` | The new colours, sizes and corners for the student app, for light, dark and high contrast. Loaded after `tokens.css` |
+| [design/tokens.css](design/tokens.css) | **Do not change.** The teacher website uses the same file. Changing it would redesign the teacher website |
+| New `src/fonts/` | The font as a normal `.woff2` file (about 34 KB) taken from the mockup's `type.css`, with its licence text (SIL Open Font License 1.1). `src/fonts.ts` loads it. Remove Noto Sans Latin (about 32 KB) once all signs are checked; keep Noto Sans Devanagari |
+| New `src/lib/look.ts` | One table of subject colours and drawings for the whole app, from section 3.4. `voice/art.ts` uses it too, so the bubble and the pages always agree (its extra colour `alt` stays). Adds the lotus, leaf and notes drawings. Replaces the colours in `lib/classTheme.ts` |
+| New `src/components/Scene.tsx` | Sky, drawing, waves and sea. Used by Home, Subject, Chapter, Progress and Sign in |
+| `db/db.ts`, `App.tsx` | New setting `theme`: phone, light or dark. Written on the page as `data-theme` |
+| `main.tsx` | Sets the theme before the first drawing, from a small copy in `localStorage`, so a dark phone never flashes white |
+| `lib/systemBars.ts` | Follows the chosen theme, not only the phone's. Light icons over a scene; the right ones again after scrolling past it |
+| `index.html`, `vite.config.ts` | The new background colours for the browser bar and the start screen |
+| `components/Icon.tsx` | The new icons from `art.js` and `icons.js` |
+
+### 4.2 Moving around (phase 2)
+
+| File | Change |
+|---|---|
+| `state/router.ts` | New `#/subjects` and `#/subjects/<class>`, and settings pages `look` and `help`. Old addresses (`#/class/…`, `#/book/…`) open the matching new page. The Back rules of 3.2 |
+| `lib/backButton.ts` | Subjects also goes back to Home |
+| `App.tsx` | The new footer (`.appnav`) with a gap for the bubble; no separate top bar on phones |
+| `routes/Chapter.tsx` | The chapter footer (`.tabbar`): Home · Chapter · bubble · Read · Ask |
+| `voice/scene.ts` | The bubble's normal place is in the footer's gap instead of above the bar; 66 px there, 46 px in the top corner on one-task screens; tells the page when it is away, so the curve goes flat. A place chosen earlier by the student is kept |
+| New `src/lib/motion.ts` | The movements of 3.5, with the browser's own View Transitions, which the router already uses. Phones without them change pages with no movement |
+
+### 4.3 The screens (phases 3 to 6)
+
+- `styles/app.css` (1,247 lines) is replaced part by part. When a screen is done, delete its old rules in the same phase, so two looks never live side by side.
+- New words go into **both** `i18n/en.json` and `i18n/hi.json`, because the app itself can be used in either language. This does not touch voice.
+- Settings stays at the address `#/settings`, but is called **You**. Pages: Appearance, Reading, Study and practice, Language and audio, Storage, Privacy and data, Account, Help.
+- **A chapter that is not downloaded gets its own page** with its size and a Download button. Today the download starts from the list. Opening that page must not count as studying (3.1).
+- A subject with several textbooks shows a switch at the top, as in the mockup.
+- Storage lists only what is on the phone, and the bin deletes the chapter it stands beside.
+- Send with an empty box says "Write your question first".
+
+### 4.4 Tablets and computers
+
+The mockup shows a phone only. On wider screens:
+
+- Keep the two and three panes, their sizes and the keyboard use.
+- Home · Subjects · Progress · You move to the top bar. No footer and no curve; the bubble stays at the bottom right, as today.
+- Scenes keep a sensible height, and the page keeps its reading width. Subject cards sit three or four in a row.
+- **Show these screens before finishing phase 3**, because nobody has approved them in a mockup.
+
+### 4.5 Traps
+
+1. **Blue text in dark.** The app writes links with `--primary` (about 30 places). The new dark `--primary` is a button colour and is too dark for text. Links must use the new `--link`.
+2. **Light chosen on a dark phone.** `tokens.css` turns dark with the phone, so `look.css` must set **every** colour for both themes. Two rules in `app.css` also follow the phone directly and must change.
+3. **View Transitions freeze the page as a picture.** Give the bubble its own name so it keeps moving, name only the one drawing that travels, and end the movement when the student taps.
+4. **`scene.ts` finds the app's bars by class name** (its `BARS` list). A renamed bar would let the bubble cover buttons.
+5. **Two small texts are slightly too faint** in light at the largest size: the date on Home (4.45) and "Science, chapter 4" (4.18). The limit is 4.5. Make them brighter in the app.
+6. **Waves use battery.** Stop them when the scene is out of view or the app is in the background.
+7. **Voice home students** start on the big bubble. The normal screens must still lead back to it.
+
+## 5. Build order
+
+Work on the branch `ui-overhaul`. After every phase: run the checks in section 6, compare with the mockup in both themes, and show the result.
+
+| Phase | What | Done when |
+|---|---|---|
+| 0 | Commit the mockup. Take pictures of every screen of today's app and note its size | The reference is safe and there is a "before" |
+| 1 (built 2026-12-25) | The base: colours, theme choice, font, drawings, scene, buttons, lists, sheets | The old screens work in the new colours, light and dark. The teacher website is unchanged |
+| 2 | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
+| 3 | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
+| 4 | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
+| 5 | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
+| 6 | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
+| 7 | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
+
+**Size rule:** the app's code and styles together may grow by at most 10 KB (compressed) over phase 0. The font may add about 2 KB once Noto Sans Latin is gone.
+
+## 6. How we know it works
+
+**Checks by computer**
+
+- `npm run typecheck`, `npm test`, `npm run test:e2e` and `npm run build` in `services/learner`. Run the servers with the fake AI, so no Gemini key is used.
+- Tests that must be rewritten because the app really changes: addresses and Back, the Today card, settings on a phone, layouts. Change what they look for, not how strict they are.
+- New tests: every row of the Back table; the Home rule (look only, download, delete); theme choice after a restart; the bubble's place; old addresses.
+- The accessibility test on every page, in light **and** dark, with no serious problem.
+- No sideways scrolling and nothing cut off at 360 × 740, 360 × 800, 412 × 915 and 452 × 985, with normal and largest text.
+- Nothing hidden behind the footer or bubble, on every screen that has them.
+- The teacher website looks the same before and after.
+
+**Checks by eye**
+
+- Every name in table 0.2 side by side with the mockup, in both themes.
+- High contrast, calm mode, offline, a chapter in Hindi, a student with no class, and a student with nothing downloaded.
+
+**On the real phone** (not an emulator)
+
+- Movement is smooth, the status bar icons can be read, the Android Back button and gesture follow 3.2, and the footer clears the phone's own buttons.
+- TalkBack reads every screen in a sensible order. Drawings and waves are silent.
+- Fingerprint, voice bubble, Voice home and one whole audio lesson still work.
+
+## 7. Questions for you
+
+1. **Join a class with a code.** *Decided 2026-12-25: no.* Teachers add students. The mockup's "Join a class" screen and its buttons are not built.
+2. **Tablets and computers.** *Suggested: build them as in 4.4 and show you pictures in phase 3.* The other way is to draw them in the mockup first.
+
+Question 2 can wait: the suggested answer is used unless you say otherwise.
+
+## 8. Risks
+
+| Risk | What we do |
+|---|---|
+| The new look breaks something that works | Small phases, all tests after each, and the old look stays on `main` until phase 7 |
+| It feels slow on a cheap phone | Only light movement, waves stop when unseen, and tests on the real phone from phase 2 |
+| The app grows too big | The size rule in section 5, measured after each phase |
+| It drifts away from the mockup | Side-by-side comparison is part of "done" for every phase |
+| Students cannot find old things | The words stay the same where possible, and Help explains the new places |
+
+## 9. Sources behind the design
+
+- Clear, larger key buttons are found faster: [Google, Material 3 Expressive research](https://design.google/library/expressive-material-design-google-research)
+- Short movement, 100 to 500 ms: [Nielsen Norman Group](https://nngroup.com/articles/animation-duration)
+- Teenagers want clean, quick pages, not childish ones: [Nielsen Norman Group](https://nngroup.com/articles/usability-of-websites-for-teenagers)
+- Three to five places in a bottom bar: [Smashing Magazine](https://smashingmagazine.com/2016/11/the-golden-rules-of-mobile-navigation-design)
+- Dark themes: [Material Design](https://m2.material.io/design/color/dark-theme)
+- Why reading pages stay plain: [Seductive details](https://en.wikipedia.org/wiki/Seductive_details)
+- Page movement in the browser: [View Transitions, Chrome](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/same-document-transitions)

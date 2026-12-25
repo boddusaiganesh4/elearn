@@ -11,6 +11,7 @@ import { useMediaQuery } from "../state/hooks";
 import { back, chapterPath, go, navigate, SETTINGS_SECTIONS, type SettingsSection } from "../state/router";
 import { NewPasswordForm } from "./Login";
 import { AccountError, deleteAccount } from "../api/account";
+import { isDark, THEMES } from "../lib/theme";
 import { NetworkError } from "../api/http";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
 import { exportProgress, importProgress } from "../state/reviews";
@@ -176,13 +177,14 @@ function Overview({ active, total }: { active?: SettingsSection; total: string }
   const lang = app.profile.uiLang === "hi" ? "हिन्दी" : "English";
   const summary: Record<SettingsSection, string> = {
     account: account?.email ?? "",
+    look: t(`settings.theme.${prefs.theme ?? "phone"}`),
     reading: t("settings.sum.reading", { level: t(`level.${prefs.level}`), size: t(`settings.size.${prefs.textSize}`) }),
     study: t("settings.sum.study", { n: prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY }),
     language: t("settings.sum.language", { lang, speed: prefs.speed }),
     storage: app.packs.length ? t("settings.sum.storage", { n: app.packs.length, size: total || "…" }) : t("settings.sum.storage_none"),
     data: app.profile.shareProgress ? t("settings.sum.data_on") : t("settings.sum.data_off"),
   };
-  const icons: Record<SettingsSection, string> = { account: "user", reading: "text", study: "flashcards", language: "globe", storage: "storage", data: "privacy" };
+  const icons: Record<SettingsSection, string> = { account: "user", look: isDark() ? "moon" : "sun", reading: "text", study: "flashcards", language: "globe", storage: "storage", data: "privacy" };
   const row = (s: SettingsSection) => <NavRow key={s} icon={icons[s]} title={t(`settings.tab.${s}`)} summary={summary[s]} current={active === s} onClick={() => open(s)} />;
 
   return (
@@ -199,7 +201,7 @@ function Overview({ active, total }: { active?: SettingsSection; total: string }
           <Icon name="chevron-right" size={18} />
         </button>
       )}
-      <div className="pref-group"><div className="pref-card">{(["reading", "study", "language"] as const).map(row)}</div></div>
+      <div className="pref-group"><div className="pref-card">{(["look", "reading", "study", "language"] as const).map(row)}</div></div>
       <div className="pref-group"><div className="pref-card">{(["storage", "data"] as const).map(row)}</div></div>
     </>
   );
@@ -221,6 +223,7 @@ function SectionPage({ section, wide, used, total, ask }: { section: SettingsSec
         </header>
       )}
       {section === "account" && <AccountSection />}
+      {section === "look" && <LookSection />}
       {section === "reading" && <ReadingSection />}
       {section === "study" && <StudySection />}
       {section === "language" && <LanguageSection />}
@@ -234,6 +237,28 @@ function usePrefs() {
   const app = useApp();
   const prefs = app.profile.prefs;
   return { app, prefs, setPrefs: (patch: Partial<typeof prefs>) => updateProfile({ prefs: { ...prefs, ...patch } }) };
+}
+
+/** Light, dark or as the phone; high contrast; and no movement. */
+function LookSection() {
+  const { prefs, setPrefs } = usePrefs();
+  const now = prefs.theme ?? "phone";
+  return (
+    <>
+      <div className="themes" role="group" aria-label={t("settings.tab.look")}>
+        {THEMES.map((v) => (
+          <button key={v} type="button" aria-pressed={now === v} onClick={() => void setPrefs({ theme: v })}>
+            <span className={`mini-phone ${v}`} aria-hidden="true"><i /><em /><em /></span>
+            {t(`settings.theme.${v}`)}
+          </button>
+        ))}
+      </div>
+      <Group title={t("settings.group.comfort")}>
+        <Switch label={t("settings.contrast")} help={t("settings.contrast_help")} checked={prefs.highContrast} onChange={(v) => void setPrefs({ highContrast: v })} />
+        <Switch label={t("settings.calm")} help={t("settings.calm_help")} checked={!!prefs.calm} onChange={(v) => void setPrefs({ calm: v })} />
+      </Group>
+    </>
+  );
 }
 
 function ReadingSection() {
@@ -259,9 +284,7 @@ function ReadingSection() {
         <SegRow legend={t("settings.measure")} value={prefs.measure ?? 1} options={([0, 1, 2] as const).map((v) => ({ v, label: t(`settings.measure.${v}`) }))} onChange={(v) => void setPrefs({ measure: v })} />
       </Group>
       <Group title={t("settings.group.comfort")}>
-        <Switch label={t("settings.contrast")} checked={prefs.highContrast} onChange={(v) => void setPrefs({ highContrast: v })} />
         <Switch label={t("settings.comfort")} help={t("settings.comfort_help")} checked={prefs.comfort} onChange={(v) => void setPrefs({ comfort: v })} />
-        <Switch label={t("settings.calm")} help={t("settings.calm_help")} checked={!!prefs.calm} onChange={(v) => void setPrefs({ calm: v })} />
       </Group>
       <Group title={t("settings.group.english")}>
         <SelectRow label={t("settings.ladder")} value={prefs.ladder} onChange={(v) => void setPrefs({ ladder: Number(v) as 0 | 1 | 2 | 3 })}>

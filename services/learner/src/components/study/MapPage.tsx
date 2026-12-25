@@ -269,7 +269,7 @@ export default function MapPage({ branch }: { branch?: string }) {
 
   const tone = (n: MindNode): CSSProperties => {
     const i = branchIndex(full, n.id);
-    return { "--branch": i < 0 ? "var(--primary)" : `var(--accent-${(i % 6) + 1})` } as CSSProperties;
+    return { "--branch": i < 0 ? "var(--link)" : `var(--accent-${(i % 6) + 1})` } as CSSProperties;
   };
 
   /** One topic in the list, with everything that can be done with it. */

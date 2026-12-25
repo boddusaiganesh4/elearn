@@ -1,10 +1,8 @@
 /** One textbook: every chapter on its list, the ones not published yet shown locked. */
-import type { CSSProperties } from "react";
 import { ChapterRow, LockedRow } from "../components/ChapterRow";
-import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
+import { Thumb } from "../components/Scene";
 import { t } from "../i18n";
-import { classTone, subjectIcon } from "../lib/classTheme";
 import { bookLines, groupClasses, looseChapters, OTHER_BOOK, packFor, type BookLine } from "../lib/library";
 import { useApp } from "../state/app";
 import { useFinished } from "../state/path";
@@ -22,8 +20,8 @@ export function TextbookPage({ classCode, bookId }: { classCode: string; bookId:
   return (
     <div className="pad library">
       <PageHead title={book?.title ?? t("subject.other")} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/class/${group.key}` }, { label: row.index.subject, to: `/subject/${classCode}` }]} />
-      <div className="book-head" style={{ "--tone": classTone(row.index.grade) } as CSSProperties}>
-        <span className="book-cover" aria-hidden="true"><Icon name={subjectIcon(row.index.subject)} size={28} /></span>
+      <div className="book-head">
+        <Thumb subject={row.index.subject} big />
         <span className="textbook-text">
           <span className="muted small">{t("subject.added", { n: chapters.length, total: lines.length })}</span>
           <span className="bar" aria-hidden="true"><span style={{ width: `${lines.length ? (finished / lines.length) * 100 : 0}%` }} /></span>

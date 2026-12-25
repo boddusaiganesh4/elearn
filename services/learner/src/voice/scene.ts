@@ -5,7 +5,7 @@
  * every frame.
  */
 import { PATHS } from "../components/Icon";
-import { art } from "./art";
+import { art } from "../lib/look";
 import { voiceOpened } from "./back";
 import { findPlace, parseCommand, plainWords, type Place as Found } from "./commands";
 import { FACE, SPEAKER_COLOUR, SPEAKERS, type Speaker } from "./faces";

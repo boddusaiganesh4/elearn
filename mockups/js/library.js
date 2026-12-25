@@ -75,6 +75,10 @@
   };
   const openChapter = id => {
     useChapter(id);
+    if (S.ch2 !== 'none') studying(id);
+  };
+  // Home shows the chapter being studied. Only looking at one that is not on the phone does not move it, and it stays "New".
+  const studying = id => {
     S.recent = id;
     if (id === 'magnets' && S.pub === 'new') S.pub = 'seen';
   };
@@ -82,5 +86,5 @@
   const titleOf = chid => DATA[chid].content.title.target;
   load('food');
 
-  Object.assign(M, { DATA, CLASSES, classBy, subjectBy, bookBy, whereIs, peek, patch, chapterFresh, load, useChapter, openChapter, paraTextOf, titleOf });
+  Object.assign(M, { DATA, CLASSES, classBy, subjectBy, bookBy, whereIs, peek, patch, chapterFresh, load, useChapter, openChapter, studying, paraTextOf, titleOf });
 })();

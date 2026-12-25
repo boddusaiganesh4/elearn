@@ -16,7 +16,7 @@ import { recordEvent, syncNow } from "../sync/outbox";
 import { answerQuestion } from "../tutor/answer";
 import { buildIndex, stripMarkers, type SearchIndex } from "../tutor/search";
 import { noteTutorAsked } from "../tutor/usage";
-import { themeOf } from "./art";
+import { themeOf } from "../lib/look";
 import { chaptersOf } from "./chapters";
 import type { Host, VoiceChapter, VoiceSubject } from "./host";
 import { hasLesson, loadListening } from "./lesson";

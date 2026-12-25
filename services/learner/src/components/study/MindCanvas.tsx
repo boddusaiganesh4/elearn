@@ -305,7 +305,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         const css = getComputedStyle(viewport.current);
         const resolve = (v: string) => {
           const m = /^var\((--[\w-]+)\)$/.exec(v);
-          return m ? css.getPropertyValue(m[1]).trim() || "#0b57d0" : v;
+          return m ? css.getPropertyValue(m[1]).trim() || "#1f4fd8" : v;
         };
         const nodes = order.map((n) => {
           const p = target.get(n.id) as Pos;

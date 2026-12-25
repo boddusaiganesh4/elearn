@@ -12,7 +12,8 @@
     ch2Pct: 0, audio2: true, update: false, loading: false,
     offline: false, four: false, share: true, contrast: false, calm: false, textSize: 1, spacing: 1,
     level: 'standard', compare: false, focus: false, focusAt: 1, ladder: 0, sel: null, returnTo: null, flashPara: null,
-    step: { read: false, map: false, cards: false, quiz: false },
+    step: { read: false, map: false, cards: false, quiz: false }, classId: 'c6',
+    prefs: { newCards: 10, haptics: true, short: false, wifi: true, tutorWords: true, speed: 1, finger: true, measure: 1, comfort: false },
     tipsSeen: true, tip: 0, soonOpen: false,
     cards: { queue: null, at: 0, flipped: false, res: {}, again: {}, hist: [] },
     quiz: { queue: null, at: 0, pick: null, tries: 0, state: 'answer', hint: false, first: {} },
@@ -67,14 +68,39 @@
     trail.length = depth + 1;
     render();
   };
+  // Where Back leads, everywhere in the app:
+  //  - Home is underneath everything. Subjects, Progress and You sit straight on it.
+  //  - Inside a chapter, "Chapter" is underneath. Read and Ask sit on it, one at a time.
+  let pending = null;
+  const rewind = then => { if (depth > 0) { pending = then; history.go(-depth); } else then(); };
+  // Rebuilds the screens under a page: Home (or sign-in) first, then the page, then its sheet.
+  const startAt = (to, after) => rewind(() => {
+    const root = to.startsWith('login') ? 'login' : 'home', [screen, sheet] = to.split('~');
+    const chain = [root, screen !== root && screen, sheet && to].filter(Boolean);
+    const last = chain.pop();
+    trail.length = 0;
+    chain.forEach((h, i) => { history[i ? 'pushState' : 'replaceState']({ d: i, c: S.chapter }, '', '#' + h); trail[i] = h; });
+    depth = Math.max(0, chain.length - 1);
+    go(last, !chain.length);
+    if (after) after();
+  });
   const tabGo = to => {
+    window.M.tabbed = true;
+    if (['home', 'subjects', 'progress', 'settings'].includes(to)) return startAt(to);
     const behind = trail.lastIndexOf(to, depth - 1);
     if (depth > 0 && behind >= 0) history.go(behind - depth);
-    else go(to, true);
+    else go(to, !(route().screen === 'learn' && to !== 'learn'));
   };
+  // The screen Back would lead to.
+  const previous = () => (trail[depth - 1] || '').split('~')[0].split(':')[0];
   const back = () => {
-    if (depth > 0) history.back();
-    else go(route().sheet ? route().screen : (route().name === 'home' ? 'home' : 'learn'), true);
+    // A picked sentence is let go first.
+    if (S.sel && route().name === 'read' && !route().sheet) { S.sel = null; return render(); }
+    if (depth > 0) return history.back();
+    const r = route();
+    if (r.sheet) go(r.screen, true);
+    else if (r.name === 'login') { if (r.arg) go('login', true); }
+    else go('home', true);
   };
   // Only one sheet at a time: a second one replaces the first.
   const openSheet = s => go(route().screen + '~' + s, !!route().sheet);
@@ -82,6 +108,7 @@
   window.addEventListener('popstate', () => {
     const st = history.state || {};
     depth = st.d || 0;
+    if (pending) { const then = pending; pending = null; return then(); }
     if (st.c && window.M.useChapter) window.M.useChapter(st.c);
     render();
   });
@@ -134,15 +161,33 @@
 
   // ---------- layout pieces ----------
   const btnIcon = (ic, label, attrs, extra = '') => `<button class="iconbtn" ${attrs} aria-label="${label}">${ic === 'Aa' ? '<span class="aa">Aa</span>' : icon(ic)}${extra}</button>`;
-  const more = sheetName => `<button class="iconbtn" data-sheet="${sheetName}" aria-label="More"><span style="font-size:22px;font-weight:700">⋮</span></button>`;
+  const more = sheetName => `<button class="iconbtn dots" data-sheet="${sheetName}" aria-label="More">${icon('more', 24)}</button>`;
   const top = (title, { actions = '', solo = true } = {}) =>
     `<div class="top ${solo ? 'solo' : ''}">${btnIcon('back', 'Back', 'data-back')}<h1>${title}</h1>${actions}</div>`;
   const unread = () => S.threads.filter(t => t.unread).length;
-  const tabs = active => `<nav class="tabs">${[['learn', 'study', 'Learn'], ['read', 'chapter', 'Read'], ['ask', 'ask', 'Ask']].map(([r, ic, l]) =>
-    `<button data-tab="${r}" ${active === r ? 'aria-current="page"' : ''}><span class="ic">${icon(ic)}</span>${l}${r === 'ask' && unread() ? `<span class="dotn">${unread()}</span>` : ''}</button>`).join('')}</nav>`;
-  const homeNav = active => `<nav class="tabs">${[['home', 'home', 'Home'], ['progress', 'progress', 'Progress'], ['settings', 'settings', 'Settings']].map(([r, ic, l]) =>
-    `<button data-tab="${r}" ${active === r ? 'aria-current="page"' : ''}><span class="ic">${icon(ic)}</span>${l}</button>`).join('')}</nav>`;
-  const practiceTop = (at, total, label = '') => `<div class="practice-top">${btnIcon('close', 'Close', 'data-back')}<div class="bar blue"><i style="width:${Math.round(at / total * 100)}%"></i></div><span>${label || `${Math.min(at + 1, total)} / ${total}`}</span></div>`;
+  // Two bottom bars with the voice bubble docked in the middle. Home is always the first button.
+  const nav = (label, list, active) => {
+    const b = ([r, ic, l]) => `<button data-tab="${r}" ${active === r ? 'aria-current="page"' : ''}><span class="ic">${icon(ic, 24)}</span>${l}${r === 'ask' && unread() ? `<span class="dotn">${unread()}</span>` : ''}</button>`;
+    return `<nav class="tabs" aria-label="${label}">${list.slice(0, 2).map(b).join('')}<span class="dock" data-dock></span>${list.slice(2).map(b).join('')}</nav>`;
+  };
+  const tabs = active => nav('This chapter', [['home', 'home', 'Home'], ['learn', 'study', 'Chapter'], ['read', 'chapter', 'Read'], ['ask', 'ask', 'Ask']], active);
+  const homeNav = active => nav('Main', [['home', 'home', 'Home'], ['subjects', 'subjects', 'Subjects'], ['progress', 'progress', 'Progress'], ['settings', 'user', 'You']], active);
+  const practiceTop = (at, total, label = '') => `<div class="practice-top">${btnIcon('close', 'Close', 'data-back')}<div class="bar blue" role="progressbar" aria-valuenow="${at}" aria-valuemax="${total}" aria-label="Progress"><i style="width:${Math.round(at / total * 100)}%"></i></div><span>${label || `${Math.min(at + 1, total)} of ${total}`}</span></div>`;
+
+  // ---------- the scene: a subject's sky and sea, with its drawing floating on the water ----------
+  const wave = (cls, d) => `<svg class="wave ${cls}" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
+  const BACK = 'M0 30Q150 2 300 30T600 30T900 30T1200 30V60H0z', FRONT = 'M0 30Q150 56 300 30T600 30T900 30T1200 30V60H0z';
+  const picture = (art, share) => `<div class="sc-art" ${share ? `data-share="${share}"` : ''}>${window.LOOKS.draw(art)}</div>`;
+  // sky: the words beside the drawing. sea: what to do next. Without a sea the page itself is the water.
+  const scene = ({ look, art, share, sky, sea = '', cls = '' }) => `<section class="scene ${sea ? 'has-sea' : ''} ${cls}" style="${window.LOOKS.look(look)}">
+      <div class="sc-sky"><i class="sc-sun"></i>${wave('back', BACK)}<div class="sc-words">${sky}</div>${picture(art, share)}${wave('front', FRONT)}</div>
+      ${sea ? `<div class="sc-sea">${sea}</div>` : ''}</section>`;
+  // Bar over a scene: see-through at first, solid once the scene has scrolled away.
+  const over = (title, { actions = '', back = true, always = false } = {}) => `<div class="top over ${always ? 'always' : ''}">${back ? btnIcon('back', 'Back', 'data-back') : ''}<h2 class="bar-title">${title}</h2>${actions}</div>`;
+  const ring = (part, { size = 56, w = 6, text = '', label = '' } = {}) => {
+    const r = (size - w) / 2, len = 2 * Math.PI * r;
+    return `<span class="ring" style="width:${size}px;height:${size}px" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${w}"/>${part > 0 ? `<circle class="v" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${w}" stroke-dasharray="${len}" style="--len:${len};stroke-dashoffset:${len * (1 - Math.min(1, part))}"/>` : ''}</svg><b>${text}</b></span>`;
+  };
   const chev = icon('chevron-right', 18);
   const item = (ic, title, sub, attrs, tone = 1, end = chev) =>
     `<button class="item" ${attrs}>${ic ? `<span class="tile-ic" style="--t:var(--a${tone})">${icon(ic)}</span>` : ''}<span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${end}</button>`;
@@ -168,8 +213,8 @@
   };
 
   window.M = {
-    CH, S, fresh, setLang, lang, langName, enName, esc, icon, rich, plain, clean, paras, para, paraText, sentences, term, audio,
-    route, go, tabGo, back, openSheet, render, top, tabs, homeNav, practiceTop, item, toggle, seg, sheet, btnIcon, more, fromChapter, mainBtn, prevBtn, toast, unread,
+    CH, S, fresh, setLang, lang, langName, enName, esc, icon, scene, over, ring, picture, rich, plain, clean, paras, para, paraText, sentences, term, audio,
+    route, go, tabGo, startAt, back, previous, openSheet, render, top, tabs, homeNav, practiceTop, item, toggle, seg, sheet, btnIcon, more, fromChapter, mainBtn, prevBtn, toast, unread,
     screens: {}, sheets: {}, acts: {}
   };
 })();

@@ -34,8 +34,8 @@ export default defineConfig({
         display: "standalone",
         display_override: ["standalone", "minimal-ui"],
         orientation: "any",
-        background_color: "#f8fafd",
-        theme_color: "#f8fafd",
+        background_color: "#f1f4fc",
+        theme_color: "#f1f4fc",
         shortcuts: [
           { name: "Today's review", short_name: "Review", url: "./#/review", icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }] },
           { name: "Progress", short_name: "Progress", url: "./#/progress", icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }] },

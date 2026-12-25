@@ -1,6 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import { clearToken } from "../lib/biometric";
 import { newLearnerId, nowIso } from "../lib/crypto";
+import type { Theme } from "../lib/theme";
 import type { AskResponse, ClassIndex, LearnerEvent, Manifest, ReadingLevel, TutorMode } from "../lib/types";
 
 export interface Prefs {
@@ -14,6 +15,8 @@ export interface Prefs {
   lineSpacing?: 0 | 1 | 2;
   measure?: 0 | 1 | 2;
   calm?: boolean;
+  /** Light or dark; the phone's own setting when not set. */
+  theme?: Theme;
   /** Shorter review intervals for younger learners (plan 6.1). */
   srsShort?: boolean;
   /** New review items introduced per day. */

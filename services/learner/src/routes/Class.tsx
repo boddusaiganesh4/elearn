@@ -1,10 +1,8 @@
 /** One class (a grade and section): its subjects. */
-import type { CSSProperties } from "react";
 import { PageHead } from "../components/PageHead";
-import { Icon } from "../components/Icon";
+import { Thumb } from "../components/Scene";
 import { db } from "../db/db";
 import { t } from "../i18n";
-import { classTone, subjectIcon } from "../lib/classTheme";
 import { groupClasses } from "../lib/library";
 import { useApp } from "../state/app";
 import { go, useLive } from "../state/hooks";
@@ -22,8 +20,8 @@ export function ClassPage({ classKey }: { classKey: string }) {
       <ul className="subject-grid">
         {group.classes.map((c) => (
           <li key={c.classCode}>
-            <button type="button" className="subject-tile" style={{ "--tone": classTone(c.index.grade) } as CSSProperties} onClick={() => go(`/subject/${c.classCode}`)}>
-              <span className="class-icon" aria-hidden="true"><Icon name={subjectIcon(c.index.subject)} size={26} /></span>
+            <button type="button" className="subject-tile" onClick={() => go(`/subject/${c.classCode}`)}>
+              <Thumb subject={c.index.subject} big />
               {c.index.chapters.some((ch) => ch.announce && !opened.has(ch.chapterId)) && <span className="badge info">{t("chapter.new")}</span>}
               <strong>{c.index.subject}</strong>
               {c.index.teacherName && <span className="muted small">{c.index.teacherName}</span>}

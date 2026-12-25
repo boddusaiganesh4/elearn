@@ -31,7 +31,7 @@
     M.viewAt = clamp(M.viewAt || 1);
     const n = M.viewAt;
     return `<div class="top solo">${btnIcon('back', 'Back', 'data-back')}<div class="grow who"><b data-viewtitle>Book page ${pages()[n - 1].book}</b><small data-viewcount>Page ${n} of ${pages().length}</small></div>
-        ${btnIcon('minus', 'Zoom out', 'data-act="pageZoom" data-arg="-1"')}${btnIcon('plus', 'Zoom in', 'data-act="pageZoom" data-arg="1"')}<button class="iconbtn" data-sheet="pages" aria-label="All pages">${icon('classes')}</button></div>
+        ${btnIcon('minus', 'Zoom out', `data-act="pageZoom" data-arg="-1" ${zoom ? '' : 'disabled'}`)}${btnIcon('plus', 'Zoom in', `data-act="pageZoom" data-arg="1" ${zoom < zooms.length - 1 ? '' : 'disabled'}`)}${btnIcon('study', 'All pages', 'data-sheet="pages"')}</div>
       <div class="viewer scroll-pages" data-key="original">
         <div style="width:${zooms[zoom]}%">${pages().map(p => `<figure data-page="${p.n}">${img(src(p.n), `Textbook page ${p.book}`)}<figcaption>Book page ${p.book}</figcaption></figure>`).join('')}</div>
       </div>

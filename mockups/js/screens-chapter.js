@@ -46,6 +46,7 @@
       const t = setInterval(() => {
         pct += 23;
         M.patch(id, pct >= 100 ? { ch2: 'ready', audio2: true } : { ch2Pct: pct });
+        if (pct >= 100) M.studying(id);
         if (pct >= 100) { clearInterval(t); if (M.route().name === 'learn') M.patch(id, { ch2: 'started' }); }
         M.render();
       }, 320);
@@ -55,7 +56,7 @@
     importFile() { M.toast('Opens the phone’s file picker'); },
     getAudio() { S.audio2 = true; M.back(); M.toast('Audio is ready for offline listening'); },
     share() { M.back(); M.toast('Opens Android’s share sheet'); },
-    deleteChapter() { M.back(); S.ch2 = 'none'; S.audio2 = false; M.audio.stop(); M.toast('Chapter deleted'); },
+    deleteChapter() { M.back(); if (S.chapter === S.recent) S.recent = 'food'; S.ch2 = 'none'; S.audio2 = false; M.audio.stop(); M.toast('Chapter deleted'); },
     openReply() {
       M.go('teacher');
     }
@@ -69,30 +70,33 @@
     const left = resume();
     const stopped = half('cards');
     const quizStopped = half('quiz');
-    const rows = STEPS.map(s => `<button class="step ${S.step[s.id] ? 'done' : got && n && n.id === s.id ? 'now' : ''}" data-go="${s.go}" ${got ? '' : 'disabled'}>
+    const rows = STEPS.map(s => { const now = got && n && n.id === s.id; return `<button class="step ${S.step[s.id] ? 'done' : now ? 'now' : ''}" data-go="${s.go}" ${got ? '' : 'disabled'}>
         <span class="dot">${icon(S.step[s.id] ? 'check' : { read: 'chapter', map: 'mindmap', cards: 'flashcards', quiz: 'quiz' }[s.id])}</span>
-        <span class="box grow"><b>${s.name}</b><br><span class="small muted">${s.id === 'cards' && stopped ? `You stopped at card ${S.cards.at + 1}. Continue?` : s.id === 'quiz' && quizStopped ? `You stopped at question ${S.quiz.at + 1}. Continue?` : s.sub()}</span></span></button>`).join('');
+        <span class="grow"><b>${s.name}</b><small>${s.id === 'cards' && stopped ? `You stopped at card ${S.cards.at + 1}` : s.id === 'quiz' && quizStopped ? `You stopped at question ${S.quiz.at + 1}` : s.sub()}</small></span>${now ? '<span class="tag info">Next</span>' : icon('chevron-right', 20)}</button>`; }).join('');
     const tile = (ic, t, s, attrs, tone) => `<button class="tile" ${attrs}><span class="tile-ic" style="--t:var(--a${tone})">${icon(ic)}</span><span><b>${t}</b><small>${s}</small></span></button>`;
-    const getIt = `<div class="eyebrow">Chapter ${M.whereIs(S.chapter).ch.n}</div><div class="big">Get this chapter once, then study without internet</div>${S.ch2 === 'loading' ? `<div class="bar" style="margin-top:14px"><i style="width:${S.ch2Pct}%"></i></div><p class="small" style="margin-top:8px">Downloading…</p>` : mainBtn(`${icon('download')} Download · ${CH.size}`, 'data-act="download"')}`;
-    return top(title2(), { actions: got ? more('learnmenu') : '' }) + `<div class="scroll stack" data-key="learn-${S.chapter}">
-      ${M.chapterCrumbs()}
-      <div class="hero">${!got ? getIt : left
-        ? `<div class="eyebrow">Continue where you stopped</div><div class="big">${resumeName[left]} · ${left === 'cards' ? 'card' : 'question'} ${S[left].at + 1} of ${S[left].queue.length}</div>${mainBtn('Continue', `data-go="${left}"`)}`
-        : `<div class="eyebrow">${n ? 'Next' : 'All steps done'}</div><div class="big">${n ? n.next() : 'Well done. Keep it fresh.'}</div>${mainBtn(n ? 'Start' : 'Daily practice', `data-go="${n ? n.go : 'review'}"`)}`}</div>
-      <div><div class="eyebrow">Your path</div>${rows}</div>
-      ${got ? `<div class="eyebrow">More ways to learn</div>
+    const next = !got ? (S.ch2 === 'loading' ? `<div class="sc-title"><small>Downloading</small><b>Almost ready</b></div><div class="bar"><i style="width:${S.ch2Pct}%"></i></div>`
+      : `<div class="sc-title"><small>Get it once</small><b>Then study without internet</b></div>${mainBtn(`<span>Download<small>${CH.size} with audio</small></span>${icon('download')}`, 'data-act="download"', 'glow wide')}`)
+      : left ? `<div class="sc-title"><small>You stopped at</small><b>${resumeName[left]}, ${left === 'cards' ? 'card' : 'question'} ${S[left].at + 1} of ${S[left].queue.length}</b></div>${mainBtn(`Continue ${icon('arrow')}`, `data-go="${left}"`, 'glow')}`
+        : `<div class="sc-title"><small>${n ? 'Your next step' : 'All four steps done'}</small><b>${n ? n.name : 'Keep it fresh'}</b></div>${mainBtn(`${n ? `<span>Start<small>${n.next().split(' · ').slice(1).join(', ')}</small></span>` : 'Daily practice'}${icon('arrow')}`, `data-go="${n ? n.go : 'review'}"`, 'glow wide')}`;
+    const l = M.chapterLook(S.chapter);
+    return M.over(title2(), { actions: got ? more('learnmenu') : '' }) + `<div class="scroll" data-key="learn-${S.chapter}">
+      ${M.scene({ ...l, cls: 'hero', sky: `<h1 ${lang}>${title2()}</h1><button class="up" data-tab="subject:${l.at.cls.id}.${l.at.sub.id}">${l.at.sub.name}, chapter ${l.at.ch.n}${icon('chevron-right', 16)}</button>`, sea: next })}
+      <div class="page stack">
+      <div class="head"><h2>Your path</h2><span>${Object.values(S.step).filter(Boolean).length} of 4 done</span></div>
+      <div class="path">${rows}</div>
+      ${got ? `<div class="head"><h2>More ways to learn</h2></div>
       <div class="grid2">
-        ${tile('listen', 'Listen mode', 'No reading needed', 'data-go="listen"', 5)}
-        ${tile('terms', `Words · ${CH.glossary.terms.length}`, `${S.words.length} saved`, 'data-go="words"', 4)}
-        ${tile('summary', 'Summary', 'about 1 min', 'data-go="summary"', 1)}
+        ${tile('listen', 'Listen', 'No reading needed', 'data-go="listen"', 5)}
+        ${tile('terms', 'Words', `${CH.glossary.terms.length} words, ${S.words.length} saved`, 'data-go="words"', 4)}
+        ${tile('summary', 'Summary', 'One minute', 'data-go="summary"', 1)}
         ${tile('ladder', 'Language', langName(), 'data-sheet="language"', 3)}
         ${CH.content.pages ? tile('file', 'Textbook pages', `The ${CH.content.pages.length} original pages`, 'data-go="original:1" style="grid-column:1/-1"', 6) : ''}
         ${S.lang === 'en' ? '' : `<button class="tile" data-sheet="english" style="grid-column:1/-1"><span class="tile-ic" style="--t:var(--a2)">${icon('terms')}</span><span><b>English help</b><small>${S.ladder ? `Level ${S.ladder}` : 'Off'}</small></span></button>`}
       </div>` : ''}
-      <div class="list">
-        <button class="item" data-act="soon" aria-expanded="${S.soonOpen}"><span class="grow"><b>Coming later (samples)</b><small>Made-up examples, not your lessons</small></span><span>${S.soonOpen ? '▾' : '▸'}</span></button>
+      <div class="list quiet">
+        <button class="item" data-act="soon" aria-expanded="${S.soonOpen}"><span class="grow"><b>Coming later</b><small>Made-up samples, not your lessons</small></span><span class="turn ${S.soonOpen ? 'on' : ''}">${icon('down')}</span></button>
         ${S.soonOpen ? item('listen', 'Audio dialogue', 'Sample', 'data-go="sample:dialogue"', 5) + item('mindmap', 'Subject atlas', 'Sample', 'data-go="sample:atlas"', 4) + item('terms', 'Glossary Commons', 'Sample', 'data-go="sample:commons"', 2) : ''}
-      </div>
+      </div></div>
     </div>` + tabs('learn') + (S.tipsSeen ? '' : tips());
   };
   const tips = () => {
@@ -103,10 +107,10 @@
   };
   sheets.learnmenu = () => ['Chapter', `<div class="list">${item('help', 'How this works', 'Three short tips', 'data-act="showTips"', 1)}${item('info', 'About this chapter', '', 'data-sheet="about"', 4)}</div>`];
   sheets.about = () => ['About this chapter', `<div class="list">
-    <div class="item"><span class="grow"><b>Made by your teacher</b><small>Checked by your teacher ✓</small></span></div>
+    <div class="item"><span class="grow"><b>Made by your teacher</b><small>Checked before you got it</small></span></div>
     <div class="item"><span class="grow"><b>Updated today</b><small>Version 1</small></span></div>
     ${CH.content.paragraphs[0].page ? '<div class="item"><span class="grow"><b>Follows your textbook</b><small>Curiosity, chapter 4, book pages 61–78</small></span></div>' : ''}
-    <div class="item"><span class="grow"><b>You may share it</b><small>Teacher-authored licence</small></span></div></div>`];
+    </div>`];
   Object.assign(acts, {
     soon() { S.soonOpen = !S.soonOpen; M.render(); },
     showTips() { S.tipsSeen = false; S.tip = 0; M.back(); },
@@ -174,30 +178,31 @@
       return `<div class="para ${S.focus && S.focusAt === pi ? 'focus' : ''} ${S.flashPara === p.id ? 'flash' : ''}" id="${p.id}" data-pi="${pi}">${block}</div>${eq}`;
     };
     // Each textbook page: what was made from it, and the way to the page itself.
-    let at = 0;
+    let nth = 0;
     const bookPage = pg => {
       const parts = CH.shownOn(pg);
       const mode = CH.modeOf(pg.n);
-      const html = parts.map(p => part(p, at++)).join('');
+      const html = parts.map(p => part(p, nth++)).join('');
       return `<section class="bookpage" id="pg-${pg.n}">
-        <header class="pagehead"><span><small>Book page ${pg.book}</small><b>${pg.title}</b></span><button class="chip" data-go="original:${pg.n}">${icon('file', 18)} Original</button></header>
+        <header class="pagehead"><span class="num" aria-hidden="true">${pg.book}</span><span class="grow"><small>Book page ${pg.book}</small><b>${pg.title}</b></span><button class="link" data-go="original:${pg.n}">${icon('file', 18)} Original</button></header>
         ${mode === 'summary' ? `<p class="short"><span class="tag info">Short version</span> ${pg.note || ''}</p>` : mode === 'skip' ? '<p class="small muted">Your teacher skipped this page. You can still open the original.</p>' : pg.note ? `<p class="short">${pg.note}</p>` : ''}
         ${html}</section>`;
     };
     const body = CH.content.pages ? CH.content.pages.map(bookPage).join('') : paras().map(part).join('');
 
     const playing = S.player.playing;
-    const actions = btnIcon('Aa', 'Reading options', 'data-sheet="aa"') + btnIcon(playing ? 'focus' : 'play', playing ? 'Pause' : 'Listen to the chapter', 'data-act="listenAll"') + more('readmenu');
+    const actions = btnIcon('Aa', 'Reading options', 'data-sheet="aa"') + btnIcon(playing ? 'pause' : 'play', playing ? 'Pause' : 'Listen to the chapter', 'data-act="listenAll"') + more('readmenu');
     const chrome = `<div class="chrome">
-      <div class="top">${btnIcon('back', 'Back', 'data-back')}<h1>${title2()} <span style="color:var(--ok)" title="Checked by your teacher">✓</span></h1>${actions.replace(icon('focus'), '<span style="font-weight:700;font-size:18px">❚❚</span>')}</div>
-      <div class="levelbar"><div class="row" style="gap:8px"><button class="chip" data-sheet="language" aria-label="Chapter language: ${langName()}">${icon('ladder', 18)} ${langName()} ▾</button><div class="grow">${seg([['standard', 'Standard'], ['simple', 'Simple']], S.level, 'level')}</div></div></div>
-    </div>`;
+      <div class="top">${btnIcon('back', 'Back', 'data-back')}<h1 ${lang}>${title2()}</h1>${actions}</div></div>`;
+    const at = M.chapterLook(S.chapter).at;
+    const head = `<header class="readhead"><p>${at.sub.name} · Chapter ${at.ch.n}</p><h2 class="read-title" ${lv}>${level === 'source' ? CH.content.title.source : title2()}</h2><p class="checked">${icon('check', 18)} Checked by ${at.sub.teacher}</p>
+      <div class="row"><button class="chip" data-sheet="language" aria-label="Chapter language: ${langName()}">${langName()} ${icon('down', 18)}</button><div class="grow">${seg([['standard', 'Standard'], ['simple', 'Simple']], S.level, 'level')}</div></div></header>`;
     const sel = S.sel && sentences().find(s => s.id === S.sel);
-    const bar = sel ? `<div class="actionbar"><button data-act="listenSel">${icon('play')}Listen</button><button data-act="askSel">${icon('ask')}Ask</button><button data-sheet="report">${icon('help')}Report</button>${CH.content.pages ? `<button data-act="origSel">${icon('file')}Page</button>` : ''}<button data-sheet="sentmore"><span style="font-size:22px;line-height:1">⋯</span>More</button></div>` : '';
-    const end = `<div class="card tc stack" data-end><div class="big">You finished reading.</div><p class="muted">Remember it better with ${CH.study.flashcards.length} quick cards.</p>${mainBtn('Start flashcards', 'data-go="cards"')}<button class="link" data-go="learn">Choose something else</button></div>`;
+    const bar = sel ? `<div class="actionbar"><button data-act="listenSel">${icon('play')}Listen</button><button data-act="askSel">${icon('ask')}Ask</button><button data-sheet="report">${icon('help')}Report</button>${CH.content.pages ? `<button data-act="origSel">${icon('file')}Page</button>` : ''}<button data-sheet="sentmore">${icon('more')}More</button></div>` : '';
+    const end = `<div class="card tc stack finish" data-end><span class="art">${icon('check', 40)}</span><div class="big">You finished reading</div><p class="muted">Remember it better with ${CH.study.flashcards.length} quick cards.</p>${mainBtn('Start flashcards', 'data-go="cards"')}<button class="link" data-go="learn">Choose something else</button></div>`;
     const backTo = S.returnTo ? `<div class="mini" style="justify-content:center;border:0;background:none;box-shadow:none;margin:0 0 4px">${mainBtn(`${icon('back')} Back to ${S.returnTo}`, 'data-act="returnBack"', 'tonal')}</div>` : '';
     return chrome + `<div class="scroll read ${S.focus ? 'focusing' : ''}" data-key="read">
-      <h2 class="read-title" ${lv}>${level === 'source' ? CH.content.title.source : title2()}</h2>
+      ${head}
       ${body}${end}</div>` + backTo + (bar || mini() + partbar()) + tabs('read');
   };
   const label = l => ({ source: 'English', standard: 'Standard', simple: 'Simple' }[l]);
@@ -207,7 +212,7 @@
     if (S.player.i < 0) return '';
     if (!S.audio2) return `<div class="mini">${mainBtn(`${icon('download')} Download audio (${CH.size})`, 'data-act="needAudio"', 'tonal')}</div>`;
     const s = sentences()[S.player.i];
-    return `<div class="mini"><button class="playbtn" data-act="toggle" aria-label="${S.player.playing ? 'Pause' : 'Play'}">${S.player.playing ? '<b>❚❚</b>' : icon('play')}</button>
+    return `<div class="mini"><button class="playbtn" data-act="toggle" aria-label="${S.player.playing ? 'Pause' : 'Play'}">${icon(S.player.playing ? 'pause' : 'play')}</button>
       <button class="txt" data-go="player" ${lang}>${esc(plain(s.standard))}</button>
       <button class="speed" data-act="speed" aria-label="Speed">${S.player.speed}×</button>${btnIcon('close', 'Close player', 'data-act="stop"')}</div>`;
   };
@@ -219,7 +224,7 @@
     return top('Now listening') + `<div class="scroll col" data-key="player">
       <div class="listen-line" ${lang}>${esc(plain(s.standard))}</div>
       <div class="bar blue"><i style="width:${(i + 1) / list.length * 100}%"></i></div><p class="small muted tc">${i + 1} of ${list.length}</p>
-      <div class="bigctl"><button class="iconbtn" data-act="prev" aria-label="Previous sentence">⏮</button><button class="playbtn xl" data-act="toggle" aria-label="Play or pause">${S.player.playing ? '<b style="font-size:26px">❚❚</b>' : icon('play', 36)}</button><button class="iconbtn" data-act="next" aria-label="Next sentence">⏭</button></div>
+      <div class="bigctl"><button class="iconbtn" data-act="prev" aria-label="Previous sentence">${icon('prev', 30)}</button><button class="playbtn xl ${S.player.playing ? 'on' : ''}" data-act="toggle" aria-label="Play or pause">${icon(S.player.playing ? 'pause' : 'play', 40)}</button><button class="iconbtn" data-act="next" aria-label="Next sentence">${icon('next', 30)}</button></div>
       <div class="list">
         ${toggle('Repeat sentence', 'Hear it again and again', S.player.repeat, 'repeat')}
         ${item('', 'Speed', '', 'data-act="speed"', 1, `<b>${S.player.speed}×</b>`)}
@@ -242,7 +247,7 @@
     listenSel() { const i = sentences().findIndex(s => s.id === S.sel); S.sel = null; if (!S.audio2) { S.player.i = i; M.render(); } else M.audio.play(i); },
     needAudio() { S.audio2 = true; M.render(); M.toast('Audio is ready'); },
     askSel() { const s = sentences().find(x => x.id === S.sel); S.quoted = plain(s[S.level === 'source' ? 'standard' : S.level]); S.sel = null; M.go('ask'); },
-    returnBack() { const to = { quiz: 'quiz', 'mind map': 'map', answer: 'ask', chat: 'teacher', cards: 'cards', summary: 'summary' }[S.returnTo]; S.returnTo = null; S.flashPara = null; M.go(to); },
+    returnBack() { const to = { quiz: 'quiz', 'mind map': 'map', answer: 'ask', chat: 'teacher', cards: 'cards', summary: 'summary' }[S.returnTo]; S.returnTo = null; S.flashPara = null; if (M.previous() === to) M.back(); else M.go(to); },
     toggle() { M.audio.toggle(); }, next() { M.audio.next(); }, prev() { M.audio.prev(); }, speed() { M.audio.speed(); },
     stop() { M.audio.stop(); M.render(); },
     repeat() { S.player.repeat = !S.player.repeat; M.render(); },
@@ -254,7 +259,7 @@
     const t = term(id);
     const saved = S.words.includes(id);
     return [t.localized, `${enName(t) ? `<p class="small muted" lang="en">${enName(t)}</p>` : ''}<p ${lang}>${t.definition}</p><div class="quote" ${lang}>${t.example}</div>
-      <div class="row"><button class="btn tonal grow" data-act="sayWord">${icon('listen')} Listen</button><button class="btn grow" data-act="save" data-arg="${id}">${icon('star')} ${saved ? 'Saved ✓' : 'Save'}</button></div>
+      <div class="row"><button class="btn tonal grow" data-act="sayWord">${icon('listen')} Listen</button><button class="btn grow" data-act="save" data-arg="${id}">${icon('star')} ${saved ? 'Saved' : 'Save'}</button></div>
       <button class="link" data-act="uses" data-arg="${id}">See every place it is used</button>`];
   };
   sheets.source = ref => {
@@ -299,7 +304,7 @@
       const name = { quiz: 'quiz', map: 'mind map', ask: 'answer', teacher: 'chat', cards: 'cards', summary: 'summary' }[from];
       if (name) S.returnTo = name;
       S.flashPara = pid;
-      M.go('read', true);
+      M.go('read', from === 'read' || !!M.route().sheet);
       // If the teacher shortened that part away, go to its page instead.
       const pdf = (CH.content.all || []).find(x => x.id === pid);
       setTimeout(() => { const el = document.getElementById(pid) || (pdf && document.getElementById('pg-' + pdf.pdf)); if (el) el.scrollIntoView({ block: 'center' }); }, 30);
@@ -321,7 +326,7 @@
       <input class="input" data-input="search" placeholder="Search a word" aria-label="Search a word" value="${esc(S.wordSearch)}">
       ${seg([['all', 'All'], ['saved', 'Saved'], ['practise', 'To practise']], S.wordFilter, 'wordFilter')}
       ${list.length ? `<div class="list">${list.map(t => `<div class="row" style="border-bottom:1px solid var(--border)"><button class="item grow" data-sheet="word:${t.id}"><span class="grow"><b ${lang}>${t.localized}</b><small>${enName(t) || t.definition}</small></span></button>
-        <button class="iconbtn" data-act="save" data-arg="${t.id}" aria-pressed="${S.words.includes(t.id)}" aria-label="Save ${t.en}" style="margin-right:8px;color:${S.words.includes(t.id) ? 'var(--a3)' : 'var(--text2)'}">${S.words.includes(t.id) ? '<span style="font-size:26px">★</span>' : icon('star', 26)}</button></div>`).join('')}</div>`
+        <button class="iconbtn" data-act="save" data-arg="${t.id}" aria-pressed="${S.words.includes(t.id)}" aria-label="Save ${t.en}" style="margin-right:8px"><i class="starred ${S.words.includes(t.id) ? 'on' : ''}">${icon('star', 26)}</i></button></div>`).join('')}</div>`
       : `<div class="empty"><span class="art">${icon('star', 40)}</span><p>No saved words yet. Tap the star beside a word.</p>${mainBtn('Show all words', 'data-act="wordFilter" data-arg="all"')}</div>`}
     </div><div class="foot">${mainBtn(`Practise my words (${S.words.length})`, `data-act="practiseWords" ${S.words.length ? '' : 'disabled'}`)}</div>`;
   };
@@ -360,7 +365,7 @@
         <div class="bigctl">${q.options.map(o => `<button class="iconbtn" data-act="voiceAnswer" data-arg="${o.id}"><b>${o.id.toUpperCase()}</b></button>`).join('')}</div>`;
     } else {
       body = `<div class="listen-line" ${lang}>${esc(plain(s.standard))}</div>
-        <div class="bigctl"><button class="iconbtn" data-act="prev" aria-label="Back a sentence">⏮</button><button class="playbtn xl" data-act="toggle" aria-label="Play or pause">${S.player.playing ? '<b style="font-size:26px">❚❚</b>' : icon('play', 36)}</button><button class="iconbtn" data-act="next" aria-label="Next sentence">⏭</button></div>
+        <div class="bigctl"><button class="iconbtn" data-act="prev" aria-label="Back a sentence">${icon('prev', 30)}</button><button class="playbtn xl ${S.player.playing ? 'on' : ''}" data-act="toggle" aria-label="Play or pause">${icon(S.player.playing ? 'pause' : 'play', 40)}</button><button class="iconbtn" data-act="next" aria-label="Next sentence">${icon('next', 30)}</button></div>
         <p class="tc muted small">${i + 1} of ${sentences().length}</p>`;
     }
     return top('Listen mode') + `<div class="scroll col" data-key="listen">${body}</div><div class="foot">
@@ -375,7 +380,7 @@
     voiceAnswer(o) {
       const q = CH.study.quiz[S.listenQuiz];
       const ok = o === q.correctOptionId;
-      M.toast(ok ? '✓ Right' : '↻ Not yet. Listen again');
+      M.toast(ok ? 'Right' : 'Not yet. Listen again');
       if (ok) { S.listenQuiz = S.listenQuiz + 1 < CH.study.quiz.length ? S.listenQuiz + 1 : null; setTimeout(M.render, 900); }
     }
   });

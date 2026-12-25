@@ -1,11 +1,11 @@
 /** One subject of a class: its textbooks, or its chapters when the teacher has set up no textbook. */
-import type { CSSProperties } from "react";
 import { ChapterCard } from "../components/ChapterCard";
 import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
+import { Thumb } from "../components/Scene";
 import { t } from "../i18n";
 import { getLang } from "../i18n";
-import { classTone, languageName, subjectIcon } from "../lib/classTheme";
+import { languageIn } from "../lib/chapterLanguage";
 import { bookLines, groupClasses, looseChapters, OTHER_BOOK, packFor, type BookLine } from "../lib/library";
 import { useApp } from "../state/app";
 import { go } from "../state/hooks";
@@ -13,14 +13,14 @@ import { chapterPath } from "../state/router";
 import { useFinished } from "../state/path";
 import { groupName } from "./library";
 
-function BookRow({ classCode, id, title, lines, tone, icon }: { classCode: string; id: string; title: string; lines: BookLine[]; tone: string; icon: string }) {
+function BookRow({ classCode, id, title, lines, subject }: { classCode: string; id: string; title: string; lines: BookLine[]; subject: string }) {
   const app = useApp();
   const added = lines.filter((l) => l.chapter).length;
   const finished = useFinished(lines.flatMap((l) => (l.chapter ? packFor(app.packs, classCode, l.chapter.chapterId) ?? [] : [])));
   return (
     <li>
-      <button type="button" className="textbook-row" style={{ "--tone": tone } as CSSProperties} onClick={() => go(`/book/${classCode}/${id}`)}>
-        <span className="book-cover" aria-hidden="true"><Icon name={icon} size={28} /></span>
+      <button type="button" className="textbook-row" onClick={() => go(`/book/${classCode}/${id}`)}>
+        <Thumb subject={subject} big />
         <span className="textbook-text">
           <strong>{title}</strong>
           <span className="muted small">{t("subject.added", { n: added, total: lines.length })}</span>
@@ -40,8 +40,6 @@ export function SubjectPage({ classCode }: { classCode: string }) {
   const { index } = row;
   const books = index.textbooks ?? [];
   const loose = looseChapters(index);
-  const tone = classTone(index.grade);
-  const icon = subjectIcon(index.subject);
   // The chat opens from a downloaded chapter: a question always says which chapter it is about.
   const downloaded = index.chapters.find((c) => packFor(app.packs, classCode, c.chapterId));
   const initials = index.teacherName?.split(/\s+/).map((w) => w[0]).slice(-2).join("").toUpperCase();
@@ -51,7 +49,7 @@ export function SubjectPage({ classCode }: { classCode: string }) {
     <div className="pad library">
       <PageHead title={index.subject} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/class/${group.key}` }]} />
       <p className="class-line">
-        {[t("home.grade", { n: index.grade }), languageName(row.language, getLang())].filter(Boolean).join(" · ")}
+        {[t("home.grade", { n: index.grade }), languageIn(row.language, getLang())].filter(Boolean).join(" · ")}
       </p>
       {index.teacherName && (
         <div className="who-row">
@@ -74,9 +72,9 @@ export function SubjectPage({ classCode }: { classCode: string }) {
         <>
           <h2 className="section">{t("subject.textbooks")}</h2>
           <ul className="textbook-list">
-            {books.map((b) => <BookRow key={b.id} classCode={classCode} id={b.id} title={b.title} lines={bookLines(index, b)} tone={tone} icon={icon} />)}
+            {books.map((b) => <BookRow key={b.id} classCode={classCode} id={b.id} title={b.title} lines={bookLines(index, b)} subject={index.subject} />)}
             {loose.length > 0 && (
-              <BookRow classCode={classCode} id={OTHER_BOOK} title={t("subject.other")} lines={loose.map((c, i) => ({ number: i + 1, title: c.title, chapter: c }))} tone={tone} icon={icon} />
+              <BookRow classCode={classCode} id={OTHER_BOOK} title={t("subject.other")} lines={loose.map((c, i) => ({ number: i + 1, title: c.title, chapter: c }))} subject={index.subject} />
             )}
           </ul>
         </>

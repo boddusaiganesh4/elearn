@@ -9,7 +9,8 @@
   const scrolls = {};
   let last = { screen: null, sheet: null, bar: false };
 
-  const BAR = { original: 'read', map: 'learn', cards: 'learn', quiz: 'learn', words: 'learn', summary: 'learn', listen: 'learn', sample: 'learn', player: 'read', teacher: 'ask' };
+  // Screens for one task fill the phone: no bottom bar, and the voice bubble moves to the top corner.
+  const ROOM = { cards: 'deep', review: 'deep', player: 'deep', listen: 'deep', quiz: 'quiz' };
   const render = () => {
     const r = M.route();
     const old = app.querySelector('.scroll');
@@ -27,12 +28,13 @@
       const [title, body] = sheets[r.sheet](r.sheetArg);
       sheet = M.sheet(title, body);
     }
-    const bar_ = BAR[r.arg === 'teacher' ? 'teacher' : r.name];
     const desk = r.name === 'studio';
     if (device.classList.contains('desk') !== desk) { device.classList.toggle('desk', desk); fit(); }
+    if (r.name !== 'read') S.returnTo = null;
     if (r.name !== 'home' && !desk) S.notify = false;
     const notice = S.notify && r.name === 'home' ? `<button class="notif" data-act="openNotice"><span class="tile-ic">${M.icon('bell')}</span><span><small>eLearn · now</small><b>New chapter from Priya Menon</b><small>${M.titleOf('magnets')} · Class 6 Science</small></span></button>` : '';
-    app.innerHTML = notice + (S.offline && !desk ? '<div class="offline">No internet. Downloaded chapters still work.</div>' : '') + screen + (bar_ ? M.tabs(bar_) : '') + sheet;
+    app.innerHTML = notice + (S.offline && !desk ? '<div class="offline">No internet. Downloaded chapters still work.</div>' : '') + screen + sheet;
+    dress(r);
 
     // A sheet or action bar that was already open must not slide in again on every change.
     if (r.sheet && last.sheet === r.sheet) app.querySelectorAll('.scrim').forEach(el => el.classList.add('still'));
@@ -47,6 +49,7 @@
       else if (sc.dataset.key) sc.scrollTop = scrolls[sc.dataset.key] || 0;
       if (r.name === 'read') watchRead(sc);
     }
+    if (device._past) device._past();
     if (r.name === 'original') M.watchPages();
     if (r.name === 'read' && S.player.playing && S.player.follow) {
       const el = app.querySelector('.sent.playing');
@@ -54,6 +57,20 @@
     }
     markIndex();
     if (M.desk) M.desk(desk);
+  };
+  // The open chapter's colours for the whole screen, a solid top bar once a scene has scrolled away, and a place for the bubble.
+  const dress = r => {
+    const look = r.name === 'review' && M.S.recent ? M.chapterLook(M.S.recent).look : M.chapterLook(S.chapter).look;
+    app.style.cssText = window.LOOKS.look(look);
+    app.dataset.room = ROOM[r.name] || '';
+    const scene = app.querySelector('.scene.hero'), sc = app.querySelector('.scroll');
+    (scene ? scene.getAttribute('style') : app.style.cssText).split(';').filter(Boolean).forEach(x => { const [k, v] = x.split(':'); device.style.setProperty(k.trim(), v.trim()); });
+    device.dataset.bar = scene ? 'scene' : ROOM[r.name] || '';
+    if (scene && sc) {
+      const past = () => { const on = sc.scrollTop > scene.offsetHeight - 96; device.toggleAttribute('data-past', on); device.toggleAttribute('data-moved', !on && sc.scrollTop > 18); };
+      sc.addEventListener('scroll', past, { passive: true }); device._past = past;
+    } else { device.removeAttribute('data-past'); device.removeAttribute('data-moved'); device._past = null; }
+    if (!app.querySelector('[data-dock]')) { const top = app.querySelector('.top,.practice-top'); if (top) top.insertAdjacentHTML('beforeend', '<span class="dock small" data-dock></span>'); }
   };
   window.APP = { render };
 
@@ -207,9 +224,13 @@
     const desk = device.classList.contains('desk');
     const [w, h] = desk ? [1296, 854] : [468, 1001];
     scale = Math.min(1, (window.innerHeight - 24) / h, (document.querySelector('.viewport').clientWidth - 24) / w);
-    device.style.transform = `scale(${scale})`;
+    // The screen inside the frame starts and ends on whole pixels, so no thin lines show at its edges.
+    if (scale < 1) scale = Math.floor((w - 16) * scale / 2) * 2 / (w - 16);
     scaler.style.width = w * scale + 'px';
     scaler.style.height = h * scale + 'px';
+    device.style.transform = 'none';
+    const at = scaler.getBoundingClientRect(), whole = v => Math.round(v + 8 * scale) - (v + 8 * scale);
+    device.style.transform = `translate(${whole(at.left)}px,${whole(at.top)}px) scale(${scale})`;
   }
   window.addEventListener('resize', fit);
   document.querySelector('[data-sys="back"]').addEventListener('click', () => M.back());
@@ -225,7 +246,7 @@
   const qa = id => M.CH.qa.items.find(i => i.id === id);
   const hindi = () => M.setLang('hi');
   const chatOn = () => { S.chat = [{ me: true, text: qa('what-is-chlorophyll').questions[0] }, { text: qa('what-is-chlorophyll').answer, pid: 'p003', q: qa('what-is-chlorophyll').questions[0], follow: window.EXTRA[S.lang].follow.slice(0, 1) }]; };
-  const magnets = (steps = 0) => () => { M.openChapter('magnets'); S.ch2 = 'started'; S.audio2 = true; done(steps); };
+  const magnets = (steps = 0) => () => { M.openChapter('magnets'); S.ch2 = 'started'; S.audio2 = true; M.studying('magnets'); done(steps); };
   // the teacher's website starts fresh in the state asked for
   const teacher = preset => () => { S.pub = ['published', 'insights'].includes(preset) ? 'new' : 'none'; S.tc.preset = preset; };
   const LIST = [
@@ -260,18 +281,22 @@
       ['4 Tap: subjects', 'home', () => { S.voiceHome = true; M.voice.jump('subjects'); }],
       ['Other students: fingerprint', 'home', () => M.voice.lock()]
     ]],
-    ['4.3 Classes to chapter (new)', [
-      ['Home: my classes', 'home', () => done(2)],
-      ['Class 6 – A: subjects', 'class:c6'],
-      ['Science: textbooks', 'subject:c6.sci'],
-      ['Textbook: chapters', 'book:curiosity'],
+    ['Home to chapter (new look)', [
+      ['Home', 'home', () => done(2)],
+      ['Subjects', 'subjects:c6'],
+      ['Science: chapters', 'subject:c6.sci'],
+      ['Mathematics: no chapters yet', 'subject:c6.mat'],
+      ['English', 'subject:c6.eng'],
+      ['Hindi', 'subject:c6.hin'],
+      ['Social Science', 'subject:c6.soc'],
+      ['Biology', 'subject:club.bio'],
       ['Chapter 4: download', 'learn', () => M.openChapter('magnets')],
       ['Chapter 4: your path', 'learn', magnets(1)],
       ['Chapter 4: read', 'read', magnets(0)],
       ['Chapter 4: flashcards', 'cards', magnets(2)],
       ['Chapter 4: quiz', 'quiz', magnets(3)],
       ['Chapter 4: mind map', 'map', magnets(1)],
-      ['Science Club: subjects', 'class:club'],
+      ['Another class: Science Club', 'subjects:club'],
       ['Join a class', 'home~join', () => done(2)]
     ]],
     ['4.5 The textbook’s pages (new)', [
@@ -381,9 +406,22 @@
       ['Chat: offline', 'teacher', () => { S.offline = true; M.addThread('Where does the oxygen go?'); }],
       ['8.3 Teacher replies (website)', 'studio:insights', teacher('insights')]
     ]],
-    ['9 Progress and settings', [
+    ['9 Progress and You', [
       ['Progress', 'progress', () => { done(2); S.cards.res = Object.fromEntries(M.CH.study.flashcards.slice(0, 6).map(c => [c.id, 'know'])); }],
-      ['Settings', 'settings']
+      ['You: settings', 'settings'],
+      ['Appearance', 'set:look'],
+      ['Reading', 'set:reading'],
+      ['Study and practice', 'set:study'],
+      ['Language and audio', 'set:audio'],
+      ['Storage', 'set:storage'],
+      ['Privacy and data', 'set:privacy'],
+      ['Account', 'set:account'],
+      ['Help', 'set:help']
+    ]],
+    ['Sign in (new look)', [
+      ['Sign in', 'login'],
+      ['Forgot password', 'login:forgot'],
+      ['Fingerprint', 'home', () => M.voice.lock()]
     ]]
   ];
   const nav = document.querySelector('[data-list]');
@@ -399,20 +437,21 @@
     const [, hash, prep] = LIST[g][1][i];
     const keep = { offline: offlineSwitch, textSize: S.textSize };
     reset();
+    done(2);
     Object.assign(S, keep);
     if (prep) prep();
     offlineButton();
     Object.keys(scrolls).forEach(k => delete scrolls[k]);
     current = a.dataset.i;
     last = {};
-    M.go(hash);
-    if (M.toPage) { const el = document.getElementById('pg-' + M.toPage); if (el) el.scrollIntoView({ block: 'start' }); M.toPage = null; }
+    const shown = () => { if (M.toPage) { const el = document.getElementById('pg-' + M.toPage); if (el) el.scrollIntoView({ block: 'start' }); M.toPage = null; } };
+    if (hash.startsWith('studio')) { M.go(hash); shown(); } else M.startAt(hash, shown);
     document.querySelector('.index').classList.remove('open');
   });
   window.LIST = LIST;
 
   // ---------- tools above the list ----------
-  const theme = v => {
+  const theme = M.setTheme = v => {
     document.documentElement.dataset.theme = v;
     document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === v)));
   };
@@ -422,7 +461,7 @@
     if (t.dataset.themeSet) theme(t.dataset.themeSet);
     else if (t.dataset.tool === 'offline') { S.offline = !S.offline; offlineSwitch = S.offline; if (!S.offline) S.threads.forEach(x => { if (x.status === 'waiting') x.status = 'sent'; });  t.setAttribute('aria-pressed', String(S.offline)); render(); }
     else if (t.dataset.tool === 'size') { S.textSize = (S.textSize + 1) % 4; render(); }
-    else if (t.dataset.tool === 'reset') { offlineSwitch = false; M.chosen = 'en'; reset(); offlineButton(); current = null; M.go('home'); }
+    else if (t.dataset.tool === 'reset') { offlineSwitch = false; M.chosen = 'en'; reset(); done(2); offlineButton(); current = null; M.go('home'); }
     else if (t.dataset.tool === 'close') document.querySelector('.index').classList.remove('open');
   });
   document.querySelector('.fab-index').addEventListener('click', () => document.querySelector('.index').classList.add('open'));

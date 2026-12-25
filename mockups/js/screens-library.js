@@ -1,152 +1,134 @@
-// Home, then class → subject → textbook → chapters. New in the redesign: a student can be in several classes.
+// Home, Subjects and one subject with its chapters: two taps from Home to any chapter.
 (function () {
   const M = window.M;
-  const { CH, S, icon, esc, item, homeNav, top, more, mainBtn, screens, sheets, acts, CLASSES } = M;
+  const { CH, S, icon, esc, homeNav, more, mainBtn, btnIcon, scene, over, ring, screens, sheets, acts, CLASSES } = M;
+  const { LOOK, CHAPTER_ART, draw, look } = window.LOOKS;
   const chev = icon('chevron-right', 20);
-  const tone = n => `style="--t:var(--a${n})"`;
   const ready = () => S.pub !== 'none';   // has the teacher published chapter 4?
   const openable = ch => ch.id && (ch.id !== 'magnets' || ready());
 
-  // Short path back up. Each part is a full-size button.
-  const crumbs = parts => `<nav class="crumbs" aria-label="Where you are">${parts.map(([label, to]) => `<button data-tab="${to}">${label}</button>`).join('<span aria-hidden="true">›</span>')}</nav>`;
-  M.crumbs = crumbs;
-  M.chapterCrumbs = () => {
-    const at = M.whereIs(S.chapter);
-    return crumbs([[at.cls.name, `class:${at.cls.id}`], [at.sub.name, `subject:${at.cls.id}.${at.sub.id}`], [`Chapter ${at.ch.n}`, `book:${at.book.id}`]]);
-  };
-
   // What one chapter row says about itself.
   const chapterState = ch => {
-    if (ch.done) return { kind: 'done', text: 'All 4 steps done' };
+    if (ch.done) return { kind: 'done', text: 'Finished' };
     if (!openable(ch)) return { kind: 'locked', text: 'Not added by your teacher yet' };
     const st = M.peek(ch.id);
     const size = M.DATA[ch.id].size;
     if (st.ch2 === 'loading') return { kind: 'open', text: 'Downloading…' };
-    if (st.ch2 === 'none') return { kind: 'download', isNew: ch.id === 'magnets' && S.pub === 'new', text: `Tap to open · ${size}` };
+    if (st.ch2 === 'none') return { kind: 'download', isNew: ch.id === 'magnets' && S.pub === 'new', text: `Download, ${size}` };
     const done = Object.values(st.step).filter(Boolean).length;
-    return { kind: 'open', done, text: done ? `${done} of 4 steps done` : 'On this phone · not started' };
+    return { kind: 'open', done, text: done ? `${done} of 4 steps done` : 'On this phone' };
   };
   const chaptersOf = sub => sub.books.flatMap(b => b.chapters);
   const hasNew = sub => S.pub === 'new' && chaptersOf(sub).some(c => c.id === 'magnets');
   const readyCount = chapters => chapters.filter(c => c.done || openable(c)).length;
   const doneCount = chapters => chapters.filter(c => c.done || (openable(c) && chapterState(c).done === 4)).length;
   const newTag = '<span class="tag new">New</span>';
+  const artOf = (ch, sub) => CHAPTER_ART[ch.id] || CHAPTER_ART[ch.title] || LOOK[sub.id].art;
+  M.chapterLook = chid => { const at = M.whereIs(chid); return { look: at.sub.id, art: artOf(at.ch, at.sub), share: 'ch-' + chid, at }; };
 
-  // ---------- Home ----------
-  const chapterCard = () => {
+  // ---------- Home: one thing to do now, a short list for today, then the subjects ----------
+  const steps = () => {
     const n = M.nextStep();
-    const left = M.resume();
-    const at = M.whereIs(S.chapter);
-    const dots = `<div class="path-mini">${M.STEPS.map(s => `<span class="${S.step[s.id] ? 'done' : n && n.id === s.id ? 'now' : ''}">${S.step[s.id] ? '✓ ' : ''}${s.card}</span>`).join('')}</div>`;
-    let action;
-    if (S.ch2 === 'none') action = `<p class="small muted" style="margin:10px 0">${CH.size} with audio</p>${mainBtn(`${icon('download')} Download`, 'data-act="download"', 'tonal')}`;
-    else if (S.ch2 === 'loading') action = `<div class="bar blue" style="margin:14px 0 8px"><i style="width:${S.ch2Pct}%"></i></div>${mainBtn('Downloading…', 'disabled', 'tonal')}`;
-    else if (S.ch2 === 'ready') action = `<p class="small" style="margin:10px 0;color:var(--ok);font-weight:700">✓ Ready. Works without internet.</p>${mainBtn('Start', 'data-act="startChapter"')}`;
-    else action = `${dots}${left ? mainBtn(`Continue: ${left === 'cards' ? 'Flashcards' : 'Quiz'}`, `data-go="${left}"`) : mainBtn(n ? `Continue: ${n.name}` : 'Practise again', `data-go="${n ? n.go : 'cards'}"`)}`;
-    const open = S.ch2 === 'started' ? 'data-go="learn"' : S.ch2 === 'ready' ? 'data-act="startChapter"' : '';
-    return `<article class="card ${open ? 'opens' : ''}" ${open}>
-      <div class="row"><div class="grow"><div class="small muted">${at.sub.name} · Chapter ${at.ch.n}</div><b class="title">${CH.content.title.target}</b></div>
-        ${S.ch2 === 'none' || S.ch2 === 'loading' ? '' : more('cardmenu')}</div>
-      ${S.update ? `<p class="tag info" style="margin-top:8px">Your teacher updated this chapter</p><p class="small muted">“I made paragraph 3 simpler.”</p>` : ''}
-      ${action}
-      ${open ? `<button class="link all" ${open}>See everything in this chapter ${icon('chevron-right', 18)}</button>` : ''}
-    </article>`;
+    return `<ol class="steps" aria-label="Steps in this chapter">${M.STEPS.map(s => `<li class="${S.step[s.id] ? 'done' : n && n.id === s.id ? 'now' : ''}">${S.step[s.id] ? icon('check', 15) : ''}${s.card}</li>`).join('')}</ol>`;
   };
-
-  const newCard = () => {
-    const at = M.whereIs('magnets');
-    return `<article class="newcard">
-      <div class="eyebrow">New from ${at.sub.teacher}</div>
-      <div class="big">${M.titleOf('magnets')}</div>
-      <div class="small">${at.cls.name} · ${at.sub.name} · Chapter ${at.ch.n}</div>
-      ${mainBtn('Open chapter', 'data-act="chapter" data-arg="magnets"')}
-    </article>`;
+  M.stepsBar = steps;
+  const minutes = { read: 'about 5 min', map: 'about 2 min', cards: 'about 3 min', quiz: 'about 4 min' };
+  const doNow = () => {
+    const n = M.nextStep(), left = M.resume();
+    if (S.ch2 === 'none') return `<p class="sc-note">${CH.size} with audio. Then it works without internet.</p>${mainBtn(`${icon('download')} Download`, 'data-act="download"', 'glow')}`;
+    if (S.ch2 === 'loading') return `<div class="bar"><i style="width:${S.ch2Pct}%"></i></div>${mainBtn('Downloading…', 'disabled', 'glow')}`;
+    if (S.ch2 === 'ready') return `<p class="sc-note">${icon('check', 18)} Ready. Works without internet.</p>${mainBtn('Start', 'data-act="startChapter"', 'glow')}`;
+    const name = left ? { cards: 'Flashcards', quiz: 'Quiz' }[left] : n && n.name;
+    return `${steps()}${S.update ? '<p class="sc-note">Your teacher updated this chapter: “I made paragraph 3 simpler.”</p>' : ''}${mainBtn(name ? `<span>Continue: ${name}<small>${minutes[left || n.id]}</small></span>${icon('arrow')}` : `Practise again ${icon('arrow')}`, `data-go="${left || (n ? n.go : 'cards')}"`, 'glow wide')}`;
   };
-
-  const classCard = c => {
-    const fresh = c.subjects.some(hasNew);
-    return `<button class="classcard" data-go="class:${c.id}" ${tone(c.tone)}>
-      <span class="tile-ic" ${tone(c.tone)}>${icon(c.icon, 26)}</span>
-      <span class="grow"><b>${c.name}</b><small>${c.subjects.length} ${c.subjects.length === 1 ? 'subject' : 'subjects'} · ${c.teacher}</small></span>
-      ${fresh ? newTag : ''}${chev}</button>`;
+  const homeHero = () => {
+    const l = M.chapterLook(S.chapter), open = S.ch2 === 'started' ? 'data-go="learn"' : S.ch2 === 'ready' ? 'data-act="startChapter"' : '';
+    return scene({ ...l, cls: 'hero home', sky: '<h1>Good afternoon, Kabir</h1><p>Friday, 4 December</p>',
+      sea: `<div class="row"><button class="sc-title grow" ${open || 'disabled'}><small>${l.at.sub.name} · Chapter ${l.at.ch.n}</small><b>${CH.content.title.target}</b></button>${S.ch2 === 'none' || S.ch2 === 'loading' ? '' : more('cardmenu')}</div>${doNow()}` });
+  };
+  const todo = () => {
+    const reply = S.threads.find(t => t.unread);
+    const row = (art, title, sub, attrs, extra = '') => `<button class="item" ${attrs}>${art}<span class="grow"><b>${title}</b><small class="two">${sub}</small></span>${extra || chev}</button>`;
+    const mini = id => { const l = M.chapterLook(id); return `<span class="thumb" style="${look(l.look)}" data-share="ch-${id}">${draw(l.art)}</span>`; };
+    return [
+      S.pub === 'new' ? row(mini('magnets'), M.titleOf('magnets'), 'New chapter from Priya Menon', 'data-act="chapter" data-arg="magnets"', newTag) : '',
+      reply ? row('<span class="avatar">PM</span>', 'Priya Menon replied', esc(reply.reply), 'data-act="openReply"') : '',
+      row(`<span class="tile-ic" style="--t:var(--a3)">${icon('flashcards')}</span>`, 'Practise 10 questions', 'About 3 minutes', 'data-go="review"')
+    ].filter(Boolean);
+  };
+  const week = () => {
+    const days = [3, 0, 5, 8, 0, 0, 0], today = 4;
+    return `<button class="week" data-tab="progress" aria-label="You studied on 3 days this week. Open Progress">${days.map((d, i) => `<span class="${d ? 'on' : ''} ${i === today ? 'today' : ''} ${i > today ? 'later' : ''}"><i>${d ? icon('check', 18) : ''}</i>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}</span>`).join('')}</button>`;
+  };
+  // A subject's card: its colour, its drawing, and how far the student is.
+  const subjectCard = (c, s, cls = '') => {
+    const all = chaptersOf(s), n = readyCount(all), done = doneCount(all);
+    return `<button class="subject ${cls} ${n ? '' : 'waiting'}" data-go="subject:${c.id}.${s.id}" data-grow style="${look(s.id)}">
+      <span class="sub-art" data-share="sub-${s.id}">${draw(LOOK[s.id].art)}</span>${hasNew(s) ? newTag : ''}
+      <span class="sub-words"><b>${s.name}</b><small>${n ? `${done} of ${n} chapters done` : 'No chapters yet'}</small>${n ? `<span class="bar"><i style="width:${done / n * 100}%"></i></span>` : ''}</span></button>`;
   };
 
   screens.home = () => {
     M.useChapter(S.recent);
-    const bell = `<button class="iconbtn" data-act="openReply" aria-label="Teacher replies">${icon('bell')}${M.unread() ? `<span class="dotn">${M.unread()}</span>` : ''}</button>`;
-    const head = `<div class="top solo"><div class="brand">${window.BRAND} eLearn <em>AI</em></div>${bell}</div>`;
-    const join = `<button class="dashed" data-sheet="join">${icon('plus')} Join a class with a code</button>`;
-    if (S.loading) return head + `<div class="scroll stack" aria-label="Loading"><div class="skel" style="height:120px"></div><div class="skel" style="height:200px"></div><div class="skel" style="height:80px"></div><div class="skel" style="height:80px"></div></div>` + homeNav('home');
-    if (S.noClasses) return head + `<div class="scroll stack" data-key="home"><div class="empty"><span class="art">${icon('classes', 44)}</span><p class="big">You are not in a class yet</p><p class="muted">Ask your teacher for the class code.</p>${mainBtn('Enter class code', 'data-sheet="join"')}</div></div>` + homeNav('home');
-    const reply = S.threads.find(t => t.unread);
-    return head + `<div class="scroll stack" data-key="home">
-      ${S.pub === 'new' ? newCard() : ''}
-      <div class="eyebrow">Continue learning</div>
-      ${chapterCard()}
-      <div class="eyebrow">My classes</div>
-      ${CLASSES.map(classCard).join('')}
-      <div class="eyebrow">To do today</div>
-      <button class="practice-line" data-go="review"><span class="tile-ic" ${tone(3)}>${icon('flashcards')}</span><span class="grow"><b>Practise 10 questions</b><br><span class="small muted">about 3 min</span></span>${icon('chevron-right')}</button>
-      ${reply ? `<button class="practice-line" data-act="openReply" style="background:var(--surface)"><span class="tile-ic" ${tone(5)}>${icon('ask')}</span><span class="grow"><b>Your teacher replied</b><br><span class="small muted">${esc(reply.q)}</span></span>${icon('chevron-right')}</button>` : ''}
-      ${join}
-      <button class="link" data-act="importFile">${icon('folder', 18)} Add a chapter from a file</button>
-    </div>` + homeNav('home');
+    const bell = btnIcon('bell', 'Teacher replies', 'data-act="openReply"', M.unread() ? `<span class="dotn">${M.unread()}</span>` : '');
+    const head = over(`<span class="brand">${window.BRAND} eLearn</span>`, { back: false, always: true, actions: bell });
+    if (S.loading) return head + `<div class="scroll" aria-label="Loading"><div class="skel scene-skel scene"></div><div class="page stack"><div class="skel" style="height:220px"></div><div class="skel" style="height:150px"></div></div></div>` + homeNav('home');
+    if (S.noClasses) return head + `<div class="scroll" data-key="home">${scene({ look: 'app', art: 'book', cls: 'hero home', sky: '<h1>Welcome to eLearn</h1>', sea: `<div class="sc-title"><b>You are not in a class yet</b></div><p class="sc-note">Ask your teacher for the class code.</p>${mainBtn('Enter class code', 'data-sheet="join"', 'glow')}` })}</div>` + homeNav('home');
+    const list = todo();
+    const all = CLASSES.flatMap(c => c.subjects.map(s => [c, s])).sort((a, b) => !!readyCount(chaptersOf(b[1])) - !!readyCount(chaptersOf(a[1])));
+    return head + `<div class="scroll" data-key="home">${homeHero()}<div class="page stack">
+      <div class="head"><h2>Today</h2><span>${list.length} thing${list.length === 1 ? '' : 's'} to do</span></div>
+      <div class="list">${list.join('')}</div>
+      <div class="head"><h2>Subjects</h2><button class="link" data-tab="subjects">See all</button></div>
+      <div class="rail">${all.map(([c, s]) => subjectCard(c, s)).join('')}</div>
+      <div class="head"><h2>This week</h2></div>
+      ${week()}
+    </div></div>` + homeNav('home');
   };
 
-  // ---------- one class: its subjects ----------
-  screens.class = id => {
-    const c = M.classBy(id);
-    const tile = s => `<button class="subject" data-go="subject:${c.id}.${s.id}" ${tone(s.tone)}>
-      <span class="row" style="justify-content:space-between"><span class="tile-ic" ${tone(s.tone)}>${icon(s.icon, 26)}</span>${hasNew(s) ? newTag : ''}</span>
-      <b>${s.name}</b><small>${s.teacher}</small>
-      <small class="count">${readyCount(chaptersOf(s)) ? `${readyCount(chaptersOf(s))} ${readyCount(chaptersOf(s)) === 1 ? 'chapter' : 'chapters'}` : 'No chapters yet'}</small></button>`;
-    return top(c.name) + `<div class="scroll stack" data-key="class-${c.id}">
-      ${crumbs([['Home', 'home']])}
-      <div class="who-row"><span class="avatar">PM</span><span class="grow"><b>${c.teacher}</b><small>${c.note}</small></span></div>
-      <div class="eyebrow">Subjects</div>
-      <div class="grid2">${c.subjects.map(tile).join('')}</div>
-    </div>` + homeNav('home');
+  // ---------- Subjects: every subject of a class on one page ----------
+  screens.subjects = id => {
+    const c = M.classBy(id || S.classId), subs = [...c.subjects].sort((a, b) => !!readyCount(chaptersOf(b)) - !!readyCount(chaptersOf(a)));
+    return `<div class="top big"><h1>Subjects</h1><button class="chip" data-sheet="join">${icon('plus', 20)} Join a class</button></div><div class="scroll stack" data-key="subjects-${c.id}">
+      ${CLASSES.length > 1 ? M.seg(CLASSES.map(x => [x.id, x.name]), c.id, 'pickClass') : ''}
+      <div class="subjects">${subs.map((s, i) => subjectCard(c, s, i === 0 && subs.length % 2 ? 'full' : '')).join('')}</div>
+      <p class="muted small">${c.note}: ${c.teacher}</p>
+    </div>` + homeNav('subjects');
   };
+  screens.class = id => { S.classId = id || S.classId; return screens.subjects(id); };
 
-  // ---------- one subject: its textbooks ----------
-  const cover = b => `<span class="cover" ${tone(b.tone)}><b>${b.title}</b><i>${b.sub.includes('Grade 6') ? 'Grade 6' : 'Notes'}</i></span>`;
-  const bookProgress = b => {
-    if (!b.chapters.length) return '<small>No chapters yet</small>';
-    const done = doneCount(b.chapters);
-    return `<small>${readyCount(b.chapters)} of ${b.chapters.length} chapters added</small><span class="bar"><i style="width:${done / b.chapters.length * 100}%"></i></span><small>${done} finished</small>`;
-  };
+  // ---------- one subject: its chapters. Textbooks are a switch at the top, not another page ----------
   screens.subject = ref => {
     const { cls, sub } = M.subjectBy(ref);
-    return top(sub.name) + `<div class="scroll stack" data-key="subject-${cls.id}-${sub.id}">
-      ${crumbs([['Home', 'home'], [cls.name, `class:${cls.id}`]])}
-      <div class="who-row"><span class="avatar">${sub.teacher.split(' ').map(w => w[0]).join('')}</span><span class="grow"><b>${sub.teacher}</b><small>Teaches ${sub.name}</small></span>
-        <button class="chip" data-go="teacher">${icon('ask', 18)} Message</button></div>
-      <div class="eyebrow">Textbooks</div>
-      ${sub.books.map(b => `<button class="bookrow" data-go="book:${b.id}">${cover(b)}<span class="grow"><b>${b.title}</b><small>${b.sub}</small>${bookProgress(b)}</span>${hasNew({ books: [b] }) ? newTag : ''}${chev}</button>`).join('')}
-    </div>` + homeNav('home');
+    const b = sub.books.find(x => x.id === (S.book || {})[sub.id]) || sub.books[0];
+    return subjectPage(cls, sub, b);
   };
-
-  // ---------- one textbook: its chapters ----------
-  screens.book = id => {
-    const { cls, sub, book: b } = M.bookBy(id);
+  screens.book = id => { const { cls, sub, book } = M.bookBy(id); return subjectPage(cls, sub, book); };
+  const subjectPage = (cls, sub, b) => {
+    const open = b.chapters.filter(c => c.done || openable(c)), closed = b.chapters.filter(c => !c.done && !openable(c));
+    const past = open.filter(c => c.done || chapterState(c).done === 4), now = open.filter(c => !past.includes(c));
+    const pastRow = ch => `<button class="item" ${ch.id ? `data-act="chapter" data-arg="${ch.id}"` : 'data-act="noChapter" data-arg="done"'}><span class="thumb" style="${look(sub.id)}" ${ch.id ? `data-share="ch-${ch.id}"` : ''}>${draw(artOf(ch, sub))}</span><span class="grow"><b>${ch.title}</b><small>Chapter ${ch.n}</small></span><span class="mark ok">${icon('check', 18)}</span></button>`;
     const row = ch => {
-      const st = chapterState(ch);
-      const end = { done: `<span class="end ok">${icon('check')}</span>`, locked: `<span class="end">${icon('lock', 20)}</span>`, download: `<span class="end go">${icon('download')}</span>`, open: `<span class="end go">${icon('chevron-right')}</span>` }[st.kind];
-      const act = openable(ch) ? `data-act="chapter" data-arg="${ch.id}"` : `data-act="noChapter" data-arg="${st.kind}"`;
-      return `<button class="chrow ${st.kind} ${openable(ch) && st.done !== 4 ? 'live' : ''}" ${act}>
-        <span class="num">${ch.n}</span>
-        <span class="grow"><b>${ch.title}</b><small>${st.isNew ? `${newTag} ` : ''}${st.text}</small>
-          ${st.done ? `<span class="bar"><i style="width:${st.done * 25}%"></i></span>` : ''}</span>${end}</button>`;
+      const st = chapterState(ch), live = openable(ch) && st.done !== 4, act = openable(ch) ? `data-act="chapter" data-arg="${ch.id}"` : `data-act="noChapter" data-arg="${st.kind}"`;
+      const end = { done: `<span class="end ok">${icon('check', 24)}</span>`, download: `<span class="end">${icon('download', 24)}</span>`, open: `<span class="end">${icon('chevron-right', 24)}</span>` }[st.kind];
+      return `<button class="chapter ${live ? 'live' : ''}" ${act} data-grow style="${look(sub.id)}"><span class="thumb" ${ch.id ? `data-share="ch-${ch.id}"` : ''}>${draw(artOf(ch, sub))}</span>
+        <span class="grow"><small class="nr">Chapter ${ch.n} ${st.isNew ? newTag : ''}</small><b>${ch.title}</b><small class="st">${st.text}</small>${st.done ? `<span class="bar"><i style="width:${st.done * 25}%"></i></span>` : ''}</span>${end}</button>`;
     };
-    const body = b.chapters.length
-      ? `<div class="eyebrow">Chapters</div><div class="list">${b.chapters.map(row).join('')}</div>`
-      : `<div class="empty"><span class="art">${icon('chapter', 44)}</span><p class="big">No chapters yet</p><p class="muted">When ${sub.teacher} adds one, it appears here and on Home.</p></div>`;
-    return top(b.title) + `<div class="scroll stack" data-key="book-${b.id}">
-      ${crumbs([['Home', 'home'], [cls.name, `class:${cls.id}`], [sub.name, `subject:${cls.id}.${sub.id}`]])}
-      <div class="bookhead">${cover(b)}<span class="grow"><b class="big">${b.title}</b><small>${b.sub}</small>${bookProgress(b)}</span></div>
-      ${body}
-    </div>` + homeNav('home');
+    const later = closed.length ? `<div class="list"><button class="item" data-act="showLater" aria-expanded="${!!S.showLater}"><span class="tile-ic quiet">${icon('lock')}</span><span class="grow"><b>${closed.length} more chapters</b><small>They open when ${sub.teacher} adds them</small></span><span class="turn ${S.showLater ? 'on' : ''}">${icon('down')}</span></button>
+        ${S.showLater ? closed.map(ch => `<button class="item waiting" data-act="noChapter" data-arg="locked"><span class="num">${ch.n}</span><span class="grow">${ch.title}</span></button>`).join('') : ''}</div>` : '';
+    return over(sub.name, { actions: btnIcon('ask', `Message ${sub.teacher}`, 'data-go="teacher"') }) + `<div class="scroll" data-key="subject-${cls.id}-${sub.id}-${b.id}">
+      ${scene({ look: sub.id, art: LOOK[sub.id].art, share: 'sub-' + sub.id, cls: 'hero', sky: `<h1>${sub.name}</h1><p>${cls.name}<br>${sub.teacher}</p>` })}
+      <div class="page stack" style="${look(sub.id)}">
+        ${sub.books.length > 1 ? M.seg(sub.books.map(x => [`${sub.id}.${x.id}`, x.title]), `${sub.id}.${b.id}`, 'pickBook') : `<p class="muted small">${b.title} · ${b.sub}</p>`}
+        ${b.chapters.length ? `${now.length ? `<div class="head"><h2>Study now</h2></div>${now.map(row).join('')}` : ''}${past.length ? `<div class="head"><h2>Finished</h2><span>${past.length} of ${open.length} chapters</span></div><div class="list">${past.map(pastRow).join('')}</div>` : ''}${later}`
+        : `<div class="empty"><span class="art draw">${draw('notes')}</span><p class="big">No chapters yet</p><p class="muted">When ${sub.teacher} adds one, it appears here and on Home.</p><button class="btn tonal small-btn" data-go="teacher">${icon('ask', 20)} Message ${sub.teacher}</button></div>`}
+      </div></div>` + homeNav('subjects');
   };
+  Object.assign(acts, {
+    pickClass(id) { S.classId = id; M.go('subjects', true); },
+    pickBook(ref) { const [s, b] = ref.split('.'); (S.book = S.book || {})[s] = b; M.go('subject:' + CLASSES.find(c => c.subjects.some(x => x.id === s)).id + '.' + s, true); },
+    showLater() { S.showLater = !S.showLater; M.render(); }
+  });
 
   sheets.join = () => ['Join a class', `<p class="small muted">Your teacher gives you the code.</p>
     <input class="input code" aria-label="Class code" placeholder="Class code" maxlength="8" autocomplete="off" autocapitalize="characters">

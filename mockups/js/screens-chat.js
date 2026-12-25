@@ -35,12 +35,12 @@
 
   const studentBubble = t => `<div class="msg out" id="m-${t.id}.q" role="button" tabindex="0" data-sheet="msg:${t.id}.q" data-msg="${t.id}.q">
       ${refBlock(t.ref, 'q')}${paraChip(t.about, t.ch)}<span>${esc(t.q)}</span>
-      <span class="meta">${t.at} ${t.status === 'waiting' ? '◷' : '✓'}</span></div>
+      <span class="meta">${t.at} ${icon(t.status === 'waiting' ? 'clock' : 'check', 14)}</span></div>
     ${t.status === 'waiting' ? '<div class="under">Will be sent when you are online</div>' : ''}`;
   const teacherBubble = (t, latest) => `<div class="msg in ${t.helped ? 'reacted' : ''}" id="m-${t.id}.r" role="button" tabindex="0" data-sheet="msg:${t.id}.r" data-msg="${t.id}.r">
       ${refBlock(t.id + '.q', 'q')}<span>${esc(t.reply)}</span><span class="meta">${t.replyAt}</span>
-      ${t.helped ? '<span class="react" aria-label="You said this helped">👍</span>' : ''}</div>
-    ${latest && !t.helped ? `<div class="quick"><button class="chip" data-act="helped" data-arg="${t.id}">👍 That helped</button><button class="chip" data-act="replyTo" data-arg="${t.id}.r">I still have a doubt</button></div>` : ''}`;
+      ${t.helped ? '<span class="react">Helped</span>' : ''}</div>
+    ${latest && !t.helped ? `<div class="quick"><button class="chip" data-act="helped" data-arg="${t.id}">That helped</button><button class="chip" data-act="replyTo" data-arg="${t.id}.r">I still have a doubt</button></div>` : ''}`;
 
   screens.teacher = () => {
     const unreadNow = S.threads.find(t => t.unread);
@@ -63,7 +63,7 @@
 
     return `<div class="top solo">${btnIcon('back', 'Back', 'data-back')}${avatar('PM')}<div class="grow who"><b>${TEACHER}</b><small>Your teacher · Science</small></div>${more('chatinfo')}</div>
       <div class="scroll chat" data-key="teacher" data-bottom="always">
-        <div class="pill">🔒 Your teacher sees your messages and the chapter. Your name and phone number are not sent.</div>
+        <div class="pill">Your teacher sees your messages and the chapter. Your name and phone number are not sent.</div>
         ${messages}
         ${S.threads.length ? '' : '<div class="empty" style="padding:28px 12px"><p class="big">Say hello to your question</p><p class="muted">Write what you did not understand. Your teacher will reply here.</p></div>'}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import brand from "@brand";
 import { BrandMark, Icon } from "../components/Icon";
+import { Scene } from "../components/Scene";
 import { GoogleLogo, MicrosoftLogo } from "../components/ProviderLogos";
 import { AccountError, exchangeOAuthCode, forgotPassword, passwordMinLength, resetPassword, type Provider } from "../api/account";
 import { NetworkError } from "../api/http";
@@ -27,6 +28,22 @@ function messageOf(e: unknown): string {
     return e.message;
   }
   return t("login.failed");
+}
+
+/** The scene above every sign-in screen: the app's name, whether the phone is online, and the app language. */
+function AuthScene() {
+  return (
+    <div className="login-scene">
+      <Scene name="book">
+        <div className="login-brand">
+          <span className="brand-tile" aria-hidden="true"><BrandMark size={30} /></span>
+          <strong>{brand.name}</strong>
+          <em className="ai-badge" aria-hidden="true">{brand.badge}</em>
+        </div>
+      </Scene>
+      <AuthTop />
+    </div>
+  );
 }
 
 /** The top row of the sign-in screens: whether the phone is online, and the app language. */
@@ -69,7 +86,7 @@ export function OAuthReturn({ query }: { query?: string }) {
   }, [query]);
   return (
     <div className="login-screen">
-      <AuthTop />
+      <AuthScene />
       <div className="login-main">
         {error ? (
           <>
@@ -109,7 +126,7 @@ export function Login() {
   if (mode !== "signin") {
     return (
       <div className="login-screen">
-        <AuthTop />
+        <AuthScene />
         <div className="login-main forgot">
         <h1>{t("login.forgot_title")}</h1>
         {mode === "sent" ? (
@@ -143,14 +160,8 @@ export function Login() {
 
   return (
     <div className="login-screen">
-      <AuthTop />
+      <AuthScene />
       <div className="login-main">
-        <div className="login-brand">
-          <span className="brand-tile" aria-hidden="true"><BrandMark size={34} /></span>
-          <strong>{brand.name}</strong>
-          <em className="ai-badge" aria-hidden="true">{brand.badge}</em>
-          <span className="eyebrow">{t("login.eyebrow")}</span>
-        </div>
         <h1 className="login-title">{t("login.welcome")}</h1>
         <p className="muted login-sub">{t("login.welcome_help")}</p>
         {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
@@ -177,12 +188,10 @@ export function Login() {
           </button>
         </form>
         <div className="or-rule" role="separator"><span>{t("login.or")}</span></div>
-        <button type="button" className="provider-btn google" disabled={busy} onClick={() => void withProvider("google")}>
-          <GoogleLogo /> {t("login.google")}
-        </button>
-        <button type="button" className="provider-btn microsoft" disabled={busy} onClick={() => void withProvider("microsoft")}>
-          <MicrosoftLogo /> {t("login.microsoft")}
-        </button>
+        <div className="provider-pair">
+          <button type="button" className="btn ghost" aria-label={t("login.google")} disabled={busy} onClick={() => void withProvider("google")}><GoogleLogo /> Google</button>
+          <button type="button" className="btn ghost" aria-label={t("login.microsoft")} disabled={busy} onClick={() => void withProvider("microsoft")}><MicrosoftLogo /> Microsoft</button>
+        </div>
         <p className="login-help"><Icon name="key" size={20} /> <span>{t("login.help")}</span></p>
       </div>
       <footer className="login-foot">

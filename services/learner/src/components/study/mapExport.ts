@@ -34,8 +34,8 @@ export function snapshotToSvg(s: Snapshot, pad = 24): string {
       const top = n.y + n.h / 2 - ((lines.length - 1) * lh) / 2 + 5;
       const text = lines.map((l, i) => `<tspan x="${n.x + 14}" y="${(top + i * lh).toFixed(1)}">${esc(l)}</tspan>`).join("");
       const fill = n.root ? esc(n.color) : esc(colors.surface || "#fff");
-      const ink = n.root ? esc(colors.surface || "#fff") : esc(colors.text || "#1f1f1f");
-      return `<g><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="${fill}" stroke="${esc(n.color)}" stroke-width="2"/><text font-family="Noto Sans, Noto Sans Devanagari, sans-serif" font-size="14" font-weight="${n.root ? 700 : 500}" fill="${ink}">${text}</text></g>`;
+      const ink = n.root ? "#fff" : esc(colors.text || "#1f1f1f");
+      return `<g><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="${fill}" stroke="${esc(n.color)}" stroke-width="2"/><text font-family="eLearn Sans, Noto Sans Devanagari, sans-serif" font-size="14" font-weight="${n.root ? 700 : 500}" fill="${ink}">${text}</text></g>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${esc(colors.bg || "#fff")}"/><g transform="translate(${ox} ${oy})">${edges}${nodes}</g></svg>`;

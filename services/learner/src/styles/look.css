@@ -1,0 +1,96 @@
+/*
+ * The student app's own look: "sky and sea", light by day and dark by night (UI-OVERHAUL-PLAN.md, mockups/css/app.css).
+ * It comes after design/tokens.css, which the teacher studio shares, and gives every colour a new value for all four pages:
+ * light, dark, and high contrast in both. The page says which one it is with data-theme (lib/theme.ts), so nothing here or
+ * in app.css may ask the phone with prefers-color-scheme.
+ * --primary fills buttons and is too dark for words on a dark page: words, lines and marks use --link.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f1f4fc; --surface: #ffffff; --subtle: #e6ebf8; --raise: #ffffff; --text: #0c1638; --text2: #465077; --border: #d5dcef;
+  --primary: #1f4fd8; --on-primary: #ffffff; --link: #1b45c4; --primary-container: #dbe5ff; --on-primary-container: #0f2a78;
+  --success: #0a6b3d; --ok-bg: #d3f4e0; --ok-deep: #0b7040; --warn-text: #7d4300; --warn-bg: #ffe9c2; --error: #b3261e; --on-error: #ffffff;
+  --accent-1: #1f4fd8; --accent-2: #0b7d63; --accent-3: #b04c0b; --accent-4: #6d3fc4; --accent-5: #0c6f8f; --accent-6: #bf2c59;
+  --elev-1: 0 1px 2px rgba(20, 36, 96, 0.06), 0 6px 20px rgba(20, 36, 96, 0.08);
+  --elev-2: 0 2px 6px rgba(20, 36, 96, 0.1), 0 18px 40px rgba(20, 36, 96, 0.16);
+  --elev-3: 0 4px 10px rgba(20, 36, 96, 0.12), 0 24px 60px rgba(20, 36, 96, 0.24);
+  --scrim: rgba(9, 16, 44, 0.5);
+  --tint: color-mix(in srgb, var(--link) 7%, var(--surface));
+  --new: #d5264c;
+  /* How much night is mixed into the colours of a scene. */
+  --night: 0%;
+
+  --font: "eLearn Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --xs: max(13px, 0.74rem); --sm: max(14px, 0.84rem);
+  --radius-sm: 12px; --radius: 18px; --radius-lg: 24px; --radius-sheet: 30px;
+  --glide: cubic-bezier(0.2, 0, 0, 1); --soft: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #070d20; --surface: #121b38; --subtle: #1e2a50; --raise: #1a2547; --text: #eff3ff; --text2: #aebbe0; --border: #2a3764;
+  --primary: #3b66ee; --on-primary: #ffffff; --link: #a3bdff; --primary-container: #24408f; --on-primary-container: #e4ecff;
+  --success: #79e3a6; --ok-bg: #0d3b28; --ok-deep: #0f6b42; --warn-text: #ffd079; --warn-bg: #47300a; --error: #ffb4ab; --on-error: #4a0b06;
+  --accent-1: #a3bdff; --accent-2: #6fdcbd; --accent-3: #ffb27d; --accent-4: #cdb4ff; --accent-5: #7fd6f2; --accent-6: #ff9dbb;
+  --elev-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 22px rgba(0, 0, 0, 0.32);
+  --elev-2: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 44px rgba(0, 0, 0, 0.5);
+  --elev-3: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 60px rgba(0, 0, 0, 0.62);
+  --scrim: rgba(2, 5, 16, 0.68);
+  --night: 34%;
+}
+html[data-contrast="high"] {
+  --bg: #ffffff; --surface: #ffffff; --subtle: #ffffff; --raise: #ffffff; --text: #000000; --text2: #000000; --border: #000000;
+  --primary: #0000b0; --on-primary: #ffffff; --link: #0000b0; --primary-container: #ffffff; --on-primary-container: #000000;
+  --success: #004d00; --ok-bg: #ffffff; --ok-deep: #004d00; --warn-text: #000000; --warn-bg: #ffffff; --error: #8a0000; --on-error: #ffffff; --tint: #ffffff;
+  --accent-1: #000000; --accent-2: #000000; --accent-3: #000000; --accent-4: #000000; --accent-5: #000000; --accent-6: #000000;
+}
+html[data-contrast="high"][data-theme="dark"] {
+  --bg: #000000; --surface: #000000; --subtle: #000000; --raise: #000000; --text: #ffffff; --text2: #ffffff; --border: #ffffff;
+  --primary: #9ecbff; --on-primary: #000000; --link: #9ecbff; --primary-container: #000000; --on-primary-container: #ffffff;
+  --success: #8dffa8; --ok-bg: #000000; --ok-deep: #8dffa8; --warn-text: #ffff66; --warn-bg: #000000; --error: #ffb4ab; --on-error: #000000; --tint: #000000;
+  --accent-1: #ffffff; --accent-2: #ffffff; --accent-3: #ffffff; --accent-4: #ffffff; --accent-5: #ffffff; --accent-6: #ffffff;
+}
+
+/* ---------- a subject's colours ----------
+   lookStyle() in lib/look.ts puts --sky, --sea, --light and --glow on an element with the class `look`; without it they are the
+   app's own. --day and --deep are the same two with the night mixed in. */
+:root, .look { --sky: #1f4fd8; --sea: #0b1d5c; --light: #b9ceff; --glow: #ffd257; --day: color-mix(in srgb, #060b1e var(--night), var(--sky)); --deep: color-mix(in srgb, #040817 var(--night), var(--sea)); }
+html[data-contrast="high"], html[data-contrast="high"] .look { --sky: #000 !important; --sea: #000 !important; --light: #fff !important; --glow: #ffe14d !important; }
+
+.art { display: block; }
+.art > svg { display: block; width: 100%; height: 100%; }
+/* A small cover: the drawing on its own colour. */
+.thumb { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border-radius: 17px; background: linear-gradient(160deg, var(--day), color-mix(in srgb, var(--day) 45%, var(--deep))); }
+.thumb > svg { width: 78%; height: 78%; }
+.thumb.big { width: 76px; height: 76px; border-radius: 24px; }
+html[data-contrast="high"][data-theme="dark"] .thumb { box-shadow: inset 0 0 0 2px #fff; }
+
+/* ---------- the scene: a sky, a drawing that floats, and the sea ---------- */
+.scene { position: relative; color: #fff; }
+.sc-sky {
+  position: relative; box-sizing: border-box; display: flex; align-items: flex-start; min-height: 236px; padding: calc(78px + var(--safe-top)) 20px 30px; overflow: hidden;
+  background: radial-gradient(circle at 86% 74%, color-mix(in srgb, var(--day) 58%, var(--light)), transparent 38%), linear-gradient(var(--day), var(--day)); background-size: 100% calc(100% - 3px); background-repeat: no-repeat; background-color: var(--bg);
+}
+html[data-theme="dark"] .sc-sky { background-image: radial-gradient(circle at 86% 74%, color-mix(in srgb, var(--day) 70%, var(--light)), transparent 44%), linear-gradient(var(--day), var(--day)); }
+.sc-sky::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 4px; z-index: 2; background: var(--bg); }
+.sc-sun { position: absolute; right: -92px; top: -14px; width: 380px; height: 380px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06) 46%, transparent 68%); }
+.sc-words { position: relative; z-index: 3; width: 57%; }
+.sc-words h1 { margin: 0; font-size: 1.86rem; font-weight: 700; line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; overflow-wrap: break-word; }
+.sc-words p { margin: 8px 0 0; font-size: var(--sm); font-weight: 600; line-height: 1.4; }
+.sc-art { position: absolute; right: 14px; bottom: 12px; z-index: 2; width: 164px; height: 164px; }
+.sc-art > svg { transform-origin: 50% 90%; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.18)); animation: bob 7s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(3px) rotate(-1.6deg); } 50% { transform: translateY(-4px) rotate(1.6deg); } }
+.wave { position: absolute; left: 0; bottom: -1px; z-index: 2; display: block; width: 200%; height: 36px; animation: drift 15s linear infinite; }
+.wave path { fill: var(--bg); }
+.wave.back { bottom: 3px; z-index: 1; height: 58px; animation-duration: 23s; animation-direction: reverse; }
+.wave.back path { fill: color-mix(in srgb, var(--day) 55%, var(--deep)); }
+@keyframes drift { to { transform: translateX(-50%); } }
+.sc-sea { position: relative; display: flex; flex-direction: column; gap: 14px; margin-top: -1px; padding: 4px 20px 48px; background: var(--deep); }
+.scene.has-sea .sc-sky { background-color: var(--deep); }
+.scene.has-sea .sc-sky::after { background: var(--deep); }
+.scene.has-sea .wave:not(.back) path { fill: var(--deep); }
+.scene :focus-visible { outline-color: #fff; }
+/* Movement nobody sees only costs battery (components/Scene.tsx sets this). */
+.scene[data-still] :is(.wave, .sc-art > svg) { animation-play-state: paused; }
+html[data-contrast="high"][data-theme] .sc-sky { background-image: linear-gradient(#000, #000); }
+html[data-contrast="high"] .sc-sun { display: none; }
+@media (prefers-reduced-motion: reduce) { .wave, .sc-art > svg { animation: none; } }

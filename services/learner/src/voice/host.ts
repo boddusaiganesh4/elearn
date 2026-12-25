@@ -1,5 +1,5 @@
 /** What the voice screens need from the app. The screens themselves know nothing about storage, sign-in or the network. */
-import type { ArtName, Look } from "./art";
+import type { ArtName, Look } from "../lib/look";
 import type { Told } from "./intent";
 import type { Listening } from "./lesson";
 

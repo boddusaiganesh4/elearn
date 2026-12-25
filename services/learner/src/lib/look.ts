@@ -1,13 +1,17 @@
+import type { CSSProperties } from "react";
+
 /**
- * The drawn objects of the voice screens and the colours of each subject (mockups/js/voice-data.js). Light comes from the
- * top left in every drawing: a base, a darker plane on the right, a light edge on the left.
+ * The drawings and the colours of each subject, for the whole app: the pages and the voice bubble (mockups/js/art.js and
+ * voice-data.js). Light comes from the top left in every drawing: a base, a darker plane on the right, a light edge on the
+ * left. Every drawing is original.
  */
 const p = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
 const c = (x: number, y: number, r: number, fill: string, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
 const line = (d: string, stroke: string, w: number, more = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
 const svg = (body: string) => `<svg viewBox="0 0 240 240" aria-hidden="true" focusable="false">${body}</svg>`;
 
-// Light comes from the top left in every drawing: a base, a darker plane on the right, a light edge on the left.
+const petal = (turn: number, light: string, dark: string) => `<g transform="rotate(${turn} 120 190)">${p('M120 58q46 62 0 134-46-72 0-134z', light)}${p('M120 58q46 62 0 134 14-70 0-134z', dark)}</g>`;
+
 const ART = {
   flask: svg(p('M94 26h52v62l54 100q12 26-18 30H58q-30-4-18-30L94 88z', '#e9fbf4') + p('M62 146h116l22 42q12 26-18 30H58q-30-4-18-30z', '#ffc83d') + p('M150 146h28l22 42q12 26-18 30h-46q34-22 14-72z', '#f09a1a')
     + `<ellipse cx="120" cy="146" rx="58" ry="10" fill="#ffe08a"/>` + p('M82 16h76q10 0 10 10t-10 10H82q-10 0-10-10t10-10z', '#fff') + c(92, 178, 10, '#fff2c4') + c(128, 192, 7, '#fff2c4') + c(112, 122, 8, '#ffe08a') + c(132, 100, 5, '#ffe08a') + line('M92 100l-36 72', '#fff', 7, 'opacity=".9"')),
@@ -29,7 +33,13 @@ const ART = {
   globe: svg('<clipPath id="v-globe"><circle cx="120" cy="120" r="98"/></clipPath>' + c(120, 120, 98, '#38b6e8') + p('M52 60q34-34 72-36-4 26-30 30t-14 30-34 26-20 12q2-40 26-62zM88 122q40-8 46 22t-20 40-14 30q-22-10-20-40t8-52zM150 84q26-22 52-14 18 30 16 60-32 12-46-8t-22-38z', '#a8e36f', 'clip-path="url(#v-globe)"') + p('M120 218a98 98 0 0 0 66-170 116 116 0 0 1-100 164q16 6 34 6z', '#0a4a6e', 'opacity=".34"') + line('M46 96a80 80 0 0 1 32-44', '#dff6ff', 9)),
   map: svg(p('M12 98l70-24 76 24 70-24v120l-70 24-76-24-70 24z', '#fff1d6') + p('M82 74l76 24v120l-76-24z', '#f1d6a2') + line('M30 176q30-30 56-10t50 6 66-44', '#ff8a3d', 7, 'stroke-dasharray="2 15"') + p('M136 14c-38 0-56 28-50 58 6 28 34 44 50 80 16-36 44-52 50-80 6-30-12-58-50-58z', '#19b3c4') + p('M136 14c38 0 56 28 50 58-6 28-34 44-50 80-2-40 46-80 0-138z', '#0c7e92') + c(136, 66, 21, '#fff')),
   ship: svg(p('M22 158h196l-32 54H56z', '#19b3c4') + p('M150 158h68l-32 54h-60q26-20 24-54z', '#0c7e92') + line('M118 22v136', '#6b3b14', 9) + p('M108 34v110H30q62-34 78-110z', '#fff') + p('M130 24q76 44 78 120h-78z', '#ffe9c9') + p('M160 48q46 44 48 96h-42q8-54-6-96z', '#ffc98d') + p('M118 14h42l-12 11 12 11h-42z', '#ffd257')),
-  peaks: svg(p('M4 206l84-150 88 150z', '#27b0a6') + p('M88 56l88 150h-78q20-74-10-150z', '#12807c') + p('M88 56l30 51-18 12-14-14-16 16-14-8z', '#fff') + p('M92 206l70-114 74 114z', '#6fd9c6') + p('M162 92l74 114h-64q18-56-10-114z', '#27a095') + p('M162 92l24 37-16 8-12-12-14 12-8-4z', '#fff') + c(196, 46, 21, '#ffd257'))
+  peaks: svg(p('M4 206l84-150 88 150z', '#27b0a6') + p('M88 56l88 150h-78q20-74-10-150z', '#12807c') + p('M88 56l30 51-18 12-14-14-16 16-14-8z', '#fff') + p('M92 206l70-114 74 114z', '#6fd9c6') + p('M162 92l74 114h-64q18-56-10-114z', '#27a095') + p('M162 92l24 37-16 8-12-12-14 12-8-4z', '#fff') + c(196, 46, 21, '#ffd257')),
+  lotus: svg(`<ellipse cx="120" cy="200" rx="104" ry="20" fill="#2fa38c"/><ellipse cx="146" cy="203" rx="76" ry="15" fill="#1c7d6c"/>`
+    + petal(-66, '#ff9ecb', '#ea6fab') + petal(66, '#f486ba', '#d95a99') + petal(-36, '#ffb9da', '#f58cc0') + petal(36, '#ffa9d1', '#ec78b3') + petal(0, '#ffdcee', '#ffb4d8') + c(120, 186, 14, '#ffd257') + line('M92 118q8-20 20-32', '#fff', 6, 'opacity=".8"')),
+  leaf: svg(c(160, 78, 56, '#ffd257') + p('M160 134a56 56 0 0 0 44-90 64 64 0 0 1-60 86q8 4 16 4z', '#f0a31a') + p('M30 206Q14 84 176 66q12 142-116 140-12 0-18-4z', '#8fe07a') + p('M30 206Q84 122 176 66q12 142-116 140-12 0-18-4z', '#4fb65a')
+    + line('M20 222Q74 134 152 90', '#e9ffdd', 8) + line('M76 152l-8-40M104 126l-6-34M84 144l44 4M112 118l36 0', '#e9ffdd', 5, 'opacity=".85"')),
+  notes: svg('<g transform="rotate(-7 120 120)">' + p('M52 34h128q14 0 14 14v148q0 14-14 14H52z', '#fff') + p('M150 34h30q14 0 14 14v148q0 14-14 14h-58q40-70 28-176z', '#d6e2f4') + p('M52 34h26v176H52q-10 0-10-10V44q0-10 10-10z', '#19b3c4') + line('M34 62h26M34 98h26M34 134h26M34 170h26', '#0b5563', 8) + line('M98 78h70M98 104h70M98 130h44', '#7f95b8', 7) + '</g>'
+    + '<g transform="rotate(38 176 172)">' + p('M166 96h24v88h-24z', '#ffc83d') + p('M180 96h10v88h-10z', '#e59a17') + p('M166 184h24l-12 26z', '#ffe9c9') + p('M173 200h10l-5 11z', '#4a3208') + p('M166 84h24v16h-24z', '#ff8b7a') + '</g>'),
 };
 
 export type ArtName = keyof typeof ART;
@@ -54,13 +64,21 @@ interface Theme {
 const THEMES: [RegExp, Theme][] = [
   [/math|algebra|geometr|arithmetic/i, { look: { sky: '#2b5be0', alt: '#4648c9', sea: '#0c1d5e', light: '#c3d4ff', accent: '#ff9d6b' }, art: 'solids', others: ['dots', 'protractor', 'dice', 'solids', 'ruler'] }],
   [/social|histor|geograph|civic|politic|econom/i, { look: { sky: '#b04c0b', alt: '#99581a', sea: '#4b1d03', light: '#ffd6ad', accent: '#7fe0ef' }, art: 'globe', others: ['map', 'ship', 'peaks', 'globe'] }],
-  [/scien|physic|chemi|biolog|environment|evs/i, { look: { sky: '#0b7d63', alt: '#14707f', sea: '#04382d', light: '#a9f0d4', accent: '#ffd257' }, art: 'flask', others: ['lens', 'butterfly', 'sapling', 'flask', 'ruler'] }],
-  [/hindi|telugu|tamil|kannada|marathi|urdu|sanskrit|bengali|malayalam|gujarati|punjabi|odia/i, { look: { sky: '#8e2f7f', alt: '#6f3a9c', sea: '#360a35', light: '#f3c4ee', accent: '#ffd36b' }, art: 'tortoise', others: ['boats', 'book', 'dots', 'peaks'] }],
+  [/biolog|botan|zoolog/i, { look: { sky: '#0c6f8f', alt: '#0b7d63', sea: '#04303f', light: '#a8e6ff', accent: '#ffd257' }, art: 'leaf', others: ['sapling', 'butterfly', 'lens', 'apple'] }],
+  [/scien|physic|chemi|environment|evs/i, { look: { sky: '#0b7d63', alt: '#14707f', sea: '#04382d', light: '#a9f0d4', accent: '#ffd257' }, art: 'flask', others: ['lens', 'butterfly', 'sapling', 'flask', 'ruler'] }],
+  [/hindi|telugu|tamil|kannada|marathi|urdu|sanskrit|bengali|malayalam|gujarati|punjabi|odia/i, { look: { sky: '#6d3fc4', alt: '#8a3aa8', sea: '#28105a', light: '#dccbff', accent: '#ffc2dd' }, art: 'lotus', others: ['tortoise', 'boats', 'book', 'peaks'] }],
   [/english|language|literature/i, { look: { sky: '#bf2c59', alt: '#a83277', sea: '#520a27', light: '#ffc9d8', accent: '#ffd36b' }, art: 'book', others: ['tortoise', 'boats', 'book'] }],
 ];
-const GENERAL: Theme = { look: { sky: '#6a3fc4', alt: '#4b4fc7', sea: '#24104f', light: '#dccfff', accent: '#ffd257' }, art: 'book', others: ['dots', 'lens', 'book', 'boats'] };
+/** Any other subject, and the pages of the app itself. */
+const GENERAL: Theme = { look: { sky: '#1f4fd8', alt: '#4648c9', sea: '#0b1d5c', light: '#b9ceff', accent: '#ffd257' }, art: 'book', others: ['dots', 'lens', 'book', 'boats'] };
 
 export const themeOf = (subject: string): Theme => THEMES.find(([re]) => re.test(subject))?.[1] ?? GENERAL;
+
+/** The colours of a subject for the class `look` (styles/look.css): the scene, covers and buttons inside it use them. */
+export function lookStyle(subject: string): CSSProperties {
+  const { sky, sea, light, accent } = themeOf(subject).look;
+  return { "--sky": sky, "--sea": sea, "--light": light, "--glow": accent } as CSSProperties;
+}
 
 const WORDS: [RegExp, ArtName][] = [
   [/\bplants?\b|leaf|leaves|\btrees?\b|seed|crop|forest|photosynth/i, 'sapling'], [/magnet|electric|force/i, 'magnet'], [/measur|length|motion|speed|distance/i, 'ruler'], [/food|eat|nutrition|digest/i, 'apple'],

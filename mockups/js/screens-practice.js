@@ -8,7 +8,7 @@
   const quizBy = id => CH.study.quiz.find(q => q.id === id);
   const frontOf = c => {
     const t = c.termId && term(c.termId);
-    return t ? `<p class="big" ${lang}>${t.localized}</p>${enName(t) ? `<p class="muted" lang="en">${enName(t)}</p>` : ''}` : `<p class="big" ${lang}>${c.front}</p>`;
+    return t ? `<p class="cue">What does this mean?</p><p class="big" ${lang}>${t.localized}</p>${enName(t) ? `<p class="muted" lang="en">${enName(t)}</p>` : ''}` : `<p class="big" ${lang}>${c.front}</p>`;
   };
 
   // ---------- 7.2 Flashcards ----------
@@ -27,11 +27,11 @@
     let foot;
     if (!K.flipped) foot = mainBtn('Show answer', 'data-act="flip"');
     else if (S.four) foot = `<div class="pair2">${[['Again', 'learn'], ['Hard', 'line'], ['Good', 'tonal'], ['Easy', 'good']].map(([t, cls]) => `<button class="btn ${cls}" data-act="rate" data-arg="${t === 'Again' ? 'learn' : 'know'}" style="padding:4px">${t}</button>`).join('')}</div>`;
-    else foot = `<div class="pair2"><button class="btn learn" data-act="rate" data-arg="learn">↻ Still learning</button><button class="btn good" data-act="rate" data-arg="know">✓ I know it</button></div>`;
+    else foot = `<div class="pair2"><button class="btn learn" data-act="rate" data-arg="learn">${icon('again', 20)} Still learning</button><button class="btn good" data-act="rate" data-arg="know">${icon('check', 20)} I know it</button></div>`;
     return practiceTop(K.at, K.queue.length) + `<div class="scroll col" data-key="cards-${K.at}">
-      <div class="flip ${K.flipped ? 'on' : ''}" data-act="flip" data-swipe="1" role="button" tabindex="0" aria-label="Turn the card">
+      <div class="flip deck left${Math.min(2, K.queue.length - K.at - 1)} ${K.flipped ? 'on' : ''}" data-act="flip" data-swipe="1" role="button" tabindex="0" aria-label="Turn the card">
         <div class="inner">
-          <div class="face" aria-hidden="${K.flipped}">${c.page ? `<span class="tag">Book page ${c.page}</span>` : ''}${frontOf(c)}<p class="small muted">Tap to turn</p></div>
+          <div class="face" aria-hidden="${K.flipped}">${c.page ? `<span class="tag">Book page ${c.page}</span>` : ''}${frontOf(c)}<p class="turnme">${icon('again', 18)} Tap to turn</p></div>
           <div class="face back" aria-hidden="${!K.flipped}"><p class="big" ${lang}>${c.back}</p>${fromChapter(c.paragraphIds[0], 'From the chapter')}</div>
         </div>
       </div>
@@ -45,9 +45,9 @@
     const weak = K.set.filter(id => K.res[id] !== 'know');
     const known = K.set.length - weak.length;
     return practiceTop(1, 1, 'Done') + `<div class="scroll stack" data-key="cards-end">
-      <div class="tc stack" style="gap:8px"><span class="art" style="margin:8px auto">${icon('check', 46)}</span><p class="big">You know ${known} of ${K.set.length}</p>
-        <p class="muted">${weak.length ? `These ${weak.length} need another look.` : 'Every card. Nice work.'}</p></div>
-      ${weak.length ? `<div class="list">${weak.map(id => `<div class="item"><span class="grow"><b ${lang}>${cardBy(id).front}</b></span><span class="tag warn">↻</span></div>`).join('')}</div>` : ''}
+      <div class="score">${M.ring(known / K.set.length, { size: 172, w: 14, text: `<i data-count="${known}">${known}</i><small>of ${K.set.length}</small>` })}<p class="big">${weak.length ? 'Good work' : 'Every card known'}</p>
+        <p class="muted">${weak.length ? `You know ${known} cards. ${weak.length === 1 ? 'One needs' : `${weak.length} need`} another look.` : 'Take the quiz while it is fresh.'}</p></div>
+      ${weak.length ? `<div class="list">${weak.map(id => `<div class="item"><span class="grow"><b ${lang}>${cardBy(id).front}</b></span><span class="mark warn">${icon('again', 18)}</span></div>`).join('')}</div>` : ''}
       <p class="small muted tc">They will come back in your daily practice tomorrow.</p>
     </div><div class="foot">${weak.length ? mainBtn(`Practise these ${weak.length}`, 'data-act="practiseWeak"') : mainBtn('Next: Quiz', 'data-go="quiz"')}
       <button class="link" data-go="learn">Back to the chapter path</button></div>`;
@@ -90,9 +90,9 @@
     let cls = '';
     let mark = o.id.toUpperCase();
     if (st.state === 'right' || st.state === 'reveal') {
-      if (o.id === q.correctOptionId) { cls = 'right'; mark = '✓'; }
-      else if (o.id === st.pick) { cls = 'wrong'; mark = '↻'; }
-    } else if (st.state === 'wrong' && o.id === st.pick) { cls = 'wrong'; mark = '↻'; }
+      if (o.id === q.correctOptionId) { cls = 'right'; mark = icon('check', 20); }
+      else if (o.id === st.pick) { cls = 'wrong'; mark = icon('again', 20); }
+    } else if (st.state === 'wrong' && o.id === st.pick) { cls = 'wrong'; mark = icon('again', 20); }
     return `<button class="opt ${cls}" data-act="${act}" data-arg="${o.id}" aria-pressed="${st.state === 'answer' && st.pick === o.id}" ${st.state !== 'answer' ? 'data-locked' : ''}><i>${mark}</i><span ${lang}>${o.text}</span></button>`;
   }).join('');
 
@@ -107,15 +107,15 @@
     const links = `<div class="row wrap">${fromChapter(q.paragraphIds[0])}<button class="link" data-act="askTutor" data-arg="${q.id}">${icon('ask', 18)} Ask tutor</button></div>`;
     let bottom;
     if (Q.state === 'answer') bottom = `<div class="foot">${navRow(prev, mainBtn('Check', `data-act="check" ${Q.pick ? '' : 'disabled'}`))}</div>`;
-    else if (Q.state === 'wrong') bottom = `<div class="result look" role="status"><h3>↻ Not yet. Look again</h3><p ${lang}>${clean(picked.ifChosen || '')}</p>${links}${navRow(prev, mainBtn('Try again', 'data-act="retry"'))}</div>`;
+    else if (Q.state === 'wrong') bottom = `<div class="result look" role="status"><h3><i>${icon('again')}</i>Not yet. Look again</h3><p ${lang}>${clean(picked.ifChosen || '')}</p>${links}${navRow(prev, mainBtn('Try again', 'data-act="retry"'))}</div>`;
     else {
       const right = Q.state === 'right';
       const easier = !right && easierThan(q);
-      bottom = `<div class="result ${right ? 'good' : 'look'}" role="status"><h3>${right ? '✓ Right' : '↻ Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${links}
+      bottom = `<div class="result ${right ? 'good' : 'look'}" role="status"><h3><i>${icon(right ? 'check' : 'again')}</i>${right ? 'Right' : 'Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${links}
         ${navRow(prev, mainBtn(Q.at === Q.queue.length - 1 ? 'See how you did' : 'Next question', 'data-act="nextQ"'))}${easier ? `<button class="link" data-act="easier" data-arg="${easier.id}">Try an easier one</button>` : ''}</div>`;
     }
-    return practiceTop(Q.at, Q.queue.length) + `<div class="scroll" data-key="quiz-${Q.at}">${q.page ? `<span class="tag">Book page ${q.page}</span>` : ''}<p class="q" ${lang}>${q.stem}</p>${options(q, Q, 'pick')}
-      ${Q.state === 'answer' ? (Q.hint ? `<div class="hintbox" ${lang}>${clean(q.hint)}</div>` : `<button class="link" data-act="hint">💡 Hint</button>`) : ''}</div>` + bottom;
+    return practiceTop(Q.at, Q.queue.length) + `<div class="scroll" data-key="quiz-${Q.at}"><div class="qhead">${q.page ? `<small>Book page ${q.page}</small>` : '<small>Choose one answer</small>'}<p class="q" ${lang}>${q.stem}</p></div>${options(q, Q, 'pick')}
+      ${Q.state === 'answer' ? (Q.hint ? `<div class="hintbox" ${lang}>${clean(q.hint)}</div>` : `<button class="link" data-act="hint">${icon('bulb')} Hint</button>`) : ''}</div>` + bottom;
   };
   // A question already answered: shows the right answer, and can be tried again without changing the score.
   const earlier = () => {
@@ -127,9 +127,8 @@
     const right = shown.pick === q.correctOptionId;
     const back = Q.view === Q.at - 1 ? `Back to question ${Q.at + 1}` : 'Next';
     return practiceTop(Q.view, Q.queue.length) + `<div class="scroll" data-key="earlier-${Q.view}">
-      <p style="margin:4px 0"><span class="tag info">${trying ? 'Trying it again' : mine ? (Q.first[q.id] ? '✓ You got this right' : '↻ You answered this') : 'Answered earlier'}</span></p>
-      <p class="q" ${lang}>${q.stem}</p>${options(q, shown, 'redoPick')}
-      ${shown.state === 'reveal' ? `<div class="hintbox" ${lang}>${trying ? (right ? '✓ Right. ' : '↻ Not this one. ') : ''}${clean(q.explanation)}</div>
+      <div class="qhead"><small>${trying ? 'Trying it again' : mine ? (Q.first[q.id] ? 'You got this right' : 'You answered this') : 'Answered earlier'}</small><p class="q" ${lang}>${q.stem}</p></div>${options(q, shown, 'redoPick')}
+      ${shown.state === 'reveal' ? `<div class="hintbox" ${lang}>${trying ? (right ? 'Right. ' : 'Not this one. ') : ''}${clean(q.explanation)}</div>
         <div class="row wrap">${fromChapter(q.paragraphIds[0])}<button class="link" data-act="redo">${trying ? 'Try again' : 'Try it again'}</button></div>` : '<p class="small muted">Pick an answer. Your score does not change.</p>'}
     </div><div class="foot">${navRow(Q.view ? prevBtn('prevQ', 'Previous question') : '', mainBtn(back, 'data-act="forwardQ"'))}</div>`;
   };
@@ -139,12 +138,12 @@
     const right = all.filter(q => Q.first[q.id]).length;
     const missed = all.filter(q => Q.first[q.id] === false);
     return practiceTop(1, 1, 'Done') + `<div class="scroll stack" data-key="quiz-end">
-      <div class="tc"><p class="big">${right} of ${all.length} right on the first try</p><p class="muted small">Tap a question to see why.</p></div>
-      <div class="list">${all.map((q, i) => `<button class="item" data-sheet="why:${q.id}"><span class="tag ${Q.first[q.id] ? 'ok' : 'warn'}">${Q.first[q.id] ? '✓' : '↻'}</span><span class="grow"><small>Question ${i + 1}</small><b ${lang}>${q.stem}</b></span>${icon('chevron-right', 18)}</button>`).join('')}</div>
+      <div class="score">${M.ring(right / all.length, { size: 172, w: 14, text: `<i data-count="${right}">${right}</i><small>of ${all.length}</small>` })}<p class="big">Right on the first try</p><p class="muted">Tap a question to see why.</p></div>
+      <div class="list">${all.map((q, i) => `<button class="item" data-sheet="why:${q.id}"><span class="mark ${Q.first[q.id] ? 'ok' : 'warn'}">${icon(Q.first[q.id] ? 'check' : 'again', 18)}</span><span class="grow"><small>Question ${i + 1}</small><b ${lang}>${q.stem}</b></span>${icon('chevron-right', 18)}</button>`).join('')}</div>
     </div><div class="foot">${missed.length ? mainBtn(`Practise the ${missed.length} I missed`, 'data-act="practiseMissed"') : mainBtn('Back to the chapter path', 'data-go="learn"')}
       <button class="link" data-act="quizAgain">Do the whole quiz again</button></div>`;
   };
-  sheets.why = id => { const q = quizBy(id); return ['Why', `<p ${lang}><b>${q.stem}</b></p><p ${lang} class="tag ok" style="white-space:normal">✓ ${q.options.find(o => o.id === q.correctOptionId).text}</p><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}`]; };
+  sheets.why = id => { const q = quizBy(id); return ['Why', `<p ${lang}><b>${q.stem}</b></p><p ${lang} class="hintbox good">${q.options.find(o => o.id === q.correctOptionId).text}</p><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}`]; };
   Object.assign(acts, {
     pick(id) { if (S.quiz.state !== 'answer') return; S.quiz.pick = id; M.render(); },
     check() {
@@ -176,23 +175,23 @@ prevQ() { const Q = S.quiz; Q.view = (Q.view === null ? Q.at : Q.view) - 1; Q.re
   const reviewQueue = () => [0, 1, 2, 3, 4].flatMap(i => [{ quiz: CH.study.quiz[i] }, { card: CH.study.flashcards[i] }]);
   screens.review = () => {
     const R = S.review;
-    if (R.at >= reviewQueue().length) return practiceTop(1, 1, 'Done') + `<div class="scroll"><div class="empty"><span class="art">${icon('check', 46)}</span><p class="big">Practice done for today</p><p class="muted">10 questions. 3 will come back tomorrow.</p></div></div>
+    if (R.at >= reviewQueue().length) return practiceTop(1, 1, 'Done') + `<div class="scroll"><div class="score">${M.ring(1, { size: 172, w: 14, text: '<i data-count="10">10</i><small>of 10</small>' })}<p class="big">Done for today</p><p class="muted">3 of these come back tomorrow.</p></div></div>
       <div class="foot">${mainBtn('Back to home', 'data-go="home"')}<button class="link" data-act="reviewAgain">Show this practice again</button></div>`;
     const it = reviewQueue()[R.at];
-    const tag = `<p style="margin:4px 0 8px"><span class="tag info">${CH.content.title.target}</span></p>`;
+    const tag = `<small>${CH.content.title.target}</small>`;
     if (it.card) {
       const c = it.card;
-      return practiceTop(R.at, reviewQueue().length) + `<div class="scroll col" data-key="rv-${R.at}">${tag}
-        <div class="flip ${R.flipped ? 'on' : ''}" data-act="rflip" role="button" tabindex="0" aria-label="Turn the card"><div class="inner">
-          <div class="face">${frontOf(c)}<p class="small muted">Tap to turn</p></div><div class="face back"><p class="big" ${lang}>${c.back}</p>${fromChapter(c.paragraphIds[0])}</div></div></div></div>
-        <div class="foot">${navRow(R.at ? prevBtn('rprev', 'Previous question') : '', R.flipped ? `<div class="pair2"><button class="btn learn" data-act="rnext">↻ Still learning</button><button class="btn good" data-act="rnext">✓ I know it</button></div>` : mainBtn('Show answer', 'data-act="rflip"'))}</div>`;
+      return practiceTop(R.at, reviewQueue().length) + `<div class="scroll col" data-key="rv-${R.at}">
+        <div class="flip deck left2 ${R.flipped ? 'on' : ''}" data-act="rflip" role="button" tabindex="0" aria-label="Turn the card"><div class="inner">
+          <div class="face">${frontOf(c)}<p class="turnme">${icon('again', 18)} Tap to turn</p></div><div class="face back"><p class="big" ${lang}>${c.back}</p>${fromChapter(c.paragraphIds[0])}</div></div></div></div>
+        <div class="foot">${navRow(R.at ? prevBtn('rprev', 'Previous question') : '', R.flipped ? `<div class="pair2"><button class="btn learn" data-act="rnext">${icon('again', 20)} Still learning</button><button class="btn good" data-act="rnext">${icon('check', 20)} I know it</button></div>` : mainBtn('Show answer', 'data-act="rflip"'))}</div>`;
     }
     const q = it.quiz;
     const ok = R.pick === q.correctOptionId;
     const prev = R.at ? prevBtn('rprev', 'Previous question') : '';
-    return practiceTop(R.at, reviewQueue().length) + `<div class="scroll" data-key="rv-${R.at}">${tag}<p class="q" ${lang}>${q.stem}</p>${options(q, R, 'rpick')}</div>` +
+    return practiceTop(R.at, reviewQueue().length) + `<div class="scroll" data-key="rv-${R.at}"><div class="qhead">${tag}<p class="q" ${lang}>${q.stem}</p></div>${options(q, R, 'rpick')}</div>` +
       (R.state === 'answer' ? `<div class="foot">${navRow(prev, mainBtn('Check', `data-act="rcheck" ${R.pick ? '' : 'disabled'}`))}</div>`
-        : `<div class="result ${ok ? 'good' : 'look'}"><h3>${ok ? '✓ Right' : '↻ Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}${navRow(prev, mainBtn('Next', 'data-act="rnext"'))}</div>`);
+        : `<div class="result ${ok ? 'good' : 'look'}"><h3><i>${icon(ok ? 'check' : 'again')}</i>${ok ? 'Right' : 'Here is the answer'}</h3><p ${lang}>${clean(q.explanation)}</p>${fromChapter(q.paragraphIds[0])}${navRow(prev, mainBtn('Next', 'data-act="rnext"'))}</div>`);
   };
   // Answers already given are shown again when the student goes back.
   const reviewGo = at => {
@@ -217,7 +216,7 @@ prevQ() { const Q = S.quiz; Q.view = (Q.view === null ? Q.at : Q.view) - 1; Q.re
   const nodes = () => CH.mindmap.nodes;
   const byId = id => nodes().find(n => n.id === id);
   const kids = id => nodes().filter(n => n.parentId === id);
-  const tones = { c1: 1, c2: 2, c3: 3, c4: 4 };
+  const tones = { c1: 1, c2: 2, c3: 3, c4: 4, c5: 5 };
   const toneOf = n => n.id === 'root' ? 1 : tones[n.depth === 1 ? n.id : n.parentId] || 1;
   const FILTERS = [['all', 'All'], ['exam', 'Important for exams'], ['weak', 'Topics to practise'], ['terms', 'Key words only']];
   const passes = n => S.map.filter === 'all' || (S.map.filter === 'exam' ? n.examImportant : S.map.filter === 'terms' ? n.termId : n.paragraphIds.some(p => CH.weak.includes(p)));
@@ -226,7 +225,7 @@ prevQ() { const Q = S.quiz; Q.view = (Q.view === null ? Q.at : Q.view) - 1; Q.re
   const nameOf = n => hidden(n) ? '••••••' : n.label;
 
   const topicCard = n => `<div class="card topic stack" style="--t:var(--a${toneOf(n)});gap:8px">
-    <div class="row"><b class="grow" ${lang}>${nameOf(n)}</b>${n.examImportant ? '<span class="tag warn">★ exam</span>' : ''}</div>
+    <div class="row"><b class="grow" ${lang}>${nameOf(n)}</b>${n.examImportant ? '<span class="tag warn">For the exam</span>' : ''}</div>
     ${hidden(n) ? `<p class="small muted" ${lang}>${n.definition || ''}</p>${mainBtn('Show the word', `data-act="showTopic" data-arg="${n.id}"`, 'tonal')}` : `
       ${n.definition ? `<p class="small" ${lang}>${n.definition}</p>` : ''}
       ${S.map.test ? `<div class="row"><button class="btn learn grow" data-act="recall">Not yet</button><button class="btn good grow" data-act="recall">I knew it</button></div>` : `
@@ -279,13 +278,13 @@ prevQ() { const Q = S.quiz; Q.view = (Q.view === null ? Q.at : Q.view) - 1; Q.re
     else {
       const list = kids('root').filter(visible);
       body = `<div class="scroll stack" data-key="maplist"><p class="big" ${lang}>${root.label}</p>
-        ${list.length ? list.map(n => `<button class="branch" style="--t:var(--a${toneOf(n)})" data-act="branch" data-arg="${n.id}"><b ${lang}>${nameOf(n)}</b><span class="tag">${kids(n.id).filter(visible).length}</span>${icon('chevron-right', 18)}</button>
+        ${list.length ? list.map(n => `<button class="branch" style="--t:var(--a${toneOf(n)})" data-act="branch" data-arg="${n.id}"><span class="grow"><b ${lang}>${nameOf(n)}</b><small ${lang}>${S.map.test ? `${kids(n.id).filter(visible).length} ideas` : kids(n.id).filter(visible).map(k => k.label).join(', ')}</small></span>${icon('chevron-right', 18)}</button>
           ${P.meanings ? kids(n.id).filter(visible).map(k => `<div style="margin:-6px 0 0 24px" ${lang}><b>${nameOf(k)}</b>${hidden(k) ? '' : `<div class="small muted">${k.definition || ''}</div>`}</div>`).join('') : ''}`).join('')
         : `<div class="empty"><p>No topics match “${filterName}”.</p>${mainBtn('Show all topics', 'data-act="filter" data-arg="all"')}</div>`}</div>`;
     }
     return head + body + mapFoot(filterName);
   };
-  const mapFoot = filterName => `<div class="foot"><div class="pair2"><button class="btn line" data-sheet="filter">Show: ${S.map.filter === 'all' ? 'All' : filterName.split(' ')[0] + '…'} ▾</button><button class="btn ${S.map.test ? '' : 'tonal'}" data-act="testMe">${S.map.test ? 'Stop testing' : 'Test me'}</button></div></div>`;
+  const mapFoot = filterName => `<div class="foot"><div class="pair2"><button class="btn line" data-sheet="filter">Show: ${S.map.filter === 'all' ? 'All' : filterName.split(' ')[0] + '…'} ${icon('down', 18)}</button><button class="btn ${S.map.test ? '' : 'tonal'}" data-act="testMe">${S.map.test ? 'Stop testing' : 'Test me'}</button></div></div>`;
 
   sheets.filter = () => ['Show', `<div class="list">${FILTERS.map(([v, l]) => item('', l, '', `data-act="filter" data-arg="${v}"`, 1, S.map.filter === v ? icon('check') : '<span></span>')).join('')}</div>`];
   sheets.topic = id => { const n = byId(id); return ['Topic', topicCard(n)]; };

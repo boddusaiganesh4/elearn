@@ -1,9 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { ChapterCard } from "../components/ChapterCard";
 import { Icon } from "../components/Icon";
+import { Thumb } from "../components/Scene";
 import { db } from "../db/db";
 import { t } from "../i18n";
-import { classTone, subjectIcon } from "../lib/classTheme";
 import { chapterPlace, groupClasses, newFromTeacher, packFor, published, type Published } from "../lib/library";
 import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib/srs";
 import { useApp } from "../state/app";
@@ -124,8 +124,8 @@ function MyClasses() {
           const teachers = [...new Set(g.classes.map((c) => c.index.teacherName).filter(Boolean))].join(", ");
           return (
             <li key={g.key}>
-              <button type="button" className="class-card" style={{ "--tone": classTone(g.grade) } as CSSProperties} onClick={() => go(`/class/${g.key}`)}>
-                <span className="class-icon" aria-hidden="true"><Icon name={g.classes.length === 1 ? subjectIcon(g.classes[0].index.subject) : "classes"} size={26} /></span>
+              <button type="button" className="class-card" onClick={() => go(`/class/${g.key}`)}>
+                <Thumb subject={g.classes.length === 1 ? g.classes[0].index.subject : ""} />
                 <span className="class-card-text">
                   <strong>{groupName(g)}</strong>
                   <span className="muted small">{[countOf(g.classes.length, "class.one_subject", "class.n_subjects"), teachers].filter(Boolean).join(" · ")}</span>

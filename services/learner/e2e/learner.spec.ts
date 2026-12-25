@@ -574,7 +574,7 @@ for (const scheme of ["light", "dark"] as const) {
     await scan("review answer");
     await page.getByRole("button", { name: "Settings" }).click();
     await scan("settings reading");
-    for (const tab of ["Study", "Language and audio", "Storage", "Data and privacy"]) {
+    for (const tab of ["Appearance", "Study", "Language and audio", "Storage", "Data and privacy"]) {
       await page.getByRole("button", { name: tab }).click();
       await scan(`settings ${tab}`);
     }
@@ -607,6 +607,7 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
   await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Relaxed" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-line", "2");
+  await page.getByRole("button", { name: "Appearance" }).click();
   await page.getByLabel("Calm mode").click();
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
 });
@@ -624,6 +625,9 @@ test("settings on a phone: a list with current values, one page per group, and b
   await page.getByRole("button", { name: "Reading comfort" }).click();
   await expect(page).toHaveURL(/#\/settings\/reading$/);
   await expect(page.getByRole("heading", { name: "Reading comfort", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await page.getByRole("button", { name: "Appearance" }).click();
+  await expect(page).toHaveURL(/#\/settings\/look$/);
   await page.getByLabel("Calm mode").click();
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
   await page.getByRole("button", { name: "Back to Settings" }).click();
@@ -632,6 +636,31 @@ test("settings on a phone: a list with current values, one page per group, and b
   // The same page opened wide shows the list and the first group side by side.
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+});
+
+test("light, dark or same as the phone: the choice wins over the phone, and is right from the first drawing", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await join(page);
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.goto("/#/settings/look");
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  // The theme when the page body first appears, before the app has started.
+  await page.addInitScript(() => {
+    new MutationObserver((_, seen) => {
+      if (!document.body) return;
+      (window as unknown as { first?: string }).first = document.documentElement.dataset.theme;
+      seen.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  expect(await page.evaluate(() => (window as unknown as { first?: string }).first)).toBe("dark");
+  await page.getByRole("button", { name: "Same as the phone" }).click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
 });
 
 test("Continue with Google: a server without keys says so, and a good answer signs the student in", async ({ page }) => {

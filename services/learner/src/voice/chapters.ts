@@ -1,7 +1,7 @@
 import type { PackRow } from "../db/db";
 import { bookLines, looseChapters, packFor } from "../lib/library";
 import type { ClassIndex } from "../lib/types";
-import { chapterArt } from "./art";
+import { chapterArt } from "../lib/look";
 import type { VoiceChapter } from "./host";
 import { hasLesson } from "./lesson";
 
