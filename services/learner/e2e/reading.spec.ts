@@ -43,6 +43,8 @@ test("a whole chapter is read and heard with no internet", async ({ page, contex
   const total = await page.locator("[data-sentence]").count();
   const heard = new Set<string>();
   await expect(full.getByText(new RegExp(` of ${total}$`))).toBeVisible();
+  // Something is playing: a held volume button stays a volume button (MainActivity asks this).
+  await expect.poll(() => page.evaluate(() => (window as unknown as { elearnVoiceKey: { free: () => boolean } }).elearnVoiceKey.free())).toBe(false);
   for (let n = 1; n <= total; n++) {
     await expect(full.getByText(new RegExp(`^${n} of `))).toBeVisible();
     await expect(sound).toHaveAttribute("src", /^blob:/);

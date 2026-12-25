@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+declare global {
+  interface Window {
+    elearnVoiceKey?: { free: () => boolean; open: () => void };
+  }
+}
+
 /** The registry that serves the sample chapter with an audio lesson. */
 async function useLessonRegistry(page: Page): Promise<void> {
   await page.route("http://localhost:8103/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("localhost:8103", "localhost:8143") }) }));
@@ -116,6 +122,29 @@ test("a student with Voice home starts on the big bubble and can leave it for th
   await voice.getByRole("button", { name: "Open the full app" }).click();
   await expect(voice).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
+});
+
+test("the Android app's held volume button: it opens the voice screens, but not while something plays", async ({ page }) => {
+  await useLessonRegistry(page);
+  await signIn(page, "asha@school.example");
+  await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
+  // What MainActivity asks; a browser cannot read the volume buttons themselves.
+  const free = () => page.evaluate(() => window.elearnVoiceKey?.free());
+  const hold = () => page.evaluate(() => window.elearnVoiceKey?.open());
+  const voice = page.getByRole("dialog", { name: "Voice" });
+  await expect.poll(free).toBe(true);
+  await hold();
+  await voice.getByRole("button", { name: "Open Science" }).click();
+  await voice.getByRole("button", { name: "Download" }).click();
+  await voice.getByRole("button", { name: "Download" }).click();
+  // The lesson plays: the button is left to the volume.
+  await expect(voice.locator(".v-cap")).toContainText("Priya Menon", { timeout: 20_000 });
+  await expect.poll(free).toBe(false);
+  await voice.getByRole("button", { name: "Pause" }).click();
+  await expect.poll(free).toBe(true);
+  // Voice is open and quiet: the hold is a tap on the bubble, which starts listening.
+  await hold();
+  await expect(page.locator("#v-say")).toBeVisible();
 });
 
 for (const [device, width, height] of [["phone", 412, 915], ["tablet", 800, 1100]] as const) test(`on a ${device}, no page is under the status bar`, async ({ page }) => {

@@ -239,3 +239,16 @@ the older sections above are out of date where the two differ.
 - Study progress is not sent from the phone any more, and the question about sharing it is gone. Only questions to the teacher and marks on a sentence are
   sent, each after the student agrees.
 - **Not checked on a real phone yet:** the new screens. The list is in section 6 of `UI-OVERHAUL-PLAN.md`.
+
+## 15. Holding volume up opens the voice screens (2026-12-25)
+
+While the app is on the screen, holding **volume up** for about a second does what tapping the voice bubble does, with a short vibration. It is for a
+student who cannot see where the bubble is.
+
+- A short press turns the sound up, as always.
+- While anything is playing (a lesson, its short silences too, Listen mode, a read-aloud, or another app's music), holding turns the sound up, as always.
+- While a lesson waits for the student's answer, holding starts listening.
+- On the lock screen of the app, and before sign-in, the button only changes the volume.
+
+Code: `MainActivity.java` (the button), `VolumeHold.java` (what a press does, tested by `./gradlew testDebugUnitTest`) and `voice/VoiceBubble.tsx`
+(`window.elearnVoiceKey`). **Not yet tried on a real phone**, with or without TalkBack.

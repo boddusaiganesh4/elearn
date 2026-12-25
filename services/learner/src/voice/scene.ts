@@ -33,6 +33,10 @@ export interface Scene {
   refresh: () => void;
   /** Voice home, with the welcome after the fingerprint. `from`: where the sensor was, which the bubble grows out of. */
   home: (welcome: boolean, from?: DOMRect) => void;
+  /** Does what tapping the bubble does: for the held volume button of the Android app. */
+  press: () => void;
+  /** A lesson is playing, its short silences too. Not while it waits for the listener's answer. */
+  playing: () => boolean;
   close: () => void;
   destroy: () => void;
 }
@@ -1697,6 +1701,8 @@ export function createScene(host: Host): Scene {
       const name = host.student().split(" ")[0];
       later(() => announce(true, `Welcome back${name ? `, ${name}` : ""}. `), 700);
     },
+    press: tapBubble,
+    playing: () => V.open && P.playing && !P.wait,
     close: () => close({ now: true }),
     destroy() {
       if (V.open) close({ now: true });

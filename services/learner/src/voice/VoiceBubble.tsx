@@ -41,6 +41,13 @@ async function tutorText(chapterId: string): Promise<TutorText | null> {
 /** Answers are read aloud, so marks meant for the eye are taken out. */
 const spoken = (text: string): string => stripMarkers(text).replace(/[*_#`]+/g, "").replace(/\s+/g, " ").trim();
 
+declare global {
+  interface Window {
+    /** What the Android app asks when volume up is held (android/.../MainActivity.java). */
+    elearnVoiceKey?: { free: () => boolean; open: () => void };
+  }
+}
+
 /** Where the fingerprint sensor was on the unlock screen of Voice home. The big bubble grows out of it. */
 let sensor: DOMRect | undefined;
 export const keepSensor = (rect: DOMRect | undefined): void => {
@@ -156,7 +163,12 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
       changed: darkInFront,
     };
     const made = (scene.current = createScene(host));
+    window.elearnVoiceKey = {
+      free: () => !now.current.audio.playing && !made.playing(),
+      open: () => made.press(),
+    };
     return () => {
+      delete window.elearnVoiceKey;
       scene.current = null;
       made.destroy();
     };
