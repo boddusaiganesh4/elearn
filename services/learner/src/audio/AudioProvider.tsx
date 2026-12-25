@@ -7,6 +7,7 @@ import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
 import { Pick, Toggle } from "../components/Rows";
 import { formatBytes } from "../lib/crypto";
+import { subjectOf } from "../lib/library";
 import { lookStyle } from "../lib/look";
 import { darkInFront } from "../lib/systemBars";
 import { useApp } from "../state/app";
@@ -278,7 +279,7 @@ export function AudioProvider({ initialSpeed, onSpeed, children }: { initialSpee
         </section>
       )}
       {active && current && full && (
-        <Dialog room={lookStyle(app.classes.find((c) => c.index.chapters.some((x) => x.chapterId === current.chapterId))?.index.subject ?? "")} title={t("player.now")} onClose={() => setFull(false)}>
+        <Dialog room={lookStyle(subjectOf(app.classes, current.chapterId))} title={t("player.now")} onClose={() => setFull(false)}>
           <p className="player-line" lang={current.lang}>{line}</p>
           <div className="bar" aria-hidden="true"><span style={{ width: `${((index + 1) / queueRef.current.length) * 100}%` }} /></div>
           <p className="player-pos">{t("player.pos", { n: index + 1, total: queueRef.current.length })}</p>

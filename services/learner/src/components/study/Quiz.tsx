@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getProgress, updateProgress } from "../../db/db";
 import { Dialog } from "../Dialog";
-import { fromLabel } from "../pages";
+import { Icon } from "../Icon";
+import { fromLabel, pageOf } from "../pages";
 import { PracticeFrame } from "../PracticeFrame";
 import { SourceText } from "../SourcePeek";
 import { t } from "../../i18n";
@@ -12,7 +13,7 @@ import { useApp } from "../../state/app";
 import { rateItem } from "../../state/reviews";
 import { quizEase } from "../../lib/srs";
 import { tutorUsedSince } from "../../tutor/usage";
-import { buzz, NavRow, Options, PrevButton, Result } from "./practice";
+import { buzz, Hint, NavRow, PrevButton, Question, Result, Score } from "./practice";
 
 interface QState {
   selected: string | null;
@@ -54,7 +55,7 @@ export default function Quiz() {
   const [ready, setReady] = useState(false);
   const started = useRef(Date.now());
   const hintsUsed = useRef(0);
-  const question = useRef<HTMLFieldSetElement>(null);
+  const question = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLButtonElement>(null);
   const moved = useRef(false);
   const ctx = { classCode: data.classCode, chapterId: data.pack.chapterId, chapterVersion: data.pack.version };
@@ -91,7 +92,6 @@ export default function Quiz() {
     if (moved.current) question.current?.focus({ preventScroll: true });
   }, [at, view]);
 
-  if (!quiz.length) return <p className="muted">{t("quiz.none")}</p>;
   if (!ready) return <p className="muted" role="status">{t("common.loading")}</p>;
 
   const byId = (id: string) => quiz.find((x) => x.id === id) as QuizItem;
@@ -101,6 +101,9 @@ export default function Quiz() {
       p.quizPlace = { at: n, queue: round, scores: marks, picked: chosen };
       p.lastPractice = "quiz";
     });
+
+  const frame = { title: t("tile.quiz"), room: "quiz", chapterId: ctx.chapterId, onClose: closeTool } as const;
+  if (!quiz.length) return <PracticeFrame {...frame} foot={<button type="button" className="btn" onClick={closeTool}>{t("common.back")}</button>}><p className="practice-note">{t("quiz.none")}</p></PracticeFrame>;
 
   const goTo = (n: number) => {
     moved.current = true;
@@ -127,11 +130,10 @@ export default function Quiz() {
     const missed = ids.filter((id) => scores[id] === false);
     return (
       <PracticeFrame
-        title={t("tile.quiz")}
+        {...frame}
         at={1}
         total={1}
         count={t("practice.done")}
-        onClose={closeTool}
         foot={
           <>
             {missed.length ? (
@@ -145,20 +147,20 @@ export default function Quiz() {
           </>
         }
       >
-        <div className="practice-end">
-          <p className="practice-big" role="status">{t("quiz.score", { right, total: quiz.length })}</p>
-          <p className="muted small">{t("quiz.tap_why")}</p>
-        </div>
-        <ul className="why-list">
+        <Score n={right} total={quiz.length} title={<p className="score-title" role="status">{t("quiz.score")}</p>}>
+          <p>{t("quiz.tap_why")}</p>
+        </Score>
+        <ul className="list">
           {quiz.map((x, n) => (
             <li key={x.id}>
-              <button type="button" className="why-row" aria-haspopup="dialog" onClick={() => setWhy(x)}>
-                <span className={`why-mark ${scores[x.id] ? "good" : "look"}`} aria-hidden="true">{scores[x.id] ? "✓" : "↻"}</span>
-                <span className="why-text">
-                  <small className="muted">{t("quiz.n", { n: n + 1 })}</small>
-                  <span lang={lang}>{x.stem}</span>
+              <button type="button" className="item" aria-haspopup="dialog" onClick={() => setWhy(x)}>
+                <span className={`mark ${scores[x.id] ? "ok" : "warn"}`}><Icon name={scores[x.id] ? "check" : "again"} size={18} /></span>
+                <span className="grow">
+                  <small>{t("quiz.n", { n: n + 1 })}</small>
+                  <b lang={lang}>{x.stem}</b>
                 </span>
                 <span className="sr-only">{t(scores[x.id] ? "quiz.right" : "quiz.wrong")}</span>
+                <Icon name="chevron-right" size={18} />
               </button>
             </li>
           ))}
@@ -166,7 +168,7 @@ export default function Quiz() {
         {why && (
           <Dialog sheet title={t("quiz.why")} onClose={() => setWhy(null)}>
             <p lang={lang}><strong>{why.stem}</strong></p>
-            <p lang={lang} className="why-answer">✓ {why.options.find((o) => o.id === why.correctOptionId)?.text}</p>
+            <p lang={lang} className="hint good">{why.options.find((o) => o.id === why.correctOptionId)?.text}</p>
             <p lang={lang}>{why.explanation}</p>
             <details>
               <summary>{t("practice.from")}</summary>
@@ -189,10 +191,9 @@ export default function Quiz() {
     const tag = trying ? "quiz.trying" : !mine ? "quiz.earlier_other" : mine === q.correctOptionId ? "quiz.earlier_right" : "quiz.earlier";
     return (
       <PracticeFrame
-        title={t("tile.quiz")}
+        {...frame}
         at={view}
         total={queue.length}
-        onClose={closeTool}
         foot={
           <NavRow prev={view > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => { setView(view - 1); setRedo(null); }} /> : undefined}>
             <button type="button" className="btn" onClick={() => { setView(view + 1 >= at ? null : view + 1); setRedo(null); }}>
@@ -201,20 +202,19 @@ export default function Quiz() {
           </NavRow>
         }
       >
-        <p><span className="badge info">{t(tag)}</span></p>
-        <fieldset ref={question} className="quiz-q" tabIndex={-1}>
-          <legend lang={lang} className="quiz-stem">{q.stem}</legend>
-          <Options
-            name={`earlier-${q.id}`}
-            options={q.options}
-            lang={lang}
-            selected={chosen}
-            onSelect={setRedo}
-            right={shown ? q.correctOptionId : null}
-            wrong={shown && chosen !== q.correctOptionId ? chosen : null}
-            locked={shown}
-          />
-        </fieldset>
+        <Question
+          ref={question}
+          name={`earlier-${q.id}`}
+          note={t(tag)}
+          stem={q.stem}
+          options={q.options}
+          lang={lang}
+          selected={chosen}
+          onSelect={setRedo}
+          right={shown ? q.correctOptionId : null}
+          wrong={shown && chosen !== q.correctOptionId ? chosen : null}
+          locked={shown}
+        />
         {shown ? (
           <>
             <p className="hint" lang={lang}>{q.explanation}</p>
@@ -224,7 +224,7 @@ export default function Quiz() {
             </p>
           </>
         ) : (
-          <p className="muted small">{t("quiz.pick_again")}</p>
+          <p className="practice-note">{t("quiz.pick_again")}</p>
         )}
       </PracticeFrame>
     );
@@ -273,9 +273,9 @@ export default function Quiz() {
 
   const prev = at > 0 ? <PrevButton label={t("practice.prev_q")} onClick={() => { moved.current = true; setView(at - 1); setRedo(null); }} /> : undefined;
   const links = (
-    <p className="row result-links">
+    <p className="result-links">
       <button type="button" className="link-btn" onClick={() => peek(q.paragraphIds)}>{fromLabel(data.content, q.paragraphIds)}</button>
-      <button type="button" className="link-btn" onClick={() => askAbout(q.stem)}>{t("practice.ask")}</button>
+      <button type="button" className="link-btn with-icon" onClick={() => askAbout(q.stem)}><Icon name="ask" size={18} /> {t("practice.ask")}</button>
     </p>
   );
   const note = q.options.find((o) => o.id === s.selected)?.ifChosen ?? t("quiz.not_quite");
@@ -309,46 +309,34 @@ export default function Quiz() {
       </Result>
     );
 
+  const page = pageOf(data.content, q.paragraphIds);
   return (
-    <PracticeFrame title={t("tile.quiz")} at={at} total={queue.length} onClose={closeTool} foot={foot}>
+    <PracticeFrame {...frame} at={at} total={queue.length} foot={foot}>
       <p className="sr-only">{t("quiz.progress", { n: at + 1, total: queue.length })}</p>
+      <Question
+        ref={question}
+        name={`q-${q.id}`}
+        note={page ? t("page.book", { p: page.label }) : t("quiz.choose")}
+        stem={q.stem}
+        options={q.options}
+        lang={lang}
+        selected={s.selected}
+        onSelect={(id) => setS((x) => ({ ...x, selected: id }))}
+        right={s.phase === "right" || s.phase === "reveal" ? q.correctOptionId : null}
+        wrong={s.phase === "wrong" || s.phase === "reveal" ? s.selected : null}
+        locked={s.phase !== "answer"}
+      />
+      {(s.hintShown || s.phase === "answer") && (
+        <Hint text={q.hint} lang={lang} shown={s.hintShown} onShow={() => {
+          hintsUsed.current += 1;
+          setS((x) => ({ ...x, hintShown: true }));
+        }} />
+      )}
       {resumed > 0 && (
-        <p className="resume-note muted small">
+        <p className="practice-note">
           {t("practice.resume_q", { n: resumed })}
           <button type="button" className="link-btn" onClick={() => startRound(ids, {})}>{t("practice.from_start")}</button>
         </p>
-      )}
-      <fieldset ref={question} className="quiz-q" tabIndex={-1}>
-        <legend lang={lang} className="quiz-stem">{q.stem}</legend>
-        <Options
-          name={`q-${q.id}`}
-          options={q.options}
-          lang={lang}
-          selected={s.selected}
-          onSelect={(id) => setS((x) => ({ ...x, selected: id }))}
-          right={s.phase === "right" || s.phase === "reveal" ? q.correctOptionId : null}
-          wrong={s.phase === "wrong" || s.phase === "reveal" ? s.selected : null}
-          locked={s.phase !== "answer"}
-        />
-      </fieldset>
-      {s.hintShown ? (
-        <p className="hint" lang={lang} role="note">
-          <strong>{t("quiz.hint")}: </strong>
-          {q.hint}
-        </p>
-      ) : (
-        s.phase === "answer" && (
-          <button
-            type="button"
-            className="link-btn hint-btn"
-            onClick={() => {
-              hintsUsed.current += 1;
-              setS((x) => ({ ...x, hintShown: true }));
-            }}
-          >
-            {t("quiz.hint_btn")}
-          </button>
-        )
       )}
     </PracticeFrame>
   );

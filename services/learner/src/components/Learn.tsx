@@ -1,11 +1,18 @@
 import { Icon } from "./Icon";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LanguagePicker } from "./LanguagePicker";
 import { languageName } from "../lib/chapterLanguage";
 import { db } from "../db/db";
 import { chapterSteps, type StepId } from "../lib/path";
 import { chapterPath, navigate } from "../state/router";
 import { ChapterPath } from "./ChapterPath";
+import { Flashcards } from "./study/Cards";
+import Ladder from "./study/Ladder";
+import { AtlasPreview as Atlas, CommonsPreview as Commons, DialoguePreview as Dialogue } from "./study/Previews";
+import Quiz from "./study/Quiz";
+import Summary from "./study/Summary";
+import Voice from "./study/Voice";
+import Words from "./study/Words";
 import { nextDetail } from "./ChapterNow";
 import { Dialog } from "./Dialog";
 import { Row, Tone } from "./Rows";
@@ -16,18 +23,8 @@ import { useChapter } from "../state/chapter";
 import { useLive, useSizeClass } from "../state/hooks";
 import type { StudyTool } from "../state/router";
 
-const Quiz = lazy(() => import("./study/Quiz"));
-const Voice = lazy(() => import("./study/Voice"));
-const Ladder = lazy(() => import("./study/Ladder"));
-const Flashcards = lazy(() => import("./study/Cards").then((m) => ({ default: m.Flashcards })));
-const Words = lazy(() => import("./study/Words"));
-const Summary = lazy(() => import("./study/Summary"));
-const Dialogue = lazy(() => import("./study/Previews").then((m) => ({ default: m.DialoguePreview })));
-const Atlas = lazy(() => import("./study/Previews").then((m) => ({ default: m.AtlasPreview })));
-const Commons = lazy(() => import("./study/Previews").then((m) => ({ default: m.CommonsPreview })));
-
 /** These draw their own close button, progress and title. */
-const FRAMED: StudyTool[] = ["cards", "quiz"];
+const FRAMED: StudyTool[] = ["cards", "quiz", "voice"];
 
 type PanelTool = Exclude<StudyTool, "map" | "teacher" | "pages">;
 
@@ -42,6 +39,9 @@ const VIEWS: Record<PanelTool, { title: string; node: ReactNode }> = {
   atlas: { title: "tile.atlas", node: <Atlas /> },
   commons: { title: "tile.commons", node: <Commons /> },
 };
+
+/** What a page of its own is called, for the bar on a phone. */
+export const toolTitle = (tool: StudyTool): string => t(VIEWS[tool as PanelTool]?.title ?? "tab.study");
 
 type Refs = React.MutableRefObject<Record<string, HTMLButtonElement | null>>;
 
@@ -84,15 +84,13 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
   if (view) {
     return (
       <div className="study-view">
-        {!FRAMED.includes(view) && (
-          <>
-            <button type="button" className="btn ghost back" onClick={closeTool}>
-              ← {t("study.back")}
-            </button>
-            <h2 className="view-title">{t(VIEWS[view].title)}</h2>
-          </>
+        {!compact && !FRAMED.includes(view) && (
+          <div className="tool-head">
+            <button type="button" className="icon-btn ghost" onClick={closeTool} aria-label={t("study.back")}><Icon name="back" /></button>
+            <h2>{toolTitle(view)}</h2>
+          </div>
         )}
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>{VIEWS[view].node}</Suspense>
+        {VIEWS[view].node}
       </div>
     );
   }

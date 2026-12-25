@@ -46,7 +46,7 @@ const NOWHERE: VoiceSubject = { id: "", name: "", book: "", group: "", teacher: 
 const NOTHING: VoiceChapter = { id: "", n: 0, title: "", art: "book", soon: true };
 const NIGHT: Colours = { sky: rgb("#0b1636"), sea: rgb("#050b1e"), light: rgb("#8fc4ff"), accent: rgb("#ffd257") };
 /** Fixed bars at the bottom of the app that the bubble stays above, where a page has no place for it. */
-const BARS = ".footbar, .dock, .ask-composer, .chat-composer, .practice-foot, .actionbar, .read-foot, .words-foot";
+const BARS = ".footbar, .dock, .ask-composer, .chat-composer, .practice-foot, .actionbar, .read-foot, .tool-foot";
 /** Dropped this near to its place, the bubble goes back into it. */
 const NEAR = 90;
 const PLAY = ["M8 4.5 L14 8.4 L14 15.6 L8 19.5 Z M13.9 8.3 L19.5 12 L19.5 12 L13.9 15.7 Z", "M7 5 L10.5 5 L10.5 19 L7 19 Z M13.5 5 L17 5 L17 19 L13.5 19 Z"];

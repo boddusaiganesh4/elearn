@@ -91,15 +91,15 @@ test("join, install, then read, listen, study, quiz and ask with the network blo
 
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await page.getByLabel("जड़ से पानी खींचना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("पानी जड़ से आता है")).toBeVisible();
   await expect(page.getByRole("button", { name: "From the chapter" })).toBeVisible();
   await expect(page.getByText("Correct answer")).toHaveCount(0);
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByLabel("फूल को रंग देना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("Correct answer")).toBeVisible();
-  await page.getByRole("button", { name: /Back to Learn/ }).click();
+  await page.getByRole("button", { name: /Back to the chapter path/ }).click();
 
   await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -178,10 +178,10 @@ test("a student switches between English and Hindi offline and keeps the place a
   await tabs.getByRole("button", { name: "Chapter" }).click();
   await page.getByRole("button", { name: /^Quiz/ }).first().click();
   await page.getByLabel("It catches sunlight").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await page.getByRole("button", { name: /^Next/ }).click();
   await expect(page.getByText("Where does photosynthesis mostly happen?")).toBeVisible();
-  await page.getByRole("button", { name: /Back to Learn|Close/ }).first().click();
+  await page.getByRole("button", { name: /Back to the chapter path|Close/ }).first().click();
 
   // Switch to Hindi: the same place, with the same progress.
   await tabs.getByRole("button", { name: "Read" }).click();
@@ -191,7 +191,7 @@ test("a student switches between English and Hindi offline and keeps the place a
   await tabs.getByRole("button", { name: "Chapter" }).click();
   await page.getByRole("button", { name: /^Quiz/ }).first().click();
   await expect(page.getByText("प्रकाश संश्लेषण मुख्य रूप से कहाँ होता है?")).toBeVisible();
-  await page.getByRole("button", { name: /Back to Learn|Close/ }).first().click();
+  await page.getByRole("button", { name: /Back to the chapter path|Close/ }).first().click();
 
   // The choice is remembered, and switching back works without the network.
   await tabs.getByRole("button", { name: "Read" }).click();
@@ -222,7 +222,7 @@ test("progress sharing is off by default and quiz answers create no upload", asy
   await openChapter(page);
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await page.getByLabel("धूप को पकड़ना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("Correct answer")).toBeVisible();
   await page.waitForTimeout(500);
   expect(log.filter((r) => r.url().includes("/v1/events"))).toHaveLength(0);
@@ -239,7 +239,7 @@ test("outbox: offline quiz answers reach the stub once and replays are duplicate
   await openChapter(page);
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await page.getByLabel("धूप को पकड़ना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("Correct answer")).toBeVisible();
   await context.setOffline(false);
   const sent = page.waitForResponse((r) => r.url().includes("/v1/events") && r.request().method() === "POST", { timeout: 15000 });
@@ -307,7 +307,7 @@ test("preview screens make no network requests", async ({ page }) => {
     await openSamples(page);
     await page.getByRole("button", { name }).click();
     await expect(page.getByText(/Preview, sample content/)).toBeVisible();
-    await page.getByRole("button", { name: /Back to Learn/ }).click();
+    await page.getByRole("button", { name: /Back to the chapter path/ }).click();
   }
   expect(log.map((r) => r.url())).toEqual([]);
 });
@@ -321,11 +321,11 @@ test("voice-only mode and English help ladder", async ({ page }) => {
   await page.getByRole("button", { name: /^Listen.*No reading needed/ }).click();
   for (const n of ["Play", "Back a sentence", "Next sentence"]) await expect(page.getByRole("button", { name: n, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask by voice", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Back to Learn/ }).click();
+  await page.getByRole("button", { name: /Back to the chapter path/ }).click();
   await page.getByRole("button", { name: /^English help/ }).click();
   await page.getByLabel(/Level 1/).click();
   await expect(page.getByLabel(/Level 1/)).toBeChecked();
-  await page.getByRole("button", { name: /Back to Learn/ }).click();
+  await page.getByRole("button", { name: /Back to the chapter path/ }).click();
   await expect(page.locator("#para-p002")).toContainText("(photosynthesis)");
 });
 
@@ -431,8 +431,8 @@ test("every place has an address: deep links, reload and the Back button (plan 3
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/quiz$/);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Check answer" })).toBeVisible();
-  await page.getByRole("button", { name: /Back to Learn/ }).click();
+  await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Back to the chapter path/ }).click();
   await expect(page.getByRole("button", { name: /^Quiz/ })).toBeVisible();
   await page.getByRole("button", { name: /^Summary/ }).click();
   await page.goBack();
@@ -472,10 +472,10 @@ test("mind map: full screen, expand and fold, zoom, node details and links (plan
   await menu("Show 2 levels");
   await expect(map.getByRole("treeitem")).toHaveCount(5);
   // Zoom controls (buttons are the alternative to pinch and wheel).
-  const pct = page.locator(".zoom-pct");
-  const start = await pct.textContent();
+  const zoom = () => page.locator(".mmc-world").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  const start = await zoom();
   await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect(pct).not.toHaveText(start ?? "");
+  await expect.poll(zoom).toBeGreaterThan(start);
   await page.getByRole("button", { name: "See all" }).click();
   await expect(map.getByRole("treeitem")).toHaveCount(9);
   // Selecting a node opens details and puts it in the URL; reload keeps it.
@@ -495,7 +495,9 @@ test("mind map: full screen, expand and fold, zoom, node details and links (plan
   // The same map as a list, with or without every meaning.
   await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.locator(".branch")).toHaveCount(4);
-  await menu(/^Show meanings/);
+  await page.getByRole("button", { name: "Map options" }).click();
+  await page.getByRole("dialog").getByRole("switch", { name: /Show meanings/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".branch-meanings").filter({ hasText: "क्लोरोफिल" }).first()).toBeVisible();
   // Escape closes the details, then the map.
   await page.keyboard.press("Escape");
@@ -555,7 +557,7 @@ for (const scheme of ["light", "dark"] as const) {
       if (String(tile).includes("Audio dialogue")) await openSamples(page);
       await page.getByRole("button", { name: tile }).click();
       await scan(String(tile));
-      await page.getByRole("button", { name: /Back to Learn/ }).click();
+      await page.getByRole("button", { name: /Back to the chapter path/ }).click();
     }
     await page.getByRole("button", { name: /^Mind map/ }).click();
     await expect(page.getByRole("tree", { name: "Mind map" })).toBeVisible();
@@ -596,7 +598,7 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await openChapter(page);
   await page.getByRole("button", { name: /^Quiz/ }).click();
   await page.getByLabel("जड़ से पानी खींचना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await page.getByRole("button", { name: "Home" }).click();
   // 2 flashcards and 2 quiz questions are new; one wrong first try does not schedule anything yet.
   await expect(page.getByRole("region", { name: "Today" })).toContainText("Practise 4 questions");
@@ -762,7 +764,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   await page.evaluate(() => { location.hash = "#/chapter/how-plants-make-food/map?node=place"; });
   await page.getByRole("button", { name: "Show the word" }).click();
   await page.getByRole("button", { name: "I knew it" }).click();
-  await expect(page.getByText("Saved. It will come back in your review.")).toBeVisible();
+  await expect(page.getByText("Saved. It will come back in your practice.")).toBeVisible();
   await page.getByRole("button", { name: "Close the mind map" }).click();
 
   await page.getByRole("button", { name: "Home" }).click();
@@ -771,13 +773,13 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   await today.getByRole("button", { name: /^Practise 4 questions/ }).click();
   await expect(page).toHaveURL(/#\/review$/);
   await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
-  await expect(page.getByText("1 / 4")).toBeVisible();
+  await expect(page.getByText("1 of 4")).toBeVisible();
 
   // First card: answer hidden until asked, then two choices.
-  await expect(page.locator(".review-card")).toContainText("प्रकाश संश्लेषण");
-  await expect(page.locator(".review-card")).not.toContainText("पौधे का धूप से भोजन बनाना");
+  await expect(page.locator(".flip-card")).toContainText("प्रकाश संश्लेषण");
+  await expect(page.locator(".flip-card")).not.toContainText("पौधे का धूप से भोजन बनाना");
   await page.getByRole("button", { name: "Show answer" }).click();
-  await expect(page.locator(".review-answer")).toContainText("पौधे का धूप से भोजन बनाना");
+  await expect(page.locator(".face-back")).toContainText("पौधे का धूप से भोजन बनाना");
   const ratings = page.getByRole("group", { name: "How well did you remember?" });
   await expect(ratings.getByRole("button", { name: "Still learning" })).toBeVisible();
   await expect(ratings.getByRole("button", { name: "I know it" })).toBeFocused();
@@ -792,8 +794,8 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
 
   // Quiz: one attempt, then the note for the chosen wrong answer, and when it comes back.
   await page.getByLabel("जड़ से पानी खींचना").check();
-  await page.getByRole("button", { name: "Check answer" }).click();
-  await expect(page.locator(".misconception")).toContainText("पानी जड़ से आता है");
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.locator(".result")).toContainText("पानी जड़ से आता है");
   await expect(page.getByText("This question comes back in 1 minute.")).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
 
@@ -802,23 +804,23 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   const done = page.getByRole("heading", { name: "Done for today" });
   for (let i = 0; i < 12; i++) {
     // Wait for the next card (or the end) to render before reading it.
-    await expect(page.getByRole("button", { name: /^(Check answer|Show answer)$/ }).or(done)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Check|Show answer)$/ }).or(done)).toBeVisible();
     if (await done.isVisible()) break;
     if (await page.getByRole("button", { name: "Show answer" }).isVisible()) {
       await page.getByRole("button", { name: "Show answer" }).click();
       await ratings.getByRole("button", { name: "I know it" }).click();
       continue;
     }
-    const stem = (await page.locator(".review-stem").textContent())?.trim() ?? "";
+    const stem = (await page.locator(".quiz-stem").textContent())?.trim() ?? "";
     await page.getByLabel(answers[stem]).check();
-    await page.getByRole("button", { name: "Check answer" }).click();
+    await page.getByRole("button", { name: "Check", exact: true }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await expect(page.getByRole("heading", { name: "Done for today" })).toBeVisible();
   await expect(page.getByText(/Reviewed: \d+\. Marked Again: 1\./)).toBeVisible();
 
   // Today is clear; the schedule is on the device.
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back to home" }).click();
   await expect(page.getByRole("region", { name: "Today" })).not.toContainText("Practise");
   const rows = await page.evaluate(() => new Promise<{ itemId: string; due: number }[]>((resolve) => {
     const open = indexedDB.open("alp");

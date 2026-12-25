@@ -45,3 +45,14 @@ export async function getJsonOk<T>(url: string, init?: RequestInit): Promise<T> 
 }
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Asks a second time when the network failed for a moment. */
+export async function onceMore<T>(ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (e) {
+    if (!(e instanceof NetworkError)) throw e;
+    await sleep(800);
+    return ask();
+  }
+}

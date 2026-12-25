@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 4 are built; phase 5 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 5 are built; phase 6 is next** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -275,6 +275,22 @@ Built differently, or worth knowing for the next phases:
 - The tests are in `e2e/reading.spec.ts`.
 - **Size:** 9.99 of the 10 KB (10,240 bytes) are used. Phase 5 has no room left: it must remove at least as much as it adds. The old practice, word and summary rules in `app.css` are the place to start.
 
+#### Phase 5 (flashcards, quiz, daily review, mind map, words, summary, Listen mode): built
+
+Built differently, or worth knowing for the next phases:
+
+- The styles are in `styles/practice.css`. The old rules of these screens are gone from `app.css`.
+- **One page for one task:** `<PracticeFrame>` is the page of flashcards, the quiz, daily review and Listen mode. `room="deep"` fills it with the subject's colours; `room="quiz"` colours only the top.
+- `study/practice.tsx` has the parts they share: the card that turns, the question with its answers, the hint, the result at the bottom and the score with its ring (`Ring.tsx`).
+- The back of a card is not in the page until the student asks for it, and the right answer of a question is not marked before it is checked.
+- At the end of the daily review, "Back to home" always goes to Home; the cross goes back to where the review was opened.
+- Listen mode asks and answers in a panel: it shows what the phone heard before the question is sent. Without a microphone the student types.
+- The mind map has a list and a picture. On a phone it opens as the list. The percent button is gone; "See all" does its work.
+- A panel with a folded part gave the keyboard to a link inside that part, so Escape did nothing. Fixed in `Dialog.tsx` for all panels.
+- The tests are in `e2e/practice.spec.ts`.
+- **Sign-in:** when a request for the student's classes failed for a moment, the app said "You are not in a class yet". It now asks once more (`onceMore` in `api/http.ts`). If both tries fail the words are still wrong: phase 6 should show a "no connection" message there.
+- **Size:** the build now uses `terser`, which packs the same code about 9 KB smaller. With it, 1.8 of the 10 KB are used. Packed the old way it would be 11.1 KB, a little over the limit, so phase 6 should still remove about as much as it adds.
+
 ### 4.4 Tablets and computers
 
 The mockup shows a phone only. On wider screens:
@@ -284,7 +300,8 @@ The mockup shows a phone only. On wider screens:
 - Scenes keep a sensible height, and the page keeps its reading width. Subject cards sit three or four in a row.
 - Home on a computer: the chapter on the left, Today and This week beside it, and the subjects below. On a tablet it is one column.
 - In a chapter, the full player and the panels are boxes in the middle, and the small player stands under the panes.
-- Built in phases 3 and 4 for Home, Subjects, a subject and a chapter. **Nobody has approved these yet**: they are not in the mockup.
+- Practice stands in the Learn pane as a card with round corners. Daily review is in the middle of the window, and the mind map uses all of it.
+- Built in phases 3 to 5. **Nobody has approved these yet**: they are not in the mockup.
 
 ### 4.5 Traps
 
@@ -307,7 +324,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 | 2 (built 2026-12-25) | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
 | 3 (built 2026-12-25) | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
 | 4 (built 2026-12-25) | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
-| 5 | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
+| 5 (built 2026-12-25) | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
 | 6 | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
 | 7 | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
 
@@ -339,7 +356,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 ## 7. Questions for you
 
 1. **Join a class with a code.** *Decided 2026-12-25: no.* Teachers add students. The mockup's "Join a class" screen and its buttons are not built.
-2. **Tablets and computers.** Built in phases 3 and 4 as in 4.4. Are the pictures all right, or should something change?
+2. **Tablets and computers.** Built in phases 3 to 5 as in 4.4. Are the pictures all right, or should something change?
 
 ## 8. Risks
 

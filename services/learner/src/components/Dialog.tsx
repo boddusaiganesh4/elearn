@@ -5,7 +5,10 @@ import { pushSheet } from "../state/router";
 import { Dock } from "./Footer";
 import { Icon } from "./Icon";
 
-const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button, summary, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+/** What can take the focus now: not what is switched off, or inside a part that is folded. */
+const stops = (el: HTMLElement | null): HTMLElement[] =>
+  [...(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((n) => !n.hasAttribute("disabled") && (n.tagName === "SUMMARY" || !n.closest("details:not([open])")));
 
 /** What opened the last panel. */
 let before: HTMLElement | null = null;
@@ -44,8 +47,7 @@ export function Dialog({ title, onClose, children, trigger, room, sheet = !!room
     // Opened from another panel, which is gone now: what opened that one.
     opener.current = trigger ?? (document.activeElement === document.body ? before : (document.activeElement as HTMLElement | null));
     before = opener.current;
-    const first = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((n) => !n.hasAttribute("disabled"));
-    first?.focus();
+    stops(ref.current)[0]?.focus();
   }, [trigger]);
   useEffect(() => () => {
     // Not out of a panel that took the place of this one.
@@ -65,7 +67,7 @@ export function Dialog({ title, onClose, children, trigger, room, sheet = !!room
       else onClose();
     }
     if (e.key === "Tab" && ref.current) {
-      const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.hasAttribute("disabled"));
+      const items = stops(ref.current);
       if (!items.length) return;
       const firstEl = items[0];
       const lastEl = items[items.length - 1];

@@ -310,7 +310,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         const nodes = order.map((n) => {
           const p = target.get(n.id) as Pos;
           const s = size(n.id);
-          return { id: n.id, label: hidden(n) ? "…" : label(n), x: p.x, y: p.y, w: s.w, h: s.h, color: resolve(colorFor(tree, n.id)), root: !n.parentId };
+          return { id: n.id, label: hidden(n) ? "…" : label(n), x: p.x, y: p.y, w: s.w, h: s.h, color: resolve(n.parentId ? colorFor(tree, n.id) : "var(--day)"), root: !n.parentId };
         });
         const edges = order
           .filter((n) => n.parentId && target.has(n.parentId))
@@ -330,7 +330,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     const ro = new ResizeObserver(() => {
       if (!selected || !target || !sizes || !target.has(selected)) return;
       const { vw, vh } = viewportSize();
-      const next = panIntoView(view.current, bounds(target, sizes, [selected]), vw, vh, 32);
+      const next = panIntoView(view.current, bounds(target, sizes, [selected]), vw, vh - 60, 32); // 60: the zoom buttons
       if (next !== view.current) animateView(next, 160);
     });
     ro.observe(el);
@@ -500,7 +500,7 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
     const body = (
       <>
         <span className="mmc-label">{hidden(n) ? "…" : label(n)}</span>
-        {n.examImportant && !hidden(n) && <span className="mmc-star" aria-hidden="true">★</span>}
+        {n.examImportant && !hidden(n) && <span className="mmc-star" aria-hidden="true"><Icon name="star" size={16} /></span>}
         {kids > 0 && (
           <span
             className="mmc-toggle"
@@ -552,8 +552,6 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
 
   const renderedSet = new Set(rendered);
   const renderedNodes = rendered.map((id) => tree.byId.get(id)).filter((n): n is MindNode => !!n);
-  const { vw, vh } = viewportSize();
-  const resetZoom = () => animateView(zoomAt(view.current, 1, vw / 2, vh / 2), 160);
 
   return (
     <div
@@ -595,17 +593,14 @@ export function MindCanvas({ apiRef, tree, order, expanded, selected, focusId, s
         </div>
       </div>
       <div className="mmc-zoom" role="group" aria-label={t("mm.zoom")} onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" className="icon-btn" onClick={() => apiRef.current?.zoomBy(1 / 1.25)} aria-label={t("mm.zoom_out")} disabled={zoomPct <= Math.round(clampZoom(0) * 100)}>
+        <button type="button" className="icon-btn ghost" onClick={() => apiRef.current?.zoomBy(1 / 1.25)} aria-label={t("mm.zoom_out")} disabled={zoomPct <= Math.round(clampZoom(0) * 100)}>
           <Icon name="minus" size={18} />
         </button>
-        <button type="button" className="zoom-pct" onClick={resetZoom} aria-label={t("mm.zoom_reset", { n: zoomPct })}>
-          {zoomPct}%
-        </button>
-        <button type="button" className="icon-btn" onClick={() => apiRef.current?.zoomBy(1.25)} aria-label={t("mm.zoom_in")} disabled={zoomPct >= Math.round(clampZoom(9) * 100)}>
-          <Icon name="plus" size={18} />
-        </button>
-        <button type="button" className="mmc-all" onClick={onSeeAll}>
+        <button type="button" className="link-btn" onClick={onSeeAll}>
           {t("mm.fit")}
+        </button>
+        <button type="button" className="icon-btn ghost" onClick={() => apiRef.current?.zoomBy(1.25)} aria-label={t("mm.zoom_in")} disabled={zoomPct >= Math.round(clampZoom(9) * 100)}>
+          <Icon name="plus" size={18} />
         </button>
       </div>
     </div>

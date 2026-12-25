@@ -7,7 +7,7 @@ import { Ask } from "../components/Ask";
 import { Dock } from "../components/Footer";
 import { gridColumns, Splitter, usePaneLayout } from "../components/Panes";
 import { Reader } from "../components/Reader";
-import { Learn } from "../components/Learn";
+import { Learn, toolTitle } from "../components/Learn";
 import { WordSheet } from "../components/WordSheet";
 import { getJson, readyPack, updateProgress, type PackRow } from "../db/db";
 import { t } from "../i18n";
@@ -268,8 +268,8 @@ export function ChapterRoute({ route }: { route: Route }) {
   const termData = term ? data.terms.get(term.id) : undefined;
   const firstVisit = size === "compact" && tab === "study" && !route.tool && !app.profile.tipsSeen;
   const support: Tab = tab === "study" ? "study" : "ask";
-  // Cards and quiz on a phone have the whole screen: their own close button, and no bars.
-  const practising = size === "compact" && (route.tool === "cards" || route.tool === "quiz");
+  // Cards, quiz and Listen mode on a phone have the whole screen: their own close button, and no bars.
+  const practising = size === "compact" && (route.tool === "cards" || route.tool === "quiz" || route.tool === "voice");
   // The map, the teacher chat and the book pages have the whole screen on every size.
   const fullScreen = route.tool === "map" || route.tool === "teacher" || route.tool === "pages";
 
@@ -321,7 +321,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}>
             <Icon name="back" />
           </button>
-          <h1>{data.pack.manifest.title}</h1>
+          <h1>{route.tool ? toolTitle(route.tool) : data.pack.manifest.title}</h1>
           {!app.online && <span className="net off" role="status">{t("net.offline")}</span>}
           {route.tool && <Dock small />}
         </header>

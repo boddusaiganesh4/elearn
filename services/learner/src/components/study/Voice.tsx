@@ -9,7 +9,9 @@ import { answerQuestion } from "../../tutor/answer";
 import { stripMarkers } from "../../tutor/search";
 import { useChapter } from "../../state/chapter";
 import { useKnownSilent } from "../../state/hooks";
+import { closeSheet, Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { PracticeFrame } from "../PracticeFrame";
 import { useSpeechRecognition } from "../voice";
 
 /**
@@ -17,7 +19,7 @@ import { useSpeechRecognition } from "../voice";
  * answering by voice. No reading is needed. Voice never leaves the phone's own speech service.
  */
 export default function ListenMode() {
-  const { data, level, recordQuizResult } = useChapter();
+  const { data, level, recordQuizResult, closeTool } = useChapter();
   const audio = useAudio();
   const lang = data.content.targetLanguage;
   const bcp = lang === "hi" ? "hi-IN" : "en-IN";
@@ -27,6 +29,9 @@ export default function ListenMode() {
   const [status, setStatus] = useState("");
   const [typed, setTyped] = useState("");
   const [typing, setTyping] = useState(false);
+  /** The panel for speaking a question, and what the phone heard. */
+  const [asking, setAsking] = useState(false);
+  const [heard, setHeard] = useState("");
   const [qi, setQi] = useState<number | null>(null);
   const tries = useRef(0);
   const quiz = data.study.quiz;
@@ -85,9 +90,21 @@ export default function ListenMode() {
 
   const mic = useSpeechRecognition(bcp, (said) => {
     const letter = said.trim().toLowerCase().replace(/[^a-e]/g, "");
-    if (qi !== null && /^[a-e]$/.test(letter)) choose(letter);
-    else void ask(said);
+    if (qi !== null && /^[a-e]$/.test(letter)) closeSheet(() => setAsking(false), () => choose(letter));
+    else setHeard(said);
   });
+
+  const openAsk = () => {
+    audio.stop();
+    setHeard("");
+    setTyping(!mic.supported);
+    setAsking(true);
+    mic.start();
+  };
+  const send = (question: string) => {
+    mic.stop();
+    closeSheet(() => setAsking(false), () => void ask(question));
+  };
 
   const toggleQuiz = () => {
     if (qi !== null) {
@@ -108,86 +125,85 @@ export default function ListenMode() {
   const q = qi === null ? null : quiz[qi];
 
   return (
-    <div className="listen-page">
-      <div className="listen-body">
-        {q ? (
-          <>
-            <div className="listen-line quiz" lang={lang}>
-              <p>{stripMarkers(q.stem)}</p>
-              <ul>
-                {q.options.map((o) => (
-                  <li key={o.id}>{o.id.toUpperCase()}. {stripMarkers(o.text)}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="listen-controls" role="group" aria-label={t("voice.choose")}>
-              {q.options.map((o) => (
-                <button key={o.id} type="button" className="round-btn" onClick={() => choose(o.id)}>{o.id.toUpperCase()}</button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="listen-line" lang={lang}>{queue[i] ? stripMarkers(queue[i].text) : ""}</p>
-            <div className="listen-controls">
-              <button type="button" className="round-btn" onClick={() => step(i - 1)} disabled={i <= 0} aria-label={t("voice.back")}>
-                <PlayerIcon name="prev" />
-              </button>
-              {!silent && (
-                <button type="button" className="round-btn play" onClick={() => (playing ? audio.toggle() : audio.play(queue, i))} aria-label={t(playing ? "player.pause" : "player.play")}>
-                  <PlayerIcon name={playing ? "pause" : "play"} />
-                </button>
-              )}
-              <button type="button" className="round-btn" onClick={() => step(i + 1)} disabled={i + 1 >= queue.length} aria-label={t("voice.next")}>
-                <PlayerIcon name="next" />
-              </button>
-            </div>
-            <p className="listen-pos muted">
-              {t("player.pos", { n: i + 1, total: queue.length })}
-              {!silent && (
-                <button type="button" className="speed-btn" onClick={() => audio.setSpeed(nextSpeed(audio.speed))} aria-label={`${t("player.speed")} ${audio.speed}×`}>
-                  {audio.speed}×
-                </button>
-              )}
-            </p>
-            {silent && <p className="muted">{t("voice.silent")}</p>}
-            {playingAt >= 0 && audio.mode === "none" && audio.note && <p className="muted" role="status">{audio.note}</p>}
-          </>
-        )}
-        <p role="status" className="voice-status" lang={lang}>{status}</p>
-      </div>
-
-      <div className="listen-foot">
-        <div className="listen-two">
-          {mic.supported && (
-            <button type="button" className="btn tonal" onClick={() => { if (mic.listening) mic.stop(); else { audio.stop(); mic.start(); } }} aria-pressed={mic.listening}>
-              <Icon name="voice" size={20} /> {mic.listening ? t("ask.mic_stop") : t("voice.ask")}
-            </button>
-          )}
-          <button type="button" className="btn tonal" onClick={toggleQuiz} disabled={!quiz.length}>
-            <Icon name="quiz" size={20} /> {t(qi === null ? "voice.quiz" : "voice.quiz_stop")}
-          </button>
+    <PracticeFrame
+      title={t("tile.voice")}
+      chapterId={chapterId}
+      onClose={closeTool}
+      foot={
+        <div className="pair">
+          <button type="button" className="btn on-sea" onClick={openAsk} aria-haspopup="dialog"><Icon name={mic.supported ? "voice" : "pen"} /> {t(mic.supported ? "voice.ask" : "ask.input")}</button>
+          <button type="button" className="btn on-sea" onClick={toggleQuiz} disabled={!quiz.length}><Icon name="quiz" /> {t(qi === null ? "voice.quiz" : "voice.quiz_stop")}</button>
         </div>
-        {mic.denied && <p role="alert" className="error-text">{t("voice.denied")}</p>}
-        {mic.supported ? <p className="muted small">{t(mic.noteKey)}</p> : <p className="muted small">{t("voice.no_mic")}</p>}
-        {mic.supported && !typing ? (
-          <button type="button" className="link-btn" onClick={() => setTyping(true)}>{t("voice.type")}</button>
-        ) : (
-          <form
-            className="ask-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const question = typed;
-              setTyped("");
-              void ask(question);
-            }}
-          >
-            <label htmlFor="voice-typed" className="sr-only">{t("ask.input")}</label>
-            <input id="voice-typed" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={500} lang={lang} placeholder={t("ask.input")} />
-            <button type="submit" className="btn" disabled={!typed.trim()}>{t("ask.go")}</button>
-          </form>
-        )}
-      </div>
-    </div>
+      }
+    >
+      {q ? (
+        <>
+          <div className="listen-line is-quiz" lang={lang}>
+            <div>
+              <p>{stripMarkers(q.stem)}</p>
+              {q.options.map((o) => <p key={o.id}>{o.id.toUpperCase()}. {stripMarkers(o.text)}</p>)}
+            </div>
+          </div>
+          <div className="player-controls" role="group" aria-label={t("voice.choose")}>
+            {q.options.map((o) => (
+              <button key={o.id} type="button" className="play-btn side" onClick={() => choose(o.id)}><b>{o.id.toUpperCase()}</b></button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="listen-line" lang={lang}>{queue[i] ? stripMarkers(queue[i].text) : ""}</p>
+          <div className="player-controls">
+            <button type="button" className="play-btn side" onClick={() => step(i - 1)} disabled={i <= 0} aria-label={t("voice.back")}>
+              <PlayerIcon name="prev" />
+            </button>
+            {!silent && (
+              <button type="button" className={`play-btn big${playing ? " on" : ""}`} onClick={() => (playing ? audio.toggle() : audio.play(queue, i))} aria-label={t(playing ? "player.pause" : "player.play")}>
+                <PlayerIcon name={playing ? "pause" : "play"} />
+              </button>
+            )}
+            <button type="button" className="play-btn side" onClick={() => step(i + 1)} disabled={i + 1 >= queue.length} aria-label={t("voice.next")}>
+              <PlayerIcon name="next" />
+            </button>
+          </div>
+          <p className="practice-note">
+            {t("player.pos", { n: i + 1, total: queue.length })}
+            {!silent && (
+              <button type="button" className="speed-btn" onClick={() => audio.setSpeed(nextSpeed(audio.speed))} aria-label={`${t("player.speed")} ${audio.speed}×`}>
+                {audio.speed}×
+              </button>
+            )}
+          </p>
+          {silent && <p className="practice-note">{t("voice.silent")}</p>}
+          {playingAt >= 0 && audio.mode === "none" && audio.note && <p className="practice-note" role="status">{audio.note}</p>}
+        </>
+      )}
+      <p role="status" className="listen-answer" lang={lang}>{status}</p>
+
+      {asking && (
+        <Dialog sheet title={t(mic.supported ? "voice.ask" : "ask.input")} onClose={() => { mic.stop(); setAsking(false); }}>
+          {typing ? (
+            <form className="ask-row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { setTyped(""); send(typed); } }}>
+              <input aria-label={t("ask.input")} autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={500} lang={lang} placeholder={t("ask.input")} />
+              <button type="submit" className="btn" disabled={!typed.trim()}>{t("ask.go")}</button>
+            </form>
+          ) : (
+            <div className="score" role="status">
+              <span className="read-tick" data-on={mic.listening || undefined}><Icon name="voice" size={44} /></span>
+              <p className="score-title" lang={heard ? lang : undefined}>{heard ? `“${heard}”` : t(mic.listening ? "voice.listening" : qi === null ? "voice.speak" : "voice.say_abc")}</p>
+            </div>
+          )}
+          {mic.denied && <p role="alert" className="error-text">{t("voice.denied")}</p>}
+          <p className="practice-note">{t(mic.supported ? mic.noteKey : "voice.no_mic")}</p>
+          {!typing && (
+            <>
+              {heard && !mic.listening && <button type="button" className="btn" onClick={() => send(heard)}>{t("voice.ask_this")}</button>}
+              <button type="button" className={heard ? "btn ghost" : "btn"} onClick={mic.listening ? mic.stop : mic.start}>{t(mic.listening ? "ask.mic_stop" : heard ? "voice.again" : "ask.mic")}</button>
+              <button type="button" className="link-btn" onClick={() => { mic.stop(); setTyping(true); }}>{t("voice.type")}</button>
+            </>
+          )}
+        </Dialog>
+      )}
+    </PracticeFrame>
   );
 }

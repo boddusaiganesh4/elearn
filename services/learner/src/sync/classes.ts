@@ -1,5 +1,5 @@
 import { REGISTRY_URL } from "../api/config";
-import { ApiError, NetworkError, problemFrom, request } from "../api/http";
+import { ApiError, NetworkError, onceMore, problemFrom, request } from "../api/http";
 import { db, updateProfile, type ClassRow } from "../db/db";
 import { nowIso } from "../lib/crypto";
 import type { ClassIndex } from "../lib/types";
@@ -59,11 +59,11 @@ export async function syncAccountClasses(codes: string[], active?: string): Prom
   const kept: string[] = [];
   for (const code of codes) {
     try {
-      if (!have.some((r) => r.classCode === code)) await joinClass(code, false);
+      if (!have.some((r) => r.classCode === code)) await onceMore(() => joinClass(code, false));
       kept.push(code);
     } catch (e) {
       // A class whose index cannot be fetched now is tried again next time; one already on the phone stays usable.
-      if (have.some((r) => r.classCode === code)) kept.push(code);
+      if (await db.classes.get(code)) kept.push(code);
       else if (!(e instanceof NetworkError) && !(e instanceof ApiError)) throw e;
     }
   }

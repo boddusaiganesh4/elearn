@@ -34,7 +34,7 @@ export default function Summary() {
 
   const source = (ids: string[]) =>
     ids.length > 0 && (
-      <button type="button" className="link-btn from-btn" onClick={() => peek(ids)}>
+      <button type="button" className="link-btn with-icon" onClick={() => peek(ids)}>
         <Icon name="chapter" size={18} /> {ids.length === 1 ? t("summary.from_one") : t("summary.from", { n: ids.length })}
       </button>
     );
@@ -43,8 +43,8 @@ export default function Summary() {
     <div className="summary">
       <section className="card">
         {!silent && (
-          <button type="button" className="btn tonal wide" aria-pressed={speaking} onClick={listen}>
-            <Icon name={speaking ? "pause" : "listen"} size={20} /> {t(speaking ? "summary.stop" : "summary.listen")}
+          <button type="button" className="btn tonal" aria-pressed={speaking} onClick={listen}>
+            <Icon name={speaking ? "pause" : "listen"} /> {t(speaking ? "summary.stop" : "summary.listen")}
           </button>
         )}
         <p className="summary-text">

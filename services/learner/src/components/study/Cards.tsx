@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, getProgress, updateProgress, type Ease, type ReviewRow } from "../../db/db";
 import { PracticeFrame } from "../PracticeFrame";
-import { fromLabel } from "../pages";
+import { Icon } from "../Icon";
+import { fromLabel, pageOf } from "../pages";
 import { t } from "../../i18n";
 import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
@@ -11,7 +12,7 @@ import { chapterPath, navigate } from "../../state/router";
 import { wordsToPractise } from "../../lib/words";
 import { itemId, type SrsOptions } from "../../lib/srs";
 import type { Flashcard } from "../../lib/types";
-import { buzz, FlipCard, NavRow, PrevButton, RecallFoot } from "./practice";
+import { buzz, CardFront, FlipCard, NavRow, PrevButton, RecallFoot, Score } from "./practice";
 
 /** Flashcards for one chapter, scheduled by FSRS (plan 6.1): due cards first, then new ones, then the rest for extra practice. */
 export function Flashcards() {
@@ -70,14 +71,12 @@ export function Flashcards() {
     };
   }, [chapterId, cards, only, nodeParam]);
 
-  if (!cards.length) return <p className="muted">{t("cards.none")}</p>;
   if (!order) return <p className="muted" role="status">{t("common.loading")}</p>;
   if (!deck.length)
     return (
-      <div className="words-empty">
-        <p>{t(only === "practise" ? "words.no_practise" : "words.no_saved")}</p>
-        <button type="button" className="btn ghost" onClick={closeTool}>{t("common.back")}</button>
-      </div>
+      <PracticeFrame title={t("tile.flashcards")} chapterId={chapterId} onClose={closeTool} foot={<button type="button" className="btn glow" onClick={closeTool}>{t("common.back")}</button>}>
+        <p className="practice-note">{t(!cards.length ? "cards.none" : only === "practise" ? "words.no_practise" : "words.no_saved")}</p>
+      </PracticeFrame>
     );
   const done = i >= order.length;
   const card = order[i];
@@ -164,6 +163,7 @@ export function Flashcards() {
     return (
       <PracticeFrame
         title={t("tile.flashcards")}
+        chapterId={chapterId}
         at={1}
         total={1}
         count={t("practice.done")}
@@ -172,38 +172,34 @@ export function Flashcards() {
           <>
             <NavRow prev={prev}>
               {weak.length ? (
-                <button type="button" className="btn" onClick={() => start(weak)}>
+                <button type="button" className="btn glow" onClick={() => start(weak)}>
                   {weak.length === 1 ? t("cards.practise_one") : t("cards.practise", { n: weak.length })}
                 </button>
               ) : data.study.quiz.length ? (
-                <button type="button" className="btn" onClick={() => navigate(chapterPath(chapterId, "quiz"), { replace: true })}>{t("cards.next_quiz")}</button>
+                <button type="button" className="btn glow" onClick={() => navigate(chapterPath(chapterId, "quiz"), { replace: true })}>{t("cards.next_quiz")}</button>
               ) : (
-                <button type="button" className="btn" onClick={closeTool}>{t("study.back")}</button>
+                <button type="button" className="btn glow" onClick={closeTool}>{t("study.back")}</button>
               )}
             </NavRow>
-            <button type="button" className="link-btn" onClick={() => start(cardOrder(deck, rows, Date.now()))}>{t("cards.restart")}</button>
+            {(weak.length > 0 || data.study.quiz.length > 0) && <button type="button" className="link-btn" onClick={closeTool}>{t("study.back")}</button>}
           </>
         }
       >
-        <div className="practice-end">
-          <p className="practice-big" role="status">{t("cards.known", { known: all.length - weak.length, total: all.length })}</p>
-          <p className="muted">{weak.length ? (weak.length === 1 ? t("cards.need_one") : t("cards.need", { n: weak.length })) : t("cards.all_known")}</p>
-        </div>
-        {weak.length > 0 && (
-          <ul className="weak-list" lang={lang}>
-            {weak.map((c) => (
-              <li key={c.id} className="card">{c.front}</li>
-            ))}
-          </ul>
-        )}
-        <p className="muted small practice-end">{t("cards.come_back")}</p>
+        <Score n={all.length - weak.length} total={all.length} title={<p className="score-title" role="status">{t(weak.length ? "cards.good" : "cards.all_known")}</p>}>
+          <p>{t("cards.known", { known: all.length - weak.length, total: all.length })} {weak.length ? (weak.length === 1 ? t("cards.need_one") : t("cards.need", { n: weak.length })) : data.study.quiz.length > 0 && t("cards.fresh")}</p>
+        </Score>
+        {weak.length > 0 && <WeakList items={weak.map((c) => c.front)} lang={lang} />}
+        <p className="practice-note">{t("cards.come_back")}</p>
+        <button type="button" className="link-btn" onClick={() => start(cardOrder(deck, rows, Date.now()))}>{t("cards.restart")}</button>
       </PracticeFrame>
     );
   }
 
+  const page = pageOf(data.content, card.paragraphIds);
   return (
     <PracticeFrame
       title={t("tile.flashcards")}
+      chapterId={chapterId}
       at={i}
       total={order.length}
       onClose={closeTool}
@@ -213,20 +209,35 @@ export function Flashcards() {
     >
       <p className="sr-only">{t("cards.progress", { n: i + 1, total: order.length })}</p>
       {resumed > 0 && (
-        <p className="resume-note muted small">
+        <p className="practice-note">
           {t("practice.resume_card", { n: resumed })}
           <button type="button" className="link-btn" onClick={() => start(cardOrder(deck, rows, Date.now()))}>{t("practice.from_start")}</button>
         </p>
       )}
-      <FlipCard flipped={flipped} onFlip={() => setFlipped((f) => !f)} onSwipe={(known) => void rate(known ? "good" : "again")} lang={lang}>
-        <p className="flash-text">{flipped ? card.back : card.front}</p>
-      </FlipCard>
-      {flipped && card.paragraphIds.length > 0 && (
-        <button type="button" className="link-btn from-btn" onClick={() => peek(card.paragraphIds)}>{fromLabel(data.content, card.paragraphIds)}</button>
-      )}
+      <FlipCard
+        id={`${i}`}
+        flipped={flipped}
+        onFlip={() => setFlipped((f) => !f)}
+        onSwipe={(known) => void rate(known ? "good" : "again")}
+        lang={lang}
+        left={order.length - i - 1}
+        tag={page && t("page.book", { p: page.label })}
+        front={<CardFront card={card} term={card.termId ? data.terms.get(card.termId) : undefined} lang={lang} />}
+        back={<>
+          <p>{card.back}</p>
+          {card.paragraphIds.length > 0 && <button type="button" className="link-btn face-foot" onClick={() => peek(card.paragraphIds)}>{fromLabel(data.content, card.paragraphIds)}</button>}
+        </>}
+      />
     </PracticeFrame>
   );
 }
+
+/** What needs another look. */
+export const WeakList = ({ items, lang }: { items: string[]; lang?: string }) => (
+  <ul className="list" lang={lang}>
+    {items.map((x) => <li key={x}><div className="item"><b className="grow">{x}</b><span className="mark warn"><Icon name="again" size={18} /></span></div></li>)}
+  </ul>
+);
 
 /** Due cards (oldest first), then new cards in pack order, then cards not yet due (soonest first). */
 export function cardOrder(cards: Flashcard[], rows: Map<string, ReviewRow>, now: number): Flashcard[] {

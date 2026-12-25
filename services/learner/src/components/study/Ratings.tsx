@@ -22,9 +22,9 @@ export const Ratings = ({ prev, opts, onRate, uiLang, ref }: { prev: StoredCard 
   return (
     <div ref={ref} className="ratings" role="group" aria-label={t("review.how_well")}>
       {EASES.map((e, i) => (
-        <button key={e} type="button" data-ease={e} className={`btn rating rating-${e}`} aria-keyshortcuts={String(i + 1)} onClick={() => onRate(e)}>
-          <span className="rating-label">{t(`review.ease.${e}`)}</span>
-          <span className="rating-when">{formatInterval(next[e], uiLang)}</span>
+        <button key={e} type="button" data-ease={e} className="btn" aria-keyshortcuts={String(i + 1)} onClick={() => onRate(e)}>
+          <b>{t(`review.ease.${e}`)}</b>
+          <small>{formatInterval(next[e], uiLang)}</small>
         </button>
       ))}
     </div>

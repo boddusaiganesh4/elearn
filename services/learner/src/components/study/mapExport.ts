@@ -26,7 +26,7 @@ export function snapshotToSvg(s: Snapshot, pad = 24): string {
   const { box, colors } = s;
   const w = Math.ceil(box.w + pad * 2), h = Math.ceil(box.h + pad * 2);
   const ox = pad - box.x, oy = pad - box.y;
-  const edges = s.edges.map((e) => `<path d="${e.d}" fill="none" stroke="${esc(e.color)}" stroke-width="2" stroke-opacity="0.7"/>`).join("");
+  const edges = s.edges.map((e) => `<path d="${e.d}" fill="none" stroke="${esc(e.color)}" stroke-width="2.5"/>`).join("");
   const nodes = s.nodes
     .map((n) => {
       const lines = wrap(n.label, n.w - 40);
@@ -35,7 +35,7 @@ export function snapshotToSvg(s: Snapshot, pad = 24): string {
       const text = lines.map((l, i) => `<tspan x="${n.x + 14}" y="${(top + i * lh).toFixed(1)}">${esc(l)}</tspan>`).join("");
       const fill = n.root ? esc(n.color) : esc(colors.surface || "#fff");
       const ink = n.root ? "#fff" : esc(colors.text || "#1f1f1f");
-      return `<g><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="${fill}" stroke="${esc(n.color)}" stroke-width="2"/><text font-family="eLearn Sans, Noto Sans Devanagari, sans-serif" font-size="14" font-weight="${n.root ? 700 : 500}" fill="${ink}">${text}</text></g>`;
+      return `<g><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="20" fill="${fill}" stroke="${esc(n.color)}" stroke-width="2.5"/><text font-family="eLearn Sans, Noto Sans Devanagari, sans-serif" font-size="14" font-weight="${n.root ? 700 : 500}" fill="${ink}">${text}</text></g>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${esc(colors.bg || "#fff")}"/><g transform="translate(${ox} ${oy})">${edges}${nodes}</g></svg>`;

@@ -5,6 +5,7 @@ import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } fr
 import { holdToken, tokenOf } from "./session";
 import type { ClassChapter } from "../lib/types";
 import { AccountError, changePassword, login, logout, myClasses, myHome, type Account } from "../api/account";
+import { onceMore } from "../api/http";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
 import { InstallError, installAudio, installPack, updateSize, type InstallErrorCode, type InstallProgress } from "../sync/install";
 import { retryNow, syncNow } from "../sync/outbox";
@@ -240,7 +241,8 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     if (!account || account.mustChangePassword || !token) return;
     try {
       void syncHome(token);
-      const mine = await myClasses(token);
+      // A weak network must not look like "you are not in a class yet".
+      const mine = await onceMore(() => myClasses(token));
       await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
     } catch (e) {
       // The session ended on the server (expired, password changed, account disabled): sign in again.

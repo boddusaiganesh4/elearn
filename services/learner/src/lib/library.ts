@@ -101,6 +101,9 @@ export function newFromTeacher(rows: ClassRow[], opened: Set<string>): Published
 }
 
 /** The downloaded copy that serves a class's chapter. A pack of another class with the same id is not it. */
+export const subjectOf = (rows: ClassRow[], chapterId?: string): string =>
+  rows.find((c) => c.index.chapters.some((x) => x.chapterId === chapterId))?.index.subject ?? "";
+
 export const packFor = (packs: PackRow[], classCode: string, chapterId: string): PackRow | undefined =>
   packs.find((p) => p.chapterId === chapterId && (p.imported || p.classCode === classCode));
 

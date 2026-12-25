@@ -39,7 +39,7 @@ export default function Words() {
 
   return (
     <div className="words">
-      <input className="words-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("words.search")} aria-label={t("words.search")} maxLength={80} />
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("words.search")} aria-label={t("words.search")} maxLength={80} />
       <div className="seg words-filter" role="group" aria-label={t("words.filter")}>
         {FILTERS.map((f) => (
           <button key={f.id} type="button" className="seg-btn" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -48,27 +48,30 @@ export default function Words() {
         ))}
       </div>
       {list.length ? (
-        <ul className="word-list">
+        <ul className="list">
           {list.map((term) => (
-            <li key={term.id} id={`word-${term.id}`}>
-              <button type="button" className="word-row" onClick={() => setOpenId(term.id)}>
-                <b lang={lang}>{term.localized}</b>
-                {term.en.toLowerCase() !== term.localized.toLowerCase() ? <small lang="en">{term.en}</small> : <small lang={lang}>{term.definition}</small>}
+            <li key={term.id} className="word">
+              <button type="button" className="item" onClick={() => setOpenId(term.id)}>
+                <span className="grow">
+                  <b lang={lang}>{term.localized}</b>
+                  {term.en.toLowerCase() !== term.localized.toLowerCase() ? <small lang="en">{term.en}</small> : <small lang={lang}>{term.definition}</small>}
+                </span>
               </button>
               <button type="button" className="icon-btn ghost word-star" aria-pressed={saved.has(term.id)} aria-label={t("words.save", { en: term.en })} onClick={() => void toggle(term.id)}>
-                <Icon name="star" size={24} />
+                <Icon name="star" size={26} />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="words-empty">
+        <div className="empty">
+          <span className="read-tick"><Icon name="star" size={40} /></span>
           <p>{needle ? t("words.no_match", { q: query.trim() }) : t(filter === "practise" ? "words.no_practise" : "words.no_saved")}</p>
-          <button type="button" className="btn ghost" onClick={() => { setFilter("all"); setQuery(""); }}>{t("words.show_all")}</button>
+          <button type="button" className="btn" onClick={() => { setFilter("all"); setQuery(""); }}>{t("words.show_all")}</button>
         </div>
       )}
-      <div className="words-foot">
-        <button type="button" className="btn wide" disabled={!carded} onClick={() => openTool("cards", { only: "saved" })}>
+      <div className="tool-foot">
+        <button type="button" className="btn" disabled={!carded} onClick={() => openTool("cards", { only: "saved" })}>
           {t("words.practise", { n: carded })}
         </button>
       </div>

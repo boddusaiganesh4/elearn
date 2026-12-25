@@ -16,6 +16,9 @@ import { rateItem } from "../../state/reviews";
 import { nodeClue } from "../../lib/srs";
 import { back, cameFrom, chapterPath, navigate } from "../../state/router";
 import { Dock } from "../Footer";
+import { subjectOf } from "../../lib/library";
+import { lookStyle } from "../../lib/look";
+import { Row, Toggle } from "../Rows";
 
 type Filter = "all" | "exam" | "weak" | "terms";
 type MapTab = "list" | "map";
@@ -223,10 +226,10 @@ export default function MapPage({ branch }: { branch?: string }) {
         <p className="muted small" role="status">{t("mm.recall_saved")}</p>
       ) : (
         <div className="recall" role="group" aria-label={t("mm.recall_q")} lang={document.documentElement.lang}>
-          <p><strong>{t("mm.recall_q")}</strong></p>
-          <div className="row">
+          <p><b>{t("mm.recall_q")}</b></p>
+          <div className="pair">
             {([false, true] as const).map((ok) => (
-              <button key={String(ok)} type="button" className={`btn ${ok ? "" : "ghost"}`} onClick={() => {
+              <button key={String(ok)} type="button" data-ease={ok ? "good" : "again"} className="btn" onClick={() => {
                 setRecalled((m) => new Map(m).set(n.id, ok));
                 void rateItem(chapterId, "node", n.id, ok ? "good" : "again", { short: !!app.profile.prefs.srsShort });
               }}>
@@ -239,17 +242,17 @@ export default function MapPage({ branch }: { branch?: string }) {
     ) : null;
 
   const actions = (n: MindNode) => (
-    <div className="node-actions" lang={document.documentElement.lang}>
+    <div className="topic-links" lang={document.documentElement.lang}>
       {canHear(n) && (
-        <button type="button" className="link-btn" onClick={() => hear(n)}>
+        <button type="button" className="link-btn with-icon" onClick={() => hear(n)}>
           <Icon name="listen" size={18} /> {t("mm.hear")}
         </button>
       )}
-      <button type="button" className="link-btn" onClick={() => askAbout(n.label)}>
+      <button type="button" className="link-btn with-icon" onClick={() => askAbout(n.label)}>
         <Icon name="ask" size={18} /> {t("mm.ask")}
       </button>
       {n.paragraphIds[0] && (
-        <button type="button" className="link-btn" onClick={() => openParagraph(n.paragraphIds[0])}>
+        <button type="button" className="link-btn with-icon" onClick={() => openParagraph(n.paragraphIds[0])}>
           <Icon name="chapter" size={18} /> {t("mm.jump")}
         </button>
       )}
@@ -280,12 +283,12 @@ export default function MapPage({ branch }: { branch?: string }) {
       <article key={n.id} className="topic" style={tone(n)} aria-label={hidden(n) ? t("mm.hidden") : n.label} lang={lang}>
         <div className="topic-head">
           <h3>{shownName(n)}</h3>
-          {n.examImportant && !hidden(n) && <span className="badge warn" lang={document.documentElement.lang}>★ {t("mm.exam")}</span>}
+          {n.examImportant && !hidden(n) && <span className="badge warn" lang={document.documentElement.lang}>{t("mm.exam")}</span>}
         </div>
         {hidden(n) ? (
           <>
             {n.definition && <p>{n.definition}</p>}
-            <button type="button" className="btn ghost wide" lang={document.documentElement.lang} onClick={() => reveal(n)}>{t("mm.reveal")}</button>
+            <button type="button" className="btn tonal" lang={document.documentElement.lang} onClick={() => reveal(n)}>{t("mm.reveal")}</button>
           </>
         ) : (
           <>
@@ -294,7 +297,7 @@ export default function MapPage({ branch }: { branch?: string }) {
           </>
         )}
         {kids > 0 && !own && (
-          <button type="button" className="link-btn" lang={document.documentElement.lang} onClick={() => navigate(chapterPath(chapterId, "map", { b: n.id }))}>
+          <button type="button" className="link-btn with-icon" lang={document.documentElement.lang} onClick={() => navigate(chapterPath(chapterId, "map", { b: n.id }))}>
             {t("mm.subtopics", { n: kids })} <Icon name="chevron-right" size={18} />
           </button>
         )}
@@ -319,6 +322,7 @@ export default function MapPage({ branch }: { branch?: string }) {
     );
   };
 
+  const under = (n: MindNode) => tree.children.get(n.id) ?? [];
   const trail = open ? [...ancestors(tree, open.id)].reverse().filter((id) => tree.byId.get(id)?.parentId).map((id) => tree.byId.get(id) as MindNode) : [];
   const empty = tree.roots.length === 0 || (filter !== "all" && branches.length === 0);
 
@@ -336,17 +340,19 @@ export default function MapPage({ branch }: { branch?: string }) {
     </div>
   ) : (
     <div className="map-list">
-      {root && <p className="map-root" lang={lang}>{root.label}</p>}
+      {root && <p className="score-title" lang={lang}>{root.label}</p>}
       <ul className="branches">
         {branches.map((n) => (
           <li key={n.id} style={tone(n)}>
             <button type="button" className="branch" onClick={() => navigate(chapterPath(chapterId, "map", { b: n.id }))}>
-              <b lang={lang}>{shownName(n)}</b>
-              <span className="branch-count" aria-label={t("mm.subtopics", { n: tree.children.get(n.id)?.length ?? 0 })}>{tree.children.get(n.id)?.length ?? 0}</span>
+              <span className="grow">
+                <b lang={lang}>{shownName(n)}</b>
+                {memory ? <small>{t("mm.subtopics", { n: under(n).length })}</small> : <small lang={lang}>{under(n).map((k) => k.label).join(", ")}</small>}
+              </span>
               <Icon name="chevron-right" size={18} />
             </button>
             {meanings && (
-              <div className="outline branch-meanings" lang={lang}>
+              <div className="branch-meanings" lang={lang}>
                 {!hidden(n) && n.definition && <p>{n.definition}</p>}
                 {outline(n.id)}
               </div>
@@ -359,21 +365,25 @@ export default function MapPage({ branch }: { branch?: string }) {
 
   const sel = selected ? tree.byId.get(selected) : undefined;
   const wide = size !== "compact" && size !== "medium";
+  const inBranch = open && tab === "list";
+  const shut = () => closeSheet(() => setSheet(null));
 
   return (
-    <section className="map-page" aria-labelledby="map-h" data-view={tab}>
-      <header className="map-toolbar">
-        <button type="button" className="icon-btn ghost" onClick={() => (open && tab === "list" ? back(upFrom(open)) : closeTool())} aria-label={open && tab === "list" ? t("common.back") : t("mm.exit")}>
-          <Icon name="chevron-left" />
+    <section className="map-page look" style={lookStyle(subjectOf(app.classes, chapterId))} aria-labelledby="map-h">
+      <header className="reader-bar">
+        <button type="button" className="icon-btn ghost" onClick={() => (inBranch ? back(upFrom(open)) : closeTool())} aria-label={t(inBranch ? "common.back" : "mm.exit")}>
+          <Icon name="back" />
         </button>
-        <h2 id="map-h" ref={heading} tabIndex={-1} className="sr-only">{t("tile.mindmap")}</h2>
-        <div role="group" aria-label={t("mm.views")} className="seg map-views">
-          {TABS.map((v) => (
-            <button key={v} type="button" className="seg-btn" aria-pressed={tab === v} onClick={() => setTab(v)}>
-              {t(`mm.view.${v}`)}
-            </button>
-          ))}
-        </div>
+        <h2 id="map-h" ref={heading} tabIndex={-1} className={inBranch ? "reader-name" : "sr-only"}>{t("tile.mindmap")}</h2>
+        {!inBranch && (
+          <div role="group" aria-label={t("mm.views")} className="seg">
+            {TABS.map((v) => (
+              <button key={v} type="button" className="seg-btn" aria-pressed={tab === v} onClick={() => setTab(v)}>
+                {t(`mm.view.${v}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <button type="button" className="icon-btn ghost" onClick={() => setSheet("menu")} aria-label={t("mm.actions")} aria-haspopup="dialog">
           <Icon name="more" />
         </button>
@@ -383,7 +393,7 @@ export default function MapPage({ branch }: { branch?: string }) {
       <div className={`map-body ${sel ? "has-detail" : ""}`} data-wide={wide}>
         <div className="map-main">
           {empty ? (
-            <div className="map-empty">
+            <div className="empty">
               <p>{filter === "weak" ? t("mm.no_weak") : t("mm.no_match", { name: t(`mm.filter.${filter}`) })}</p>
               <button type="button" className="btn" onClick={() => setFilter("all")}>{t("mm.show_all")}</button>
             </div>
@@ -411,35 +421,21 @@ export default function MapPage({ branch }: { branch?: string }) {
         </div>
 
         {sel && (
-          <aside className={`node-detail ${wide ? "side" : "sheet"}`} aria-labelledby="node-h" lang={lang}>
-            <div className="node-detail-head">
-              <h3 id="node-h">{hidden(sel) ? t("mm.hidden") : sel.label}</h3>
+          <aside className={`node-detail ${wide ? "side" : "sheet"}`} aria-label={hidden(sel) ? t("mm.hidden") : sel.label}>
+            <div className="tool-head">
+              <h2>{t("mm.topic")}</h2>
               <button type="button" className="icon-btn ghost" onClick={() => select(null)} aria-label={t("mm.close_detail")}>
-                <Icon name="close" size={18} />
+                <Icon name="close" />
               </button>
             </div>
-            {hidden(sel) ? (
-              <button type="button" className="btn" onClick={() => reveal(sel)}>
-                {t("mm.reveal")}
-              </button>
-            ) : (
-              <>
-                {about(sel)}
-                {recall(sel)}
-                {sel.examImportant && <p className="badge warn">★ {t("mm.exam")}</p>}
-                {(tree.children.get(sel.id)?.length ?? 0) > 0 && (
-                  <p className="muted small">{t("mm.subtopics", { n: tree.children.get(sel.id)?.length ?? 0 })}</p>
-                )}
-                {actions(sel)}
-              </>
-            )}
+            {card(sel, true)}
           </aside>
         )}
       </div>
 
-      <div className="map-foot">
+      <div className="tool-foot">
         <button type="button" className="btn ghost" onClick={() => setSheet("filter")} aria-haspopup="dialog">
-          {t("mm.show", { name: t(`mm.filter.${filter}`) })} ▾
+          {t("mm.show", { name: t(`mm.filter.${filter}`) })} <Icon name="down" size={18} />
         </button>
         <button type="button" className={`btn ${memory ? "" : "tonal"}`} onClick={toggleTest} aria-pressed={memory}>
           {memory ? t("mm.test_stop") : t("mm.test")}
@@ -449,41 +445,28 @@ export default function MapPage({ branch }: { branch?: string }) {
 
       {sheet === "filter" && (
         <Dialog sheet title={t("mm.filters")} onClose={() => setSheet(null)}>
-          <div className="attach-list">
-            {FILTERS.map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); closeSheet(() => setSheet(null)); }}>
-                <b>{t(`mm.filter.${f}`)}</b>
-              </button>
-            ))}
+          <div className="list">
+            {FILTERS.map((f) => <Row key={f} title={t(`mm.filter.${f}`)} chosen={filter === f} onClick={() => { setFilter(f); shut(); }} />)}
           </div>
         </Dialog>
       )}
       {sheet === "menu" && (
         <Dialog sheet title={t("tile.mindmap")} onClose={() => setSheet(null)}>
-          <div className="attach-list">
-            <button type="button" onClick={() => { setAll(allParents(tree), t("mm.announce.all_open")); closeSheet(() => setSheet(null)); }}>
-              <b>{t("mm.expand_all")}</b>
-            </button>
-            <button type="button" onClick={() => { setAll(new Set(), t("mm.announce.all_closed")); closeSheet(() => setSheet(null)); }}>
-              <b>{t("mm.collapse_all")}</b>
-            </button>
-            <div className="map-levels" role="group" aria-label={t("mm.levels")}>
-              <b>{t("mm.levels")}</b>
-              <div className="seg levels">
+          <div className="list">
+            <Row icon="unfold" title={t("mm.expand_all")} onClick={() => { setAll(allParents(tree), t("mm.announce.all_open")); shut(); }} />
+            <Row icon="fold" title={t("mm.collapse_all")} onClick={() => { setAll(new Set(), t("mm.announce.all_closed")); shut(); }} />
+            <div className="item" role="group" aria-label={t("mm.levels")}>
+              <b className="grow">{t("mm.levels")}</b>
+              <div className="seg">
                 {[1, 2, 3].map((n) => (
-                  <button key={n} type="button" className="seg-btn" onClick={() => { setAll(expandToLevel(tree, n), t("mm.announce.level", { n })); closeSheet(() => setSheet(null)); }} aria-label={t("mm.level", { n })}>
+                  <button key={n} type="button" className="seg-btn" onClick={() => { setAll(expandToLevel(tree, n), t("mm.announce.level", { n })); shut(); }} aria-label={t("mm.level", { n })}>
                     {n}
                   </button>
                 ))}
               </div>
             </div>
-            <button type="button" aria-pressed={meanings} onClick={() => { setMeanings((m) => !m); setTab("list"); closeSheet(() => setSheet(null)); }}>
-              <b>{t("mm.meanings")}</b>
-              <span>{t("mm.meanings_note")}</span>
-            </button>
-            <button type="button" onClick={() => { savePicture(); closeSheet(() => setSheet(null)); }}>
-              <b>{t("mm.download")}</b>
-            </button>
+            <Toggle title={t("mm.meanings")} sub={t("mm.meanings_note")} on={meanings} onChange={(on) => { setMeanings(on); setTab("list"); shut(); }} />
+            <Row icon="download" tone={2} title={t("mm.download")} onClick={() => { savePicture(); shut(); }} />
           </div>
         </Dialog>
       )}
