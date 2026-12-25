@@ -10,10 +10,9 @@ test.use({ viewport: { width: 390, height: 844 } });
 async function start(page: Page) {
   await page.route("http://localhost:8103/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("localhost:8103", "localhost:8123") }) }));
   await page.goto("/");
-  await page.getByLabel("Email address").fill("asha@school.example");
+  await page.getByLabel("Email", { exact: true }).fill("asha@school.example");
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByText("Ready. Works without internet.")).toBeVisible({ timeout: 20_000 });
 }

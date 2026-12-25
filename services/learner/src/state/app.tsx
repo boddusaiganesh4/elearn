@@ -53,6 +53,8 @@ interface AppCtx {
   disableFingerprint: () => Promise<void>;
   /** The session token, for calls that need it. */
   token: () => string;
+  /** The classes could not be fetched last time, so "no class" on this phone may not be true. */
+  classTrouble: boolean;
   /** Fetches the class list again (new classes from the teacher). */
   syncClasses: () => Promise<void>;
   switchClass: (code: string) => Promise<void>;
@@ -225,6 +227,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   const classes = useLive(() => db.classes.toArray(), [], [] as ClassRow[]);
 
+  const [classTrouble, setClassTrouble] = useState(false);
   /** The first screen the teacher chose may have changed since the last sign-in. */
   const syncHome = useCallback(async (token: string) => {
     const home = await myHome(token).catch(() => undefined);
@@ -243,10 +246,12 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       void syncHome(token);
       // A weak network must not look like "you are not in a class yet".
       const mine = await onceMore(() => myClasses(token));
-      await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
+      const kept = await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
+      setClassTrouble(kept.length < mine.length);
     } catch (e) {
       // The session ended on the server (expired, password changed, account disabled): sign in again.
       if (e instanceof AccountError && e.status === 401) await updateProfile({ sessionExpired: true });
+      else setClassTrouble(true);
     }
   }, []);
 
@@ -388,6 +393,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       enableFingerprint,
       disableFingerprint,
       token: () => tokenOf(profile.account),
+      classTrouble,
       syncClasses,
       switchClass,
       classes,
@@ -399,7 +405,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
+    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, classTrouble, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

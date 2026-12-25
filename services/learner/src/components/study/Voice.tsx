@@ -4,7 +4,6 @@ import { buildQueue } from "../../audio/queue";
 import { buildAskRequest } from "../../api/tutor";
 import { t } from "../../i18n";
 import { stopSpeaking } from "../../lib/tts";
-import { recordEvent, syncNow } from "../../sync/outbox";
 import { answerQuestion } from "../../tutor/answer";
 import { stripMarkers } from "../../tutor/search";
 import { useChapter } from "../../state/chapter";
@@ -77,9 +76,7 @@ export default function ListenMode() {
     if (qi === null) return;
     const q = quiz[qi];
     const correct = letter === q.correctOptionId;
-    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: letter, correct, hintsUsed: 0 }, ctx);
     recordQuizResult(q.id, correct);
-    void syncNow(data.classCode);
     tries.current += 1;
     if (correct || tries.current >= 2) {
       say(`${correct ? t("quiz.right") : t("quiz.wrong")} ${q.explanation}`);

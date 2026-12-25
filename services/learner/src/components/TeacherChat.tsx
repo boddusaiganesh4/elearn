@@ -14,8 +14,10 @@ import { back, chapterPath, navigate } from "../state/router";
 import { Dock } from "./Footer";
 import { syncNow } from "../sync/outbox";
 import { stripMarkers } from "../tutor/search";
+import { Avatar } from "./Avatar";
 import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { Row } from "./Rows";
 import { useSpeechRecognition } from "./voice";
 
 /** Room left for the quoted line that goes with a reply. */
@@ -82,13 +84,12 @@ function Bubble({ id, mine, quote, onQuote, chip, text, at, mark, reacted, onMen
       {chip}
       <button type="button" className="tmsg-body" aria-haspopup="dialog" onClick={onMenu}>
         {text}
+        <span className="tmsg-meta">
+          {" "}{time(at)}
+          {mark && <> <Icon name={mark === "sent" ? "check" : mark === "failed" ? "info" : "clock"} size={14} /><span className="sr-only">{t(`teacher.status.${mark}`)}</span></>}
+        </span>
       </button>
-      <span className="tmsg-meta">
-        {time(at)}
-        {mark && <span aria-hidden="true"> {mark === "sent" ? "✓" : mark === "failed" ? "!" : "◷"}</span>}
-        {mark && <span className="sr-only">{t(`teacher.status.${mark}`)}</span>}
-      </span>
-      {reacted && <span className="tmsg-react" role="img" aria-label={t("teacher.helped_said")}>👍</span>}
+      {reacted && <span className="tmsg-react">{t("teacher.helped_said")}</span>}
     </div>
   );
 }
@@ -239,9 +240,7 @@ export default function TeacherChat({ message }: { message?: string }) {
         <button type="button" className="icon-btn ghost" onClick={() => back(chapterPath(data.pack.chapterId, "ask"))} aria-label={t("common.back")}>
           <Icon name="back" />
         </button>
-        <span className="chat-avatar" aria-hidden="true">
-          <Icon name="user" size={22} />
-        </span>
+        <Avatar name={teacherName} />
         <div className="chat-who">
           <h1>{teacherName || t("teacher.title")}</h1>
           {className && <p>{teacherName ? `${t("teacher.title")} · ${classRow.index.subject}` : className}</p>}
@@ -252,14 +251,14 @@ export default function TeacherChat({ message }: { message?: string }) {
           </span>
         )}
         <button type="button" className="icon-btn ghost" onClick={() => setSheet("about")} aria-label={t("teacher.about")}>
-          <Icon name="info" />
+          <Icon name="more" />
         </button>
         <Dock small />
       </header>
 
       <div className="chat-scroll" ref={scroller}>
         <p className="chat-pill">
-          <Icon name="lock" size={14} /> {t("teacher.privacy")}
+          {t("teacher.privacy")}
         </p>
         <div className="chat-list" role="log" aria-live="polite" aria-label={t("teacher.messages")}>
           {items?.map((item) => {
@@ -272,7 +271,7 @@ export default function TeacherChat({ message }: { message?: string }) {
                   {pill}
                   <p className="chat-pill">
                     {t("teacher.marked", { what: t(`flag.${item.q.note}`) })}
-                    {item.q.status === "waiting" && <span aria-hidden="true"> ◷</span>}
+                    {item.q.status === "waiting" && <> <Icon name="clock" size={14} /></>}
                   </p>
                 </div>
               );
@@ -303,7 +302,7 @@ export default function TeacherChat({ message }: { message?: string }) {
                 {item === last && !r.helped && (
                   <div className="chips chat-quick">
                     <button type="button" className="chip" onClick={() => void db.replies.update(r.eventId, { helped: true })}>
-                      👍 {t("teacher.helped")}
+                      {t("teacher.helped")}
                     </button>
                     <button type="button" className="chip" onClick={() => answer(self)}>
                       {t("teacher.doubt")}
@@ -318,7 +317,6 @@ export default function TeacherChat({ message }: { message?: string }) {
           <div className="chat-empty">
             <p className="big">{t("teacher.empty_title")}</p>
             <p className="muted">{t("teacher.empty")}</p>
-            {speech.supported && !imported && <p className="muted small">{t(speech.noteKey)}</p>}
           </div>
         )}
       </div>
@@ -344,7 +342,7 @@ export default function TeacherChat({ message }: { message?: string }) {
           )}
           {replyTo && (
             <div className="replybar">
-              <div>
+              <div className="grow">
                 <b>{replyTo.teacher ? t("teacher.title") : t("ask.you")}</b>
                 <span className="one">{replyTo.text}</span>
               </div>
@@ -355,7 +353,7 @@ export default function TeacherChat({ message }: { message?: string }) {
           )}
           {attach && (
             <div className="replybar">
-              <div>
+              <div className="grow">
                 <b>{partName(data.pack.chapterId, attach)}</b>
                 <span className="one" lang={lang}>{plain(attach)}</span>
               </div>
@@ -392,11 +390,11 @@ export default function TeacherChat({ message }: { message?: string }) {
       )}
       {sheet === "attach" && (
         <Dialog sheet title={t("teacher.attach")} onClose={() => setSheet(null)}>
-          <div className="attach-list">
+          <div className="list">
             {paragraphs.map((p) => (
-              <button key={p.id} type="button" onClick={() => { setAttach(p.id); closeSheet(() => setSheet(null)); }}>
-                <b>{partName(data.pack.chapterId, p.id)}</b>
-                <span className="one" lang={lang}>{plain(p.id)}</span>
+              <button key={p.id} type="button" className="item" onClick={() => { setAttach(p.id); closeSheet(() => setSheet(null)); }}>
+                <span className="grow"><b>{partName(data.pack.chapterId, p.id)}</b><small className="two" lang={lang}>{plain(p.id)}</small></span>
+                <Icon name="chevron-right" />
               </button>
             ))}
           </div>
@@ -405,19 +403,18 @@ export default function TeacherChat({ message }: { message?: string }) {
       {menu && (
         <Dialog sheet title={t("teacher.message")} onClose={() => setMenu(null)}>
           <blockquote className="quote">{menu.text}</blockquote>
-          <button type="button" className="btn" onClick={() => answer(menu)}>
-            {t("teacher.reply")}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => {
-              void navigator.clipboard?.writeText(menu.text).then(() => app.say(t("teacher.copied")), () => undefined);
-              closeSheet(() => setMenu(null));
-            }}
-          >
-            {t("teacher.copy")}
-          </button>
+          <div className="list">
+            <Row icon="ask" title={t("teacher.reply")} onClick={() => answer(menu)} />
+            <Row
+              icon="copy"
+              tone={4}
+              title={t("teacher.copy")}
+              onClick={() => {
+                void navigator.clipboard?.writeText(menu.text).then(() => app.say(t("teacher.copied")), () => undefined);
+                closeSheet(() => setMenu(null));
+              }}
+            />
+          </div>
         </Dialog>
       )}
     </div>

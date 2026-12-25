@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { db, updateProfile } from "../db/db";
+import { db } from "../db/db";
 import { ApiError } from "../api/http";
 import { backoffDelay, flushOutbox, recordEvent, type PostResult } from "../sync/outbox";
 import { resetDb } from "./helpers";
@@ -7,27 +7,29 @@ import { ulid } from "../lib/crypto";
 import { errorsFor } from "./schema";
 
 const ctx = { classCode: "K7M2QX", chapterId: "how-plants-make-food", chapterVersion: 1 };
-const quiz = { quizId: "quiz-chlorophyll-role", selectedOptionId: "b", correct: false, hintsUsed: 0 };
+const ask = { questionText: "q", consent: true };
 
 beforeEach(async () => {
   await resetDb();
 });
 
-describe("event gating", () => {
-  it("creates no upload when progress sharing is off (default)", async () => {
-    expect(await recordEvent("quiz_attempted", quiz, ctx)).toBeNull();
+describe("what may be sent", () => {
+  it("a question the learner sent, and a mark on a sentence", async () => {
+    const asked = await recordEvent("question_escalated", { questionText: "q", consent: true, tutorAnswerShown: false }, ctx);
+    const marked = await recordEvent("sentence_flagged", { sentenceId: "p001.s01", reason: "confusing" }, ctx);
+    expect([errorsFor(asked), errorsFor(marked)]).toEqual([[], []]);
+    expect(await db.outbox.count()).toBe(2);
+  });
+  it("never study progress, not even what an older version had queued", async () => {
+    const asked = await recordEvent("question_escalated", { questionText: "q", consent: true }, ctx);
+    for (const type of ["chapter_opened", "quiz_attempted", "flashcard_reviewed", "word_saved"] as const) await db.outbox.put({ eventId: type, event: { ...asked!, eventId: type, type }, attempts: 0, nextTryAt: 0 });
+    const sent: string[] = [];
+    await flushOutbox(Date.now() + 1000, (async (events: { type: string }[]) => {
+      sent.push(...events.map((e) => e.type));
+      return { accepted: 1, duplicates: 0, rejected: [] };
+    }) as never);
+    expect(sent).toEqual(["question_escalated"]);
     expect(await db.outbox.count()).toBe(0);
-  });
-  it("queues schema-valid events when sharing is on", async () => {
-    await updateProfile({ shareProgress: true });
-    const ev = await recordEvent("quiz_attempted", quiz, ctx);
-    expect(ev).not.toBeNull();
-    expect(await db.outbox.count()).toBe(1);
-    expect(errorsFor(ev)).toEqual([]);
-  });
-  it("always queues question_escalated (consent was collected by the caller)", async () => {
-    const ev = await recordEvent("question_escalated", { questionText: "q", consent: true, tutorAnswerShown: false }, ctx);
-    expect(ev?.type).toBe("question_escalated");
   });
 });
 
@@ -50,8 +52,7 @@ describe("backoff", () => {
 
 describe("flush", () => {
   it("sends batches of at most 50, removes done events and drops rejected ones", async () => {
-    await updateProfile({ shareProgress: true });
-    for (let i = 0; i < 60; i++) await recordEvent("word_saved", { termId: "chlorophyll" }, ctx);
+    for (let i = 0; i < 60; i++) await recordEvent("question_escalated", ask, ctx);
     const sizes: number[] = [];
     const rejectedId = (await db.outbox.toArray())[0].eventId;
     const post = async (events: { eventId: string }[]): Promise<PostResult> => {
@@ -65,8 +66,7 @@ describe("flush", () => {
     expect(await db.debug.count()).toBe(1);
   });
   it("keeps the same events and eventIds after a network error, with a later nextTryAt", async () => {
-    await updateProfile({ shareProgress: true });
-    const ev = await recordEvent("word_saved", { termId: "chlorophyll" }, ctx);
+    const ev = await recordEvent("question_escalated", ask, ctx);
     const now = Date.now() + 1000;
     const res = await flushOutbox(now, (async () => {
       throw new ApiError(503, "upstream_unavailable", "down");

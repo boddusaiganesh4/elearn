@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import brand from "@brand";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { biometricState, isNativeApp } from "../lib/biometric";
 import { t } from "../i18n";
 import { useApp } from "../state/app";
@@ -38,28 +37,26 @@ export function FingerprintOffer() {
   const [failed, setFailed] = useState(false);
   const later = () => void app.patchProfile({ fingerprintDeclined: true });
   return (
-    <Dialog title={t("fp.offer_title")} onClose={later}>
-      <p className="fp-offer-icon" aria-hidden="true"><Icon name="fingerprint" size={40} /></p>
+    <Dialog low title={t("fp.offer_title")} onClose={later}>
+      <p className="fp-icon" aria-hidden="true"><Icon name="fingerprint" size={44} /></p>
       <p>{t("fp.offer_body")}</p>
       {failed && <p role="alert" className="error-text">{t("fp.enable_failed")}</p>}
-      <div className="dialog-actions">
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            setFailed(false);
-            void app.enableFingerprint().then((ok) => {
-              setBusy(false);
-              setFailed(!ok);
-            });
-          }}
-        >
-          {t("fp.offer_yes")}
-        </button>
-        <button type="button" className="btn ghost" disabled={busy} onClick={later}>{t("fp.offer_no")}</button>
-      </div>
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setFailed(false);
+          void app.enableFingerprint().then((ok) => {
+            setBusy(false);
+            setFailed(!ok);
+          });
+        }}
+      >
+        {t("fp.offer_yes")}
+      </button>
+      <button type="button" className="btn ghost" disabled={busy} onClick={later}>{t("fp.offer_no")}</button>
     </Dialog>
   );
 }
@@ -92,23 +89,39 @@ export function Unlock() {
     void attempt();
   }, [attempt]);
 
-  if (voiceHome) return <VoiceGate name={name} reason={reason} busy={busy} print={print} onTouch={() => void attempt()} onPassword={() => void app.leaveFingerprint()} />;
+  const gate = { print, busy, changed: reason === "changed", onTouch: () => void attempt(), onPassword: () => void app.leaveFingerprint() };
+  if (voiceHome) return <VoiceGate gate={gate} name={name} reason={reason} />;
+  return <Gate {...gate} plain title={name ? t("fp.welcome", { name: name.split(" ")[0] }) : t("fp.locked")} words={reason ? t(`fp.${reason}`) : t("fp.touch")} label={t("fp.unlock")} password={t("fp.use_password")} />;
+}
+
+interface GateProps {
+  print: React.RefObject<HTMLButtonElement | null>;
+  busy: boolean;
+  /** The fingerprints of the phone changed: only the password opens the app now. */
+  changed: boolean;
+  onTouch: () => void;
+  onPassword: () => void;
+}
+
+/** The lock screen: who it is for, one big circle, and the password as the way out. `plain` follows the app's text size. */
+function Gate({ print, busy, changed, onTouch, onPassword, title, words, label, password, plain, children }: GateProps & { title: string; words: string; label: string; password: string; plain?: boolean; children?: ReactNode }) {
+  useEffect(() => {
+    darkInFront(true);
+    return () => darkInFront(false);
+  }, []);
   return (
-    <div className="join auth pad">
-      <div className="auth-hero">
-        <span className="auth-logo" aria-hidden="true"><BrandMark /></span>
-        <h1>{brand.name}</h1>
-        <p className="muted">{name ? t("fp.welcome", { name }) : t("fp.locked")}</p>
+    <div className={`v-gate${plain ? " plain" : ""}`} lang={plain ? undefined : "en"}>
+      <div className="v-gate-who">
+        <BrandMark size={64} />
+        <h2>{title}</h2>
+        <p role={plain ? "status" : undefined}>{words}</p>
       </div>
-      <div className="card fp-card">
-        {reason && <p role="alert" className="error-text">{t(`fp.${reason}`)}</p>}
-        {reason !== "changed" && (
-          <button type="button" className="btn fp-button" disabled={busy} onClick={() => void attempt()}>
-            <Icon name="fingerprint" size={24} /> {busy ? t("common.loading") : t("fp.unlock")}
-          </button>
-        )}
-        <button type="button" className="link-btn" onClick={() => void app.leaveFingerprint()}>{t("fp.use_password")}</button>
-      </div>
+      <button ref={print} type="button" className="v-print" aria-label={label} disabled={busy || changed} onClick={onTouch}>
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="55" /></svg>
+        <Icon name="fingerprint" size={96} />
+      </button>
+      <div className="v-gate-foot"><button type="button" onClick={onPassword}>{password}</button></div>
+      {children}
     </div>
   );
 }
@@ -121,16 +134,13 @@ const GATE_TROUBLE: Record<string, string> = {
 };
 
 /** The lock screen of a student with Voice home: one big circle, and everything is also said aloud, in English. */
-function VoiceGate({ name, reason, busy, print, onTouch, onPassword }: { name: string; reason: string; busy: boolean; print: React.RefObject<HTMLButtonElement | null>; onTouch: () => void; onPassword: () => void }) {
+function VoiceGate({ gate, name, reason }: { gate: GateProps; name: string; reason: string }) {
+  const { busy } = gate;
   const [heard, setHeard] = useState("");
   const voice = useRef<AppVoice | null>(null);
   useEffect(() => {
     voice.current = new AppVoice(setHeard);
-    darkInFront(true);
-    return () => {
-      voice.current?.hush();
-      darkInFront(false);
-    };
+    return () => voice.current?.hush();
   }, []);
   useEffect(() => {
     const words = reason ? GATE_TROUBLE[reason] : busy ? "Touch the fingerprint sensor to open eLearn." : "";
@@ -140,18 +150,8 @@ function VoiceGate({ name, reason, busy, print, onTouch, onPassword }: { name: s
     return () => window.clearTimeout(timer);
   }, [reason, busy]);
   return (
-    <div className="v-gate" lang="en">
-      <div className="v-gate-who">
-        <BrandMark size={64} />
-        <h2>Welcome back{name ? `, ${name.split(" ")[0]}` : ""}</h2>
-        <p>{reason ? GATE_TROUBLE[reason] : "Touch the fingerprint sensor"}</p>
-      </div>
-      <button ref={print} type="button" className="v-print" aria-label="Fingerprint. Tap to try again" disabled={busy || reason === "changed"} onClick={onTouch}>
-        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="55" /></svg>
-        <Icon name="fingerprint" size={96} />
-      </button>
-      <div className="v-gate-foot"><button type="button" onClick={onPassword}>Use my password</button></div>
+    <Gate {...gate} title={`Welcome back${name ? `, ${name.split(" ")[0]}` : ""}`} words={reason ? GATE_TROUBLE[reason] : "Touch the fingerprint sensor"} label="Fingerprint. Tap to try again" password="Use my password">
       <p className="sr-only" role="status" aria-live="assertive">{heard}</p>
-    </div>
+    </Gate>
   );
 }

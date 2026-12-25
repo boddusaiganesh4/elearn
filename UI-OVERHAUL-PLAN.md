@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 5 are built; phase 6 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 6 are built; phase 7 is next** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -84,7 +84,8 @@ These must not disappear by accident.
 | Imported chapters | A short "Imported" list at the end of Subjects |
 | Class code with a copy button | Move it to You → Account → Classes |
 | Chapters on a textbook's list that are not published | "N more chapters" at the end of the subject, closed at first, as in the mockup |
-| Update banner, "share your progress?" question, fingerprint offer, privacy page | Keep; restyle as sheets and banners |
+| Update banner, fingerprint offer, privacy page | Keep; restyle as sheets and banners |
+| "Share your progress?" question and its setting | *Decided 2026-12-25:* removed. Progress is never sent |
 | Line length setting | Keep in You → Reading; show it only on wide screens |
 
 ## 1. The plan in one minute
@@ -197,7 +198,7 @@ What was planned is in the table. Built differently, or earlier than planned:
 - `lib/look.ts` **replaces** `voice/art.ts` and `lib/classTheme.ts`, which are gone. The language function from `classTheme.ts` is `languageIn` in `lib/chapterLanguage.ts`.
 - The theme is set by a few lines inside `index.html`, not in `main.tsx`, so it is right before the app's code has even loaded. `lib/theme.ts` does the rest.
 - The settings page **Appearance** (`#/settings/look`) already exists. High contrast and Calm mode moved there from Reading comfort.
-- Sign-in already has the scene from the mockup. Its movements and the fingerprint screen are still phase 6.
+- Sign-in already has the scene from the mockup. The rest of it came in phase 6.
 - `Scene.tsx` has two parts: `Scene` (sky, drawing, waves) and `Thumb` (the small drawing of a subject). Lists use `Thumb` now; `Scene` is only on sign-in until phases 3 and 4.
 
 | File | Change |
@@ -222,7 +223,7 @@ Built differently, or worth knowing for the next phases:
 - Each history entry holds the addresses underneath it (`history.state.trail`). Use `go`, `goBack`, `goMain`, `openTab` and `stepTo` from `state/router.ts`, never `history` directly.
 - For a drawing that travels between two pages, give both the same `share` on `Thumb`. The card that was tapped opens by itself.
 - `routes/Subjects.tsx` replaces `routes/Class.tsx`.
-- **You** already has its new name, and its **Help** page is built. The rest of You is phase 6.
+- **You** already has its new name, and its **Help** page is built. The rest of You came in phase 6.
 - With a sentence picked in Read, the arrow and the Android button let it go first. In a web browser the browser's own Back button leaves the page.
 - The tests are in `e2e/moving.spec.ts`. Run at most two at a time (`--workers=2`), because the small test server drops sign-ins when more come at once.
 
@@ -291,6 +292,22 @@ Built differently, or worth knowing for the next phases:
 - **Sign-in:** when a request for the student's classes failed for a moment, the app said "You are not in a class yet". It now asks once more (`onceMore` in `api/http.ts`). If both tries fail the words are still wrong: phase 6 should show a "no connection" message there.
 - **Size:** the build now uses `terser`, which packs the same code about 9 KB smaller. With it, 1.8 of the 10 KB are used. Packed the old way it would be 11.1 KB, a little over the limit, so phase 6 should still remove about as much as it adds.
 
+#### Phase 6 (Ask, teacher chat, Progress, You, sign-in, fingerprint): built
+
+Built differently, or worth knowing for the next phase:
+
+- The styles are in `styles/ask.css` and `styles/you.css`. The old rules of these screens are gone from `app.css`.
+- **Study progress never leaves the phone** (decided 2026-12-25). The "Share your progress?" question and the setting are gone. The app sends only two things to the teacher, each after the student agrees: a question, and a mark on a sentence (`SENT` in `sync/outbox.ts`). Progress an older version had queued is thrown away. The teacher website is unchanged, so its pages about quiz results, cards and active students get nothing new from the app.
+- The app still tells the school's server which chapters are downloaded, with the student's account. The teacher sees how many students have them.
+- Progress counts this week from Monday to Sunday. The number of minutes is the time spent learning; listening inside a chapter is part of it.
+- Deleting a chapter in Storage keeps its progress. "Erase my progress" keeps the chapters. "Erase everything on this phone" does both and signs out.
+- "Shorter gaps between reviews" keeps its true meaning; the mockup calls that place "Short sessions".
+- **Left out:** "Download on Wi-Fi only", because the app cannot do it yet.
+- When the classes cannot be fetched, the app says "No connection" with "Try again", not "You are not in a class yet".
+- `<Dialog low>` is a sheet the app opens by itself (the fingerprint question). It adds no step to Back.
+- The tests are in `e2e/you.spec.ts`. The fingerprint screen can only be tried on a real phone.
+- **Size:** 285,119 bytes, less than before phase 6.
+
 ### 4.4 Tablets and computers
 
 The mockup shows a phone only. On wider screens:
@@ -325,7 +342,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 | 3 (built 2026-12-25) | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
 | 4 (built 2026-12-25) | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
 | 5 (built 2026-12-25) | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
-| 6 | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
+| 6 (built 2026-12-25) | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
 | 7 | Clean up: old styles and unused parts removed, all checks again, the real phone, new pictures | Section 6 passes completely |
 
 **Size rule:** the app's code and styles together may grow by at most 10 KB (compressed) over phase 0. The font may add about 2 KB once Noto Sans Latin is gone.

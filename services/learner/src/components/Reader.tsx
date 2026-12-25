@@ -414,8 +414,8 @@ export function Reader() {
     return out.length > QUOTE_MAX ? `${out.slice(0, out.lastIndexOf(" ", QUOTE_MAX))} …` : out;
   };
 
-  const sendFlag = async (reason: Reason, sentenceId: string, consented = false) => {
-    const sent = await recordEvent("sentence_flagged", { sentenceId, reason }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version }, { consented });
+  const sendFlag = async (reason: Reason, sentenceId: string) => {
+    const sent = await recordEvent("sentence_flagged", { sentenceId, reason }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version });
     if (sent) {
       // The teacher chat says what was marked, so the learner can see it was passed on.
       const paragraphId = data.content.paragraphs.find((p) => p.sentences.some((s) => s.id === sentenceId))?.id;
@@ -431,8 +431,7 @@ export function Reader() {
     setSelected(null);
     if (!reported.current) return;
     if (data.classCode === "imported") app.say(t("flag.no_class"));
-    else if (!app.profile.shareProgress) setAsking(reason);
-    else void sendFlag(reason, reported.current);
+    else setAsking(reason);
   };
 
   // The Android app's own address is not a web address, so there the words are shared instead of a link.
@@ -645,7 +644,7 @@ export function Reader() {
           <div className="list">
             {REASONS.map((r) => <Row key={r} title={t(`flag.${r}`)} end={<Icon name="chevron-right" />} onClick={() => flag(r)} />)}
           </div>
-          <p className="muted small">{t(app.profile.shareProgress ? "read.report_on" : "read.report_off")}</p>
+          <p className="muted small">{t("read.report_note")}</p>
         </Dialog>
       )}
       {panel === "more" && (
@@ -660,7 +659,7 @@ export function Reader() {
         <Dialog title={t("flag.send_title")} onClose={() => setAsking(null)}>
           <p>{t("flag.send_body")}</p>
           <div className="dialog-actions">
-            <button type="button" className="btn" onClick={() => { setAsking(null); void sendFlag(asking, reported.current, true); }}>{t("flag.send_yes")}</button>
+            <button type="button" className="btn" onClick={() => { setAsking(null); void sendFlag(asking, reported.current); }}>{t("flag.send_yes")}</button>
             <button type="button" className="btn ghost" onClick={() => { setAsking(null); app.say(t("flag.not_sent")); }}>{t("consent.cancel")}</button>
           </div>
         </Dialog>

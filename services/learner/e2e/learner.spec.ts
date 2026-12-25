@@ -14,15 +14,14 @@ function track(page: Page): Request[] {
 }
 
 async function signIn(page: Page, email = STUDENT.email, password = STUDENT.password): Promise<void> {
-  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function join(page: Page, share = false): Promise<void> {
+async function join(page: Page): Promise<void> {
   await page.goto("/");
   await signIn(page);
-  await page.getByRole("button", { name: share ? "Yes, share" : "No, keep it on my phone" }).click();
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
 }
 
@@ -105,7 +104,8 @@ test("join, install, then read, listen, study, quiz and ask with the network blo
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("पत्तियों का हरा पदार्थ है")).toBeVisible();
   await expect(page.getByText("From your chapter")).toBeVisible();
-  await page.getByRole("button", { name: "Source 1: paragraph p3" }).first().click();
+  await page.getByRole("log").getByRole("button", { name: /^From your chapter/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open in Read" }).click();
   await expect(page.locator("#para-p003")).toHaveAttribute("data-highlight", "true");
 
   for (const r of log) expect(ALLOWED.some((h) => r.url().includes(h)), r.url()).toBe(true);
@@ -215,7 +215,7 @@ test("a tampered update fails and the old version stays usable", async ({ page }
   await openChapter(page);
 });
 
-test("progress sharing is off by default and quiz answers create no upload", async ({ page }) => {
+test("study progress is never sent, and nothing asks to send it", async ({ page }) => {
   const log = track(page);
   await join(page);
   await install(page);
@@ -224,23 +224,31 @@ test("progress sharing is off by default and quiz answers create no upload", asy
   await page.getByLabel("धूप को पकड़ना").check();
   await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("Correct answer")).toBeVisible();
-  await page.waitForTimeout(500);
+  await page.goto("/#/chapter/how-plants-make-food/cards");
+  await page.getByRole("button", { name: "Show answer" }).click();
+  await page.getByRole("button", { name: "Still learning" }).click();
+  await page.goto("/#/settings/data");
+  await expect(page.getByRole("button", { name: /^Privacy/ }).first()).toBeVisible();
+  await expect(page.getByText(/share (your )?progress/i)).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForTimeout(1000);
   expect(log.filter((r) => r.url().includes("/v1/events"))).toHaveLength(0);
 });
 
-test("outbox: offline quiz answers reach the stub once and replays are duplicates", async ({ page, context, request }) => {
+test("outbox: a message written offline reaches the stub once and replays are duplicates", async ({ page, context, request }) => {
   const posts: { events: { eventId: string }[] }[] = [];
   page.on("request", (r) => {
     if (r.method() === "POST" && r.url().includes("/v1/events")) posts.push(r.postDataJSON());
   });
-  await join(page, true);
+  await join(page);
   await install(page);
   await context.setOffline(true);
   await openChapter(page);
-  await page.getByRole("button", { name: /^Quiz/ }).click();
-  await page.getByLabel("धूप को पकड़ना").check();
-  await page.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(page.getByText("Correct answer")).toBeVisible();
+  await page.evaluate(() => (location.hash = "#/chapter/how-plants-make-food/teacher"));
+  await page.getByLabel("Message your teacher").fill("Can we see this in class?");
+  await page.getByRole("button", { name: "Send to teacher" }).click();
+  await expect(page.getByRole("log").getByText("Can we see this in class?")).toBeVisible();
+  expect(posts).toHaveLength(0);
   await context.setOffline(false);
   const sent = page.waitForResponse((r) => r.url().includes("/v1/events") && r.request().method() === "POST", { timeout: 15000 });
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -265,7 +273,7 @@ test("escalation sends nothing before consent, then sends the question", async (
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("यह बात इस अध्याय में नहीं है")).toBeVisible();
   await page.getByRole("button", { name: "Ask my teacher" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Your name and phone number are never sent");
+  await expect(page.getByRole("dialog")).toContainText("Your name and phone number are not sent");
   expect(events.filter((e) => e.includes("questionText"))).toHaveLength(0);
   await page.getByRole("dialog").getByRole("button", { name: "Send to teacher" }).click();
   await expect.poll(() => events.some((e) => e.includes("questionText") && e.includes('"consent":true')), { timeout: 15000 }).toBe(true);
@@ -290,9 +298,12 @@ test("offline question without a stored answer shows chapter parts and can be sa
   await context.setOffline(true);
   await page.getByLabel("Your question").fill("पत्तियों में क्या होता है");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText("I can't answer this offline")).toBeVisible();
-  await page.getByRole("button", { name: "Save question for later" }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+  await expect(page.getByText("No internet. Here are the closest parts of your chapter.")).toBeVisible();
+  await page.getByRole("button", { name: "Ask when I am online" }).click();
+  await expect(page.getByRole("button", { name: "Will ask when you are online" })).toBeVisible();
+  const asked = page.waitForRequest((r) => r.url().endsWith("/v1/tutor/ask") && r.method() === "POST", { timeout: 15000 });
+  await context.setOffline(false);
+  expect((await asked).postDataJSON().question).toBe("पत्तियों में क्या होता है");
 });
 
 
@@ -534,18 +545,18 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
 });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`axe: zero serious or critical violations on every route (${scheme})`, async ({ page }) => {
+  const scanner = (page: Page) => async (label: string) => {
+    const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+    const bad = res.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+  };
+  test(`axe: zero serious or critical violations in a chapter and its tools (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    const scan = async (label: string) => {
-      const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
-      const bad = res.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      expect(bad.map((v) => `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
-    };
+    const scan = scanner(page);
     await page.goto("/");
     await scan("sign in");
     await signIn(page);
-    await scan("share prompt");
-    await page.getByRole("button", { name: "No, keep it on my phone" }).click();
+    await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
     await install(page);
     await scan("home");
     await openChapter(page);
@@ -567,7 +578,13 @@ for (const scheme of ["light", "dark"] as const) {
     await scan("mind map details");
     await page.getByRole("button", { name: "List", exact: true }).click();
     await scan("mind map list");
-    await page.getByRole("button", { name: "Close the mind map" }).click();
+  });
+  test(`axe: zero serious or critical violations in Ask, Progress, review and You (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const scan = scanner(page);
+    await join(page);
+    await install(page);
+    await openChapter(page);
     await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText("From your chapter")).toBeVisible();
@@ -581,18 +598,18 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Show answer" }).click();
     await scan("review answer");
     await page.getByRole("button", { name: "You", exact: true }).click();
-    await scan("settings reading");
-    for (const tab of ["Appearance", "Study", "Language and audio", "Storage", "Data and privacy", "Help"]) {
+    await scan("settings");
+    for (const tab of ["Appearance", "Reading", "Study and practice", "Language and audio", "Storage", "Privacy and data", "Help", "Asha Kumar"]) {
       await page.getByRole("button", { name: tab }).click();
       await scan(`settings ${tab}`);
     }
-    await page.getByRole("button", { name: "Data and privacy" }).click();
-    await page.getByRole("button", { name: "Privacy", exact: true }).click();
+    await page.getByRole("button", { name: "Privacy and data" }).click();
+    await page.getByRole("button", { name: /^Privacy In simple words/ }).click();
     await scan("privacy");
   });
 }
 
-test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }) => {
+test("Today card, Progress page and reading settings (plan 4.2)", async ({ page }) => {
   await join(page);
   await install(page);
   await openChapter(page);
@@ -607,13 +624,14 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   await page.locator(".hero").getByRole("button", { name: /^Continue/ }).click();
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/(read|map|cards|quiz)/);
   await page.getByRole("button", { name: "Progress" }).click();
-  await expect(page.getByRole("heading", { name: "Progress", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "How plants make food" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Days you studied" })).toBeVisible();
-  await expect(page.getByText("Only on this phone. Not shared with your teacher.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Progress: \d+ minutes?$/, level: 1 })).toBeVisible();
+  await expect(page.locator(".pcard")).toContainText("How plants make food");
+  await expect(page.getByRole("group", { name: "Minutes studied each day this week" }).getByRole("button")).toHaveCount(7);
+  await expect(page.getByText("Only on this phone. Your progress is not sent to anyone.")).toBeVisible();
   await page.getByRole("button", { name: "You", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
-  await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Relaxed" }).click();
+  await page.getByRole("button", { name: "Reading" }).click();
+  await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+  await page.getByRole("group", { name: "Line spacing" }).getByRole("button", { name: "Wide" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-line", "2");
   await page.getByRole("button", { name: "Appearance" }).click();
   await page.getByLabel("Calm mode").click();
@@ -627,12 +645,12 @@ test("settings on a phone: a list with current values, one page per group, and b
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(page.getByRole("heading", { name: "You", level: 1 })).toBeVisible();
   // Each row of the list shows what is set now.
-  await expect(page.getByRole("button", { name: "Reading comfort" })).toContainText("Standard");
-  await expect(page.getByRole("button", { name: "Study", exact: true })).toContainText("10 new items a day");
-  await expect(page.getByRole("button", { name: "Data and privacy" })).toContainText("Sharing progress: off");
-  await page.getByRole("button", { name: "Reading comfort" }).click();
+  await expect(page.getByRole("button", { name: "Reading" })).toContainText("Normal text");
+  await expect(page.getByRole("button", { name: "Study and practice" })).toContainText("10 new cards a day");
+  await expect(page.getByRole("button", { name: "Privacy and data" })).toContainText("Your progress stays on this phone");
+  await page.getByRole("button", { name: "Reading" }).click();
   await expect(page).toHaveURL(/#\/settings\/reading$/);
-  await expect(page.getByRole("heading", { name: "Reading comfort", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reading", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Back to You" }).click();
   await page.getByRole("button", { name: "Appearance" }).click();
   await expect(page).toHaveURL(/#\/settings\/look$/);
@@ -640,10 +658,11 @@ test("settings on a phone: a list with current values, one page per group, and b
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
   await page.getByRole("button", { name: "Back to You" }).click();
   await expect(page).toHaveURL(/#\/settings$/);
-  await expect(page.getByRole("button", { name: "Reading comfort" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reading" })).toBeVisible();
   // The same page opened wide shows the list and the first group side by side.
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
 });
 
 test("light, dark or same as the phone: the choice wins over the phone, and is right from the first drawing", async ({ page }) => {
@@ -692,7 +711,6 @@ test("Continue with Google: a server without keys says so, and a good answer sig
   });
   answer = "code=abcdefghijklmnopqrstuvwxyz0123";
   await page.getByRole("button", { name: "Continue with Google" }).click();
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
   expect(JSON.parse(exchanged)).toEqual({ code: "abcdefghijklmnopqrstuvwxyz0123" });
 });
@@ -715,14 +733,14 @@ test("sign-in: a wrong password is refused, a temporary password must be replace
   await expect(page.getByRole("alert")).toHaveText("The two new passwords are not the same.");
   await page.getByLabel("New password again").fill("my own long password");
   await page.getByRole("button", { name: "Save password" }).click();
-  await expect(page.getByRole("button", { name: "No, keep it on my phone" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "You", exact: true })).toBeVisible();
 });
 
 test("forgot password: the request never says whether the account exists, and the emailed link sets a new password", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
-  await page.getByLabel("Email address").fill("forgot@school.example");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByLabel("Email", { exact: true }).fill("forgot@school.example");
+  await page.getByRole("button", { name: "Send the link" }).click();
   await expect(page.getByText(/If an account uses that email address/)).toBeVisible();
 
   await page.goto("/#/reset?token=short");
@@ -735,7 +753,7 @@ test("forgot password: the request never says whether the account exists, and th
   await expect(page.getByText("Your password is changed. Sign in with it now.")).toBeVisible();
   await page.getByRole("button", { name: "Sign in" }).click();
   await signIn(page, "forgot@school.example", "a brand new password");
-  await expect(page.getByRole("button", { name: "No, keep it on my phone" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "You", exact: true })).toBeVisible();
 });
 
 test("brand name comes from brand.json", async ({ page }) => {
@@ -746,7 +764,6 @@ test("brand name comes from brand.json", async ({ page }) => {
   await expect(page.locator(".login-brand .ai-badge")).toHaveText(brand.badge);
   // Once signed in, the app bar carries the same name.
   await signIn(page);
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await expect(page.locator(".topbar .brand")).toHaveText(brand.name + brand.badge);
   await expect(page.locator(".topbar .brand")).toHaveAccessibleName(brand.name);
 });
@@ -832,7 +849,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   expect(rows.map((r) => r.itemId).sort()).toEqual(["card:card-chlorophyll", "card:card-photosynthesis", "node:place", "quiz:quiz-chlorophyll-role", "quiz:quiz-where-happens"]);
   for (const r of rows.filter((x) => !x.itemId.startsWith("node:"))) expect(r.due).toBeGreaterThan(Date.now() + 12 * 3600_000);
 
-  // Sharing is off, so studying offline tries nothing new. The two existing background checks are allowed: the reply
+  // Progress is never sent, so studying offline tries nothing new. The two existing background checks are allowed: the reply
   // poll, and the class-index update check that runs whenever the connection state changes (here: going offline).
   const other = log.filter((r) => !/\/v1\/public\/classes\/[A-Z0-9]+\/replies|\/v1\/classes\/[A-Z0-9]+$/.test(r.url()));
   expect(other.map((r) => r.url())).toEqual([]);
@@ -852,11 +869,10 @@ test("tutor styles: skip a hint to the answer, then check my understanding (plan
   await page.getByLabel("Your question").fill("क्लोरोफिल क्या है?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation" });
-  await expect(log.getByText("Answered from this chapter")).toBeVisible();
   await log.getByRole("button", { name: "Show me the answer" }).click();
   await expect(log.getByText("Show me the answer.")).toBeVisible();
-  await expect(log.getByText("From your chapter")).toBeVisible(); // plain mode may use the stored answer
-  await log.getByRole("button", { name: "Test me on this" }).last().click();
+  await expect(log.getByText("From your chapter").last()).toBeVisible(); // plain mode may use the stored answer
+  await log.getByRole("button", { name: "Test me" }).last().click();
   await expect(log.getByText("Check my understanding of this.")).toBeVisible();
   await expect(page.getByLabel("Your answer to the tutor's question")).toBeVisible();
   await page.getByLabel("Your answer to the tutor's question").fill("पत्तियों का हरा पदार्थ");
@@ -878,9 +894,10 @@ test("Progress counts what was practised, and a topic opens its cards (UI §9)",
   await expect(week).toContainText("1");
   await expect(page.getByText(/About \d of \d cards/)).toBeVisible();
   // The card rated "again" is offered by its word.
-  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "How plants make food" }) });
-  await card.locator(".topic-row button").first().click();
-  await expect(page).toHaveURL(/\/cards\?only=practise&node=/);
+  const card = page.locator(".pcard").filter({ hasText: "How plants make food" });
+  await expect(card).toContainText("Needs practice");
+  await card.getByRole("button", { name: "Practise" }).click();
+  await expect(page).toHaveURL(/\/cards\?only=practise/);
   await expect(page.getByText(/1 \/ 1|1 of 1/).first()).toBeVisible();
 });
 

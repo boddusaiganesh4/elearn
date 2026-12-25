@@ -1,18 +1,20 @@
+/** What the app keeps and what it sends, in simple words. Open to anyone, also before signing in. */
+import { PageBar } from "../components/PageHead";
 import { t } from "../i18n";
-
-const SECTIONS = ["stored", "sent", "tutor", "never"] as const;
 
 export function Privacy() {
   return (
-    <div className="privacy pad">
-      <h1>{t("privacy.title")}</h1>
-      <p>{t("privacy.intro")}</p>
-      {SECTIONS.map((s) => (
-        <section key={s} className="card">
-          <h2>{t(`privacy.${s}.h`)}</h2>
-          <p>{t(`privacy.${s}.p`)}</p>
-        </section>
-      ))}
+    <div className="you pad">
+      <PageBar title={t("privacy.title")} />
+      <div className="you-page">
+        <p>{t("privacy.intro")}</p>
+        {["stored", "sent", "tutor", "never"].map((s) => (
+          <section key={s} className="card">
+            <h2>{t(`privacy.${s}.h`)}</h2>
+            <p>{t(`privacy.${s}.p`)}</p>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

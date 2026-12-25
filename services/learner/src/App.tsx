@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
 import { StudyClock } from "./components/StudyClock";
 import brand from "@brand";
-import { Dialog } from "./components/Dialog";
 import { Footer, mainOf, MAIN_PLACES } from "./components/Footer";
 import { FingerprintOffer, Unlock, useFingerprintOffer } from "./components/Fingerprint";
 import { installBackButton } from "./lib/backButton";
@@ -21,7 +20,7 @@ import { SubjectPage } from "./routes/Subject";
 import { Subjects } from "./routes/Subjects";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
-import { go, goBack, startOver, useRoute } from "./state/router";
+import { go, startOver, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
 import { watchTaps } from "./lib/motion";
@@ -94,9 +93,9 @@ function Shell() {
   }, [route.name === "book" ? "subject" : route.name, route.chapterId, route.classKey, route.classCode]);
 
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
-  // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
-  // On a phone every page has its own title row or a scene.
-  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && route.name !== "privacy" && (joined || (route.name !== "settings" && !account?.mustChangePassword)));
+  // The pages before the app itself have their own top row (the name, offline and the language), so the app bar stays out
+  // of the way. On a phone every page has its own title row or a scene.
+  const bare = route.name === "oauth" || route.name === "reset" || (!open && (!signedIn || account.mustChangePassword)) || (compact && (joined || route.name !== "settings"));
   // Pages for one task fill the phone: no footer, and the voice bubble is small in the top corner.
   const task = route.name === "review" || (route.name === "chapter" && !!route.tool);
   const inChapter = route.name === "chapter" && app.packs.some((p) => p.chapterId === route.chapterId);
@@ -145,7 +144,6 @@ function Shell() {
       </a>
       {!bare && (
       <header className="topbar">
-        {route.name === "privacy" && <button type="button" className="icon-btn ghost back-btn" onClick={goBack} aria-label={t("common.back")}><Icon name="back" /></button>}
         <button type="button" className="brand" onClick={() => go("/")}><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></button>
         <nav aria-label={t("nav.label")} className="topnav">
           {MAIN_PLACES.filter((p) => joined || (signedIn && p.id === "settings")).map((p) => (
@@ -177,17 +175,8 @@ function Shell() {
       {joined && compact && !task && <Footer route={inChapter ? route : { ...route, name: route.name === "chapter" ? "subjects" : route.name }} unseen={replies.unseen} />}
       </div>
       <p className={toast ? "toast" : "sr-only"} role="status" aria-live="polite">{app.status}</p>
-      {joined && <VoiceBubble key={account.userId} settled={!offerFingerprint && app.profile.sharePrompted} />}
+      {joined && <VoiceBubble key={account.userId} settled={!offerFingerprint} />}
       {offerFingerprint && <FingerprintOffer />}
-      {joined && !offerFingerprint && !app.profile.sharePrompted && (
-        <Dialog title={t("share.prompt_title")} onClose={() => void updateProfile({ sharePrompted: true })}>
-          <p>{t("share.prompt_body")}</p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={() => void updateProfile({ sharePrompted: true, shareProgress: true })}>{t("share.yes")}</button>
-            <button type="button" className="btn ghost" onClick={() => void updateProfile({ sharePrompted: true, shareProgress: false })}>{t("share.no")}</button>
-          </div>
-        </Dialog>
-      )}
     </AudioProvider>
   );
 }

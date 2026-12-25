@@ -9,10 +9,9 @@ test.use({ viewport: { width: 412, height: 915 } });
 async function start(page: Page, science?: Parameters<typeof bigSchool>[1]) {
   await bigSchool(page, science);
   await page.goto("/");
-  await page.getByLabel("Email address").fill("asha@school.example");
+  await page.getByLabel("Email", { exact: true }).fill("asha@school.example");
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await expect(page.locator(".rail .subject").first()).toBeVisible();
 }
 

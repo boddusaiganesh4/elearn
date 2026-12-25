@@ -12,10 +12,9 @@ test.use({ viewport: { width: 390, height: 844 } });
 async function start(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await page.getByLabel("Email address").fill("asha@school.example");
+  await page.getByLabel("Email", { exact: true }).fill("asha@school.example");
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByText("Ready. Works without internet.")).toBeVisible({ timeout: 20_000 });
   await go(page, `chapter/${CH}`);
@@ -118,7 +117,7 @@ test("quiz to the end: a quiz left halfway carries on, the score counts first tr
 test("daily review to the end with four choices, looking back on the way", async ({ page, context }) => {
   await start(page);
   await go(page, "settings/study");
-  const choices = page.getByLabel("Show four choices on cards");
+  const choices = page.getByLabel("Four choices on flashcards");
   await choices.click();
   await expect(choices).toBeChecked();
   await context.setOffline(true);
@@ -276,10 +275,9 @@ test("a class that does not answer at first is asked once more: no wrong \"You a
     return asked[what] <= 2 ? route.abort() : route.continue();
   });
   await page.goto("/");
-  await page.getByLabel("Email address").fill("asha@school.example");
+  await page.getByLabel("Email", { exact: true }).fill("asha@school.example");
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await button(page, "Sign in").click();
-  await button(page, "No, keep it on my phone").click({ timeout: 10_000 });
   await expect(button(page, "Download")).toBeVisible();
   expect(Object.values(asked).filter((n) => n > 2)).toHaveLength(2);
 });

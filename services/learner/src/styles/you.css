@@ -1,0 +1,155 @@
+/*
+ * Progress, You and its pages, sign-in and the lock screen (UI-OVERHAUL-PLAN.md phase 6, mockups/css/app.css).
+ */
+
+/* ---------- Progress ---------- */
+.chart { display: flex; gap: 6px; height: 166px; }
+.chart button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 0; border: 0; background: none; color: #fff; font: inherit; font-size: var(--xs); font-weight: 600; cursor: pointer; }
+.chart button:disabled { cursor: default; }
+.chart b { min-height: 1.3em; white-space: nowrap; }
+.chart i { width: 24px; border-radius: 7px 7px 0 0; background: color-mix(in srgb, var(--light) 62%, var(--deep)); transition: background-color 0.2s; }
+.chart span { color: var(--light); }
+.chart [aria-pressed="true"] i { background: var(--glow); }
+.chart [aria-pressed="true"] span { color: #fff; font-weight: 700; }
+.chart :disabled i { opacity: 0.4; }
+.stats { display: flex; gap: 4px; }
+.stats li { flex: 1; min-width: 0; }
+.stats b { display: block; font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.02em; }
+.stats small { display: block; color: var(--text2); font-size: var(--xs); line-height: 1.3; overflow-wrap: break-word; }
+.pcards { display: grid; gap: 12px; }
+.pcard { margin: 0; padding: 0; overflow: hidden; }
+.pcard > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 14px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pcard > button:hover { background: color-mix(in srgb, var(--subtle) 55%, transparent); }
+.pcard button b { display: block; font-size: 1.06rem; line-height: 1.25; overflow-wrap: break-word; }
+.pcard small { display: block; color: var(--text2); font-size: var(--sm); font-weight: 400; line-height: 1.4; }
+.foot-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px 14px 16px; border-top: 1px solid var(--border); font-size: 0.95rem; font-weight: 600; line-height: 1.3; }
+.small-btn { flex: none; min-height: 48px; padding: 6px 18px; font-size: 0.92rem; }
+.ring.small { flex: none; margin: 0; }
+.ring.small b { font-size: var(--sm); letter-spacing: 0; }
+.scores { display: flex; align-items: flex-end; gap: 12px; }
+.scores li { flex: 1; min-width: 0; max-width: 90px; color: var(--text2); font-size: var(--sm); text-align: center; }
+.scores b { display: block; color: var(--text); }
+.scores i { display: block; width: 28px; margin: 4px auto 6px; border-radius: 7px 7px 0 0; background: var(--link); }
+.stats li:first-child { flex-grow: 1.2; }
+.progress .card { margin: 0; }
+.progress .none-yet { margin-top: 20px; }
+.progress p.muted { margin-bottom: 0; }
+@media (prefers-reduced-motion: no-preference) { :is(.chart, .scores) i { transform-origin: bottom; animation: rise 0.6s var(--glide) backwards; } }
+@keyframes rise { from { transform: scaleY(0); } }
+
+/* ---------- You ---------- */
+/* The bar of a page one step further in. It stays while the page scrolls under it. */
+.page-bar { position: sticky; top: var(--safe-top); z-index: 15; display: flex; align-items: center; gap: 2px; min-height: 64px; box-sizing: border-box; margin: -16px -16px 4px; padding: 6px 8px; background: var(--bg); }
+.page-bar h1 { flex: 1; min-width: 0; margin: 0; padding-inline-start: 6px; font-size: 1.06rem; line-height: 1.25; overflow-wrap: break-word; }
+.page-bar .net { margin-inline-end: 8px; }
+.you-page { display: flex; flex-direction: column; gap: 24px; }
+.you-page > * { margin: 0; }
+.you-page > .main-head { margin-bottom: -20px; }
+.you-page p { margin: 0; }
+.you-page > section + p.small { margin-top: -14px; }
+.you-page > .card h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.profile { display: flex; align-items: center; gap: 16px; width: 100%; box-sizing: border-box; padding: 20px 18px; border: 0; border-radius: 28px; background: radial-gradient(circle at 88% 0, rgba(255, 255, 255, 0.22), transparent 48%), linear-gradient(120deg, var(--day), var(--deep)); box-shadow: var(--elev-1); color: #fff; font: inherit; text-align: start; cursor: pointer; }
+.profile b { display: block; font-size: 1.3rem; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.profile small { display: block; color: var(--light); font-size: var(--sm); line-height: 1.4; overflow-wrap: anywhere; }
+.avatar { display: grid; place-items: center; flex: none; background: linear-gradient(135deg, #1f4fd8, #5b2fb8); color: #fff; font-weight: 700; }
+.profile .avatar { width: 68px; height: 68px; border-radius: 24px; background: var(--glow); color: var(--sea); font-size: 1.3rem; }
+.who-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 4px; text-align: center; }
+.who-card .avatar { width: 88px; height: 88px; margin-bottom: 8px; border-radius: 30px; font-size: 1.7rem; }
+.who-card > b { font-size: 1.32rem; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.item .value { max-width: 62%; color: var(--link); font-size: var(--sm); font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.item > .choice { flex: 1; min-width: 0; }
+.item > .choice > p { margin-bottom: 8px; color: var(--text); font-size: 1rem; font-weight: 700; line-height: 1.3; }
+.item > .icon-btn { margin: -6px -8px -6px 0; color: var(--text2); }
+.item[aria-current="page"] { background: color-mix(in srgb, var(--primary-container) 60%, transparent); }
+.you details + details { border-top: 1px solid var(--border); }
+.you summary { list-style: none; cursor: pointer; }
+.you summary::-webkit-details-marker { display: none; }
+.you summary:hover { background: color-mix(in srgb, var(--subtle) 55%, transparent); }
+.you [open] .turn { transform: rotate(180deg); }
+.you details > p { padding: 0 16px 16px; color: var(--text2); font-size: var(--sm); line-height: 1.5; }
+.preview small { color: var(--text2); font-size: var(--sm); }
+.preview .paras { max-width: none; margin: 0; }
+.preview .paras p { margin: 4px 0 0; }
+.storage p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.split { display: flex; gap: 3px; height: 14px; margin-top: 14px; }
+.split i { flex: 1 1 0; border-radius: 5px; background: var(--sky); }
+html[data-theme="dark"] .split i { background: color-mix(in srgb, var(--sky) 60%, var(--light)); }
+
+/* Three small pages to choose from. */
+.themes { display: flex; gap: 12px; max-width: 520px; padding-top: 6px; }
+.themes button { flex: 1; min-width: 0; padding: 0 0 8px; border: 0; background: none; color: var(--text2); font: inherit; font-size: var(--sm); font-weight: 600; line-height: 1.3; cursor: pointer; }
+.themes [aria-pressed="true"] { color: var(--text); font-weight: 700; }
+.mini-phone { display: block; height: 150px; margin-bottom: 12px; padding: 0 10px; overflow: hidden; border-radius: 22px; background: #f1f4fc; box-shadow: 0 0 0 2px var(--border); }
+.themes [aria-pressed="true"] .mini-phone { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--link); }
+.mini-phone i { display: block; height: 58px; margin: 0 -10px 10px; background: #1f4fd8; border-radius: 0 0 50% 50% / 0 0 12px 12px; }
+.mini-phone em { display: block; height: 22px; margin-bottom: 7px; border-radius: 8px; background: #fff; }
+.mini-phone.dark { background: #070d20; }
+.mini-phone.dark i { background: #173a9c; }
+.mini-phone.dark em { background: #1e2a50; }
+.mini-phone.phone { background: linear-gradient(90deg, #f1f4fc 50%, #070d20 50%); }
+.mini-phone.phone i { background: linear-gradient(90deg, #1f4fd8 50%, #173a9c 50%); }
+.mini-phone.phone em { background: linear-gradient(90deg, #fff 50%, #1e2a50 50%); }
+
+@media (max-width: 380px) { .themes { gap: 8px; } }
+@media (min-width: 600px) {
+  .page-bar { position: static; }
+  .you { max-width: 680px; }
+  .progress .pcards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+}
+@media (min-width: 840px) {
+  .you-split { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1060px; }
+  .you-split .you-page { max-width: 600px; }
+  .sub-title { margin: 6px 0 20px; font-size: 1.45rem; line-height: 1.2; }
+}
+
+/* ---------- a question the app asks by itself ---------- */
+.fp-icon { display: grid; place-items: center; align-self: center; width: 88px; height: 88px; border-radius: 30px; background: var(--primary-container); color: var(--on-primary-container); }
+
+/* ---------- sign-in, and the other pages before the app itself ---------- */
+.login-screen { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100svh; max-width: 480px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom) + 10px); }
+.login-scene { position: relative; }
+.login-scene .sc-sky { min-height: calc(230px + var(--safe-top)); }
+/* With large text the languages go under the name, above the drawing. */
+html:is([data-text-size="2"], [data-text-size="3"]) .login-scene .sc-sky { min-height: calc(290px + var(--safe-top)); }
+.login-scene .sc-art { right: 50%; margin-right: -82px; }
+.login-scene :focus-visible { outline-color: #fff; }
+.login-top { position: absolute; z-index: 4; top: calc(10px + var(--safe-top)); left: 16px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; color: #fff; }
+.login-brand { display: flex; align-items: center; gap: 8px; font-size: 1.12rem; }
+.login-brand .ai-badge { background: rgba(255, 255, 255, 0.92); color: #3b1fa8; }
+.login-brand > svg { box-sizing: border-box; padding: 3px; border-radius: 9px; background: #fff; }
+.lang-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 17px; background: rgba(4, 10, 40, 0.4); }
+.lang-seg button { min-height: 48px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: #fff; font: inherit; font-size: var(--sm); font-weight: 600; cursor: pointer; }
+.lang-seg button[aria-pressed="true"] { background: #fff; color: #0b1d5c; font-weight: 700; }
+.login-main { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px 20px 0; }
+.login-main p { margin: 0; }
+.login-main h1 { margin: 0 0 -8px; font-size: 1.9rem; line-height: 1.2; letter-spacing: -0.02em; }
+.login-main .center { text-align: center; }
+.login-main > .banner { border: 0; border-radius: 14px; }
+.login-main > .link-btn, .login-form > .link-btn { align-self: center; }
+.login-form { display: flex; flex-direction: column; gap: 14px; }
+.login-form > .link-btn.end { align-self: flex-end; margin: -10px -8px -10px 0; font-size: var(--sm); }
+.field { position: relative; display: grid; gap: 6px; }
+.dialog form .field label, .field label { margin: 0; font-size: var(--sm); font-weight: 700; }
+.field input { width: 100%; box-sizing: border-box; min-height: 56px; padding: 12px 18px; border: 2px solid color-mix(in srgb, var(--text2) 78%, var(--border)); border-radius: 18px; }
+.field input:focus { border-color: var(--link); }
+.field input:has(+ .icon-btn) { padding-inline-end: 60px; }
+.field > .icon-btn { position: absolute; right: 4px; bottom: 4px; color: var(--text2); }
+.login-main .pair .btn { padding-inline: 8px; }
+.login-main .pair svg { flex: none; }
+.or-rule { display: flex; align-items: center; gap: 12px; color: var(--text2); font-size: var(--sm); }
+.or-rule::before, .or-rule::after { content: ""; flex: 1; height: 1.5px; background: var(--border); }
+.login-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 4px 20px 0; color: var(--text2); font-size: var(--sm); }
+@media (min-width: 600px) {
+  .login-screen { min-height: 0; margin-block: 32px; overflow: hidden; border-radius: 32px; background: var(--surface); box-shadow: var(--elev-2); --bg: var(--surface); }
+}
+
+/* The lock screen of the normal app follows its text size; Voice home has its own. */
+.v-gate.plain { --r: 1rem; }
+.v-gate.plain p { max-width: 24em; }
+
+/* ---------- high contrast ---------- */
+html[data-contrast="high"] :is(.profile, .you .card, .pcard, .mini-phone, .avatar, .login-screen input) { border: 2px solid var(--border); }
+html[data-contrast="high"] .profile { background: #000; outline: 2px solid #000; border-color: #fff; }
+html[data-contrast="high"] .item[aria-current="page"] { background: var(--text); color: var(--bg); }
+html[data-contrast="high"] .item[aria-current="page"] :is(small, svg, .tile-ic) { color: inherit; background: none; }
+html[data-contrast="high"] .lang-seg button[aria-pressed="true"] { background: #fff; color: #000; }

@@ -8,6 +8,8 @@ import "./styles/app.css";
 import "./styles/library.css";
 import "./styles/chapter.css";
 import "./styles/practice.css";
+import "./styles/ask.css";
+import "./styles/you.css";
 import "./styles/voice.css";
 import App from "./App";
 

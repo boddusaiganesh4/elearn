@@ -29,7 +29,7 @@ export function closeSheet(onClose: () => void, then?: () => void): void {
  * Modal dialog: focus moves in, Tab stays inside, Escape closes, focus returns to the opener. With `sheet` it is a panel
  * from the bottom of the screen that the Back button closes too. A `room` is a sheet that fills a phone, in the colours given.
  */
-export function Dialog({ title, onClose, children, trigger, room, sheet = !!room }: { title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null; sheet?: boolean; room?: CSSProperties }) {
+export function Dialog({ title, onClose, children, trigger, room, low, sheet = !!room }: { /** Drawn as a sheet, but only its own buttons close it: a question the app asks by itself. */ low?: boolean; title: string; onClose: () => void; children: ReactNode; trigger?: HTMLElement | null; sheet?: boolean; room?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   const latest = useRef(onClose);
@@ -60,7 +60,7 @@ export function Dialog({ title, onClose, children, trigger, room, sheet = !!room
     if (document.activeElement?.matches("body, :disabled")) ref.current?.focus();
   });
 
-  const onKey = (e: React.KeyboardEvent) => {
+  const onKey = (e: React.KeyboardEvent | KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
       if (sheet) closeSheet(onClose);
@@ -81,9 +81,23 @@ export function Dialog({ title, onClose, children, trigger, room, sheet = !!room
     }
   };
 
+  // The same button can be inside something that is drawn again without the panel (the password form). Then the next key
+  // goes to the page, so the panel takes it from there.
+  const keys = useRef(onKey);
+  keys.current = onKey;
+  useEffect(() => {
+    const lost = (e: KeyboardEvent) => {
+      if (e.target !== document.body) return;
+      ref.current?.focus();
+      keys.current(e);
+    };
+    document.addEventListener("keydown", lost);
+    return () => document.removeEventListener("keydown", lost);
+  }, []);
+
   return createPortal(
-    <div className={`scrim${room ? " scrim-room" : sheet ? " scrim-sheet" : ""}`} onKeyDown={onKey}>
-      <div ref={ref} tabIndex={-1} className={`dialog${room ? " room look" : sheet ? " sheet" : ""}`} style={room} role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div className={`scrim${room ? " scrim-room" : sheet || low ? " scrim-sheet" : ""}`} onKeyDown={onKey}>
+      <div ref={ref} tabIndex={-1} className={`dialog${room ? " room look" : sheet || low ? " sheet" : ""}`} style={room} role="dialog" aria-modal="true" aria-labelledby={id}>
         <header><h2 id={id}>{title}</h2>{room && <Dock small />}</header>
         <div className="dialog-in">{children}</div>
         {/* Last, so that the first thing in the panel gets the focus; it is drawn in the top corner. */}

@@ -9,7 +9,7 @@ beforeEach(async () => {
 describe("profile saves", () => {
   it("keeps every change when two saves run at once", async () => {
     await getProfile();
-    await Promise.all([updateProfile({ sharePrompted: true, shareProgress: true }), updateProfile({ uiLang: "hi" })]);
-    expect(await getProfile()).toMatchObject({ sharePrompted: true, shareProgress: true, uiLang: "hi" });
+    await Promise.all([updateProfile({ sessionExpired: true }), updateProfile({ uiLang: "hi" })]);
+    expect(await getProfile()).toMatchObject({ sessionExpired: true, uiLang: "hi" });
   });
 });

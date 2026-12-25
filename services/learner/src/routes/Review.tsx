@@ -10,9 +10,7 @@ import type { MindNode, QuizItem } from "../lib/types";
 import { useApp } from "../state/app";
 import { back, chapterPath, go, navigate } from "../state/router";
 import { loadStudySets, openedChapters, rateItem, restoreItem, type ChapterStudy } from "../state/reviews";
-import { recordEvent, syncNow } from "../sync/outbox";
 import { stripMarkers } from "../tutor/search";
-import { tutorUsedSince } from "../tutor/usage";
 
 /** Items rated Again or still in a learning step come back in the same session if they are due within this window. */
 const SAME_SESSION_MS = 30 * 60_000;
@@ -97,12 +95,9 @@ export function Review() {
     const row = await rateItem(item.chapterId, item.kind, item.ref, ease, opts, now);
     setRows((m) => new Map(m).set(`${row.chapterId}:${row.itemId}`, row));
     if (item.kind === "card") {
-      const ctx = { classCode: set.pack.classCode, chapterId: set.pack.chapterId, chapterVersion: set.pack.version };
-      void recordEvent("flashcard_reviewed", { cardId: item.ref, rating: ease }, ctx);
       void updateProgress(item.chapterId, (p) => {
         p.flashRatings[item.ref] = ease;
       });
-      void syncNow(set.pack.classCode);
     }
     // Learning steps (minutes) come back later in this session, after the other items.
     let next = queue;
@@ -338,7 +333,6 @@ function QuizReview({ q, set, row, opts, uiLang, haptics, answer, earlier, onAns
   const [selected, setSelected] = useState<string | null>(answer?.selected ?? null);
   const [hint, setHint] = useState(answer?.hint ?? false);
   const [result, setResult] = useState<Answer | undefined>(answer);
-  const started = useRef(Date.now());
   const nextBtn = useRef<HTMLButtonElement>(null);
   const next = useMemo(() => preview(row?.card, Date.now(), opts), [row, opts]);
   useEffect(() => {
@@ -352,12 +346,9 @@ function QuizReview({ q, set, row, opts, uiLang, haptics, answer, earlier, onAns
     setResult(given);
     onAnswer(given);
     buzz(haptics, correct ? "right" : "wrong");
-    const ctx = { classCode: set.pack.classCode, chapterId: set.pack.chapterId, chapterVersion: set.pack.version };
-    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: selected, correct, hintsUsed: hint ? 1 : 0, timeMs: Date.now() - started.current, tutorUsedFirst: tutorUsedSince(ctx.chapterId, started.current) }, ctx);
     void updateProgress(set.pack.chapterId, (p) => {
       p.quizResults = [...p.quizResults, { quizId: q.id, correct, at: new Date().toISOString() }];
     });
-    void syncNow(set.pack.classCode);
   };
   const picked = q.options.find((o) => o.id === selected);
 

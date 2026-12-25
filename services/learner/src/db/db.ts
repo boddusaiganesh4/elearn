@@ -36,8 +36,6 @@ export interface Profile {
   displayName?: string;
   uiLang: "en" | "hi";
   prefs: Prefs;
-  shareProgress: boolean;
-  sharePrompted: boolean;
   consentSendToTeacher: boolean;
   activeClassCode?: string;
   /** The signed-in student (email and password sign-in). Kept so the app works offline after the first sign-in. */
@@ -294,8 +292,6 @@ export async function getProfile(): Promise<Profile> {
     learnerId: newLearnerId(),
     uiLang: lang,
     prefs: { ...DEFAULT_PREFS },
-    shareProgress: false,
-    sharePrompted: false,
     consentSendToTeacher: false,
   };
   await db.profile.put(fresh);
@@ -376,16 +372,9 @@ export async function deleteDownload(chapterId: string): Promise<void> {
   });
 }
 
-export async function deleteChapter(chapterId: string): Promise<void> {
-  await db.transaction("rw", [db.packs, db.files, db.partials, db.progress, db.reviews, db.questions, db.conversations], async () => {
-    await db.packs.where("chapterId").equals(chapterId).delete();
-    await db.files.filter((f) => f.chapterId === chapterId).delete();
-    await db.partials.filter((f) => f.chapterId === chapterId).delete();
-    await db.progress.delete(chapterId);
-    await db.reviews.where("chapterId").equals(chapterId).delete();
-    await db.questions.where("chapterId").equals(chapterId).delete();
-    await db.conversations.delete(chapterId);
-  });
+/** Cards, quiz scores, saved words, reviews and study days. Chapters, chats and settings stay. */
+export async function eraseProgress(): Promise<void> {
+  await db.transaction("rw", [db.progress, db.reviews, db.days], () => Promise.all([db.progress.clear(), db.reviews.clear(), db.days.clear()]));
 }
 
 export async function eraseEverything(): Promise<void> {

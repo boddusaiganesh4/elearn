@@ -12,10 +12,15 @@ import { useLive } from "../state/hooks";
 import { sendQuestion } from "../state/questions";
 import { answerQuestion, type AnswerResult } from "../tutor/answer";
 import { stripMarkers } from "../tutor/search";
-import { noteTutorAsked } from "../tutor/usage";
+import { chapterPlace, published } from "../lib/library";
+import { chapterArt } from "../lib/look";
+import { knownSilent } from "../lib/tts";
+import { Avatar } from "./Avatar";
 import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
-import { Cites, Markup } from "./Markup";
+import { Markup } from "./Markup";
+import { Row } from "./Rows";
+import { Thumb } from "./Scene";
 import { useSpeechRecognition } from "./voice";
 
 const MODES: { value: TutorMode; key: string }[] = [
@@ -26,6 +31,21 @@ const MODES: { value: TutorMode; key: string }[] = [
 ];
 /** A long chat keeps its latest messages. */
 const KEEP = 100;
+
+/** Where an answer comes from: a tap shows those parts of the chapter over the chat. */
+function SourceLine({ ids, words, lang }: { ids: string[]; words?: string; lang: string }) {
+  const { peek } = useChapter();
+  return (
+    <button type="button" className="srcline" onClick={() => peek(ids)}>
+      <Icon name="chapter" />
+      <span className="grow">
+        <small>{t("ask.from_chapter")}</small>
+        {words && <span className="one" lang={lang}>{words}</span>}
+      </span>
+      <Icon name="chevron-right" size={18} />
+    </button>
+  );
+}
 
 export function Ask() {
   const ch = useChapter();
@@ -45,7 +65,6 @@ export function Ask() {
   const [sheet, setSheet] = useState<"style" | "menu" | "class" | null>(null);
   const [shared, setShared] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const handledNonce = useRef(0);
   /** Raised when the learner stops waiting: an answer that arrives late is dropped. */
   const turn = useRef(0);
@@ -109,7 +128,6 @@ export function Ask() {
       setAnswering(false);
       push({ role: "learner", text: shown ?? question, question, quote: about });
       const request = buildAskRequest({ ...ctx, question, mode: used, level, turns, english: data.language === "en" });
-      noteTutorAsked(chapterId);
       try {
         const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
         if (mine !== turn.current) return;
@@ -185,25 +203,80 @@ export function Ask() {
   // Answers the teacher added to the chapter for everyone (their ids start with "asked-"), shown without any name.
   const fromClass = data.qa.items.filter((i) => i.id.startsWith("asked-"));
   const sharedItem = fromClass.find((i) => i.id === shared);
-  const teacherName = app.classes.find((c) => c.classCode === data.classCode)?.index.teacherName;
+  const at = published(app.classes).find((p) => p.row.classCode === data.classCode && p.chapter.chapterId === chapterId);
+  const subject = at?.row.index.subject ?? "";
+  const teacherName = at?.row.index.teacherName;
   // A wording that names a paragraph by its internal code ("What does p001 say?") is never offered.
   const suggestions = data.qa.items
     .filter((i) => !i.id.startsWith("asked-"))
     .flatMap((i) => i.questions.find((q) => !/(?<![a-z0-9])p\d{3}(?![a-z0-9])/i.test(q)) ?? [])
     .slice(0, 3);
   const classList = (
-    <div className="suggestions" role="group" aria-label={t("ask.class")}>
-      <p className="learn-h">{t("ask.class")}</p>
+    <div className="list">
       {fromClass.map((i) => (
-        <button key={i.id} type="button" className="sugg" onClick={() => setShared(i.id)}>
-          <span lang={lang}>{i.questions[0]}</span>
-          <span className="muted small">{t("ask.class_by")}</span>
+        <button key={i.id} type="button" className="item" onClick={() => setShared(i.id)}>
+          <Avatar name={teacherName} />
+          <span className="grow"><b lang={lang}>{i.questions[0]}</b><small>{t("ask.class_by")}</small></span>
+          <Icon name="chevron-right" />
         </button>
       ))}
     </div>
   );
+  const textOf = (id?: string) => stripMarkers(data.content.paragraphs.find((p) => p.id === id)?.sentences.map((s) => s[level === "simple" ? "simple" : "standard"]).join(" ") ?? "");
   const lastTutorId = list.filter((m) => m.role === "tutor").slice(-1)[0]?.id;
   const style = MODES.find((m) => m.value === mode) ?? MODES[0];
+
+  const empty = !!msgs && list.length === 0 && !busy;
+  const toTeacher = (m: ChatMessage, className: string) => (
+    <button type="button" className={className} disabled={m.sent} onClick={() => setConsentFor(m)}>
+      <Icon name={m.sent ? "check" : "user"} size={18} /> {t(m.sent ? "ask.sent_short" : "ask.send_teacher")}
+    </button>
+  );
+
+  const reply = (m: ChatMessage) => {
+    if (!m.grounded) {
+      return (
+        <div className="bubble ai">
+          <p>{m.fallback ? m.text : <Markup text={m.text} lang={lang} />}</p>
+          {m.fallback && m.cites?.[0] && <blockquote className="quote" lang={lang}>{textOf(m.cites[0])}</blockquote>}
+          {!!m.cites?.length && <SourceLine ids={m.cites} lang={lang} />}
+          {m.fallback === "offline" && (
+            <button
+              type="button"
+              className="btn tonal"
+              disabled={m.saved}
+              onClick={async () => {
+                await db.pending.add({ chapterId, question: m.question ?? "", createdAt: new Date().toISOString() });
+                change(m.id, { saved: true });
+                app.say(t("ask.saved_status"));
+              }}
+            >
+              {t(m.saved ? "ask.saved" : "ask.save_later")}
+            </button>
+          )}
+          {m.canEscalate && toTeacher(m, m.fallback === "offline" ? "btn ghost" : "btn tonal")}
+        </div>
+      );
+    }
+    return (
+      <>
+        <div className="answer"><Markup text={m.text} lang={lang} /></div>
+        {!!m.cites?.length && <SourceLine ids={m.cites} words={textOf(m.cites[0])} lang={lang} />}
+        <div className="chips">
+          {!knownSilent(lang) && (
+            <button type="button" className="chip" onClick={() => speak(stripMarkers(m.text), lang)}><Icon name="listen" size={18} /> {t("read.listen")}</button>
+          )}
+          {m.mode !== "check_understanding" && app.online && (
+            <button type="button" className="chip" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "check_understanding", shown: t("ask.check_bubble") })}><Icon name="quiz" size={18} /> {t("ask.check_me")}</button>
+          )}
+          {toTeacher(m, "chip")}
+        </div>
+        {m.mode === "guided_hints" && m.id === lastTutorId && (
+          <button type="button" className="btn tonal" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "new_to_this", shown: t("ask.show_answer_bubble") })}>{t("ask.show_answer")}</button>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="ask">
@@ -214,137 +287,84 @@ export function Ask() {
           </button>
           <button type="button" className="seg-btn" aria-pressed="false" onClick={() => ch.openTool("teacher")}>
             {t("ask.my_teacher")}
-            {unseen > 0 && <span className="dot" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
+            {unseen > 0 && <span className="badge warn" aria-label={t("ask.new_replies", { n: unseen })}>{unseen}</span>}
           </button>
         </div>
         {list.length > 0 && (
-          <button type="button" className="icon-btn ghost" onClick={() => setSheet("menu")} aria-label={t("ask.options")}>
+          <button type="button" className="icon-btn ghost ask-more" onClick={() => setSheet("menu")} aria-label={t("ask.options")}>
             <Icon name="more" />
           </button>
         )}
       </div>
 
-      {pending.length > 0 && app.online && metered && (
-        <div className="card notice">
-          <p>{t("ask.pending_metered", { n: pending.length })}</p>
-          <button type="button" className="btn" onClick={() => void askPending()}>
-            {t("ask.pending_go")}
-          </button>
-        </div>
-      )}
-      {pending.length > 0 && !app.online && <p className="muted small">{t("ask.pending_count", { n: pending.length })}</p>}
-
-      <div className="log" role="log" aria-live="polite" aria-label={t("ask.conversation")} ref={logRef}>
-        {msgs && list.length === 0 && !busy && (
-          <div className="ask-empty">
-            <Icon name="ask" size={44} />
-            <p className="big">{t("ask.empty_title")}</p>
-            <p className="muted">{t("ask.empty")}</p>
-            {speech.supported && <p className="muted small">{t(speech.noteKey)}</p>}
+      <div className="ask-body">
+        {pending.length > 0 && app.online && metered && (
+          <div className="card notice">
+            <p>{t("ask.pending_metered", { n: pending.length })}</p>
+            <button type="button" className="btn" onClick={() => void askPending()}>
+              {t("ask.pending_go")}
+            </button>
           </div>
         )}
-        {list.map((m) =>
-          m.role === "learner" ? (
-            <div key={m.id} className="msg learner">
-              <span className="sr-only">{t("ask.you")}: </span>
-              {m.quote && <blockquote className="msg-quote" lang={lang}>{m.quote}</blockquote>}
-              <p className="msg-text" lang={lang}>{m.text}</p>
-            </div>
-          ) : (
-            <div key={m.id} className="msg tutor">
-              <span className="sr-only">{t("ask.tutor")}: </span>
-              <p className="msg-text" lang={m.fallback ? undefined : lang}>
-                {m.fallback ? m.text : <Markup text={m.text} lang={lang} />}
-              </p>
-              {m.fallback && m.cites?.[0] && (
-                <blockquote className="msg-quote" lang={lang}>
-                  {stripMarkers(data.content.paragraphs.find((p) => p.id === m.cites?.[0])?.sentences.map((s) => s[level === "simple" ? "simple" : "standard"]).join(" ") ?? "")}
-                </blockquote>
-              )}
-              {!!m.cites?.length && <Cites ids={m.cites} />}
-              {m.grounded && <p className="msg-foot">{t(m.live ? "ask.answered_from" : "ask.from_chapter")}</p>}
-              {!m.fallback && (
-                <div className="msg-links">
-                  {m.grounded && (
-                    <button type="button" className="link-btn" onClick={() => speak(stripMarkers(m.text), lang)}>
-                      <Icon name="listen" size={18} /> {t("read.listen")}
-                    </button>
-                  )}
-                  {m.grounded && m.mode !== "check_understanding" && app.online && (
-                    <button type="button" className="link-btn" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "check_understanding", shown: t("ask.check_bubble") })}>
-                      <Icon name="quiz" size={18} /> {t("ask.check_me")}
-                    </button>
-                  )}
-                  {m.grounded && (
-                    <button type="button" className="link-btn" disabled={m.sent} onClick={() => setConsentFor(m)}>
-                      <Icon name="user" size={18} /> {m.sent ? t("ask.sent_short") : t("ask.send_teacher")}
-                    </button>
-                  )}
-                </div>
-              )}
-              {m.mode === "guided_hints" && m.grounded && m.id === lastTutorId && (
-                <button type="button" className="btn ghost wide" disabled={busy} onClick={() => void ask(m.question ?? "", { use: "new_to_this", shown: t("ask.show_answer_bubble") })}>
-                  {t("ask.show_answer")}
-                </button>
-              )}
-              {m.fallback === "offline" && (
-                <button
-                  type="button"
-                  className="btn ghost wide"
-                  disabled={m.saved}
-                  onClick={async () => {
-                    await db.pending.add({ chapterId, question: m.question ?? "", createdAt: new Date().toISOString() });
-                    change(m.id, { saved: true });
-                    app.say(t("ask.saved_status"));
-                  }}
-                >
-                  {m.saved ? t("ask.saved") : t("ask.save_later")}
-                </button>
-              )}
-              {!m.grounded && m.canEscalate && (
-                <button type="button" className="btn ghost wide" disabled={m.sent} onClick={() => setConsentFor(m)}>
-                  {m.sent ? t("ask.sent_short") : t("ask.send_teacher")}
-                </button>
-              )}
-              {!!m.followUps?.length && m.id === lastTutorId && (
-                <div className="chips">
-                  {m.followUps.slice(0, 2).map((f) => (
-                    <button key={f} type="button" className="chip" lang={lang} disabled={busy} onClick={() => void ask(f)}>
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ),
+        {pending.length > 0 && !app.online && <p className="muted small">{t("ask.pending_count", { n: pending.length })}</p>}
+
+        {empty && (
+          <div className="ask-hello">
+            <Thumb big subject={subject} name={chapterArt(subject, at?.chapter.title ?? data.pack.manifest.title, at ? chapterPlace(at.row.index, chapterId).number - 1 : 0)} />
+            <p className="big">{t("ask.empty_title")}</p>
+            <p className="muted">{t("ask.empty")}</p>
+          </div>
         )}
-        {busy && (
-          <p className="muted ask-busy" role="status">
-            {t("ask.thinking")}{" "}
-            <button type="button" className="link-btn" onClick={stop}>
-              {t("ask.stop")}
-            </button>
-          </p>
+        <div className="log" role="log" aria-live="polite" aria-label={t("ask.conversation")} ref={logRef}>
+          {list.map((m) =>
+            m.role === "learner" ? (
+              <div key={m.id} className="bubble me">
+                <span className="sr-only">{t("ask.you")}: </span>
+                {m.quote && <blockquote className="quote" lang={lang}>{m.quote}</blockquote>}
+                <p lang={lang}>{m.text}</p>
+              </div>
+            ) : (
+              <div key={m.id} className="said">
+                <span className="sr-only">{t("ask.tutor")}: </span>
+                {reply(m)}
+                {m.id === lastTutorId && m.followUps?.slice(0, 2).map((f) => (
+                  <button key={f} type="button" className="sugg" lang={lang} disabled={busy} onClick={() => void ask(f)}>{f}</button>
+                ))}
+              </div>
+            ),
+          )}
+          {busy && (
+            <div className="bubble ai ask-busy" role="status">
+              <span className="typing" aria-hidden="true"><i /><i /><i /></span> {t("ask.thinking")}
+              <button type="button" className="link-btn" onClick={stop}>{t("ask.stop")}</button>
+            </div>
+          )}
+        </div>
+
+        {empty && !quote && suggestions.length > 0 && (
+          <div className="list" role="group" aria-label={t("ask.suggestions")}>
+            {suggestions.map((q) => (
+              <button key={q} type="button" className="item" onClick={() => void ask(q)}>
+                <span className="grow" lang={lang}>{q}</span>
+                <Icon name="arrow" />
+              </button>
+            ))}
+          </div>
+        )}
+        {empty && !quote && fromClass.length > 0 && (
+          <section aria-labelledby="ask-class">
+            <div className="head"><h2 id="ask-class">{t("ask.class")}</h2></div>
+            {classList}
+          </section>
         )}
       </div>
-
-      {msgs && list.length === 0 && !quote && (
-        <div className="suggestions" role="group" aria-label={t("ask.suggestions")}>
-          {suggestions.map((q) => (
-            <button key={q} type="button" className="sugg" lang={lang} onClick={() => void ask(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-      )}
-      {msgs && list.length === 0 && !quote && fromClass.length > 0 && classList}
 
       <form
         className="ask-composer"
         onSubmit={(e) => {
           e.preventDefault();
           const words = text.trim();
-          if (!words) return;
+          if (!words) return app.say(t("ask.write_first"));
           setText("");
           askAboutQuote(words);
         }}
@@ -352,35 +372,30 @@ export function Ask() {
         {quote && (
           <>
             <div className="replybar">
-              <div>
-                <span className="one" lang={lang}>{quote}</span>
-              </div>
+              <span className="grow two" lang={lang}>{quote}</span>
               <button type="button" className="icon-btn ghost" onClick={() => setQuote(null)} aria-label={t("ask.unquote")}>
                 <Icon name="close" />
               </button>
             </div>
             <div className="chips">
-              <button type="button" className="chip" disabled={busy} onClick={() => askAboutQuote(t("ask.explain"))}>
-                {t("ask.explain")}
-              </button>
-              <button type="button" className="chip" disabled={busy} onClick={() => askAboutQuote(t("ask.example"))}>
-                {t("ask.example")}
-              </button>
+              {["ask.explain", "ask.example"].map((key) => (
+                <button key={key} type="button" className="chip" disabled={busy} onClick={() => askAboutQuote(t(key))}>{t(key)}</button>
+              ))}
             </div>
           </>
         )}
         <button type="button" className="chip style-btn" onClick={() => setSheet("style")} aria-haspopup="dialog">
-          {t(style.key)} ▾
+          {t(style.key)} <Icon name="down" size={18} />
         </button>
         {answering && <p className="small">{t("ask.input_answer")}</p>}
         <div className="chat-line">
-          <input ref={inputRef} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} aria-label={answering ? t("ask.input_answer") : t("ask.input")} placeholder={t("ask.placeholder")} autoComplete="off" lang={lang} />
+          <input value={text} maxLength={500} onChange={(e) => setText(e.target.value)} aria-label={answering ? t("ask.input_answer") : t("ask.input")} placeholder={t("ask.placeholder")} autoComplete="off" lang={lang} />
           {speech.supported && (
             <button type="button" className="icon-btn ghost" onClick={speech.listening ? speech.stop : speech.start} aria-pressed={speech.listening} aria-label={t(speech.listening ? "ask.mic_stop" : "ask.mic")}>
               <Icon name="voice" />
             </button>
           )}
-          <button type="submit" className="chat-go" disabled={busy || !text.trim()} aria-label={t("ask.go")}>
+          <button type="submit" className="chat-go" disabled={busy} aria-label={t("ask.go")}>
             <Icon name="arrow" />
           </button>
         </div>
@@ -391,34 +406,30 @@ export function Ask() {
 
       {sheet === "style" && (
         <Dialog sheet title={t("ask.mode")} onClose={() => setSheet(null)}>
-          <div className="attach-list">
+          <div className="list">
             {MODES.map((m) => (
-              <button key={m.value} type="button" aria-pressed={mode === m.value} onClick={() => { setMode(m.value); closeSheet(() => setSheet(null)); }}>
-                <b>{t(m.key)}</b>
-                <span>{t(`${m.key}.note`)}</span>
-              </button>
+              <Row key={m.value} title={t(m.key)} sub={t(`${m.key}.note`)} chosen={mode === m.value} onClick={() => { setMode(m.value); closeSheet(() => setSheet(null)); }} />
             ))}
           </div>
         </Dialog>
       )}
       {sheet === "menu" && (
-        <Dialog sheet title={t("ask.options")} onClose={() => setSheet(null)}>
-          {fromClass.length > 0 && (
-            <button type="button" className="btn ghost" onClick={() => setSheet("class")}>{t("ask.class")}</button>
-          )}
-          <p>{t("ask.clear_note")}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              stop();
-              setAnswering(false);
-              setMsgs([]);
-              closeSheet(() => setSheet(null));
-            }}
-          >
-            {t("ask.clear")}
-          </button>
+        <Dialog sheet title={t("tab.ask")} onClose={() => setSheet(null)}>
+          <div className="list">
+            {fromClass.length > 0 && <Row icon="classes" title={t("ask.class")} end={<Icon name="chevron-right" />} onClick={() => setSheet("class")} />}
+            <Row
+              icon="trash"
+              tone={6}
+              title={t("ask.clear")}
+              sub={t("ask.clear_note")}
+              onClick={() => {
+                stop();
+                setAnswering(false);
+                setMsgs([]);
+                closeSheet(() => setSheet(null));
+              }}
+            />
+          </div>
         </Dialog>
       )}
       {sheet === "class" && (
@@ -432,13 +443,13 @@ export function Ask() {
           <blockquote className="quote" lang={lang}>
             <Markup text={sharedItem.answer} lang={lang} />
           </blockquote>
-          <p className="muted small">{t("ask.class_note", { name: teacherName ?? t("subject.your_teacher") })}</p>
+          <p className="muted small">{t("ask.class_note", { name: teacherName || t("subject.your_teacher") })}</p>
         </Dialog>
       )}
       {consentFor && (
         <Dialog sheet title={t("consent.title")} onClose={() => setConsentFor(null)}>
-          <p>{t("consent.body")}</p>
           <blockquote lang={lang} className="quote">{consentFor.question}</blockquote>
+          <p className="muted small">{t("consent.body")}</p>
           <button type="button" className="btn" onClick={() => void confirmSend()}>
             {t("consent.send")}
           </button>

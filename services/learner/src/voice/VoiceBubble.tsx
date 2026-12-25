@@ -12,10 +12,9 @@ import type { Content, Glossary, Mindmap, Qa, Study } from "../lib/types";
 import { addToDay } from "../state/activity";
 import { useApp } from "../state/app";
 import { sendQuestion } from "../state/questions";
-import { recordEvent, syncNow } from "../sync/outbox";
+import { syncNow } from "../sync/outbox";
 import { answerQuestion } from "../tutor/answer";
 import { buildIndex, stripMarkers, type SearchIndex } from "../tutor/search";
-import { noteTutorAsked } from "../tutor/usage";
 import { themeOf } from "../lib/look";
 import { chaptersOf } from "./chapters";
 import type { Host, VoiceChapter, VoiceSubject } from "./host";
@@ -48,7 +47,7 @@ export const keepSensor = (rect: DOMRect | undefined): void => {
   sensor = rect;
 };
 
-export function VoiceBubble({ settled }: { /** Nothing else is waiting for an answer (sharing, fingerprint). */ settled: boolean }) {
+export function VoiceBubble({ settled }: { /** Nothing else is waiting for an answer (the fingerprint question). */ settled: boolean }) {
   const app = useApp();
   const audio = useAudio();
   const scene = useRef<Scene | null>(null);
@@ -127,7 +126,7 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
           p.opened = true;
           p.lastOpenedAt = new Date().toISOString();
         });
-        void recordEvent("chapter_opened", { readingLevel: state().profile.prefs.level === "simple" ? "simple" : "source" }, context(s, c)).then(() => syncNow(s.id));
+        void syncNow(s.id); // the teacher's new replies
       },
       listened: (seconds) => void addToDay({ learn: seconds, listen: seconds }),
       ideas: async (c) => (await textOf(c))?.ideas ?? [],
@@ -136,7 +135,6 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
         if (!text) return { text: "I cannot open this chapter.", unanswered: true };
         const { level } = state().profile.prefs;
         const request = buildAskRequest({ ...context(s, c), question, mode: "new_to_this", level, turns: before, english: true });
-        noteTutorAsked(c.id);
         const r = await answerQuestion({ question, index: text.index, online: navigator.onLine, request });
         if (r.kind === "stored") return { text: spoken(r.item.answer), saved: true };
         if (r.kind === "tutor") return { text: spoken(r.response.answer), unanswered: !r.response.grounded, next: r.response.followUps };

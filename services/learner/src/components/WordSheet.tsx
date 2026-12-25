@@ -7,14 +7,13 @@ import type { GlossaryTerm } from "../lib/types";
 import { noteWord } from "../state/activity";
 import { useChapter } from "../state/chapter";
 import { useLive } from "../state/hooks";
-import { recordEvent, syncNow } from "../sync/outbox";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 
 /** The saved words of the open chapter, and a way to add or remove one. */
 export function useSavedWords(): { saved: Set<string>; toggle: (id: string) => Promise<void> } {
   const { data } = useChapter();
-  const { chapterId, version } = data.pack;
+  const { chapterId } = data.pack;
   const progress = useLive(() => db.progress.get(chapterId), [chapterId], undefined);
   const saved = new Set(progress?.savedWords ?? []);
   const toggle = async (termId: string) => {
@@ -23,9 +22,6 @@ export function useSavedWords(): { saved: Set<string>; toggle: (id: string) => P
       p.savedWords = keep ? [...new Set([...p.savedWords, termId])] : p.savedWords.filter((id) => id !== termId);
     });
     void noteWord(chapterId, termId, keep);
-    if (!keep) return;
-    void recordEvent("word_saved", { termId }, { classCode: data.classCode, chapterId, chapterVersion: version });
-    void syncNow(data.classCode);
   };
   return { saved, toggle };
 }

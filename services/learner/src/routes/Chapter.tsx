@@ -16,7 +16,7 @@ import { useApp } from "../state/app";
 import { ChapterContext, type ChapterData, type Tab } from "../state/chapter";
 import { useReducedMotion, useSizeClass } from "../state/hooks";
 import { back, cameFrom, chapterPath, go, goBack, navigate, openTab, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
-import { recordEvent, syncNow } from "../sync/outbox";
+import { syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
 import { published } from "../lib/library";
 import { ChapterGet } from "./ChapterGet";
@@ -145,7 +145,7 @@ export function ChapterRoute({ route }: { route: Route }) {
       p.opened = true;
       p.lastOpenedAt = new Date().toISOString();
     });
-    void recordEvent("chapter_opened", { readingLevel: level }, { classCode: data.classCode, chapterId, chapterVersion: data.pack.version }).then(() => syncNow(data.classCode));
+    void syncNow(data.classCode); // the teacher's new replies
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, chapterId]);
 

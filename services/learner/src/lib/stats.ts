@@ -2,49 +2,50 @@
 import type { DayRow, QuizResult } from "../db/db";
 import { localDay } from "./srs";
 
-/** The last seven local days, oldest first, ending today. */
-export function lastSevenDays(now: number): string[] {
+export interface Day {
+  day: string;
+  studied: boolean;
+  /** Learning, or only listening. */
+  minutes: number;
+  today: boolean;
+  later: boolean;
+}
+
+/** Anything over zero shows as at least a minute, so a short visit is not reported as nothing. */
+const minutes = (seconds: number) => (seconds ? Math.max(1, Math.round(seconds / 60)) : 0);
+/** Listening inside a chapter is counted as learning too, so the two are not added up. */
+const seconds = (r: DayRow) => Math.max(r.learn, r.listen);
+
+/** This calendar week, Monday to Sunday. */
+export function calendarWeek(rows: DayRow[], now: number): Day[] {
   const d = new Date(now);
-  return Array.from({ length: 7 }, (_, i) => localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 6 + i, 12).getTime()));
+  const today = localDay(now);
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + i, 12).getTime());
+    const r = byDay.get(day);
+    return { day, studied: !!r && seconds(r) + r.answers > 0, minutes: r ? minutes(seconds(r)) : 0, today: day === today, later: day > today };
+  });
 }
 
 export interface Week {
-  learnMinutes: number;
+  minutes: number;
   listenMinutes: number;
   answers: number;
   words: number;
-  /** Which of the seven days had any study. */
-  days: { day: string; studied: boolean }[];
+  days: Day[];
 }
 
 export function week(rows: DayRow[], now: number): Week {
-  const byDay = new Map(rows.map((r) => [r.day, r]));
-  const days = lastSevenDays(now);
-  const mine = days.flatMap((d) => byDay.get(d) ?? []);
-  const sum = (f: (r: DayRow) => number) => mine.reduce((n, r) => n + f(r), 0);
-  // Anything over zero shows as at least a minute, so a short visit is not reported as nothing.
-  const minutes = (s: number) => (s ? Math.max(1, Math.round(s / 60)) : 0);
+  const days = calendarWeek(rows, now);
+  const mine = rows.filter((r) => days.some((d) => d.day === r.day));
   return {
-    learnMinutes: minutes(sum((r) => r.learn)),
-    listenMinutes: minutes(sum((r) => r.listen)),
-    answers: sum((r) => r.answers),
+    minutes: minutes(mine.reduce((n, r) => n + seconds(r), 0)),
+    listenMinutes: minutes(mine.reduce((n, r) => n + r.listen, 0)),
+    answers: mine.reduce((n, r) => n + r.answers, 0),
     words: new Set(mine.flatMap((r) => r.words)).size,
-    days: days.map((day) => {
-      const r = byDay.get(day);
-      return { day, studied: !!r && r.learn + r.listen + r.answers > 0 };
-    }),
+    days,
   };
-}
-
-/** This calendar week, Monday to Sunday. */
-export function calendarWeek(rows: DayRow[], now: number): { day: string; studied: boolean; today: boolean; later: boolean }[] {
-  const d = new Date(now);
-  const today = localDay(now);
-  const studied = new Set(rows.filter((r) => r.learn + r.listen + r.answers > 0).map((r) => r.day));
-  return Array.from({ length: 7 }, (_, i) => {
-    const day = localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + i, 12).getTime());
-    return { day, studied: studied.has(day), today: day === today, later: day > today };
-  });
 }
 
 /** Quiz answers per day, the latest `keep` days that had any. */

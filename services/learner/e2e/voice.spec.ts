@@ -8,10 +8,9 @@ async function useLessonRegistry(page: Page): Promise<void> {
 
 async function signIn(page: Page, email: string): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
 }
 
 /** The bubble never stands still, so it is pressed with the keyboard, as TalkBack and switch users do. */

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import brand from "@brand";
 import { ChapterMenu } from "../components/ChapterMenu";
 import { ChapterNow } from "../components/ChapterNow";
+import { Avatar } from "../components/Avatar";
 import { BrandMark, Icon } from "../components/Icon";
 import { OverBar } from "../components/OverBar";
 import { Scene, Thumb } from "../components/Scene";
@@ -56,7 +57,6 @@ function useReviewDue(): ReviewDue | undefined {
 }
 
 const locale = () => (getLang() === "hi" ? "hi-IN" : "en-IN");
-const initialsOf = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(-2).join("").toUpperCase();
 const drawingOf = (p: Published) => chapterArt(p.row.index.subject, p.chapter.title, chapterPlace(p.row.index, p.chapter.chapterId).number - 1);
 
 /** The words in the sky: a greeting and the date. */
@@ -139,7 +139,7 @@ function Today({ fresh }: { fresh: Published[] }) {
           {replies.first && (
             <li>
               <button type="button" className="item" onClick={() => go(replies.to)}>
-                <span className="avatar" aria-hidden="true">{teacher ? initialsOf(teacher) : <Icon name="ask" />}</span>
+                <Avatar name={teacher} />
                 <span className="grow"><b>{teacher ? t("today.replied", { name: teacher }) : t("today.reply_tile")}</b><small className="two">{replies.unseen === 1 ? replies.first.text : t("today.reply_many", { n: replies.unseen })}</small></span>
                 <Icon name="chevron-right" size={20} />
               </button>

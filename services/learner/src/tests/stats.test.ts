@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, type DayRow, type QuizResult } from "../db/db";
 import { recall, schedule } from "../lib/srs";
-import { calendarWeek, lastSevenDays, quizTrend, week } from "../lib/stats";
+import { calendarWeek, quizTrend, week } from "../lib/stats";
 import { addToDay, noteWord } from "../state/activity";
 import { exportProgress, importProgress, rateItem } from "../state/reviews";
 
@@ -14,18 +14,19 @@ beforeEach(async () => {
 });
 
 describe("Progress numbers (UI §9)", () => {
-  it("adds up the last seven days only, and counts a saved word once", () => {
+  it("adds up this week only, and counts a saved word once", () => {
     const w = week(
       [
-        day("2026-01-03", { learn: 600 }), // eight days back: not this week
-        day("2026-01-04", { learn: 90, answers: 3, words: ["c:t1"] }),
-        day("2026-01-10", { learn: 30, listen: 20, answers: 2, words: ["c:t1", "c:t2"] }),
+        day("2026-01-04", { learn: 600 }), // the Sunday before: not this week
+        day("2026-01-06", { learn: 90, answers: 3, words: ["c:t1"] }),
+        day("2026-01-10", { learn: 30, listen: 50, answers: 2, words: ["c:t1", "c:t2"] }),
       ],
       NOW,
     );
-    expect(lastSevenDays(NOW)[0]).toBe("2026-01-04");
-    expect([w.learnMinutes, w.listenMinutes, w.answers, w.words]).toEqual([2, 1, 5, 2]);
-    expect(w.days.filter((d) => d.studied).map((d) => d.day)).toEqual(["2026-01-04", "2026-01-10"]);
+    expect([w.minutes, w.listenMinutes, w.answers, w.words]).toEqual([2, 1, 5, 2]);
+    expect(w.days.filter((d) => d.studied).map((d) => d.day)).toEqual(["2026-01-06", "2026-01-10"]);
+    // Listening inside a chapter is learning too: the longer of the two counts, and a short visit is a minute.
+    expect(w.days.map((d) => d.minutes)).toEqual([0, 2, 0, 0, 0, 1, 0]);
   });
 
   it("shows this week from Monday to Sunday, with the days still to come", () => {

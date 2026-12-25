@@ -25,14 +25,12 @@ export function backoffDelay(attempts: number, random: () => number = Math.rando
   return Math.round(base * (0.5 + random() * 0.5));
 }
 
-/**
- * Queue one event. Progress events are only created when the learner chose to share progress;
- * question_escalated is always allowed here because the caller has already collected per-question consent, and
- * `consented` says the learner agreed to send this one event.
- */
-export async function recordEvent(type: EventType, payload: Record<string, unknown>, ctx: EventContext, { consented = false } = {}): Promise<LearnerEvent | null> {
+/** What may leave the phone. Study progress (chapters opened, answers, cards, saved words) is never sent to anyone. */
+const SENT = ["question_escalated", "sentence_flagged"] as const satisfies EventType[];
+
+/** Queue one question or one mark on a sentence. Call it only after the learner agreed to send that one. */
+export async function recordEvent(type: (typeof SENT)[number], payload: Record<string, unknown>, ctx: EventContext): Promise<LearnerEvent | null> {
   const profile = await getProfile();
-  if (type !== "question_escalated" && !consented && !profile.shareProgress) return null;
   if (ctx.classCode === "imported") return null;
   const event: LearnerEvent = {
     eventId: ulid(),
@@ -73,6 +71,8 @@ async function mark(eventIds: string[], status: "sent" | "failed"): Promise<void
 
 async function flushOnce(now: number, post: typeof postEvents): Promise<FlushSummary> {
   const summary: FlushSummary = { sent: 0, dropped: 0, failed: 0 };
+  // Progress an older version of the app had put in the queue.
+  await db.outbox.filter((r) => !(SENT as readonly string[]).includes(r.event.type)).delete();
   for (;;) {
     const due: OutboxRow[] = await db.outbox.where("nextTryAt").belowOrEqual(now).limit(MAX_BATCH).toArray();
     if (!due.length) return summary;

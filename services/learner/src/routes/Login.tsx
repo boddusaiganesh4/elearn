@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import brand from "@brand";
 import { BrandMark, Icon } from "../components/Icon";
 import { Scene } from "../components/Scene";
@@ -31,42 +31,46 @@ function messageOf(e: unknown): string {
   return t("login.failed");
 }
 
-/** The scene above every sign-in screen: the app's name, whether the phone is online, and the app language. */
 /** Light icons in the phone's status bar while the scene is under it. */
 const StatusIcons = () => (useScenePlace(), null);
 
-function AuthScene() {
+/** Every page before the app itself: the scene with the app's name and the app language, then the page. */
+function Entry({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
+  const app = useApp();
   return (
-    <div className="login-scene">
-      <Scene name="book">
-        <StatusIcons />
-        <div className="login-brand">
-          <span className="brand-tile" aria-hidden="true"><BrandMark size={30} /></span>
-          <strong>{brand.name}</strong>
-          <em className="ai-badge" aria-hidden="true">{brand.badge}</em>
+    <div className="login-screen">
+      <div className="login-scene">
+        <Scene name="book"><StatusIcons /></Scene>
+        <div className="login-top">
+          <span className="login-brand"><BrandMark size={32} /><strong>{brand.name}</strong><em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>
+          <div className="lang-seg" role="group" aria-label={t("join.language")}>
+            {(["en", "hi"] as const).map((l) => (
+              <button key={l} type="button" lang={l} aria-pressed={app.profile.uiLang === l} onClick={() => void app.patchProfile({ uiLang: l })}>
+                {l === "en" ? "English" : "हिन्दी"}
+              </button>
+            ))}
+          </div>
+          <span className={app.online ? "sr-only" : "net off"} role="status">{app.online ? "" : t("net.offline")}</span>
         </div>
-      </Scene>
-      <AuthTop />
+      </div>
+      <div className="login-main">{children}</div>
+      {foot}
     </div>
   );
 }
 
-/** The top row of the sign-in screens: whether the phone is online, and the app language. */
-function AuthTop() {
-  const app = useApp();
+/** One field under its name. */
+function Field({ label, error, children, ...input }: { label: string; error?: string; children?: ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
   return (
-    <div className="login-top">
-      <span className={`net ${app.online ? "on" : "off"}`} role="status">{app.online ? t("net.online") : `● ${t("net.offline")}`}</span>
-      <div className="lang-seg" role="group" aria-label={t("join.language")}>
-        {(["en", "hi"] as const).map((l) => (
-          <button key={l} type="button" lang={l} aria-pressed={app.profile.uiLang === l} onClick={() => void app.patchProfile({ uiLang: l })}>
-            {l === "en" ? "English" : "हिन्दी"}
-          </button>
-        ))}
-      </div>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} autoCapitalize="none" spellCheck={false} aria-describedby={error ? "form-err" : undefined} aria-invalid={error ? true : undefined} {...input} />
+      {children}
     </div>
   );
 }
+const Wrong = ({ error }: { error: string }) => (error ? <p id="form-err" role="alert" className="error-text">{error}</p> : null);
 
 /** Where the web page lands after Google or Microsoft (#/oauth?...): swaps the one-time code for the session, or says what went wrong. */
 export function OAuthReturn({ query }: { query?: string }) {
@@ -90,19 +94,16 @@ export function OAuthReturn({ query }: { query?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
   return (
-    <div className="login-screen">
-      <AuthScene />
-      <div className="login-main">
-        {error ? (
-          <>
-            <p role="alert" className="error-text">{error}</p>
-            <button type="button" className="btn" onClick={() => navigate("/login", { replace: true })}>{t("login.back")}</button>
-          </>
-        ) : (
-          <p role="status">{t("login.working")}</p>
-        )}
-      </div>
-    </div>
+    <Entry>
+      {error ? (
+        <>
+          <p role="alert" className="error-text">{error}</p>
+          <button type="button" className="btn" onClick={() => navigate("/login", { replace: true })}>{t("login.back")}</button>
+        </>
+      ) : (
+        <p role="status">{t("login.working")}</p>
+      )}
+    </Entry>
   );
 }
 
@@ -128,29 +129,27 @@ export function Login() {
     }
   };
 
+  const emailField = <Field label={t("login.email")} error={error} type="email" autoComplete="username" inputMode="email" placeholder={t("login.email_ph")} value={email} onChange={(e) => setEmail(e.target.value)} />;
   if (mode !== "signin") {
+    const back = <button type="button" className="link-btn" onClick={() => { setMode("signin"); setError(""); }}>{t("login.back")}</button>;
     return (
-      <div className="login-screen">
-        <AuthScene />
-        <div className="login-main forgot">
+      <Entry>
         <h1>{t("login.forgot_title")}</h1>
         {mode === "sent" ? (
-          <div className="card">
+          <>
             <p role="status">{t("login.forgot_sent")}</p>
-            <button type="button" className="btn" onClick={() => setMode("signin")}>{t("login.back")}</button>
-          </div>
+            {back}
+          </>
         ) : (
-          <form className="card" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => { await forgotPassword(email.trim()); setMode("sent"); }); }}>
+          <form className="login-form" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => { await forgotPassword(email.trim()); setMode("sent"); }); }}>
             <p className="muted">{t("login.forgot_help")}</p>
-            <label htmlFor="fe">{t("login.email")}</label>
-            <input id="fe" type="email" autoComplete="username" inputMode="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={error ? "fe-err" : undefined} aria-invalid={error ? true : undefined} />
-            {error && <p id="fe-err" role="alert" className="error-text">{error}</p>}
+            {emailField}
+            <Wrong error={error} />
             <button type="submit" className="btn" disabled={busy || !email.trim()}>{busy ? t("common.loading") : t("login.send_link")}</button>
-            <button type="button" className="link-btn" onClick={() => { setMode("signin"); setError(""); }}>{t("login.back")}</button>
+            {back}
           </form>
         )}
-        </div>
-      </div>
+      </Entry>
     );
   }
 
@@ -164,47 +163,34 @@ export function Login() {
     });
 
   return (
-    <div className="login-screen">
-      <AuthScene />
-      <div className="login-main">
-        <h1 className="login-title">{t("login.welcome")}</h1>
-        <p className="muted login-sub">{t("login.welcome_help")}</p>
-        {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
-        <form className="login-form" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
-          <label htmlFor="le">{t("login.email")}</label>
-          <div className="field">
-            <Icon name="mail" size={20} />
-            <input id="le" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("login.email_ph")} value={email} onChange={(e) => setEmail(e.target.value)} />
-          </div>
-          <div className="label-row">
-            <label htmlFor="lp">{t("login.password")}</label>
-            <button type="button" className="link-btn plain" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
-          </div>
-          <div className="field">
-            <Icon name="lock" size={20} />
-            <input id="lp" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={error ? "login-err" : undefined} aria-invalid={error ? true : undefined} />
-            <button type="button" className="field-toggle" aria-label={show ? t("login.hide") : t("login.show")} aria-pressed={show} onClick={() => setShow((v) => !v)}>
-              <Icon name={show ? "eye-off" : "eye"} size={20} />
-            </button>
-          </div>
-          {error && <p id="login-err" role="alert" className="error-text">{error}</p>}
-          <button type="submit" className="btn login-cta" disabled={busy || !email.trim() || !password}>
-            {busy ? t("common.loading") : <>{t("login.button")} <Icon name="arrow" size={20} /></>}
-          </button>
-        </form>
-        <div className="or-rule" role="separator"><span>{t("login.or")}</span></div>
-        <div className="provider-pair">
-          <button type="button" className="btn ghost" aria-label={t("login.google")} disabled={busy} onClick={() => void withProvider("google")}><GoogleLogo /> Google</button>
-          <button type="button" className="btn ghost" aria-label={t("login.microsoft")} disabled={busy} onClick={() => void withProvider("microsoft")}><MicrosoftLogo /> Microsoft</button>
-        </div>
-        <p className="login-help"><Icon name="key" size={20} /> <span>{t("login.help")}</span></p>
-      </div>
+    <Entry foot={
       <footer className="login-foot">
         <span>{brand.tagline}</span>
         <span aria-hidden="true">·</span>
-        <button type="button" className="link-btn plain" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
+        <button type="button" className="link-btn" onClick={() => go("/privacy")}>{t("nav.privacy")}</button>
       </footer>
-    </div>
+    }>
+      <h1>{t("login.welcome")}</h1>
+      <p className="muted">{t("login.welcome_help")}</p>
+      {app.profile.sessionExpired && <p className="banner" role="status">{t("login.expired")}</p>}
+      <form className="login-form" noValidate aria-label={t("login.title")} onSubmit={(e) => { e.preventDefault(); void run(() => app.signIn(email.trim(), password)); }}>
+        {emailField}
+        <Field label={t("login.password")} error={error} type={show ? "text" : "password"} autoComplete="current-password" placeholder={t("login.password_ph")} value={password} onChange={(e) => setPassword(e.target.value)}>
+          <button type="button" className="icon-btn ghost" aria-label={show ? t("login.hide") : t("login.show")} aria-pressed={show} onClick={() => setShow((v) => !v)}>
+            <Icon name={show ? "eye-off" : "eye"} />
+          </button>
+        </Field>
+        <button type="button" className="link-btn end" onClick={() => { setMode("forgot"); setError(""); }}>{t("login.forgot")}</button>
+        <Wrong error={error} />
+        <button type="submit" className="btn" disabled={busy || !email.trim() || !password}>{t(busy ? "common.loading" : "login.button")}</button>
+      </form>
+      <div className="or-rule" role="separator"><span>{t("login.or")}</span></div>
+      <div className="pair">
+        <button type="button" className="btn ghost" aria-label={t("login.google")} disabled={busy} onClick={() => void withProvider("google")}><GoogleLogo /> Google</button>
+        <button type="button" className="btn ghost" aria-label={t("login.microsoft")} disabled={busy} onClick={() => void withProvider("microsoft")}><MicrosoftLogo /> Microsoft</button>
+      </div>
+      <p className="muted small center">{t("login.help")}</p>
+    </Entry>
   );
 }
 
@@ -237,23 +223,17 @@ export function NewPasswordForm({ askCurrent, submitLabel, onSubmit }: { askCurr
   };
 
   return (
-    <form className="card" noValidate onSubmit={(e) => void submit(e)}>
-      {askCurrent && (
-        <>
-          <label htmlFor="pc">{t("login.current")}</label>
-          <input id="pc" type={type} autoComplete="current-password" value={v.current} onChange={(e) => setV({ ...v, current: e.target.value })} />
-        </>
-      )}
-      <label htmlFor="pn">{t("login.new")}</label>
-      <input id="pn" type={type} autoComplete="new-password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} aria-describedby="pn-help" />
-      <p id="pn-help" className="muted small">{t("login.rules", { n: min })}</p>
-      <label htmlFor="pa">{t("login.again")}</label>
-      <input id="pa" type={type} autoComplete="new-password" value={v.again} onChange={(e) => setV({ ...v, again: e.target.value })} aria-describedby={error ? "pw-err" : undefined} aria-invalid={error ? true : undefined} />
+    <form className="login-form" noValidate onSubmit={(e) => void submit(e)}>
+      {askCurrent && <Field label={t("login.current")} type={type} autoComplete="current-password" value={v.current} onChange={(e) => setV({ ...v, current: e.target.value })} />}
+      <Field label={t("login.new")} type={type} autoComplete="new-password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} aria-describedby="pn-help">
+        <p id="pn-help" className="muted small">{t("login.rules", { n: min })}</p>
+      </Field>
+      <Field label={t("login.again")} error={error} type={type} autoComplete="new-password" value={v.again} onChange={(e) => setV({ ...v, again: e.target.value })} />
       <label className="check">
         <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
         <span>{t("login.show")}</span>
       </label>
-      {error && <p id="pw-err" role="alert" className="error-text">{error}</p>}
+      <Wrong error={error} />
       <button type="submit" className="btn" disabled={busy || !v.password || !v.again || (askCurrent && !v.current)}>{busy ? t("common.loading") : submitLabel}</button>
     </form>
   );
@@ -263,12 +243,12 @@ export function NewPasswordForm({ askCurrent, submitLabel, onSubmit }: { askCurr
 export function ChoosePassword() {
   const app = useApp();
   return (
-    <div className="join pad">
+    <Entry>
       <h1>{t("login.choose_title")}</h1>
-      <p>{t("login.choose_help", { name: app.profile.account?.name ?? "" })}</p>
+      <p className="muted">{t("login.choose_help", { name: app.profile.account?.name ?? "" })}</p>
       <NewPasswordForm askCurrent submitLabel={t("login.save")} onSubmit={(current, password) => app.setPassword(current, password)} />
       <button type="button" className="link-btn" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>
-    </div>
+    </Entry>
   );
 }
 
@@ -276,38 +256,39 @@ export function ChoosePassword() {
 export function Reset({ token }: { token?: string }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="join pad">
+    <Entry>
       <h1>{t("login.reset_title")}</h1>
       {done ? (
-        <div className="card">
+        <>
           <p role="status">{t("login.reset_done")}</p>
           <button type="button" className="btn" onClick={() => go("/login")}>{t("login.button")}</button>
-        </div>
+        </>
       ) : token ? (
         <NewPasswordForm askCurrent={false} submitLabel={t("login.save")} onSubmit={async (_c, password) => { await resetPassword(token, password); setDone(true); }} />
       ) : (
-        <div className="card">
-          <p role="alert">{t("login.reset_bad")}</p>
+        <>
+          <p role="alert" className="error-text">{t("login.reset_bad")}</p>
           <button type="button" className="btn" onClick={() => go("/login")}>{t("login.back")}</button>
-        </div>
+        </>
       )}
-    </div>
+    </Entry>
   );
 }
 
-/** Signed in, but the teacher has not added this student to a class yet. */
+/** Signed in, with no class on the phone: the teacher has not added the student yet, or the classes could not be fetched. */
 export function NoClass() {
   const app = useApp();
   const [busy, setBusy] = useState(false);
+  const cut = app.classTrouble || !app.online;
   return (
     <div className="scene-page home">
       <OverBar brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>} />
       <Scene name="book" className="hero" sea={
         <>
-          <h2 className="sc-title"><b>{t("login.no_class_title")}</b></h2>
-          <p className="sc-note">{t("login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>
+          <h2 className="sc-title"><b>{t(cut ? "login.no_net_title" : "login.no_class_title")}</b></h2>
+          <p className="sc-note">{t(cut ? "login.no_net_help" : "login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>
           <button type="button" className="btn glow" disabled={busy || !app.online} onClick={() => { setBusy(true); void app.syncClasses().finally(() => setBusy(false)); }}>
-            {busy ? t("common.loading") : t("login.check_again")}
+            {t(busy ? "common.loading" : cut ? "login.try_again" : "login.check_again")}
           </button>
           <button type="button" className="btn on-sea" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>
         </>

@@ -29,7 +29,7 @@ label.item { cursor: pointer; }
 .item.is-danger { color: var(--error); }
 .item.is-danger .tile-ic { --t: var(--error) !important; }
 .list .item:not(:has(> .tile-ic)) + .item::before { left: 16px; }
-.item select { max-width: 55%; min-width: 0; min-height: 48px; border: 0; border-radius: 14px; background: var(--subtle); color: var(--link); font-size: var(--sm); font-weight: 700; }
+.item select { max-width: 55%; min-width: 0; min-height: 48px; border: 0; border-radius: 14px; background: transparent; color: var(--link); font-size: var(--sm); font-weight: 700; }
 .list.quiet { background: none; box-shadow: inset 0 0 0 1.5px var(--border); }
 .choice p { margin: 0 0 6px; }
 .choice .seg { display: flex; flex-wrap: wrap; }

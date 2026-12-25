@@ -4,7 +4,6 @@ import { PracticeFrame } from "../PracticeFrame";
 import { Icon } from "../Icon";
 import { fromLabel, pageOf } from "../pages";
 import { t } from "../../i18n";
-import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
 import { useApp } from "../../state/app";
 import { rateItem, restoreItem } from "../../state/reviews";
@@ -34,7 +33,6 @@ export function Flashcards() {
   /** What each rating of this visit changed, so "Previous card" can take it back. */
   const history = useRef<{ prev?: ReviewRow; mark?: string; added: boolean }[]>([]);
   const busy = useRef(false);
-  const ctx = { classCode: data.classCode, chapterId, chapterVersion: data.pack.version };
 
   useEffect(() => {
     let live = true;
@@ -104,8 +102,6 @@ export function Flashcards() {
       p.lastPractice = "cards";
       keepPlace(p, round, i + 1);
     });
-    void recordEvent("flashcard_reviewed", { cardId: card.id, rating: ease }, ctx);
-    void syncNow(data.classCode);
     setOrder(round);
     setMarks((m) => ({ ...m, [card.id]: ease }));
     setI(i + 1);

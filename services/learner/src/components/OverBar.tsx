@@ -35,15 +35,15 @@ export function useScenePlace(): Place {
   return place;
 }
 
-export function OverBar({ subject = "", title, brand, children }: { /** Of the scene under it: the bar takes its colour. */ subject?: string; title?: string; /** Home: the app's name instead of a way back. */ brand?: ReactNode; children?: ReactNode }) {
+export function OverBar({ subject = "", title, brand, main, children }: { /** Of the scene under it: the bar takes its colour. */ subject?: string; title?: string; /** Home: the app's name instead of a way back. */ brand?: ReactNode; /** One of the main pages: no way back in the bar. */ main?: boolean; children?: ReactNode }) {
   const app = useApp();
   const place = useScenePlace();
   return (
-    <div className={`over look${brand ? " home-bar" : ""}`} style={lookStyle(subject)} data-place={place}>
+    <div className={`over look${brand || main ? " home-bar" : ""}`} style={lookStyle(subject)} data-place={place}>
       <div className="over-bar">
         {brand ?? (
           <>
-            <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}><Icon name="back" /></button>
+            {!main && <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}><Icon name="back" /></button>}
             {/* The page has its own heading in the scene. */}
             <span className="over-title" aria-hidden="true">{title}</span>
           </>

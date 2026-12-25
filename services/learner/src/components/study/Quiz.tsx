@@ -7,12 +7,10 @@ import { PracticeFrame } from "../PracticeFrame";
 import { SourceText } from "../SourcePeek";
 import { t } from "../../i18n";
 import type { QuizItem } from "../../lib/types";
-import { recordEvent, syncNow } from "../../sync/outbox";
 import { useChapter } from "../../state/chapter";
 import { useApp } from "../../state/app";
 import { rateItem } from "../../state/reviews";
 import { quizEase } from "../../lib/srs";
-import { tutorUsedSince } from "../../tutor/usage";
 import { buzz, Hint, NavRow, PrevButton, Question, Result, Score } from "./practice";
 
 interface QState {
@@ -53,7 +51,6 @@ export default function Quiz() {
   const [why, setWhy] = useState<QuizItem | null>(null);
   const [resumed, setResumed] = useState(0);
   const [ready, setReady] = useState(false);
-  const started = useRef(Date.now());
   const hintsUsed = useRef(0);
   const question = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLButtonElement>(null);
@@ -112,7 +109,6 @@ export default function Quiz() {
     setView(null);
     setRedo(null);
     setResumed(0);
-    started.current = Date.now();
     hintsUsed.current = 0;
   };
 
@@ -236,9 +232,7 @@ export default function Quiz() {
     if (!s.selected) return;
     // The right answer is read from the stored JSON only now, never kept in the DOM.
     const correct = s.selected === q.correctOptionId;
-    void recordEvent("quiz_attempted", { quizId: q.id, selectedOptionId: s.selected, correct, hintsUsed: hintsUsed.current, timeMs: Date.now() - started.current, tutorUsedFirst: tutorUsedSince(ctx.chapterId, started.current) }, ctx);
     recordQuizResult(q.id, correct);
-    void syncNow(data.classCode);
     const attempts = s.attempts + 1;
     if ((correct || attempts >= 2) && !rated.current.has(q.id)) {
       rated.current.add(q.id);

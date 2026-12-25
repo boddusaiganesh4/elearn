@@ -8,7 +8,7 @@ const PHONE = { width: 412, height: 915 };
 test.use({ viewport: PHONE });
 
 async function signIn(page: Page) {
-  await page.getByLabel("Email address").fill("asha@school.example");
+  await page.getByLabel("Email", { exact: true }).fill("asha@school.example");
   await page.getByLabel("Password", { exact: true }).fill("green leaves cook sunlight");
   await page.getByRole("button", { name: "Sign in" }).click();
 }
@@ -17,7 +17,6 @@ async function signIn(page: Page) {
 async function start(page: Page) {
   await page.goto("/");
   await signIn(page);
-  await page.getByRole("button", { name: "No, keep it on my phone" }).click();
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByText("Ready. Works without internet.")).toBeVisible({ timeout: 20_000 });
 }
@@ -148,9 +147,9 @@ test("a panel closes first, and any other page goes back to the page before it",
 test("after signing out or in, the pages from before cannot be reached", async ({ page }) => {
   await start(page);
   await main(page, "You").click();
-  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Asha Kumar" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("group", { name: "Sign out" }).getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("dialog", { name: "Sign out" }).getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await at(page, "#/login");
   expect(await under(page)).toEqual([]);

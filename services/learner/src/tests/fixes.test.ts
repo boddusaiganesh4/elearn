@@ -5,9 +5,8 @@ import { withoutIds } from "../lib/cleanIds";
 import { paragraphsRead, percentRead } from "../lib/progress";
 import { saveFile } from "../lib/saveFile";
 import { exportProgress, importProgress } from "../state/reviews";
-import { pollReplies, recordEvent } from "../sync/outbox";
+import { pollReplies } from "../sync/outbox";
 import { resetDb } from "./helpers";
-import { errorsFor } from "./schema";
 
 const phone = vi.hoisted(() => ({ share: vi.fn(), write: vi.fn() }));
 vi.mock("@capacitor/core", async (original) => ({
@@ -67,18 +66,6 @@ describe("how much of a chapter has been read", () => {
     await updateProgress(ctx.chapterId, (p) => { p.seen = ["p002"]; });
     await importProgress(backup);
     expect((await db.progress.get(ctx.chapterId))?.seen?.sort()).toEqual(["p001", "p002"]);
-  });
-});
-
-describe("a report with progress sharing off", () => {
-  const report = { sentenceId: "p001.s01", reason: "confusing" };
-  it("is not queued on its own", async () => {
-    expect(await recordEvent("sentence_flagged", report, ctx)).toBeNull();
-  });
-  it("is queued when the learner agrees to send that one", async () => {
-    const event = await recordEvent("sentence_flagged", report, ctx, { consented: true });
-    expect(errorsFor(event)).toEqual([]);
-    expect(await db.outbox.count()).toBe(1);
   });
 });
 
