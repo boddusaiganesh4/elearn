@@ -36,6 +36,17 @@ export function week(rows: DayRow[], now: number): Week {
   };
 }
 
+/** This calendar week, Monday to Sunday. */
+export function calendarWeek(rows: DayRow[], now: number): { day: string; studied: boolean; today: boolean; later: boolean }[] {
+  const d = new Date(now);
+  const today = localDay(now);
+  const studied = new Set(rows.filter((r) => r.learn + r.listen + r.answers > 0).map((r) => r.day));
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + i, 12).getTime());
+    return { day, studied: studied.has(day), today: day === today, later: day > today };
+  });
+}
+
 /** Quiz answers per day, the latest `keep` days that had any. */
 export function quizTrend(results: QuizResult[], keep = 5): { day: string; right: number; total: number }[] {
   const byDay = new Map<string, { right: number; total: number }>();

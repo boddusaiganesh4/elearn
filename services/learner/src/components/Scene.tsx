@@ -41,7 +41,7 @@ function useUnseen(ref: React.RefObject<HTMLElement | null>): boolean {
  * The top of a page: a sky with words beside a drawing, and the sea with what to do next. Without a sea, the page itself is
  * the water. `subject` gives the colours and the drawing; leave it out for the app's own pages.
  */
-export function Scene({ subject = "", name, sea, className = "", style, children }: { subject?: string; name?: ArtName; sea?: ReactNode; className?: string; style?: CSSProperties; children: ReactNode }) {
+export function Scene({ subject = "", name, share, sea, className = "", style, children }: { subject?: string; name?: ArtName; /** As on Thumb. */ share?: string; sea?: ReactNode; className?: string; style?: CSSProperties; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const still = useUnseen(ref);
   const drawing = useDrawing(name ?? themeOf(subject).art);
@@ -51,7 +51,7 @@ export function Scene({ subject = "", name, sea, className = "", style, children
         <i className="sc-sun" />
         <Wave back />
         <div className="sc-words">{children}</div>
-        <span className="sc-art art" aria-hidden="true" dangerouslySetInnerHTML={drawing} />
+        <span className="sc-art art" aria-hidden="true" data-share={share} dangerouslySetInnerHTML={drawing} />
         <Wave />
       </div>
       {sea && <div className="sc-sea">{sea}</div>}

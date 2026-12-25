@@ -3,7 +3,8 @@
  * selected object, so links, reloads and the Back button work, also offline and from a static host.
  *
  *   #/  #/subjects[/:class]  #/progress  #/settings       the four places of the main footer
- *   #/subject/:classCode  #/book/:classCode/:textbookId   a subject and one of its textbooks; #/class/:key is an old address
+ *   #/subject/:classCode  #/book/:classCode/:textbookId   a subject, and the same page at one of its other textbooks;
+ *                                             #/class/:key is an old address of Subjects
  *   #/login  #/reset?token=  #/review  #/settings/(account|look|reading|study|language|storage|data|help)  #/privacy
  *   #/chapter/:id[/learn|/read|/ask]          chapter workspace on a tab; no tab is Learn, and /study still works
  *   #/chapter/:id/(map|cards|quiz|glossary|summary|voice|ladder|dialogue|atlas|commons)   a study tool
@@ -253,8 +254,7 @@ export function parentOf(r: Route): string {
     return compact() && r.tab && r.tab !== "learn" ? chapterPath(r.chapterId!, "learn") : "/";
   }
   if (r.name === "settings" && r.section) return "/settings";
-  if (r.name === "subject") return "/subjects";
-  if (r.name === "book") return `/subject/${r.classCode}`;
+  if (r.name === "subject" || r.name === "book") return "/subjects";
   return "/";
 }
 
@@ -304,9 +304,10 @@ export function openTab(chapterId: string, tab: ChapterTab): void {
 export const go = (to: string): void => (MAIN.includes(to) ? goMain(to) : navigate(to));
 
 const fullScreen = (r: Route) => (r.tool === "map" || r.tool === "teacher" || r.tool === "pages" ? r.tool : "");
-/** Pages with the same name share a screen. Side by side the tabs, the tools and the settings are parts of one page. */
+/** Pages with the same name share a screen. The textbooks of a subject are tabs of one page. Side by side the tabs, the tools
+    and the settings are parts of one page. */
 const screenOf = (r: Route): string =>
-  [r.name, r.chapterId, r.classCode, r.bookId, r.classKey, ...(compact() ? [r.name === "chapter" ? (r.tab ?? "learn") : "", r.tool, r.section] : [fullScreen(r)])].join("|");
+  [r.name === "book" ? "subject" : r.name, r.chapterId, r.classCode, r.classKey, ...(compact() ? [r.name === "chapter" ? (r.tab ?? "learn") : "", r.tool, r.section] : [fullScreen(r)])].join("|");
 
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(readRoute);

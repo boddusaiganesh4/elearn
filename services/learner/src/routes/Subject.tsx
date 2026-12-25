@@ -1,96 +1,93 @@
-/** One subject of a class: its textbooks, or its chapters when the teacher has set up no textbook. */
-import { ChapterCard } from "../components/ChapterCard";
+/** One subject of a class: its chapters. Several textbooks are a switch at the top, not another page. */
+import { useState } from "react";
+import { DoneRow, LiveRow } from "../components/ChapterRow";
 import { Icon } from "../components/Icon";
-import { PageHead } from "../components/PageHead";
-import { Thumb } from "../components/Scene";
+import { OverBar } from "../components/OverBar";
+import { Scene } from "../components/Scene";
 import { t } from "../i18n";
-import { getLang } from "../i18n";
-import { languageIn } from "../lib/chapterLanguage";
-import { bookLines, groupClasses, looseChapters, OTHER_BOOK, packFor, type BookLine } from "../lib/library";
+import { art } from "../lib/look";
+import { booksOf, groupClasses, mainBook, packFor } from "../lib/library";
 import { useApp } from "../state/app";
-import { go } from "../state/hooks";
+import { go, navigate } from "../state/hooks";
+import { allDone, useSteps } from "../state/path";
 import { chapterPath } from "../state/router";
-import { useFinished } from "../state/path";
 import { groupName } from "./library";
 
-function BookRow({ classCode, id, title, lines, subject }: { classCode: string; id: string; title: string; lines: BookLine[]; subject: string }) {
+export function SubjectPage({ classCode, bookId }: { classCode: string; bookId?: string }) {
   const app = useApp();
-  const added = lines.filter((l) => l.chapter).length;
-  const finished = useFinished(lines.flatMap((l) => (l.chapter ? packFor(app.packs, classCode, l.chapter.chapterId) ?? [] : [])));
-  return (
-    <li>
-      <button type="button" className="textbook-row" onClick={() => go(`/book/${classCode}/${id}`)}>
-        <Thumb subject={subject} big />
-        <span className="textbook-text">
-          <strong>{title}</strong>
-          <span className="muted small">{t("subject.added", { n: added, total: lines.length })}</span>
-          <span className="bar" aria-hidden="true"><span style={{ width: `${lines.length ? (finished / lines.length) * 100 : 0}%` }} /></span>
-          <span className="muted small">{t("subject.finished", { n: finished })}</span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-export function SubjectPage({ classCode }: { classCode: string }) {
-  const app = useApp();
+  const steps = useSteps(app.packs);
+  const [later, setLater] = useState(false);
   const row = app.classes.find((c) => c.classCode === classCode);
-  if (!row) return <div className="pad library"><PageHead title={t("class.missing")} crumbs={[{ label: t("nav.home"), to: "/" }]} /></div>;
+  if (!row) {
+    return (
+      <div className="pad empty-state">
+        <p>{t("class.missing")}</p>
+        <button type="button" className="btn" onClick={() => go("/subjects")}>{t("nav.subjects")}</button>
+      </div>
+    );
+  }
   const group = groupClasses(app.classes).find((g) => g.classes.some((c) => c.classCode === classCode))!;
   const { index } = row;
-  const books = index.textbooks ?? [];
-  const loose = looseChapters(index);
+  const books = booksOf(index);
+  const book = books.find((b) => b.id === bookId) ?? mainBook(books);
+  const teacher = index.teacherName;
   // The chat opens from a downloaded chapter: a question always says which chapter it is about.
-  const downloaded = index.chapters.find((c) => packFor(app.packs, classCode, c.chapterId));
-  const initials = index.teacherName?.split(/\s+/).map((w) => w[0]).slice(-2).join("").toUpperCase();
-  const copyCode = () => void navigator.clipboard?.writeText(row.classCode).then(() => app.say(t("home.copied")), () => app.say(row.classCode));
+  const onPhone = index.chapters.find((c) => packFor(app.packs, classCode, c.chapterId));
+  const message = () => onPhone && go(chapterPath(onPhone.chapterId, "teacher"));
 
+  const there = book.lines.flatMap((l) => (l.chapter ? [{ number: l.number, chapter: l.chapter }] : []));
+  const closed = book.lines.filter((l) => !l.chapter);
+  const finished = there.filter((l) => packFor(app.packs, classCode, l.chapter.chapterId) && allDone(steps?.get(l.chapter.chapterId)));
+  const now = there.filter((l) => !finished.includes(l));
+  const nameOf = (title: string) => title || t("subject.other");
   return (
-    <div className="pad library">
-      <PageHead title={index.subject} crumbs={[{ label: t("nav.home"), to: "/" }, { label: groupName(group), to: `/subjects/${group.key}` }]} />
-      <p className="class-line">
-        {[t("home.grade", { n: index.grade }), languageIn(row.language, getLang())].filter(Boolean).join(" · ")}
-      </p>
-      {index.teacherName && (
-        <div className="who-row">
-          <span className="avatar" aria-hidden="true">{initials}</span>
-          <span className="who-text">
-            <strong>{index.teacherName}</strong>
-            <span className="muted small">{t("subject.teaches", { subject: index.subject })}</span>
-          </span>
-          {downloaded && (
-            <button type="button" className="btn ghost pill" onClick={() => go(chapterPath(downloaded.chapterId, "teacher"))}>
-              <Icon name="ask" size={18} /> {t("subject.message")}
+    <div className="scene-page subject-page">
+      <OverBar subject={index.subject} title={index.subject}>
+        {onPhone && <button type="button" className="icon-btn ghost" onClick={message} aria-label={teacher ? t("subject.message_to", { name: teacher }) : t("subject.message")}><Icon name="ask" /></button>}
+      </OverBar>
+      <Scene subject={index.subject} share={`sub-${classCode}`} className="hero">
+        <h1>{index.subject}</h1>
+        <p>{groupName(group)}{teacher && <><br />{teacher}</>}</p>
+      </Scene>
+      <div className="page">
+        {books.length > 1 ? (
+          <div role="group" aria-label={t("subject.textbooks")} className={books.length > 3 ? "chips" : "seg tabs-seg"}>
+            {books.map((b) => (
+              <button key={b.id} type="button" className={books.length > 3 ? "chip" : "seg-btn"} aria-pressed={b === book}
+                onClick={() => navigate(b === mainBook(books) ? `/subject/${classCode}` : `/book/${classCode}/${b.id}`, { replace: true })}>{nameOf(b.title)}</button>
+            ))}
+          </div>
+        ) : book.title && <p className="muted small book-name">{book.title}</p>}
+        {!there.length && (
+          <div className="none-yet">
+            <span className="art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art("notes") }} />
+            <h2>{t("subject.empty")}</h2>
+            <p className="muted">{t("subject.empty_help", { name: teacher ?? t("subject.your_teacher") })}</p>
+          </div>
+        )}
+        {now.length > 0 && (
+          <section aria-labelledby="now-h">
+            <div className="head"><h2 id="now-h">{t("subject.now")}</h2></div>
+            <ul className="chapters">{now.map((l) => <LiveRow key={l.chapter.chapterId} row={row} {...l} />)}</ul>
+          </section>
+        )}
+        {finished.length > 0 && (
+          <section aria-labelledby="done-h">
+            <div className="head"><h2 id="done-h">{t("subject.done_title")}</h2><span>{t("subject.done_count", { n: finished.length, total: there.length })}</span></div>
+            <ul className="list">{finished.map((l) => <DoneRow key={l.chapter.chapterId} row={row} {...l} />)}</ul>
+          </section>
+        )}
+        {closed.length > 0 && (
+          <div className="list later">
+            <button type="button" className="item" aria-expanded={later} onClick={() => setLater(!later)}>
+              <span className="tile-ic quiet" aria-hidden="true"><Icon name="lock" /></span>
+              <span className="grow"><b>{t(closed.length === 1 ? "subject.one_later" : "subject.n_later", { n: closed.length })}</b><small>{t("subject.later_help", { name: teacher ?? t("subject.your_teacher") })}</small></span>
+              <span className="turn"><Icon name="down" size={20} /></span>
             </button>
-          )}
-        </div>
-      )}
-      <button type="button" className="code-pill" onClick={copyCode} aria-label={`${t("home.code")} ${row.classCode}. ${t("home.copy")}`}>
-        {t("home.code_pill", { code: row.classCode })} <Icon name="copy" size={16} />
-      </button>
-      {books.length > 0 ? (
-        <>
-          <h2 className="section">{t("subject.textbooks")}</h2>
-          <ul className="textbook-list">
-            {books.map((b) => <BookRow key={b.id} classCode={classCode} id={b.id} title={b.title} lines={bookLines(index, b)} subject={index.subject} />)}
-            {loose.length > 0 && (
-              <BookRow classCode={classCode} id={OTHER_BOOK} title={t("subject.other")} lines={loose.map((c, i) => ({ number: i + 1, title: c.title, chapter: c }))} subject={index.subject} />
-            )}
-          </ul>
-        </>
-      ) : loose.length > 0 ? (
-        <>
-          <h2 className="section">{t("home.chapters")}</h2>
-          <ul className="cards">
-            {loose.map((c, i) => <li key={c.chapterId}><ChapterCard row={row} chapter={c} number={i + 1} /></li>)}
-          </ul>
-        </>
-      ) : (
-        <div className="card">
-          <h2>{t("subject.empty")}</h2>
-          <p className="muted">{t("subject.empty_help", { name: index.teacherName ?? t("subject.your_teacher") })}</p>
-        </div>
-      )}
+            {later && <ul>{closed.map((l) => <li key={l.number} className="item waiting"><span className="num">{l.number}</span><span className="grow">{l.title}</span></li>)}</ul>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

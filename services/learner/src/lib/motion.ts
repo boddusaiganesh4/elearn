@@ -171,9 +171,9 @@ export function watchTaps(): () => void {
       document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("button, a, input, [role=button]")?.click();
       return;
     }
-    const card = el.closest?.("[data-grow], .card, .class-card, .subject-tile, .textbook-row, .tile, .pref-row, button");
+    const card = el.closest?.("[data-grow], .card, .tile, .pref-row, button");
     tapped = null;
-    if (!card || card.closest(".footbar, .topbar, .chapter-bar, .lib-head, [role=dialog]")) return;
+    if (!card || card.closest(".footbar, .topbar, .chapter-bar, .over, [role=dialog]")) return;
     const r = card.getBoundingClientRect();
     if (r.width > 100 && r.height > 48) tapped = { ...boxOf(card), at: performance.now() };
   };

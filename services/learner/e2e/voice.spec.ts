@@ -119,18 +119,27 @@ test("a student with Voice home starts on the big bubble and can leave it for th
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
 });
 
-test("a page without the app bar starts below the phone's status bar", async ({ page }) => {
+for (const [device, width, height] of [["phone", 412, 915], ["tablet", 800, 1100]] as const) test(`on a ${device}, no page is under the status bar`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await useLessonRegistry(page);
   await signIn(page, "asha@school.example");
   await expect(page.getByRole("heading", { name: /How plants make food/i })).toBeVisible();
   // A browser has no status bar, so the height a phone reports is set by hand.
   await page.addStyleTag({ content: "html:root { --safe-top: 66px !important; }" });
   await page.evaluate(() => (location.hash = "#/subject/K7M2QX"));
-  const back = page.locator(".lib-head button").first();
+  const over = page.locator(".over");
+  const back = over.getByRole("button", { name: "Back" });
   await expect(back).toBeVisible();
-  const arrow = (await back.boundingBox())!;
-  expect(arrow.y).toBeGreaterThanOrEqual(66);
-  // The arrow is on the same line as "Home", not between it and the title.
-  const home = (await page.locator(".crumbs button").first().boundingBox())!;
-  expect(Math.abs(arrow.y + arrow.height / 2 - (home.y + home.height / 2))).toBeLessThanOrEqual(2);
+  const middle = async (what: typeof back) => { const b = (await what.boundingBox())!; return { top: b.y, y: b.y + b.height / 2 }; };
+  expect((await middle(back)).top).toBeGreaterThanOrEqual(66);
+  // Everything in the bar is on the arrow's line, and nothing of the scene's words is beside or above it.
+  const y = (await middle(back)).y;
+  for (const x of [over.locator(".over-title"), over.getByRole("button", { name: /^Message/ })]) if (await x.count()) expect(Math.abs((await middle(x)).y - y)).toBeLessThanOrEqual(9);
+  expect((await middle(page.getByRole("heading", { name: "Science", level: 1 }))).top).toBeGreaterThan(y + 24);
+  // The other pages without the app bar.
+  for (const [path, what] of [["/", page.locator(".brand:visible")], ["/subjects", page.getByRole("heading", { name: "Subjects", level: 1 })], ["/chapter/how-plants-make-food", over.getByRole("button", { name: "Back" })]] as const) {
+    await page.evaluate((h) => (location.hash = h), path);
+    await expect(what).toBeVisible();
+    await expect.poll(async () => (await middle(what)).top, path).toBeGreaterThanOrEqual(66);
+  }
 });

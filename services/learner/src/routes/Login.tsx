@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import brand from "@brand";
 import { BrandMark, Icon } from "../components/Icon";
 import { Scene } from "../components/Scene";
+import { OverBar, useScenePlace } from "../components/OverBar";
 import { GoogleLogo, MicrosoftLogo } from "../components/ProviderLogos";
 import { AccountError, exchangeOAuthCode, forgotPassword, passwordMinLength, resetPassword, type Provider } from "../api/account";
 import { NetworkError } from "../api/http";
@@ -31,10 +32,14 @@ function messageOf(e: unknown): string {
 }
 
 /** The scene above every sign-in screen: the app's name, whether the phone is online, and the app language. */
+/** Light icons in the phone's status bar while the scene is under it. */
+const StatusIcons = () => (useScenePlace(), null);
+
 function AuthScene() {
   return (
     <div className="login-scene">
       <Scene name="book">
+        <StatusIcons />
         <div className="login-brand">
           <span className="brand-tile" aria-hidden="true"><BrandMark size={30} /></span>
           <strong>{brand.name}</strong>
@@ -295,15 +300,20 @@ export function NoClass() {
   const app = useApp();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="join pad">
-      <h1>{t("login.no_class_title")}</h1>
-      <div className="card">
-        <p>{t("login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>
-        <button type="button" className="btn" disabled={busy || !app.online} onClick={() => { setBusy(true); void app.syncClasses().finally(() => setBusy(false)); }}>
-          {busy ? t("common.loading") : t("login.check_again")}
-        </button>
-        <button type="button" className="link-btn" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>
-      </div>
+    <div className="scene-page home">
+      <OverBar brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>} />
+      <Scene name="book" className="hero" sea={
+        <>
+          <h2 className="sc-title"><b>{t("login.no_class_title")}</b></h2>
+          <p className="sc-note">{t("login.no_class_help", { email: app.profile.account?.email ?? "" })}</p>
+          <button type="button" className="btn glow" disabled={busy || !app.online} onClick={() => { setBusy(true); void app.syncClasses().finally(() => setBusy(false)); }}>
+            {busy ? t("common.loading") : t("login.check_again")}
+          </button>
+          <button type="button" className="btn on-sea" onClick={() => void app.signOut()}>{t("login.sign_out")}</button>
+        </>
+      }>
+        <h1>{t("home.welcome", { name: brand.name })}</h1>
+      </Scene>
     </div>
   );
 }

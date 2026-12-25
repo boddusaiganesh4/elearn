@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { db, updateProfile, type ClassRow, type PackRow, type Profile } from "../db/db";
+import { db, updateProfile, type ClassRow, type PackRow, type Profile, readyPack } from "../db/db";
 import { setLang, t } from "../i18n";
 import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } from "../lib/biometric";
 import { holdToken, tokenOf } from "./session";
@@ -76,12 +76,12 @@ export function useApp(): AppCtx {
 
 const outcomeOf = (e: unknown): InstallOutcome => (e instanceof InstallError ? e.code : "network");
 
-function messageFor(e: unknown): string {
+function messageFor(e: unknown, first = false): string {
   if (e instanceof InstallError) {
     if (e.code === "quota") return t("install.quota");
     if (e.code === "signin") return t("install.signin");
   }
-  return t("install.failed");
+  return t(first ? "install.failed_first" : "install.failed");
 }
 
 export function AppProvider({ initial, swWaiting, children }: { initial: Profile; swWaiting: boolean; children: ReactNode }) {
@@ -191,7 +191,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         setStatus(t("install.done", { title: chapter.title }));
         return "";
       } catch (e) {
-        const msg = messageFor(e);
+        const msg = messageFor(e, !(await readyPack(chapter.chapterId)));
         setErrors((er) => ({ ...er, [chapter.chapterId]: msg }));
         setStatus(msg);
         return outcomeOf(e);

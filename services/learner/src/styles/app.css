@@ -30,7 +30,7 @@ button, input, select { font: inherit; color: inherit; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; } .between { justify-content: space-between; }
 
 /* Top bar */
-.topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: var(--raise); box-shadow: 0 1px 0 var(--border); position: sticky; top: 0; z-index: 20; }
+.topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: calc(8px + var(--safe-top)) calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left)); background: var(--raise); box-shadow: 0 1px 0 var(--border); position: sticky; top: 0; z-index: 20; }
 .brand { background: none; border: 0; font-weight: 700; font-size: 1.2rem; color: var(--link); min-height: 48px; padding: 0 8px; cursor: pointer; }
 .topnav { display: flex; gap: 4px; flex: 1; }
 .net { font-size: 0.85rem; padding: 4px 12px; border-radius: 999px; background: var(--subtle); }
@@ -164,11 +164,6 @@ fieldset.card > legend + * { clear: both; }
 .tile[data-tile="voice"] .tile-icon, .tile[data-tile="ladder"] .tile-icon { background: color-mix(in srgb, var(--accent-3) 15%, var(--surface)); color: var(--accent-3); }
 .tile[data-tile="quiz"] .tile-icon, .tile[data-tile="cards"] .tile-icon { background: color-mix(in srgb, var(--success) 16%, var(--surface)); color: var(--success); }
 
-
-
-
-
-
 .paras { line-height: 1.75; }
 .para { transition: background-color 0.2s; }
 .sentence:hover { background: var(--tint); }
@@ -226,7 +221,6 @@ html[data-bubble="away"] .footbar::before { transform: scaleY(0); }
 /* The title row of Subjects, Progress and You */
 .main-head { display: flex; align-items: center; gap: var(--sp-3); }
 .main-head h1 { flex: 1; min-width: 0; margin: 4px 0 var(--sp-3); font-size: 1.75rem; line-height: 1.2; }
-.class-pick { margin: 0 0 var(--sp-3); }
 .help-list { padding-block: 4px; }
 .help-list details + details { border-top: 1px solid var(--border); }
 .help-list summary { font-weight: 700; cursor: pointer; }
@@ -244,13 +238,9 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 
 .eyebrow { justify-self: start; padding: 3px 12px; border-radius: 999px; background: color-mix(in srgb, var(--accent-4) 16%, var(--surface)); color: var(--accent-4); font-size: max(13px, 0.72rem); font-weight: 700;  }
 
-
 /* Home: a calm list instead of a wall of identical cards */
 
 .library h2.section, .progress-page h2.section { font-size: 1.2rem; margin: 22px 2px 10px; }
-.chapter-card .actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
-.chapter-card .actions .btn:first-child { flex: 1 1 auto; }
-@media (max-width: 599.98px) { .chapter-card .actions .btn:first-child { flex: 1 1 100%; } }
 
 /* ====================================================================================================
    Adaptive layout (plan 3b). Size classes from design/size-classes.ts: compact < 600 <= medium < 840 <= expanded
@@ -270,7 +260,6 @@ body:has(.join.auth) { background: radial-gradient(120% 55% at 50% 0%, color-mix
 .workspace[data-tab="chapter"] .panel-chapter, .workspace[data-tab="ask"] .panel-ask, .workspace[data-tab="study"] .panel-study { display: block; }
 
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); min-height: 44px; }
-
 
 .dot { display: inline-block; margin-inline-start: 6px; min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--error); color: var(--surface); font-size: max(13px, 0.8rem); }
 
@@ -512,9 +501,6 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Today card and progress (plan 4.2) */
 
-.home .cards { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
-.home .cards .card { margin: 0; }
-.home { max-width: 1200px; }
 /* Progress (UI §9) */
 .progress-page { display: grid; gap: var(--sp-3); align-content: start; grid-template-columns: minmax(0, 1fr); }
 .progress-page > h1, .progress-page > .section { margin-bottom: 0; }
@@ -547,14 +533,6 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .nav-link[aria-current="page"] { color: var(--on-primary-container); background: var(--primary-container); }
 
 /* ---------- Class header, chips and chapter cards (the studio's look: tonal icon tile, soft chips) ---------- */
-
-
-.chapter-card { padding: var(--sp-4); }
-.chapter-top { display: flex; gap: var(--sp-3); align-items: flex-start; margin-bottom: var(--sp-2); }
-.chapter-no { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; }
-.chapter-head { min-width: 0; flex: 1; display: grid; gap: 6px; }
-.chapter-head h3 { margin: 0; font-size: 1.1rem; }
-.chapter-card .actions .btn { min-height: 48px; }
 
 /* Reader header: the chapter title, a row of chips, the reading level, then one clear way to listen */
 .verified-mark.warn { margin-inline-end: auto; }
@@ -611,34 +589,15 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 @media (min-width: 600px) {
   .login-screen { min-height: 0; margin-block: 32px; overflow: hidden; border-radius: 32px; background: var(--surface); box-shadow: var(--elev-2); --bg: var(--surface); }
 }
-.class-line { margin: 4px 0 10px; color: var(--text2); font-size: 0.95rem; }
 
 /* Top bar bell */
 .bell { position: relative; }
 .bell-dot { position: absolute; top: 2px; inset-inline-end: 0; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #d93025; color: #fff; font-size: max(13px, 0.7rem); font-weight: 700; }
 
 /* Home: class header, up next, review and reply tiles, chapter cards */
-.code-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 14px; border-radius: 16px; border: 0; background: var(--subtle); color: var(--text2); font-weight: 600; cursor: pointer; }
-.today-stack { display: grid; gap: 14px; margin-bottom: 8px; }
-
-.eyebrow-line { margin: 0 0 8px; color: var(--link); font-size: var(--sm); font-weight: 700; }
 
 .bar { height: 8px; margin: 8px 0 12px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 999px; background: var(--success); transition: width 0.5s var(--glide); }
-
-.today-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.today-tiles:has(> :only-child) { grid-template-columns: 1fr; }
-.tile-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; margin: 0; padding: 14px; }
-.tile-card > .btn { grid-column: 1 / -1; }
-.tile-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: color-mix(in srgb, var(--accent-1) 16%, var(--surface)); color: var(--accent-1); }
-.tile-ic[data-tone="review"] { background: color-mix(in srgb, var(--accent-3) 18%, var(--surface)); color: var(--accent-3); }
-.tile-text h3 { margin: 0; font-size: 1.05rem; }
-.tile-text p { margin: 2px 0 0; }
-.chapter-no { font-variant-numeric: tabular-nums; }
-.chapter-native { margin: 2px 0 0; color: var(--text2); }
-.chapter-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 12px; }
-.chapter-meta .badge { margin: 0; }
-.chapter-card .actions .btn { min-height: 52px; }
 
 /* ---------- Review queue and ratings (plan 6.1) ---------- */
 .review { max-width: 760px; margin-inline: auto; }
@@ -679,7 +638,7 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .map-page { padding-bottom: var(--safe-bottom); }
 
 /* High contrast has no tint to mark what is selected, so the selected control is filled. */
-html[data-contrast="high"] :is(.card, .tile, .dialog, .pref-card, .profile-card, .class-card, .subject-tile, .textbook-row, .seg, .btn, .opt, .chip, .badge, .msg, .topbar, .chapter-bar) { border: 2px solid var(--border); }
+html[data-contrast="high"] :is(.card, .tile, .dialog, .pref-card, .profile-card, .seg, .btn, .opt, .chip, .badge, .msg, .topbar, .chapter-bar) { border: 2px solid var(--border); }
 html[data-contrast="high"] :is(.seg-btn[aria-pressed="true"], .chip[aria-pressed="true"], .nav-link[aria-current="page"], .nav-row[aria-current="page"], .lang-seg button[aria-pressed="true"], .footbar [aria-current="page"] .ic) { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-contrast="high"] .footbar { filter: drop-shadow(0 -2px 0 var(--border)); }
 /* On a phone a panel is the whole page, so only wider screens frame it. */
@@ -716,20 +675,13 @@ html[data-contrast="high"] .btn.tonal { border: 2px solid var(--text); }
 .learn-samples { margin-top: var(--sp-4); }
 .learn-samples > summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
 .learn-links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: var(--sp-4) 0 0; }
-.learn-links .link-btn, .see-all { min-height: 48px; }
+.learn-links .link-btn { min-height: 48px; }
 
 .practice-top { display: flex; align-items: center; gap: 10px; }
 .practice-top .icon-btn { min-width: 48px; min-height: 48px; }
 .practice-bar { flex: 1; height: 10px; border-radius: 6px; background: var(--subtle); border: 1px solid var(--border); overflow: hidden; }
 .practice-bar > span { display: block; height: 100%; background: var(--link); }
 
-.path-mini { display: flex; gap: 6px; list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
-.path-mini li { flex: 1; font-size: max(13px, 0.75rem); font-weight: 600; color: var(--text2); }
-.path-mini li::before { content: ""; display: block; height: 6px; margin-bottom: 4px; border-radius: 4px; background: var(--border); }
-.path-mini li.done { color: var(--success); } .path-mini li.done::before { background: var(--success); }
-.path-mini li.now { color: var(--text); } .path-mini li.now::before { background: var(--link); }
-.chapter-card.opens { cursor: pointer; }
-.see-all { width: 100%; }
 
 .scrim-sheet { align-items: flex-end; padding: 0; }
 .dialog.sheet { max-width: 640px; max-height: 80dvh; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; padding-bottom: calc(20px + var(--safe-bottom)); }
@@ -1058,28 +1010,16 @@ body:has(.listen-page) .dock { display: none; }
   .words-foot { bottom: 0; padding-bottom: var(--bar-room); }
 }
 
-/* ---------- the library: class, subject, textbook, chapter ---------- */
+/* ---------- the library ---------- */
 .library { max-width: 960px; }
 /* The Back arrow sits beside the first line (where you are), not halfway down to the title. Both are 48px tall. */
-.lib-head { display: flex; align-items: flex-start; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.lib-head-text { flex: 1; min-width: 0; }
-.lib-head h1 { margin: 0; font-size: 1.35rem; line-height: 1.3; overflow-wrap: anywhere; }
 .crumbs ol { display: flex; flex-wrap: wrap; align-items: center; list-style: none; margin: 0; padding: 0; }
 .crumbs li + li::before { content: "›"; color: var(--text2); padding: 0 2px; }
 .crumbs button { border: 0; background: none; min-height: 48px; min-width: 48px; padding: 0 6px; font: inherit; font-size: max(13px, 0.85rem); font-weight: 700; color: var(--link); cursor: pointer; }
 .crumbs li:first-child button { padding-inline-start: 0; }
 .learn .crumbs { margin-bottom: var(--sp-2); }
 
-.featured .chapter-card { margin-bottom: var(--sp-3); }
-.featured.new .chapter-card { border: 2px solid var(--link); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
-/* A chapter the teacher has just published stands out, as in the mockup. */
-:root:not([data-contrast="high"]) .featured.new .chapter-card { border-color: transparent; background: radial-gradient(circle at 88% 0, rgba(255, 255, 255, 0.2), transparent 48%), linear-gradient(150deg, var(--day), var(--deep)); color: #fff; }
-:root:not([data-contrast="high"]) .featured.new .chapter-card :is(.eyebrow-line, .ready-line, .chapter-native, .muted, .see-all, .card-more, .path-mini li, .path-mini li.done, .path-mini li.now) { color: #fff; }
-:root:not([data-contrast="high"]) .featured.new .chapter-card .chapter-no { background: #ffffff26; color: #fff; }
-:root:not([data-contrast="high"]) .featured.new .chapter-card .actions .btn { background: var(--glow); border-color: transparent; color: #0b1d5c; }
-.card-more { flex: none; align-self: flex-start; min-width: 48px; min-height: 48px; margin: -6px -6px 0 0; }
-.chapter-top .chapter-head { flex: 1; min-width: 0; }
-.ready-line { margin: 0 0 var(--sp-3); font-weight: 700; color: var(--success); }
+
 
 /* A panel of actions: icon, what it does, and one line about it. */
 .menu-list { display: flex; flex-direction: column; margin: 8px 0; border-radius: 16px; overflow: hidden; background: var(--subtle); }
@@ -1092,37 +1032,6 @@ button.menu-row:disabled { opacity: 0.55; cursor: not-allowed; }
 .menu-title { font-weight: 700; }
 .menu-sub { color: var(--text2); font-size: max(13px, 0.85rem); }
 .menu-row.is-danger .menu-title, .menu-row.is-danger .menu-icon { color: var(--error); }
-
-.class-list, .subject-grid, .textbook-list, .book-list { list-style: none; margin: 0; padding: 0; }
-.class-list { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
-.class-card, .textbook-row, .subject-tile { width: 100%; border: 0 solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-1); color: inherit; font: inherit; text-align: start; cursor: pointer; }
-:is(.class-card, .textbook-row, .subject-tile):hover { background: color-mix(in srgb, var(--subtle) 55%, var(--surface)); }
-.class-card { display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; }
-.class-card-text, .textbook-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.class-card strong, .textbook-row strong, .subject-tile strong { line-height: 1.35; overflow-wrap: anywhere; }
-.subject-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
-.subject-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: 100%; min-height: 150px; padding: 14px; }
-.subject-tile .thumb { margin-bottom: 6px; }
-
-.textbook-list { display: grid; gap: var(--sp-3); }
-.textbook-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
-.textbook-row .bar, .book-row .bar { display: block; margin: 6px 0 2px; }
-
-.book-list.card { padding: 4px 12px; }
-.book-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-height: 76px; padding: 10px 0; }
-.book-row + .book-row { border-top: 1px solid var(--border); }
-.book-row.done .chapter-no { color: var(--success); background: color-mix(in srgb, var(--success) 16%, var(--surface)); }
-.book-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: start; }
-button.book-main { cursor: pointer; }
-button.book-main:disabled { cursor: not-allowed; }
-.book-main strong { line-height: 1.35; overflow-wrap: anywhere; }
-.book-state { font-size: max(13px, 0.85rem); color: var(--text2); }
-.book-row.locked strong, .book-row.locked .chapter-no { color: var(--text2); font-weight: 600; }
-.book-row.locked .chapter-no { background: var(--subtle); }
-.book-end { flex: none; display: grid; place-items: center; min-width: 48px; color: var(--text2); }
-.book-notes { flex-basis: 100%; }
-.book-notes:empty { display: none; }
-.book-notes > * { margin: 0; }
 
 /* Read, page by page */
 .pagehead { margin: 16px 0 4px; padding-top: 8px; border-top: 2px solid var(--border); }
@@ -1172,11 +1081,6 @@ button.book-main:disabled { cursor: not-allowed; }
 .aa-sample { margin: 8px 0; padding: 10px 14px; border-inline-start: 4px solid var(--link); border-radius: 12px; background: var(--subtle); line-height: 1.75; }
 .sugg .small { display: block; font-weight: 400; }
 .suggestions > .learn-h { margin: 4px 0 0; }
-
-.who-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.who-text { flex: 1; min-width: min-content; display: flex; flex-direction: column; }
-.book-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.book-head .bar { display: block; margin: 6px 0 2px; }
 
 /* Phones: the other ways to learn are compact rows, icon beside the words. */
 @media (max-width: 599.98px) {

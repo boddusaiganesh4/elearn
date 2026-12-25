@@ -1,6 +1,6 @@
 # UI overhaul plan: rebuild the student app to match the mockup
 
-Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 and 2 are built; phase 3 is next** (see section 5).
+Written 2026-12-25. The new look was approved in the mockup the same day. **Phases 1 to 3 are built; phase 4 is next** (see section 5).
 
 **The goal:** the real student app (`services/learner`, web and Android) looks, moves and works like the mockup, in light and in dark. What the app
 can do, its data and its servers stay the same.
@@ -221,7 +221,7 @@ Built differently, or worth knowing for the next phases:
 - `<Dock small />` marks the bubble's place in the top corner. **Every new page without a footer needs one.**
 - Each history entry holds the addresses underneath it (`history.state.trail`). Use `go`, `goBack`, `goMain`, `openTab` and `stepTo` from `state/router.ts`, never `history` directly.
 - For a drawing that travels between two pages, give both the same `share` on `Thumb`. The card that was tapped opens by itself.
-- `routes/Subjects.tsx` replaces `routes/Class.tsx` and works, but still has the plain cards; its look is phase 3. The textbook page (`#/book/...`) stays until phase 3 joins it to the subject. Home keeps its top bar until it gets its scene in phase 3.
+- `routes/Subjects.tsx` replaces `routes/Class.tsx`.
 - **You** already has its new name, and its **Help** page is built. The rest of You is phase 6.
 - With a sentence picked in Read, the arrow and the Android button let it go first. In a web browser the browser's own Back button leaves the page.
 - The tests are in `e2e/moving.spec.ts`. Run at most two at a time (`--workers=2`), because the small test server drops sign-ins when more come at once.
@@ -245,6 +245,20 @@ Built differently, or worth knowing for the next phases:
 - Storage lists only what is on the phone, and the bin deletes the chapter it stands beside.
 - Send with an empty box says "Write your question first".
 
+#### Phase 3 (Home, Subjects, a subject): built
+
+Built differently, or worth knowing for the next phases:
+
+- The styles are in `styles/library.css`. The old rules of these screens are gone from `app.css`.
+- `<OverBar>` is the bar over a scene: see-through, then the subject's colour while the scene moves under it, then a plain bar. Give it the `subject` of the scene. On wide screens the app's own bar is above it.
+- `<ChapterNow>` is the one gold button with the four steps, on Home and on the page of a chapter that is not downloaded. Use it on the chapter page in phase 4 too.
+- **The page of a chapter that is not downloaded** (`routes/ChapterGet.tsx`) was planned for later but is built, because the cards now lead to it.
+- The textbooks of a subject are a switch on the subject's page. `#/book/<class>/<book>` opens the same page at that textbook. `routes/Textbook.tsx` is gone. A chapter of a second textbook therefore takes three taps from Home, unless it is new: then it is one tap, under Today.
+- Home's chapter is the one on the phone that was opened or downloaded last. An update keeps the old download date, so it does not change Home. With nothing downloaded, the newest chapter from a teacher is offered.
+- The class codes moved from the class cards to You, Account.
+- `e2e/school.ts` makes a student with five subjects, two textbooks and a second class. The tests are in `e2e/library.spec.ts`.
+- **Size:** 9.7 of the 10 KB are used. Phases 4 to 6 must remove about as much old code as they add.
+
 ### 4.4 Tablets and computers
 
 The mockup shows a phone only. On wider screens:
@@ -252,7 +266,8 @@ The mockup shows a phone only. On wider screens:
 - Keep the two and three panes, their sizes and the keyboard use.
 - Home · Subjects · Progress · You move to the top bar. No footer and no curve; the bubble stays at the bottom right, as today.
 - Scenes keep a sensible height, and the page keeps its reading width. Subject cards sit three or four in a row.
-- **Show these screens before finishing phase 3**, because nobody has approved them in a mockup.
+- Home on a computer: the chapter on the left, Today and This week beside it, and the subjects below. On a tablet it is one column.
+- Built in phase 3 for Home, Subjects and a subject. **Nobody has approved these yet**: they are not in the mockup.
 
 ### 4.5 Traps
 
@@ -273,7 +288,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 | 0 | Commit the mockup. Take pictures of every screen of today's app and note its size | The reference is safe and there is a "before" |
 | 1 (built 2026-12-25) | The base: colours, theme choice, font, drawings, scene, buttons, lists, sheets | The old screens work in the new colours, light and dark. The teacher website is unchanged |
 | 2 (built 2026-12-25) | Moving around: addresses, Back, both footers, the curve, the bubble's place, page movement | Every row of the table in 3.2 is tested. Bubble: tap, drag away, put back |
-| 3 | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
+| 3 (built 2026-12-25) | Home, Subjects, Subject, chapter cards, and the wide layouts | From Home to any chapter in two taps. All card states match "6.1" in the mockup |
 | 4 | Chapter page, Read, language, original pages, audio players | A whole chapter can be read and heard offline |
 | 5 | Flashcards, quiz, daily review, mind map, words, summary, listen mode | Each can be finished to its result screen, and progress is saved as before |
 | 6 | Ask, teacher chat, Progress, You and its pages, sign-in, fingerprint | Every setting works and is still there after a restart |
@@ -307,9 +322,7 @@ Work on the branch `ui-overhaul`. After every phase: run the checks in section 6
 ## 7. Questions for you
 
 1. **Join a class with a code.** *Decided 2026-12-25: no.* Teachers add students. The mockup's "Join a class" screen and its buttons are not built.
-2. **Tablets and computers.** *Suggested: build them as in 4.4 and show you pictures in phase 3.* The other way is to draw them in the mockup first.
-
-Question 2 can wait: the suggested answer is used unless you say otherwise.
+2. **Tablets and computers.** Built in phase 3 as in 4.4. Are the pictures all right, or should something change?
 
 ## 8. Risks
 

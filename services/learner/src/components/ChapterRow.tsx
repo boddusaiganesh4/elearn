@@ -1,73 +1,56 @@
-/** A line of a textbook's chapter list. Tap to download or open; the rest is behind the three dots. */
-import { useState } from "react";
+/** A chapter in a subject's list. A tap opens its page, where it can also be downloaded. */
 import type { ClassRow } from "../db/db";
 import { t } from "../i18n";
 import { formatBytes } from "../lib/crypto";
+import { chapterArt, lookStyle } from "../lib/look";
 import type { ClassChapter } from "../lib/types";
+import { useApp } from "../state/app";
 import { useChapterItem } from "../state/chapterItem";
-import { InstallNotes } from "./ChapterCard";
-import { ChapterMenu } from "./ChapterMenu";
-import { closeSheet } from "./Dialog";
+import { go } from "../state/hooks";
+import { chapterPath } from "../state/router";
 import { Icon } from "./Icon";
+import { Thumb } from "./Scene";
 
-export function LockedRow({ number, title }: { number: number; title: string }) {
+interface Line {
+  row: ClassRow;
+  chapter: ClassChapter;
+  number: number;
+}
+
+/** A chapter to study: a card in the subject's colours. */
+export function LiveRow({ row, chapter, number }: Line) {
+  const { app, pack, path, sizes, update, prog, isNew, learn } = useChapterItem(row, chapter);
+  const done = path?.steps.filter((s) => s.done).length ?? 0;
+  const total = path?.steps.length ?? 0;
+  const state = prog && prog !== "audio" ? t("book.downloading")
+    : !pack ? (app.online ? t("book.get", { size: formatBytes(sizes ? sizes.core : chapter.clientBytes) }) : t("install.need_online"))
+    : done ? t("book.steps", { n: done, total }) : t("book.here");
   return (
-    <li className="book-row locked">
-      <span className="chapter-no" aria-hidden="true">{number}</span>
-      <span className="book-main">
-        <strong>{title}</strong>
-        <span className="book-state">{t("book.locked")}</span>
-      </span>
-      <span className="book-end" aria-hidden="true"><Icon name="lock" size={20} /></span>
+    <li>
+      <button type="button" className="chapter look" style={lookStyle(row.index.subject)} data-grow onClick={learn}>
+        <Thumb subject={row.index.subject} name={chapterArt(row.index.subject, chapter.title, number - 1)} share={`ch-${chapter.chapterId}`} />
+        <span className="grow">
+          <small className="nr">{t("crumbs.chapter_n", { n: number })} {isNew && <span className="badge new">{t("chapter.new")}</span>}{update && <span className="badge warn">{t("chapter.update_chip")}</span>}</small>
+          <b>{chapter.title}</b>
+          <small className="st">{state}</small>
+          {done > 0 && <span className="bar" aria-hidden="true"><span style={{ width: `${(done / total) * 100}%` }} /></span>}
+        </span>
+        <span className="end"><Icon name={pack ? "chevron-right" : "download"} /></span>
+      </button>
     </li>
   );
 }
 
-export function ChapterRow({ row, chapter, number, title }: { row: ClassRow; chapter: ClassChapter; number: number; title: string }) {
-  const item = useChapterItem(row, chapter);
-  const { app, pack, progress, path, sizes, update, prog } = item;
-  const [more, setMore] = useState(false);
-  const done = path?.steps.filter((s) => s.done).length ?? 0;
-  const total = path?.steps.length ?? 0;
-  const finished = !!pack && total > 0 && done === total;
-  const state = !pack
-    ? prog ? t("book.downloading") : app.online ? t("book.get", { size: formatBytes(sizes ? sizes.core : chapter.clientBytes) }) : t("install.need_online")
-    : finished ? t("book.all_done") : progress?.opened ? t("book.steps", { n: done, total }) : t("book.not_started");
-
+/** A finished chapter: one quiet line. */
+export function DoneRow({ row, chapter, number }: Line) {
+  const update = useApp().updates[chapter.chapterId];
   return (
-    <li className={`book-row${finished ? " done" : ""}`}>
-      <span className="chapter-no" aria-hidden="true">{finished ? <Icon name="check" size={20} /> : number}</span>
-      <button type="button" className="book-main" disabled={!pack && (!!prog || !app.online)} onClick={pack ? item.learn : item.install}>
-        <strong>{title}</strong>
-        <span className="book-state">
-          {item.isNew && <span className="badge info">{t("chapter.new")}</span>} {update && <span className="badge warn">{t("chapter.update_chip")}</span>} {state}
-        </span>
-        {pack && progress?.opened && total > 0 && <span className="bar" aria-hidden="true"><span style={{ width: `${(done / total) * 100}%` }} /></span>}
+    <li>
+      <button type="button" className="item" onClick={() => go(chapterPath(chapter.chapterId))}>
+        <Thumb subject={row.index.subject} name={chapterArt(row.index.subject, chapter.title, number - 1)} share={`ch-${chapter.chapterId}`} />
+        <span className="grow"><b>{chapter.title}</b><small>{t("crumbs.chapter_n", { n: number })}{update && <> · {t("chapter.update_chip")}</>}</small></span>
+        <span className="mark ok"><Icon name="check" size={18} /></span>
       </button>
-      {pack ? (
-        <button type="button" className="icon-btn ghost book-end" aria-label={t("book.more", { title })} onClick={() => setMore(true)}>
-          <Icon name="more" size={20} />
-        </button>
-      ) : (
-        <span className="book-end" aria-hidden="true"><Icon name="download" size={20} /></span>
-      )}
-      {!more && <div className="book-notes"><InstallNotes item={item} /></div>}
-      {more && (
-        <ChapterMenu
-          item={item}
-          chapter={chapter}
-          title={title}
-          onClose={() => setMore(false)}
-          lead={
-            <div className="actions">
-              {update && <button type="button" className="btn wide" disabled={!!prog || !app.online} onClick={item.install}>{t("install.update")}</button>}
-              <button type="button" className={update ? "btn ghost wide" : "btn wide"} onClick={() => { closeSheet(() => setMore(false)); window.setTimeout(item.resume, 0); }}>
-                {t("chapter.open")} <Icon name="arrow" size={20} />
-              </button>
-            </div>
-          }
-        />
-      )}
     </li>
   );
 }

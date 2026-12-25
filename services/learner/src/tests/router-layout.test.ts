@@ -38,7 +38,7 @@ describe("router (plan 3a)", () => {
     const up = (hash: string) => parentOf(parseHash(hash));
     expect(up("#/subjects")).toBe("/");
     expect(up("#/subject/K7M2QX")).toBe("/subjects");
-    expect(up("#/book/K7M2QX/science-10")).toBe("/subject/K7M2QX");
+    expect(up("#/book/K7M2QX/science-10")).toBe("/subjects"); // a textbook is a switch on the subject's page
     expect(up("#/settings/help")).toBe("/settings");
     expect(up("#/chapter/c1/quiz")).toBe("/chapter/c1/learn");
     expect(up("#/chapter/c1/teacher")).toBe("/chapter/c1/ask");

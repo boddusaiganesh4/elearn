@@ -9,7 +9,7 @@ import { chapterSteps, type StepId } from "../lib/path";
 import { chapterPath, navigate } from "../state/router";
 import { ChapterPath } from "./ChapterPath";
 import { Crumbs, type Crumb } from "./PageHead";
-import { chapterPlace, groupClasses } from "../lib/library";
+import { chapterPlace, groupClasses, subjectPath } from "../lib/library";
 import { groupName } from "../routes/library";
 import { t } from "../i18n";
 import { useApp } from "../state/app";
@@ -111,11 +111,9 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
   const crumbs: Crumb[] = [];
   if (row) {
     const group = groupClasses(app.classes).find((g) => g.classes.some((c) => c.classCode === row.classCode))!;
-    const place = chapterPlace(row.index, chapterId);
     crumbs.push(
       { label: groupName(group), to: `/subjects/${group.key}` },
-      { label: row.index.subject, to: `/subject/${row.classCode}` },
-      { label: t("crumbs.chapter_n", { n: place.number }), to: place.book ? `/book/${row.classCode}/${place.book.id}` : `/subject/${row.classCode}` },
+      { label: t("progress.place", { subject: row.index.subject, n: chapterPlace(row.index, chapterId).number }), to: subjectPath(row.index, chapterId) },
     );
   }
   return (

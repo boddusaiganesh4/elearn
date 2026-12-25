@@ -19,6 +19,8 @@ import { useReducedMotion, useSizeClass } from "../state/hooks";
 import { back, cameFrom, chapterPath, go, goBack, navigate, openTab, parseHash, type ChapterTab, type Route, type StudyTool } from "../state/router";
 import { recordEvent, syncNow } from "../sync/outbox";
 import { buildIndex } from "../tutor/search";
+import { published } from "../lib/library";
+import { ChapterGet } from "./ChapterGet";
 import { hasEnglish, inEnglish, readsEnglish, type ChapterLanguage, type ChapterText } from "../lib/chapterLanguage";
 import { cleanMindmap, cleanQa, cleanStudy } from "../lib/cleanIds";
 import { db } from "../db/db";
@@ -243,6 +245,8 @@ export function ChapterRoute({ route }: { route: Route }) {
     );
   }
   if (!data || !ctx) {
+    const at = published(app.classes).find((p) => p.chapter.chapterId === chapterId);
+    if (at) return <ChapterGet at={at} />;
     return (
       <div className="pad empty-state">
         <p>{t("chapter.missing")}</p>

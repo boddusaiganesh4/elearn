@@ -1,8 +1,7 @@
-/** The top of a library page: back one level, where you are, and the title. */
+/** Where a chapter is, and the title row of the main pages. */
 import { t } from "../i18n";
 import { useApp } from "../state/app";
-import { goBack, stepTo } from "../state/router";
-import { Icon } from "./Icon";
+import { stepTo } from "../state/router";
 
 export interface Crumb {
   label: string;
@@ -30,22 +29,6 @@ export function MainHead({ title }: { title: string }) {
     <header className="main-head">
       <h1>{title}</h1>
       {!app.online && <span className="net off phone-only" role="status">{t("net.offline")}</span>}
-    </header>
-  );
-}
-
-export function PageHead({ title, crumbs, lang }: { title: string; crumbs: Crumb[]; lang?: string }) {
-  const app = useApp();
-  return (
-    <header className="lib-head">
-      <button type="button" className="icon-btn ghost" aria-label={t("common.back")} onClick={goBack}>
-        <Icon name="back" />
-      </button>
-      <div className="lib-head-text">
-        <Crumbs items={crumbs} />
-        <h1 lang={lang}>{title}</h1>
-      </div>
-      {!app.online && <span className="net off" role="status">{t("net.offline")}</span>}
     </header>
   );
 }

@@ -1,17 +1,25 @@
+/** Home: the chapter being studied with one thing to do now, a short list for today, the subjects, and this week. */
 import { useEffect, useState } from "react";
-import { ChapterCard } from "../components/ChapterCard";
-import { Icon } from "../components/Icon";
-import { Thumb } from "../components/Scene";
-import { db } from "../db/db";
-import { t } from "../i18n";
-import { chapterPlace, groupClasses, newFromTeacher, packFor, published, type Published } from "../lib/library";
+import brand from "@brand";
+import { ChapterMenu } from "../components/ChapterMenu";
+import { ChapterNow } from "../components/ChapterNow";
+import { BrandMark, Icon } from "../components/Icon";
+import { OverBar } from "../components/OverBar";
+import { Scene, Thumb } from "../components/Scene";
+import { readyFirst, SubjectCard } from "../components/SubjectCard";
+import { db, type DayRow, type ProgressRow } from "../db/db";
+import { getLang, t } from "../i18n";
+import { chapterPlace, groupClasses, newFromTeacher, published, studying, type Published } from "../lib/library";
+import { chapterArt } from "../lib/look";
 import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib/srs";
+import { calendarWeek } from "../lib/stats";
 import { useApp } from "../state/app";
+import { useChapterItem } from "../state/chapterItem";
 import { go, useLive } from "../state/hooks";
+import { useSteps } from "../state/path";
 import { useReplies } from "../state/replies";
 import { loadStudySets, openedChapters } from "../state/reviews";
 import { chapterPath } from "../state/router";
-import { countOf, groupName } from "./library";
 
 interface ReviewDue {
   n: number;
@@ -46,124 +54,175 @@ function useReviewDue(): ReviewDue | undefined {
   return due;
 }
 
-/**
- * What matters now, built only from data on this phone (plan 4.2): a chapter the teacher has just published, the chapter
- * to carry on with, today's review and a reply from the teacher.
- */
-function Today() {
+const locale = () => (getLang() === "hi" ? "hi-IN" : "en-IN");
+const initialsOf = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(-2).join("").toUpperCase();
+const drawingOf = (p: Published) => chapterArt(p.row.index.subject, p.chapter.title, chapterPlace(p.row.index, p.chapter.chapterId).number - 1);
+
+/** The words in the sky: a greeting and the date. */
+function Greeting() {
   const app = useApp();
-  const replies = useReplies();
-  const review = useReviewDue();
-  const progress = useLive(() => db.progress.toArray(), [], undefined);
-  if (!progress) return null;
-
-  const opened = new Set(progress.filter((p) => p.opened).map((p) => p.chapterId));
-  const fresh = newFromTeacher(app.classes, opened);
-  const all = published(app.classes);
-  const has = (p: Published) => !!packFor(app.packs, p.row.classCode, p.chapter.chapterId);
-  const recent = [...progress]
-    .filter((p) => p.lastOpenedAt)
-    .sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""))
-    .flatMap((p) => all.find((x) => x.chapter.chapterId === p.chapterId && has(x)) ?? [])[0];
-  // With nothing opened and nothing announced, offer the first chapter there is.
-  let next: Published | undefined = recent ?? (fresh ? undefined : all.find(has) ?? all[0]);
-  if (next && next.chapter.chapterId === fresh?.chapter.chapterId) next = undefined;
-  const number = (p: Published) => chapterPlace(p.row.index, p.chapter.chapterId).number;
-  const teacher = fresh?.row.index.teacherName;
-
+  const now = new Date();
+  const part = now.getHours() < 12 ? "morning" : now.getHours() < 17 ? "afternoon" : "evening";
   return (
-    <div role="region" aria-label={t("today.title")} className="today-stack">
-      {fresh && (
-        <div className="featured new">
-          <ChapterCard key={fresh.chapter.chapterId} row={fresh.row} chapter={fresh.chapter} number={number(fresh)}
-            eyebrow={`${teacher ? t("home.new_from", { name: teacher }) : t("home.new_from_teacher")} · ${fresh.row.index.subject}`} />
-        </div>
-      )}
-      {next && (
-        <div className="featured">
-          <ChapterCard key={next.chapter.chapterId} row={next.row} chapter={next.chapter} number={number(next)}
-            eyebrow={`${opened.has(next.chapter.chapterId) ? t("home.continue_learning") : t("home.start_here")} · ${next.row.index.subject}`} />
-        </div>
-      )}
-      {(review || replies.unseen > 0) && (
-        <div className="today-tiles">
-          {review && (
-            <section className="card tile-card" aria-labelledby="rev-h">
-              <span className="tile-ic" data-tone="review" aria-hidden="true"><Icon name="flashcards" size={26} /></span>
-              <div className="tile-text">
-                <h3 id="rev-h">{reviewTitle(review.n)}</h3>
-                <p className="muted small">{t("today.min", { n: review.min })}</p>
-              </div>
-              <button type="button" className="btn ghost wide" onClick={() => go("/review")} aria-label={`${t("today.start")}: ${reviewTitle(review.n)}`}>{t("today.start")}</button>
-            </section>
-          )}
-          {replies.unseen > 0 && (
-            <section className="card tile-card" aria-labelledby="rep-h">
-              <span className="tile-ic" data-tone="reply" aria-hidden="true"><Icon name="ask" size={26} /></span>
-              <div className="tile-text">
-                <h3 id="rep-h">{t("today.reply_tile")}</h3>
-                <p className="muted small">{t(replies.unseen === 1 ? "today.reply_one" : "today.reply_many", { n: replies.unseen })}</p>
-              </div>
-              <button type="button" className="btn ghost wide" onClick={() => go(replies.to)} aria-label={`${t("today.read")}: ${t("today.reply_tile")}`}>{t("today.read")}</button>
-            </section>
-          )}
-        </div>
-      )}
-    </div>
+    <>
+      <h1>{t(`home.${part}`, { name: app.profile.account?.name.trim().split(/\s+/)[0] ?? "" })}</h1>
+      <p>{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(now)}</p>
+    </>
   );
 }
 
-function MyClasses() {
-  const app = useApp();
-  const opened = useLive(async () => new Set((await db.progress.toArray()).filter((p) => p.opened).map((p) => p.chapterId)), [], new Set<string>());
+function ChapterScene({ at }: { at: Published }) {
+  const item = useChapterItem(at.row, at.chapter);
+  const [more, setMore] = useState(false);
+  const { title, chapterId } = at.chapter;
+  const { subject } = at.row.index;
   return (
-    <section aria-labelledby="classes-h">
-      <h2 id="classes-h" className="section">{t("home.my_classes")}</h2>
-      <ul className="class-list">
-        {groupClasses(app.classes).map((g) => {
-          const teachers = [...new Set(g.classes.map((c) => c.index.teacherName).filter(Boolean))].join(", ");
-          return (
-            <li key={g.key}>
-              <button type="button" className="class-card" onClick={() => go(`/subjects/${g.key}`)}>
-                <Thumb subject={g.classes.length === 1 ? g.classes[0].index.subject : ""} />
-                <span className="class-card-text">
-                  <strong>{groupName(g)}</strong>
-                  <span className="muted small">{[countOf(g.classes.length, "class.one_subject", "class.n_subjects"), teachers].filter(Boolean).join(" · ")}</span>
-                </span>
-                {g.classes.some((c) => c.index.chapters.some((ch) => ch.announce && !opened.has(ch.chapterId))) && <span className="badge info">{t("chapter.new")}</span>}
+    <Scene subject={subject} name={drawingOf(at)} share={`ch-${chapterId}`} className="hero" sea={
+      <>
+        <div className="sea-head">
+          <h2 className="sc-title">
+            <button type="button" onClick={item.learn}>
+              <small>{t("progress.place", { subject, n: chapterPlace(at.row.index, chapterId).number })}</small>
+              <b>{title}</b>
+              {item.nativeTitle && item.nativeTitle !== title && <small lang={item.lang}>{item.nativeTitle}</small>}
+            </button>
+          </h2>
+          {item.pack && (
+            <button type="button" className="icon-btn ghost" aria-haspopup="dialog" aria-label={t("book.more", { title })} onClick={() => setMore(true)}><Icon name="more" /></button>
+          )}
+        </div>
+        <ChapterNow item={item} />
+        {more && <ChapterMenu item={item} chapter={at.chapter} title={t("menu.title")} onClose={() => setMore(false)} />}
+      </>
+    }>
+      <Greeting />
+    </Scene>
+  );
+}
+
+/** At most this many new chapters are named; the rest are one line that opens Subjects. */
+const NAMED = 3;
+
+/** What there is to do, built only from data on this phone: new chapters, a teacher's reply, and the daily review. */
+function Today({ fresh }: { fresh: Published[] }) {
+  const app = useApp();
+  const replies = useReplies();
+  const review = useReviewDue();
+  const named = fresh.slice(0, NAMED);
+  const more = fresh.length - named.length;
+  const n = fresh.length + (replies.first ? 1 : 0) + (review ? 1 : 0);
+  const teacher = replies.first && app.classes.find((c) => c.classCode === replies.first?.classCode)?.index.teacherName;
+  return (
+    <section aria-labelledby="today-h" className="home-today">
+      <div className="head"><h2 id="today-h">{t("today.title")}</h2>{n > 0 && <span>{t(n === 1 ? "today.one_thing" : "today.n_things", { n })}</span>}</div>
+      {n === 0 ? <p className="list list-note">{t("today.clear")}</p> : (
+        <ul className="list">
+          {named.map((p) => (
+            <li key={`${p.row.classCode}/${p.chapter.chapterId}`}>
+              <button type="button" className="item" onClick={() => go(chapterPath(p.chapter.chapterId))}>
+                <Thumb subject={p.row.index.subject} name={drawingOf(p)} share={`ch-${p.chapter.chapterId}`} />
+                <span className="grow"><b>{p.chapter.title}</b><small>{p.row.index.teacherName ? t("today.new_from", { name: p.row.index.teacherName }) : t("today.new_chapter")}</small></span>
+                <span className="badge new">{t("chapter.new")}</span>
+              </button>
+            </li>
+          ))}
+          {more > 0 && (
+            <li>
+              <button type="button" className="item" onClick={() => go("/subjects")}>
+                <span className="tile-ic" aria-hidden="true"><Icon name="subjects" /></span>
+                <span className="grow"><b>{t(more === 1 ? "today.one_more" : "today.n_more", { n: more })}</b></span>
                 <Icon name="chevron-right" size={20} />
               </button>
             </li>
-          );
-        })}
-      </ul>
+          )}
+          {replies.first && (
+            <li>
+              <button type="button" className="item" onClick={() => go(replies.to)}>
+                <span className="avatar" aria-hidden="true">{teacher ? initialsOf(teacher) : <Icon name="ask" />}</span>
+                <span className="grow"><b>{teacher ? t("today.replied", { name: teacher }) : t("today.reply_tile")}</b><small className="two">{replies.unseen === 1 ? replies.first.text : t("today.reply_many", { n: replies.unseen })}</small></span>
+                <Icon name="chevron-right" size={20} />
+              </button>
+            </li>
+          )}
+          {review && (
+            <li>
+              <button type="button" className="item" onClick={() => go("/review")}>
+                <span className="tile-ic" data-tone="review" aria-hidden="true"><Icon name="flashcards" /></span>
+                <span className="grow"><b>{reviewTitle(review.n)}</b><small>{t("today.min", { n: review.min })}</small></span>
+                <Icon name="chevron-right" size={20} />
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
     </section>
   );
 }
 
+function Week({ days }: { days: DayRow[] }) {
+  const week = calendarWeek(days, Date.now());
+  const n = week.filter((d) => d.studied).length;
+  const name = (day: string) => new Intl.DateTimeFormat(locale(), { weekday: "short" }).format(new Date(`${day}T12:00:00`));
+  return (
+    <section aria-labelledby="week-h" className="home-week">
+      <div className="head"><h2 id="week-h">{t("progress.week")}</h2></div>
+      <button type="button" className="week" onClick={() => go("/progress")} aria-label={t(n === 1 ? "home.week_one" : "home.week_label", { n })}>
+        {week.map((d) => (
+          <span key={d.day} className={[d.studied ? "on" : "", d.today ? "today" : "", d.later ? "later" : ""].join(" ").trim() || undefined}>
+            <i>{d.studied && <Icon name="check" size={18} />}</i>{name(d.day)}
+          </span>
+        ))}
+      </button>
+    </section>
+  );
+}
+
+// Kept between visits, so a page that folds back into Home finds its card at once.
+let known: { progress: ProgressRow[]; days: DayRow[] } | undefined;
+
 export function Home() {
   const app = useApp();
-  if (!app.classRow) return <p className="pad" role="status">{t("common.loading")}</p>;
-  const imported = app.packs.filter((p) => p.imported);
+  const replies = useReplies();
+  const steps = useSteps(app.packs);
+  const stored = useLive(async () => (known = { progress: await db.progress.toArray(), days: await db.days.toArray() }), [], known);
+  const bell = (
+    <button type="button" className="icon-btn ghost bell" onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
+      <Icon name="bell" />
+      {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
+    </button>
+  );
+  const bar = (subject?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{bell}</OverBar>;
+  if (!app.classRow || !stored) {
+    return (
+      <div className="scene-page home">
+        {bar()}
+        <div className="scene scene-skeleton" role="status" aria-label={t("common.loading")} />
+        <div className="page"><div className="skeleton" /><div className="skeleton" /></div>
+      </div>
+    );
+  }
 
+  const opened = new Set(stored.progress.filter((p) => p.opened).map((p) => p.chapterId));
+  const waiting = newFromTeacher(app.classes, opened);
+  // With nothing on the phone, the newest chapter from the teacher is offered, or else the first there is.
+  const now = studying(app.classes, app.packs, stored.progress) ?? waiting[0] ?? published(app.classes)[0];
+  const fresh = waiting.filter((p) => p.chapter.chapterId !== now?.chapter.chapterId);
+  const rows = readyFirst(groupClasses(app.classes).flatMap((g) => g.classes));
+  const isFresh = new Set(waiting.map((p) => p.row.classCode));
   return (
-    <div className="home pad library">
-      <h1 className="sr-only">{t("nav.home")}</h1>
-      <Today />
-      <MyClasses />
-      {imported.length > 0 && (
-        <section aria-labelledby="imp-h">
-          <h2 id="imp-h" className="section">{t("home.imported")}</h2>
-          <ul className="cards">
-            {imported.map((p) => (
-              <li key={p.chapterId} className="card">
-                <h3>{p.manifest.title}</h3>
-                <button type="button" className="btn wide" onClick={() => go(chapterPath(p.chapterId))}>{t("chapter.open")} <Icon name="arrow" size={20} /></button>
-              </li>
-            ))}
-          </ul>
-        </section>
+    <div className="scene-page home">
+      {bar(now?.row.index.subject)}
+      {now ? <ChapterScene key={`${now.row.classCode}/${now.chapter.chapterId}`} at={now} /> : (
+        <Scene name="notes" className="hero" sea={<p className="sc-note">{t("home.no_chapters")}</p>}><Greeting /></Scene>
       )}
+      <div className="page">
+        <Today fresh={fresh} />
+        <section aria-labelledby="subjects-h" className="home-subjects">
+          <div className="head"><h2 id="subjects-h">{t("nav.subjects")}</h2><button type="button" className="link-btn plain" onClick={() => go("/subjects")}>{t("home.see_all")}</button></div>
+          <ul className="rail">{rows.map((row) => <li key={row.classCode}><SubjectCard row={row} steps={steps} fresh={isFresh.has(row.classCode)} /></li>)}</ul>
+        </section>
+        <Week days={stored.days} />
+      </div>
     </div>
   );
 }

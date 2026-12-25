@@ -568,7 +568,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Progress" }).click();
     await scan("progress");
     await page.getByRole("button", { name: "Home" }).click();
-    await page.getByRole("region", { name: "Today" }).getByRole("button", { name: /^Start review/ }).click();
+    await page.getByRole("region", { name: "Today" }).getByRole("button", { name: /^Practise 4 questions/ }).click();
     await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
     await scan("review");
     await page.getByRole("button", { name: "Show answer" }).click();
@@ -596,9 +596,8 @@ test("Today card, Progress page and Reading comfort (plan 4.2)", async ({ page }
   // 2 flashcards and 2 quiz questions are new; one wrong first try does not schedule anything yet.
   await expect(page.getByRole("region", { name: "Today" })).toContainText("Practise 4 questions");
   const today = page.getByRole("region", { name: "Today" });
-  await expect(today).toContainText("Continue");
-  await today.getByRole("button", { name: /^Continue/ }).click();
-  // "Continue" goes to the next unfinished step of the chapter.
+  // The chapter being studied is at the top, with its next unfinished step on the one gold button.
+  await page.locator(".hero").getByRole("button", { name: /^Continue/ }).click();
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/(read|map|cards|quiz)/);
   await page.getByRole("button", { name: "Progress" }).click();
   await expect(page.getByRole("heading", { name: "Progress", exact: true })).toBeVisible();
@@ -741,8 +740,8 @@ test("brand name comes from brand.json", async ({ page }) => {
   // Once signed in, the app bar carries the same name.
   await signIn(page);
   await page.getByRole("button", { name: "No, keep it on my phone" }).click();
-  await expect(page.locator(".brand")).toHaveText(brand.name + brand.badge);
-  await expect(page.locator(".brand")).toHaveAccessibleName(brand.name);
+  await expect(page.locator(".topbar .brand")).toHaveText(brand.name + brand.badge);
+  await expect(page.locator(".topbar .brand")).toHaveAccessibleName(brand.name);
 });
 
 test("daily review offline: flashcards, quiz with misconception notes, map memory test; no new network calls (plan 6.1)", async ({ page, context }) => {
@@ -764,7 +763,7 @@ test("daily review offline: flashcards, quiz with misconception notes, map memor
   await page.getByRole("button", { name: "Home" }).click();
   const today = page.getByRole("region", { name: "Today" });
   await expect(today).toContainText("Practise 4 questions");
-  await today.getByRole("button", { name: /^Start review/ }).click();
+  await today.getByRole("button", { name: /^Practise 4 questions/ }).click();
   await expect(page).toHaveURL(/#\/review$/);
   await expect(page.getByRole("heading", { name: "Today's review" })).toBeVisible();
   await expect(page.getByText("1 / 4")).toBeVisible();

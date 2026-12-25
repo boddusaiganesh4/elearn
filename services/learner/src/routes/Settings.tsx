@@ -440,9 +440,9 @@ function AccountSection() {
         <span className="pref-text">
           <span className="profile-name">{account.name}</span>
           <span className="pref-sum">{account.email}</span>
-          {app.classes.length > 0 && <span className="pref-sum">{t("settings.account_classes", { names: app.classes.map((c) => c.name).join(", ") })}</span>}
         </span>
       </div>
+      <ClassCodes />
       <FingerprintSetting />
       <Group title={t("settings.change_password")}>
         {saved && <p role="status" className="pref pref-note notice-text">{saved}</p>}
@@ -463,6 +463,26 @@ function AccountSection() {
       </Group>
       <DeleteAccount token={app.token()} />
     </>
+  );
+}
+
+/** The classes a student is in, each with its code to copy. */
+function ClassCodes() {
+  const app = useApp();
+  if (!app.classes.length) return null;
+  const copy = (code: string) => void navigator.clipboard?.writeText(code).then(() => app.say(t("home.copied")), () => app.say(code));
+  return (
+    <Group title={t("home.my_classes")}>
+      {app.classes.map((c) => (
+        <div key={c.classCode} className="pref class-code">
+          <span className="pref-text">
+            <span className="pref-label">{c.name}</span>
+            <span className="pref-sum">{t("home.code_pill", { code: c.classCode })}</span>
+          </span>
+          <button type="button" className="icon-btn ghost" onClick={() => copy(c.classCode)} aria-label={`${t("home.copy")} ${c.classCode}`}><Icon name="copy" size={20} /></button>
+        </div>
+      ))}
+    </Group>
   );
 }
 

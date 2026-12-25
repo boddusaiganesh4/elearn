@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, type DayRow, type QuizResult } from "../db/db";
 import { recall, schedule } from "../lib/srs";
-import { lastSevenDays, quizTrend, week } from "../lib/stats";
+import { calendarWeek, lastSevenDays, quizTrend, week } from "../lib/stats";
 import { addToDay, noteWord } from "../state/activity";
 import { exportProgress, importProgress, rateItem } from "../state/reviews";
 
@@ -26,6 +26,17 @@ describe("Progress numbers (UI §9)", () => {
     expect(lastSevenDays(NOW)[0]).toBe("2026-01-04");
     expect([w.learnMinutes, w.listenMinutes, w.answers, w.words]).toEqual([2, 1, 5, 2]);
     expect(w.days.filter((d) => d.studied).map((d) => d.day)).toEqual(["2026-01-04", "2026-01-10"]);
+  });
+
+  it("shows this week from Monday to Sunday, with the days still to come", () => {
+    // 10 January 2026 is a Saturday.
+    const w = calendarWeek([day("2026-01-04", { learn: 60 }), day("2026-01-06", { answers: 1 }), day("2026-01-08"), day("2026-01-10", { listen: 5 })], NOW);
+    expect(w.map((d) => d.day)).toEqual(["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11"]);
+    expect(w.filter((d) => d.studied).map((d) => d.day)).toEqual(["2026-01-06", "2026-01-10"]);
+    expect(w.filter((d) => d.today).map((d) => d.day)).toEqual(["2026-01-10"]);
+    expect(w.filter((d) => d.later).map((d) => d.day)).toEqual(["2026-01-11"]);
+    // On a Sunday the week is still the one that began on Monday.
+    expect(calendarWeek([], new Date(2026, 0, 11, 12).getTime())[0].day).toBe("2026-01-05");
   });
 
   it("groups quiz answers by day and keeps the latest five days", () => {

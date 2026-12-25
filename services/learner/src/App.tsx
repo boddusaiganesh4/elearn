@@ -19,7 +19,6 @@ import { Review } from "./routes/Review";
 import { Settings } from "./routes/Settings";
 import { SubjectPage } from "./routes/Subject";
 import { Subjects } from "./routes/Subjects";
-import { TextbookPage } from "./routes/Textbook";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
 import { go, goBack, startOver, useRoute } from "./state/router";
@@ -92,12 +91,12 @@ function Shell() {
       return;
     }
     mainRef.current?.focus({ preventScroll: true });
-  }, [route.name, route.chapterId, route.classKey, route.classCode, route.bookId]);
+  }, [route.name === "book" ? "subject" : route.name, route.chapterId, route.classKey, route.classCode]);
 
   const open = route.name === "privacy" || route.name === "reset" || route.name === "oauth";
   // The sign-in screens have their own top row (online status and language), so the app bar stays out of the way.
-  // On a phone every page but Home has its own title row.
-  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && joined && route.name !== "home" && route.name !== "privacy");
+  // On a phone every page has its own title row or a scene.
+  const bare = (!signedIn && !open) || route.name === "oauth" || (compact && route.name !== "privacy" && (joined || (route.name !== "settings" && !account?.mustChangePassword)));
   // Pages for one task fill the phone: no footer, and the voice bubble is small in the top corner.
   const task = route.name === "review" || (route.name === "chapter" && !!route.tool);
   const inChapter = route.name === "chapter" && app.packs.some((p) => p.chapterId === route.chapterId);
@@ -115,10 +114,8 @@ function Shell() {
     <ChapterRoute key={route.chapterId} route={route} />
   ) : route.name === "subjects" ? (
     <Subjects classKey={route.classKey} />
-  ) : route.name === "subject" && route.classCode ? (
-    <SubjectPage key={route.classCode} classCode={route.classCode} />
-  ) : route.name === "book" && route.classCode && route.bookId ? (
-    <TextbookPage key={`${route.classCode}/${route.bookId}`} classCode={route.classCode} bookId={route.bookId} />
+  ) : (route.name === "subject" || route.name === "book") && route.classCode ? (
+    <SubjectPage key={route.classCode} classCode={route.classCode} bookId={route.bookId} />
   ) : route.name === "settings" ? (
     <Settings section={route.section} />
   ) : route.name === "privacy" ? (
@@ -177,7 +174,7 @@ function Shell() {
         {view}
       </main>
       <StudyClock studying={joined && (route.name === "chapter" || route.name === "review")} />
-      {joined && compact && !task && <Footer route={inChapter ? route : { ...route, name: route.name === "chapter" ? "home" : route.name }} unseen={replies.unseen} />}
+      {joined && compact && !task && <Footer route={inChapter ? route : { ...route, name: route.name === "chapter" ? "subjects" : route.name }} unseen={replies.unseen} />}
       </div>
       <p className={toast ? "toast" : "sr-only"} role="status" aria-live="polite">{app.status}</p>
       {joined && <VoiceBubble key={account.userId} settled={!offerFingerprint && app.profile.sharePrompted} />}

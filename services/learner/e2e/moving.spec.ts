@@ -31,9 +31,10 @@ const under = (page: Page) => page.evaluate(() => (history.state as { trail: str
 /** Opens the chapter from its subject, and closes the tips of the first visit. */
 async function openFromSubject(page: Page) {
   await main(page, "Subjects").click();
-  await page.locator(".subject-tile").first().click();
+  await page.locator(".subject").first().click();
   await at(page, "#/subject/K7M2QX");
-  await page.evaluate((id) => (location.hash = `#/chapter/${id}`), CH);
+  await page.getByRole("button", { name: /How plants make food/ }).click();
+  await at(page, `#/chapter/${CH}`);
   const tips = page.getByRole("dialog");
   await expect(tips).toBeVisible();
   await page.keyboard.press("Escape");
@@ -54,7 +55,7 @@ test("Subjects, Progress and You go back to Home, and changing tabs makes no tra
   await expect(main(page, "Home")).toHaveAttribute("aria-current", "page");
   // Home from anywhere is the bottom of the pile.
   await main(page, "Subjects").click();
-  await page.locator(".subject-tile").first().click();
+  await page.locator(".subject").first().click();
   await expect(page.getByRole("heading", { name: "Science", level: 1 })).toBeVisible();
   await main(page, "Home").click();
   await at(page, "#/");
@@ -100,7 +101,7 @@ test("a chapter opened straight at Read has its own page underneath; opened by i
   await at(page, `#/chapter/${CH}/read`);
   await tab(page, "Home").click();
   await at(page, "#/");
-  await page.getByRole("region", { name: "Today" }).getByRole("button", { name: /^(Continue|Open|Start)/ }).first().click();
+  await page.locator(".hero").getByRole("button", { name: /^Continue/ }).click();
   await expect(page).toHaveURL(/\/read/);
   await page.locator(".reader-bar").getByRole("button", { name: "Back" }).click();
   await at(page, `#/chapter/${CH}/learn`);
@@ -161,12 +162,9 @@ test("after signing out or in, the pages from before cannot be reached", async (
 
 test("old addresses of a class still open", async ({ page }) => {
   await start(page);
-  await main(page, "Home").click();
-  await page.locator(".class-card").first().click();
-  const key = url(page).replace("#/subjects/", "");
-  await page.goto(`/#/class/${key}`);
+  await page.goto("/#/class/10-a");
   await expect(page.getByRole("heading", { name: "Subjects", level: 1 })).toBeVisible();
-  await expect(page.locator(".subject-tile").first()).toBeVisible();
+  await expect(page.locator(".subject").first()).toBeVisible();
 });
 
 const bubbleAt = (page: Page) =>
@@ -231,8 +229,8 @@ test("a card opens into its page and folds up again; a tap during a movement cou
   const moves = () => page.evaluate(() => (window as unknown as { moves: string[] }).moves.splice(0));
   await moves();
   await main(page, "Subjects").click();
-  await expect(page.locator(".subject-tile").first()).toBeVisible();
-  await page.locator(".subject-tile").first().click();
+  await expect(page.locator(".subject").first()).toBeVisible();
+  await page.locator(".subject").first().click();
   await expect(page.getByRole("heading", { name: "Science", level: 1 })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Subjects", level: 1 })).toBeVisible();

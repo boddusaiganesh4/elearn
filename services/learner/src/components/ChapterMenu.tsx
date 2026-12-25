@@ -1,5 +1,5 @@
 /** The ⋮ of a downloaded chapter (UI §6.1): language, audio, sharing and removing it. One panel at a time. */
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { deleteDownload } from "../db/db";
 import { t } from "../i18n";
 import { languageName } from "../lib/chapterLanguage";
@@ -8,7 +8,7 @@ import type { ClassChapter } from "../lib/types";
 import type { ChapterItem } from "../state/chapterItem";
 import { isAudioClip } from "../sync/install";
 import { useApp } from "../state/app";
-import { InstallNotes } from "./ChapterCard";
+import { InstallNotes } from "./InstallNotes";
 import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { LanguagePicker } from "./LanguagePicker";
@@ -28,7 +28,7 @@ function Row({ icon, title, sub, onClick, disabled, danger }: { icon: string; ti
   return <button type="button" className={`menu-row${danger ? " is-danger" : ""}`} disabled={disabled} onClick={onClick}>{inside}</button>;
 }
 
-export function ChapterMenu({ item, chapter, title, lead, onClose }: { item: ChapterItem; chapter: ClassChapter; title: string; lead?: ReactNode; onClose: () => void }) {
+export function ChapterMenu({ item, chapter, title, onClose }: { item: ChapterItem; chapter: ClassChapter; title: string; onClose: () => void }) {
   const app = useApp();
   const [view, setView] = useState<"menu" | "language" | "delete">("menu");
   const { pack, audioSize, prog } = item;
@@ -60,7 +60,6 @@ export function ChapterMenu({ item, chapter, title, lead, onClose }: { item: Cha
   return (
     <Dialog sheet title={title} onClose={onClose}>
       <InstallNotes item={item} />
-      {lead}
       <div className="menu-list">
         {item.hasEnglish && (
           <Row icon="globe" title={t("language.title")} sub={languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage)} onClick={() => setView("language")} />

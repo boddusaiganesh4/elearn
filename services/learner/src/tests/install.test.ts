@@ -63,12 +63,14 @@ describe("install, update and verification", () => {
     await installPack("K7M2QX", chapter1, noSleep);
     const pack1 = await readyPack("how-plants-make-food");
     expect(pack1?.version).toBe(1);
+    await db.packs.update(["how-plants-make-food", 1], { installedAt: "2026-01-01T00:00:00.000Z" });
     expect(reg.requested).not.toContain("1/embeddings.json");
     reg.requested.length = 0;
     await installPack("K7M2QX", classIndex(2).chapters[0], noSleep);
     expect(reg.requested.sort()).toEqual(["2/content.json", "2/manifest.json"]);
     const pack2 = await readyPack("how-plants-make-food");
     expect(pack2?.version).toBe(2);
+    expect(pack2?.installedAt).toBe("2026-01-01T00:00:00.000Z"); // an update must not make it the chapter on Home
     expect(await db.packs.count()).toBe(1);
     expect(await db.files.filter((f) => f.version === 1).count()).toBe(0);
     const content = await getJson<Content>("how-plants-make-food", 2, "content.json");

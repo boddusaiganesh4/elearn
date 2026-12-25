@@ -1,5 +1,5 @@
 /** How the class indexes on this phone become the library a student browses: class, subject, textbook, chapter. */
-import type { ClassRow, PackRow } from "../db/db";
+import type { ClassRow, PackRow, ProgressRow } from "../db/db";
 import type { ClassChapter, ClassIndex, Textbook } from "./types";
 
 /** The "book" that holds the chapters belonging to no textbook. Not a possible textbook id. */
@@ -54,6 +54,30 @@ export function looseChapters(index: ClassIndex): ClassChapter[] {
   return index.chapters.filter((c) => !placed.has(c.chapterId));
 }
 
+/** A textbook of a subject, or the chapters that belong to none (its title is then empty). A subject always has at least one. */
+export interface Book {
+  id: string;
+  title: string;
+  lines: BookLine[];
+}
+
+export function booksOf(index: ClassIndex): Book[] {
+  const books: Book[] = (index.textbooks ?? []).map((b) => ({ id: b.id, title: b.title, lines: bookLines(index, b) }));
+  const loose = looseChapters(index);
+  if (loose.length || !books.length) books.push({ id: OTHER_BOOK, title: "", lines: loose.map((c, i) => ({ number: i + 1, title: c.title, chapter: c })) });
+  return books;
+}
+
+/** The textbook a subject opens at: the first with something to study. */
+export const mainBook = (books: Book[]): Book => books.find((b) => b.lines.some((l) => l.chapter)) ?? books[0];
+
+/** The address of a subject; with a chapter, at the textbook that chapter is in. */
+export function subjectPath(index: ClassIndex, chapterId?: string): string {
+  const books = booksOf(index);
+  const book = books.find((b) => b.lines.some((l) => l.chapter && l.chapter.chapterId === chapterId));
+  return !book || book === mainBook(books) ? `/subject/${index.classCode}` : `/book/${index.classCode}/${book.id}`;
+}
+
 /** Where a chapter sits: its textbook and number, or its position in the class's list. */
 export function chapterPlace(index: ClassIndex, chapterId: string): { book?: Textbook; number: number } {
   const chapter = index.chapters.find((c) => c.chapterId === chapterId);
@@ -69,13 +93,30 @@ export interface Published {
 
 export const published = (rows: ClassRow[]): Published[] => rows.flatMap((row) => row.index.chapters.map((chapter) => ({ row, chapter })));
 
-/** The newest chapter the teacher announced that this student has not opened. */
-export function newFromTeacher(rows: ClassRow[], opened: Set<string>): Published | undefined {
+/** The chapters the teacher announced that this student has not opened, the newest first. */
+export function newFromTeacher(rows: ClassRow[], opened: Set<string>): Published[] {
   return published(rows)
     .filter((p) => p.chapter.announce && !opened.has(p.chapter.chapterId))
-    .sort((a, b) => b.chapter.publishedAt.localeCompare(a.chapter.publishedAt))[0];
+    .sort((a, b) => b.chapter.publishedAt.localeCompare(a.chapter.publishedAt));
 }
 
 /** The downloaded copy that serves a class's chapter. A pack of another class with the same id is not it. */
 export const packFor = (packs: PackRow[], classCode: string, chapterId: string): PackRow | undefined =>
   packs.find((p) => p.chapterId === chapterId && (p.imported || p.classCode === classCode));
+
+/**
+ * The chapter being studied, which Home is about: of the chapters on the phone, the one opened or downloaded last. Only
+ * looking at a chapter that is not on the phone changes nothing, and after deleting one it is the one before it.
+ */
+export function studying(rows: ClassRow[], packs: PackRow[], progress: Pick<ProgressRow, "chapterId" | "lastOpenedAt">[]): Published | undefined {
+  const opened = new Map(progress.map((p) => [p.chapterId, p.lastOpenedAt ?? ""]));
+  let best: { at: string; p: Published } | undefined;
+  for (const p of published(rows)) {
+    const pack = packFor(packs, p.row.classCode, p.chapter.chapterId);
+    if (!pack) continue;
+    const seen = opened.get(pack.chapterId) ?? "";
+    const at = seen > pack.installedAt ? seen : pack.installedAt;
+    if (!best || at > best.at) best = { at, p };
+  }
+  return best?.p;
+}

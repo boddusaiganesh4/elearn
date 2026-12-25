@@ -208,8 +208,10 @@ async function discardStaged(chapterId: string, version: number): Promise<void> 
 async function swapIn(chapterId: string, version: number, audioReady: boolean): Promise<void> {
   await db.transaction("rw", db.packs, async () => {
     const rows = await db.packs.where("chapterId").equals(chapterId).toArray();
+    // An update is not a new download: Home shows the chapter downloaded or opened last (lib/library.ts studying).
+    const since = rows.find((r) => r.status === "ready" && r.version !== version)?.installedAt;
     for (const r of rows) {
-      if (r.version === version) await db.packs.update([r.chapterId, r.version], { status: "ready", audioReady, installedAt: nowIso() });
+      if (r.version === version) await db.packs.update([r.chapterId, r.version], { status: "ready", audioReady, installedAt: since ?? nowIso() });
       else if (r.status === "ready") await db.packs.update([r.chapterId, r.version], { status: "superseded" });
     }
   });

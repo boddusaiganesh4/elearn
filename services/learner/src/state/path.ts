@@ -31,12 +31,18 @@ export function usePathState(pack: PackRow | undefined): PathState | undefined {
   return files ? chapterSteps(files.content, files.study, files.mindmap, progress) : undefined;
 }
 
-/** How many of these downloaded chapters have all their steps done. */
-export function useFinished(packs: PackRow[]): number {
+/** How far each chapter on the phone is, by chapter id. Undefined until it is known for the first time. */
+export type Steps = Map<string, { done: number; total: number }>;
+export const allDone = (s: { done: number; total: number } | undefined): boolean => !!s && s.total > 0 && s.done === s.total;
+
+// Kept between pages, so that a page that opens or folds up has its lists at once.
+let known: Steps | undefined;
+
+export function useSteps(packs: PackRow[]): Steps | undefined {
   const key = packs.map((p) => `${p.chapterId}@${p.version}`).join();
-  return useLive(
+  return useLive<Steps | undefined>(
     async () => {
-      let n = 0;
+      const all: Steps = new Map();
       for (const pack of packs) {
         const [content, study, mindmap, progress] = await Promise.all([
           getJson<Content>(pack.chapterId, pack.version, "content.json"),
@@ -44,11 +50,13 @@ export function useFinished(packs: PackRow[]): number {
           getJson<Mindmap>(pack.chapterId, pack.version, "mindmap.json"),
           db.progress.get(pack.chapterId),
         ]);
-        if (content && study && mindmap && chapterSteps(content, study, mindmap, progress).steps.every((s) => s.done)) n++;
+        if (!content || !study || !mindmap) continue;
+        const { steps } = chapterSteps(content, study, mindmap, progress);
+        all.set(pack.chapterId, { done: steps.filter((x) => x.done).length, total: steps.length });
       }
-      return n;
+      return (known = all);
     },
     [key],
-    0,
+    known,
   );
 }
