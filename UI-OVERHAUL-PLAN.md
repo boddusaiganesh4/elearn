@@ -297,7 +297,7 @@ Built differently, or worth knowing for the next phases:
 Built differently, or worth knowing for the next phase:
 
 - The styles are in `styles/ask.css` and `styles/you.css`. The old rules of these screens are gone from `app.css`.
-- **Study progress never leaves the phone** (decided 2026-12-25). The "Share your progress?" question and the setting are gone. The app sends only two things to the teacher, each after the student agrees: a question, and a mark on a sentence (`SENT` in `sync/outbox.ts`). Progress an older version had queued is thrown away. The teacher website is unchanged, so its pages about quiz results, cards and active students get nothing new from the app.
+- **Study progress never leaves the phone** (decided 2026-12-25). The "Share your progress?" question and the setting are gone. The app sends only two things to the teacher, each after the student agrees: a question, and a mark on a sentence (`SENT` in `sync/outbox.ts`). Progress an older version had queued is thrown away. The teacher website keeps its pages, but those about quiz results, cards and active students get nothing new from the app.
 - The app still tells the school's server which chapters are downloaded, with the student's account. The teacher sees how many students have them.
 - Progress counts this week from Monday to Sunday. The number of minutes is the time spent learning; listening inside a chapter is part of it.
 - Deleting a chapter in Storage keeps its progress. "Erase my progress" keeps the chapters. "Erase everything on this phone" does both and signs out.
@@ -314,7 +314,7 @@ Built differently, or worth knowing for the next phase:
 - New test, `e2e/sizes.spec.ts`: every page at the four phone sizes of section 6, with normal and largest text. Nothing is wider than the screen and no words are cut off.
 - Fixed on the way: a panel kept the keyboard only until something inside it was switched off (the password form); "You are not in a class yet" showed for a moment while the classes were still on their way (now "Getting your classes…"); the box beside "Show password" touched its words; the mind map undid a zoom made in the first moment after opening or closing topics.
 - The pictures in `screenshots/` are now taken when nothing on the page moves any more.
-- The code of the teacher website is the same as on `main`.
+- The teacher website is the same as on `main`, except for four sentences on Class insights that still said learners share their progress.
 - **Size:** 285,140 bytes; the limit is 295,028.
 - **Still open: the real phone.** Everything in the last list of section 6: movement, the status bar, Android Back, TalkBack, the fingerprint, the voice bubble, Voice home and one whole audio lesson.
 

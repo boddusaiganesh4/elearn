@@ -326,7 +326,7 @@ function QuizPanel({ classCode, data, title, perPage, onOpen }: { classCode: str
           </div>
         )}
       </div>
-      {data.quizzes.length === 0 ? <Blank icon="analytics" title={t("noQuizData")}><p>{t("quizEmptyHelp", { n: data.minGroup })}</p></Blank>
+      {data.quizzes.length === 0 ? <Blank icon="analytics" title={t("noQuizData")}><p>{t("quizEmptyHelp")}</p></Blank>
         : found.length === 0 ? <Blank icon="search" title={t("insNoQuizMatch")} />
         : <ScrollArea label={t("quizDifficulty")} resetKey={paged.page}><ul className="ins-list">{paged.visible.map((q) => <QuizCard key={`${q.chapterId}/${q.quizId}`} classCode={classCode} q={q} title={title} onOpen={onOpen} />)}</ul></ScrollArea>}
       <Pagination label={t("quizDifficulty")} page={paged.page} pageSize={perPage} total={found.length} onPage={paged.setPage} />
