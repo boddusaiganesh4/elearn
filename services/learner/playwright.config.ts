@@ -13,7 +13,8 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   retries: 0,
-  reporter: [["list"]],
+  // On GitHub a failed test is also named on the run page, which anyone can read; the full log needs a sign-in.
+  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: { baseURL: "http://localhost:5105", viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
   webServer: [
     { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 1 --layout class`, url: "http://localhost:8103/v1/health", reuseExistingServer: false },
