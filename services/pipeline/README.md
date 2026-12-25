@@ -63,9 +63,9 @@ default; `0` skips the English versions of the study material), `FAKE_QUOTA_AFTE
 ## Known limits
 
 - Real Gemini calls, real TTS voices, Tesseract OCR and the local models were **not** exercised in this build (no key, no
-  models, no Tesseract binary in the sandbox). See HANDOFF.md.
+  models, no Tesseract binary in the sandbox).
 - Figure media travels only inside this service: a build for a draft that has figures needs the media saved when that
-  draft was generated (same `draftId`). Otherwise the build is refused with 422 (see CHANGE-REQUESTS.md).
+  draft was generated (same `draftId`). Otherwise the build is refused with 422.
 - Equation detection is a heuristic (math symbols, few ordinary words); the hard model describes whatever it flags.
 - v1 is built for English to Indic languages with Latin-script term matching and substring matching for Indic scripts.
 

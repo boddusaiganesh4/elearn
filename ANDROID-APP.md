@@ -183,7 +183,7 @@ If the app is closed, the fingerprint lock shows on the next open and needs a fi
 The sign-in and Home screens now follow the two reference mockups: deep navy in dark mode, a vivid blue call to action, and these parts.
 
 - **Sign-in:** online status on the left and an English / हिन्दी switch on the right, the logo with the AI and STUDENTS badges, "Welcome back", email and password with icons and a show/hide eye, "Forgot password?" beside the password label, then "or", **Continue with Google**, **Continue with Microsoft**, the help line with a key icon, and "The AI Classroom Platform · Privacy" at the bottom. The app bar is not shown on this screen. Code: `src/routes/Login.tsx`, `src/components/ProviderLogos.tsx`.
-- **Home:** app bar with a bell (red count when a teacher reply is waiting; it opens the Ask tab), a class header with a round subject icon, one line of facts and a **Code: V2NUAU** pill that copies the code, an **Up next** card (chapter, its title in the class language, "Chapter 1 · 64% completed", a progress bar, Continue), **Review** and **Teacher reply** tiles, numbered chapter cards (the class-language title under the English one, **Open chapter**, **Audio (4 KB)**, **Share chapter**, **Download**), and a dashed import card. Code: `src/routes/Home.tsx`, `src/state/replies.ts`. The "64% completed" is how far the last-read paragraph is through the chapter.
+- **Home:** app bar with a bell (red count when a teacher reply is waiting; it opens the Ask tab), a class header with a round subject icon, one line of facts and a **Code: V2NUAU** pill that copies the code, an **Up next** card (chapter, its title in the class language, "Chapter 1 · 64% completed", a progress bar, Continue), **Review** and **Teacher reply** tiles, numbered chapter cards (the class-language title under the English one, **Open chapter**, **Audio (4 KB)**, **Download**). Code: `src/routes/Home.tsx`, `src/state/replies.ts`. The "64% completed" is how far the last-read paragraph is through the chapter.
 
 ### How the Google and Microsoft buttons work
 
@@ -201,7 +201,7 @@ Checked: the studio side with tests (including a round trip with the provider's 
 
 ## 13. Changes up to 2026-12-23 (the implementation plan, checked on a real phone)
 
-**What the app gained on Android** (phases 1 to 10 of [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md)):
+**What the app gained on Android** (phases 1 to 10 of the implementation plan):
 
 - Sharing and saving go through Android's share sheet (`@capacitor/share`, `@capacitor/filesystem`).
 - Reading aloud uses Android's voice (`@capacitor-community/text-to-speech`); speaking a question uses the phone's speech service
@@ -222,7 +222,7 @@ Checked: the studio side with tests (including a round trip with the provider's 
 - [x] A message to the teacher waits while the server cannot be reached, is sent when the app is opened again, and the answer shows
       under the question. A corrected answer counts as new until it is on screen.
 
-**Not tried on the phone:** "Share chapter", "Save progress file", mind map "Save picture" and "Copy link" (all open the share
+**Not tried on the phone:** "Save progress file", mind map "Save picture" and "Copy link" (all open the share
 sheet); speaking into the microphone; the unticked items of section 6; TalkBack; a low-end phone; an update over an app that already
 holds progress (the app was not on this phone before this install).
 

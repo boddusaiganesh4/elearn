@@ -38,6 +38,10 @@ password) is then kept in the Android Keystore behind that fingerprint (`src/lib
 `@capgo/capacitor-native-biometric`) and the copy in IndexedDB is blanked. The app locks on start and after 2 minutes in the
 background; "Use email and password instead" always works. Turning it off, signing out or deleting the account removes the saved token.
 
+## Voice bubble
+The bubble, Voice home and the tutor by voice live in `src/voice/` (see `VOICE-LEARNING-PLAN.md`). A chapter can be opened there only when
+its published pack has an audio lesson (`media/lesson.json`; the class index says `audioLesson`). Other chapters say "Coming soon".
+
 ## Test
 ```bash
 npm test                       # vitest unit tests (hash, delta planner, resume, outbox, search, export/import)
@@ -55,4 +59,4 @@ Playwright needs a Chromium (`npx playwright install chromium`) and its system l
 - Hindi UI strings are AI-written drafts: `hi.json` has a `_reviewNeeded` header. Native review is required before real use.
 - The sample Hindi pack text is also unreviewed (Ref 10).
 - Fonts: system `Noto Sans` / `Noto Sans Devanagari` if present, else system-ui. No font is loaded from the network.
-- Lighthouse was NOT run in this environment (see HANDOFF).
+- Lighthouse was NOT run in this environment.

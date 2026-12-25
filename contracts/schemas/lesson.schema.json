@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "media/lesson.json",
+  "description": "The audio lesson of a chapter: a teacher and a student talk it through in English, one topic at a time. Optional. Written into the pack only when the teacher approved the lesson. It lives under media/ because installed apps refuse a pack that lists a file name they do not know. Every line is one sound file; the app makes the silences itself.",
+  "type": "object",
+  "required": ["schemaVersion", "chapterId", "language", "speakers", "topics"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "chapterId": { "$ref": "common.schema.json#/$defs/ChapterId" },
+    "language": { "type": "string", "const": "en" },
+    "speakers": { "$ref": "#/$defs/Speakers" },
+    "topics": {
+      "type": "array", "minItems": 1, "maxItems": 40,
+      "items": {
+        "type": "object", "required": ["id", "kind", "title", "lines", "again"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/TopicId" },
+          "kind": { "$ref": "#/$defs/TopicKind" },
+          "title": { "$ref": "#/$defs/TopicTitle" },
+          "lines": { "type": "array", "minItems": 1, "maxItems": 99, "items": { "$ref": "#/$defs/Line" } },
+          "again": { "type": "array", "maxItems": 99, "items": { "$ref": "#/$defs/Line" }, "description": "The same idea in simpler words. Played only when the student says they did not understand." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "TopicId": { "type": "string", "pattern": "^t[0-9]{2}$", "examples": ["t02"] },
+    "LineId": { "type": "string", "pattern": "^t[0-9]{2}\\.[la][0-9]{2}$", "examples": ["t02.l01", "t02.a01"], "description": "l = a line of the topic, a = a line of its 'explain again' part. The order is the order of the array, not of the ids." },
+    "TopicKind": { "type": "string", "enum": ["intro", "topic", "closing"], "description": "intro = title, hook and what you will learn. topic = one idea of the chapter. closing = doubts, recap and quick check." },
+    "TopicTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "Speakers": {
+      "type": "object", "required": ["teacher", "student"], "additionalProperties": false,
+      "properties": { "teacher": { "type": "string", "minLength": 1, "maxLength": 60 }, "student": { "type": "string", "minLength": 1, "maxLength": 60 } }
+    },
+    "Speaker": { "type": "string", "enum": ["teacher", "student"] },
+    "LineKind": { "type": "string", "enum": ["signpost", "explain", "example", "wrong_idea", "correction", "question", "answer", "picture", "recap", "bridge"] },
+    "Pause": { "type": "integer", "minimum": 1000, "maximum": 15000, "description": "Silence after the line, for the listener to answer. The app may make it longer when asked." },
+    "Cites": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/ParagraphId" }, "uniqueItems": true, "maxItems": 20, "description": "The paragraphs the line comes from. Empty for talk that states no fact." },
+    "Line": {
+      "type": "object", "required": ["id", "speaker", "kind", "text", "paragraphIds", "file", "durationMs"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/LineId" },
+        "speaker": { "$ref": "#/$defs/Speaker" },
+        "kind": { "$ref": "#/$defs/LineKind" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "paragraphIds": { "$ref": "#/$defs/Cites" },
+        "pauseAfterMs": { "$ref": "#/$defs/Pause" },
+        "file": { "type": "string", "pattern": "^audio/lesson\\.t[0-9]{2}\\.[la][0-9]{2}\\.opus$" },
+        "durationMs": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "DraftLine": {
+      "type": "object", "required": ["id", "speaker", "kind", "text", "paragraphIds"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/LineId" },
+        "speaker": { "$ref": "#/$defs/Speaker" },
+        "kind": { "$ref": "#/$defs/LineKind" },
+        "text": { "type": "string", "maxLength": 600, "description": "May be empty while the teacher is writing it. An empty line blocks approval." },
+        "paragraphIds": { "$ref": "#/$defs/Cites" },
+        "pauseAfterMs": { "$ref": "#/$defs/Pause" },
+        "take": { "type": "integer", "minimum": 1, "maximum": 99, "description": "Goes up by one when the teacher asks for the line to be recorded again." },
+        "check": {
+          "type": "object", "required": ["reason", "message"], "additionalProperties": false,
+          "description": "Something for the teacher to look at. Blocks approval of the lesson until accepted.",
+          "properties": {
+            "reason": { "type": "string", "enum": ["outside_book", "numbers", "not_in_chapter", "uncorrected", "style"] },
+            "message": { "type": "string", "maxLength": 300 },
+            "accepted": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "DraftLesson": {
+      "type": "object", "required": ["speakers", "topics"], "additionalProperties": false,
+      "description": "The lesson while the teacher works on it. The pipeline writes it one topic at a time; a topic without lines is not written yet.",
+      "properties": {
+        "speakers": { "$ref": "#/$defs/Speakers" },
+        "topics": {
+          "type": "array", "minItems": 1, "maxItems": 40,
+          "items": {
+            "type": "object", "required": ["id", "kind", "title", "paragraphIds", "lines", "again"], "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/TopicId" },
+              "kind": { "$ref": "#/$defs/TopicKind" },
+              "title": { "$ref": "#/$defs/TopicTitle" },
+              "paragraphIds": { "$ref": "#/$defs/PlanCites" },
+              "ideas": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "From the plan: the ideas this topic must cover." },
+              "wrongIdea": { "type": "string", "maxLength": 300, "description": "From the plan: a mistake many students make." },
+              "example": { "type": "string", "maxLength": 300, "description": "From the plan: an example from daily life." },
+              "lines": { "type": "array", "maxItems": 99, "items": { "$ref": "#/$defs/DraftLine" } },
+              "again": { "type": "array", "maxItems": 99, "items": { "$ref": "#/$defs/DraftLine" } },
+              "missing": {
+                "type": "array", "maxItems": 12, "description": "Ideas the chapter has and the topic does not. Blocks approval until the teacher adds the line or leaves it out.",
+                "items": {
+                  "type": "object", "required": ["idea", "line"], "additionalProperties": false,
+                  "properties": {
+                    "idea": { "type": "string", "minLength": 1, "maxLength": 300 },
+                    "line": {
+                      "type": "object", "required": ["speaker", "kind", "text", "paragraphIds"], "additionalProperties": false,
+                      "description": "A ready line that says it.",
+                      "properties": { "speaker": { "$ref": "#/$defs/Speaker" }, "kind": { "$ref": "#/$defs/LineKind" }, "text": { "type": "string", "minLength": 1, "maxLength": 600 }, "paragraphIds": { "$ref": "#/$defs/Cites" } }
+                    }
+                  }
+                }
+              },
+              "stale": { "type": "boolean", "description": "The chapter text this topic used has changed since. Kept by the studio." }
+            }
+          }
+        },
+        "approvedBy": { "type": "string", "minLength": 1, "description": "Set by the studio when a teacher approves the lesson, removed by any later change to it." },
+        "approvedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "PlanCites": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/ParagraphId" }, "uniqueItems": true, "maxItems": 200 }
+  }
+}

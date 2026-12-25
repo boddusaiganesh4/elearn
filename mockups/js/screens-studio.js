@@ -21,7 +21,7 @@
     const fresh = seenTc !== S.tc; // a screen picked from the list, or "Start over"
     if (fresh) originals.forEach(([o, copy]) => Object.assign(o, JSON.parse(copy)));
     const screen = M.route().arg || S.tc.screen || 'dashboard';
-    send({ type: 'show', screen, preset: fresh ? S.tc.preset || 'dashboard' : null, shared: { pub: S.pub, threads: questions(), modes: S.tc.modes } });
+    send({ type: 'show', screen, preset: fresh ? S.tc.preset || 'dashboard' : null, shared: { pub: S.pub, threads: questions(), modes: S.tc.modes, voiceHome: S.voiceHome } });
     if (ready) { seenTc = S.tc; send({ type: 'mark', on: markNew }); }
   };
 
@@ -62,7 +62,10 @@
     } else if (m.type === 'addQa') {
       const t = S.threads.find(x => x.id === m.id);
       if (t) t.shared = true;
-    } else if (m.type === 'student') {
+    } else if (m.type === 'voiceHome') S.voiceHome = m.on;
+    else if (m.type === 'lesson') { M.go('home'); M.voice.lessonIs(m.parts); M.voice.jump('lesson'); }
+    else if (m.type === 'phone') { M.go('home'); M.voice.lock(); }
+    else if (m.type === 'student') {
       M.useChapter(S.recent);
       S.notify = S.pub === 'new' && S.tc.notify !== false;
       M.go('home');

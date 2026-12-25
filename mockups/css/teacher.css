@@ -106,3 +106,48 @@
 .topbar .breadcrumb li:nth-child(n):not(:last-child) { flex: none; }
 .topbar button.search-trigger { width: 260px; }
 @media (max-width: 899.98px) { .topbar button.search-trigger { width: 44px; } }
+
+/* how one student's app opens */
+.vh-chip { background: #0b1636; color: #fff; border-color: #0b1636; font-weight: 600; }
+.vh-pick { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; border-radius: 12px; }
+.vh-pick legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.vh-pick label { display: grid; grid-template-columns: auto 52px minmax(0, 1fr); gap: 14px; align-items: center; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; font-weight: 400; }
+.vh-pick label:has(:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.vh-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.vh-pick b, .vh-pick small { display: block; } .vh-pick small { color: var(--text-2); font-size: 0.875rem; line-height: 1.45; }
+.vh-phone { width: 52px; height: 92px; border-radius: 9px; border: 3px solid #2a2d35; background: #f6f8fd; padding: 7px 5px; display: grid; gap: 4px; align-content: start; }
+.vh-phone i { height: 13px; border-radius: 3px; background: #c5d3ee; } .vh-phone i:first-child { height: 20px; background: #1c8f6b; }
+.vh-phone.voice { background: #0b1636; place-content: center; }
+.vh-phone u { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(#2f7df0 52%, #ffd257 52% 57%, #0b3fa0 57%); }
+
+/* the audio lesson: Priya Menon and Ravi */
+.ls .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 12px; font-size: 0.875rem; }
+.ls .notice > span { flex: 1 1 180px; } .ls > .notice, .ls .ld-card > .notice { margin: 0 0 12px; }
+.ls-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 0.875rem; color: var(--text-2); }
+.ls-checks li { display: inline-flex; align-items: center; gap: 6px; } .ls-checks svg { color: var(--success); } .ls-checks .warn, .ls-checks .warn svg { color: var(--warn-text); font-weight: 600; }
+@container review (max-width: 619px) { .chapter-page .ls .ld-list li { width: 232px; } }
+.ls-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ls-line { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; padding: 10px; border: 1px solid transparent; border-radius: 14px; transition: background 0.2s; }
+.ls-line:hover, .ls-line:focus-within { background: var(--subtle); }
+.ls-line.on { background: color-mix(in srgb, var(--who) 22%, var(--surface)); border-color: color-mix(in srgb, var(--who) 70%, var(--text)); }
+.ls-face { display: block; width: 40px; height: 40px; border-radius: 50%; } .ls-face svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.ls-line.on .ls-face { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--who); }
+.ls-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 4px; padding-right: 142px; font-size: 0.875rem; } .ls-meta select { width: auto; min-height: 32px; padding: 2px 8px; }
+.ls-body { min-width: 0; grid-column: 2; grid-row: 1; }
+.chapter-page .ls-line textarea { width: 100%; min-height: 0; margin: 0; padding: 6px 10px; border-color: transparent; background: transparent; font-size: 1rem; line-height: 1.5; resize: none; field-sizing: content; }
+.chapter-page .ls-line textarea:hover:not([readonly]) { border-color: var(--border); } .chapter-page .ls-line textarea:focus { border-color: var(--primary); background: var(--surface); }
+.ls-tools { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; display: flex; gap: 2px; } .chapter-page .ls-tools .icon-btn { width: 34px; min-width: 34px; min-height: 34px; }
+.ls-line.busy .ls-tools [data-a="record"] svg { animation: ls-turn 0.9s linear infinite; }
+@keyframes ls-turn { to { transform: rotate(360deg); } }
+.ls-pause { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0 10px; font-size: 0.875rem; font-weight: 400; color: var(--text-2); } .ls-pause select { width: auto; min-height: 32px; padding: 2px 8px; }
+.ls-gone { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 62px; color: var(--text-2); font-size: 0.875rem; }
+.ls-again { margin-top: 18px; padding: 14px 6px 6px; border-top: 1px solid var(--border); } .ls-again h4 { margin: 0; padding: 0 10px; font-size: 1rem; } .ls-again > p { margin: 0 0 6px; padding: 0 10px; }
+.ls-empty { display: grid; justify-items: center; gap: 12px; max-width: 560px; margin: 12px auto; padding: 26px 20px; border-radius: 16px; text-align: center; } .ls-empty h3, .ls-empty p { margin: 0; }
+.ls-pair { display: flex; } .ls-pair .ls-face { width: 88px; height: 88px; border: 4px solid var(--surface); box-shadow: var(--elev-1); } .ls-pair .ls-face + .ls-face { margin-left: -16px; }
+.ls-pair.busy .ls-face { animation: ls-talk 1.2s ease-in-out infinite alternate; } .ls-pair.busy .ls-face + .ls-face { animation-delay: -1.2s; }
+@keyframes ls-talk { from { transform: translateY(5px) scale(0.95); } to { transform: translateY(-5px) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .ls-pair.busy .ls-face, .ls-line.busy svg { animation: none !important; } }
+.ls-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px; width: 100%; margin: 4px 0; padding: 0; list-style: none; text-align: left; counter-reset: n; font-size: 0.875rem; }
+.ls-steps li { display: grid; gap: 2px; align-content: start; padding-top: 10px; border-top: 3px solid var(--primary); } .ls-steps span { color: var(--text-2); }
+.ls-empty .progress { width: 100%; }
+.ls-stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; color: var(--text-2); } .ls-stages li { display: inline-flex; align-items: center; gap: 6px; } .ls-stages .now { color: var(--primary); font-weight: 700; } .ls-stages .done { color: var(--success); }

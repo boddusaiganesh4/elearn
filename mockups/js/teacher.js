@@ -65,6 +65,8 @@
   const fresh = () => ({
     screen: 'dashboard', status: 'in_review', page: 8, level: 'standard', card: 0, back: false, quiz: 0, term: 0, node: 'root',
     resolved: {}, classView: 'book', step: 0, building: 0, both: false, notify: true, note: '', delivered: 0,
+    lesson: 'review', lstep: 0, lpart: 2, lok: {},   // the audio lesson: none, making, review or approved
+    voice: ['Meera Nair'], added: [],   // students whose app opens on Voice home, and students added here
     zoom: 100, from: 'chapter.pages', chatView: 'chat', chat: null, draft: '', restricted: true, previewPage: 0,
     // Questions from other students. The mockup's own student is added by the phone.
     others: [
@@ -234,13 +236,30 @@
   const studentsPage = id => {
     const c = classOf(id);
     return shell(`<div class="page class-page">${classHead(c)}${classTabs(c, 'students')}
-      <section class="card"><div class="chapters-head"><h2>Students</h2><div class="row"><button data-a="same">${icon('upload', 18)} Import CSV</button><button class="primary" data-a="same">${icon('plus', 18)} Add students</button></div></div>
+      <section class="card"><div class="chapters-head"><h2>Students</h2><div class="row"><button data-a="same">${icon('upload', 18)} Import CSV</button><button class="primary" data-go="newstudent.${c.id}">${icon('plus', 18)} Add students</button></div></div>
         <p class="notice">Add a student once, here. They see every subject of ${nameOf(c)}.</p>
-        <div class="table-wrap"><table class="people-table"><thead><tr><th>Name</th><th>Email</th><th>Has the latest chapters</th></tr></thead><tbody>${STUDENT_NAMES.map((n, i) => `<tr><td>${n}</td><td>${n.split(' ')[0].toLowerCase()}@school.example</td><td>${i % 3 === 2 ? '<span class="chip warn">Not yet</span>' : '<span class="chip ok">Yes</span>'}</td></tr>`).join('')}</tbody></table></div>
-        <p class="muted fine">${STUDENT_NAMES.length} of ${c.students} shown</p></section>
+        <div class="table-wrap"><table class="people-table"><thead><tr><th>Name</th><th>Email</th><th>Has the latest chapters</th><th>App opens on ${tag()}</th><th></th></tr></thead><tbody>${people().map((n, i) => `<tr><td>${esc(n)}</td><td>${mailOf(n)}</td><td>${i % 3 === 2 ? '<span class="chip warn">Not yet</span>' : '<span class="chip ok">Yes</span>'}</td><td>${voiceHome(n) ? '<span class="chip vh-chip">Voice home</span>' : '<span class="muted">Standard home</span>'}</td><td><button class="small" data-go="student.${c.id}-${i}" aria-label="Profile of ${esc(n)}">Profile</button></td></tr>`).join('')}</tbody></table></div>
+        <p class="muted fine">${people().length} of ${c.students + T.added.length} shown</p></section>
       <section class="card share-card"><div class="share-text"><h2>Invite students</h2><p class="muted">They sign in to the learner app and see this class with all its subjects.</p><button class="btn" data-a="same">${icon('printer', 18)} Printable class card</button></div><figure class="qr-box"><figcaption>Scan to open the learner app</figcaption>${qr()}</figure></section></div>`,
       [['Classes', 'classes'], [nameOf(c), `class.${c.id}`], ['Students']]);
   };
+  // The app home a teacher picks for one student. Kabir Singh is the student whose phone is beside this website.
+  const PHONE = 'Kabir Singh';
+  const people = () => [...STUDENT_NAMES, ...T.added];
+  const mailOf = n => `${esc(n.split(' ')[0].toLowerCase())}@school.example`;
+  const voiceHome = n => (n === PHONE ? !!shared.voiceHome : T.voice.includes(n));
+  const homePicker = on => `<fieldset class="vh-pick is-new"><legend>When the app opens, show ${tag()}</legend>
+    <label><input type="radio" name="home" value="standard" ${on ? '' : 'checked'}><span class="vh-phone" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>Standard home</b><small>Classes, chapters and tasks to look through. The small voice bubble is there too.</small></span></label>
+    <label><input type="radio" name="home" value="voice" ${on ? 'checked' : ''}><span class="vh-phone voice" aria-hidden="true"><u></u></span><span><b>Voice home</b><small>For a student who is blind or has low vision. After the fingerprint there is one big bubble. Everything is spoken, and a tap anywhere starts it.</small></span></label></fieldset>
+    <p class="muted fine">${icon('lock', 16)} Only this student’s teachers and the school can see this choice. You can change it at any time.</p>`;
+  const studentProfile = arg => {
+    const [cid, i] = arg.split('-'), n = people()[+i] || PHONE, c = classOf(cid);
+    return studentsPage(cid) + modal('md', esc(n), `${mailOf(n)} · ${nameOf(c)}`, homePicker(voiceHome(n)),
+      `${n === PHONE ? `<button data-a="seePhone" data-v="${esc(n)}">Save and see the phone</button>` : ''}<button data-go="students.${cid}">Cancel</button><button class="primary" data-a="saveHome" data-v="${esc(n)}">Save</button>`, `students.${cid}`);
+  };
+  const newStudent = id => studentsPage(id) + modal('md', `Add a student to ${nameOf(classOf(id))}`, 'They sign in with this email and choose their own password the first time.',
+    `<div class="stack"><div class="field"><label for="ns-name">Name</label><input id="ns-name" value="Farah Ali"></div><div class="field"><label for="ns-mail">Email</label><input id="ns-mail" value="farah@school.example"></div>${homePicker(false)}</div>`,
+    `<button data-go="students.${id}">Cancel</button><button class="primary" data-a="addStudent" data-v="${id}">Add student</button>`, `students.${id}`);
   const newSubject = id => {
     const c = classOf(id);
     return classPage(c.id) + modal('md', `Add a subject to ${nameOf(c)}`, 'The students of this class will see it straight away.',
@@ -422,6 +441,76 @@
   const tablesTab = () => data.study.comparisonTables.map(t => `<article class="doc"><h3>${t.title}</h3><table><thead><tr>${t.columns.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></article>`).join('');
   const audioTab = () => `<p class="tb-help">What will be read aloud, as today. Audio is made when the pack is built.</p><ol>${data.content.paragraphs.flatMap(p => p.sentences).slice(0, 14).map(s => `<li>${plain(s.standard)}</li>`).join('')}</ol>`;
 
+  // ---------- the audio lesson: Priya Menon and Ravi talk the chapter through (js/lesson.js) ----------
+  // The teacher reads and hears every line, changes what is wrong, and approves it apart from the chapter.
+  const LESSON = window.LESSON, WHO = LESSON.people, LEVELS = window.VOICE_LEVELS || {};
+  const KINDS = { example: ['Real-life example', ''], wrong_idea: ['Wrong idea, on purpose', 'warn'], question: ['Question', 'sel'], picture: ['Describes a picture', ''], recap: ['Recap', ''] };
+  const LESSON_STEPS = [['list', 'Plan the topics'], ['chat', 'Write the conversation'], ['shield', 'Check it against the chapter']];
+  const linesIn = p => [...p.lines, ...p.again], live = p => linesIn(p).filter(l => !l.gone);
+  const findLine = id => LESSON.parts.flatMap(linesIn).find(l => l.id === id);
+  const seconds = l => (l.edited ? l.text.length / 14 : (LEVELS['lesson/' + l.id] || '').length / 20) + (l.pause || 0);
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+  const toCheck = p => live(p).filter(l => l.flag && !T.lok[l.id]).length + (p.missing && !T.lok[p.id] ? 1 : 0);
+  const allToCheck = () => LESSON.parts.reduce((n, p) => n + toCheck(p), 0);
+  const pagesOf = l => [...new Set(l.from.map(id => (data.content.all.find(p => p.id === id) || {}).page).filter(Boolean))];
+  const lessonLocked = () => T.lesson === 'approved';
+  const lineView = l => {
+    const w = WHO[l.who], k = KINDS[l.kind], off = lessonLocked() ? 'disabled' : '';
+    if (l.gone) return `<li class="ls-gone"><span>Line removed.</span><button class="small" data-a="lineBack" data-v="${l.id}">Undo</button></li>`;
+    const state = l.edited ? `<span class="chip ${l.recorded ? 'ok' : 'warn'} ls-state">${l.recorded ? '✓ Recorded again' : 'Changed'}</span>` : '';
+    return `<li class="ls-line is-${l.who}" data-row="${l.id}" style="--who:${w.colour}"><span class="ls-face">${w.art}</span><div class="ls-body">
+      <div class="ls-meta">${l.fresh && !off ? `<select data-who="${l.id}" aria-label="Who says it">${Object.entries(WHO).map(([v, x]) => `<option value="${v}" ${v === l.who ? 'selected' : ''}>${x.name}</option>`).join('')}</select>` : `<b>${w.name}</b>`}${k ? `<span class="chip ${k[1]}">${k[0]}</span>` : ''}${pagesOf(l).map(n => `<button class="src-chip" data-go="viewer.${n - 60}" aria-label="Open page ${n} of the textbook">Page ${n}</button>`).join('')}${state}</div>
+      <textarea data-line="${l.id}" aria-label="What ${w.name} says" ${off ? 'readonly' : ''}>${esc(l.text)}</textarea>
+      ${l.pause ? `<label class="ls-pause">Then wait <select data-pause="${l.id}" ${off}>${[3, 4, 6, 8, 10].map(n => `<option ${n === l.pause ? 'selected' : ''}>${n}</option>`).join('')}</select> seconds, so the student can answer</label>` : ''}
+      ${l.flag && !T.lok[l.id] ? `<p class="notice"><span>${l.flag} Is it a good example?</span><button class="small" data-a="lineOk" data-v="${l.id}">Looks right</button></p>` : ''}</div>
+      <div class="ls-tools"><button class="icon-btn" data-a="hear" data-v="${l.id}" aria-label="Hear this line">${icon('play', 18)}</button>${off ? '' : `<button class="icon-btn" data-a="record" data-v="${l.id}" aria-label="Record this line again" title="Record again">${icon('refresh', 18)}</button><button class="icon-btn" data-a="lineBelow" data-v="${l.id}" aria-label="Add a line below" title="Add a line below">${icon('plus', 18)}</button><button class="icon-btn" data-a="lineGone" data-v="${l.id}" aria-label="Remove this line" title="Remove">${icon('trash', 18)}</button>`}</div></li>`;
+  };
+  const lessonStart = () => `<div class="ls-empty is-new"><div class="ls-pair">${['priya', 'ravi'].map(k => `<span class="ls-face">${WHO[k].art}</span>`).join('')}</div><h3>Turn this chapter into a conversation ${tag()}</h3>
+    <p>Priya Menon explains one topic at a time. Ravi asks what a student would ask, and sometimes gets it wrong, so it can be cleared up. Students listen to it on the phone, without the internet.</p>
+    <ol class="ls-steps"><li><b>The AI writes it</b><span>Only from this chapter. Each line shows its page.</span></li><li><b>You check it</b><span>Read it, hear it, change it.</span></li><li><b>It is recorded</b><span>It goes out with the chapter when you publish.</span></li></ol>
+    <button class="primary" data-a="makeLesson">${icon('sparkle', 18)} Make the audio lesson</button>
+    <p class="muted fine">You can publish the chapter without it. Students then hear the chapter read out, sentence by sentence.</p></div>`;
+  const lessonMaking = () => {
+    const at = Math.min(2, Math.floor(T.lstep / 6)), topic = Math.min(LESSON.parts.length, Math.max(1, Math.ceil((T.lstep - 5) / 6 * LESSON.parts.length)));
+    return `<div class="ls-empty is-new" aria-live="polite"><div class="ls-pair busy">${['priya', 'ravi'].map(k => `<span class="ls-face">${WHO[k].art}</span>`).join('')}</div><h3>Writing the lesson</h3><p>${['Choosing the topics, and what students often get wrong.', `Part ${topic} of ${LESSON.parts.length}: ${LESSON.parts[topic - 1].title}`, 'Comparing every line with the chapter.'][at]}</p>
+      <div class="progress"><span style="width:${T.lstep / 18 * 100}%"></span></div><ul class="ls-stages">${LESSON_STEPS.map(([ic, l], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${icon(i < at ? 'tick' : ic, 18)} ${l}</li>`).join('')}</ul><p class="muted fine">You can leave this page. It carries on.</p></div>`;
+  };
+  const lessonPhoneButton = () => (embedded ? '<button class="small" data-a="lessonPhone">Mockup only: hear it on a student’s phone</button>' : '');
+  const lessonTab = () => {
+    if (T.lesson === 'none') return lessonStart();
+    if (T.lesson === 'making') return lessonMaking();
+    const i = T.lpart, p = LESSON.parts[i], n = allToCheck(), every = LESSON.parts.flatMap(x => x.lines).filter(l => !l.gone), stale = LESSON.parts.flatMap(live).filter(l => l.edited && !l.recorded).length;
+    const entries = LESSON.parts.map((x, k) => [x.title, `${live(x).length} lines · ${clock(x.lines.filter(l => !l.gone).reduce((s, l) => s + seconds(l), 0))}`, toCheck(x) ? `<span class="chip warn" title="To check">${toCheck(x)}</span>` : `<span class="ld-mark ok" title="Nothing to check">${icon('tick', 14)}</span>`, `<span class="ld-n">${k === 0 ? '★' : k === LESSON.parts.length - 1 ? '?' : k}</span>`]);
+    const right = p.missing && !T.lok[p.id] ? `<p class="notice"><span>${p.missing.text}</span><button class="small" data-a="addMissing" data-v="${p.id}">Add it</button><button class="small" data-a="lineOk" data-v="${p.id}">Leave it out</button></p>` : '';
+    return `<div class="tb ls"><div class="tb-bar"><p class="tb-summary">About ${Math.round(every.reduce((s, l) => s + seconds(l), 0) / 60)} minutes · ${LESSON.parts.length} parts ${tag()}</p><div class="tb-controls">${lessonLocked() ? `<span class="chip ok">✓ Lesson approved</span><button class="small" data-a="lessonAgain">${icon('pen', 16)} Change it</button>` : `<button class="primary small" data-a="approveLesson" ${n ? 'disabled' : ''}>${icon('check', 16)} Approve lesson</button>`}</div></div>
+      ${lessonLocked() ? `<p class="notice ok"><span>Approved by Priya Menon. It goes out with the chapter when you publish.</span>${lessonPhoneButton()}</p>` : `<ul class="ls-checks"><li title="Every fact has a page. Numbers and names match. Every wrong idea is put right.">${icon('tick', 14)} Matches the chapter</li>${n ? `<li class="warn">${icon('alert', 14)} ${n} for you to check</li>` : ''}${stale ? `<li class="warn">${icon('refresh', 14)} ${stale} changed, recorded when you approve</li>` : ''}</ul>`}
+      ${listDetail('Part', entries, i, 'lessonPart', `<article class="ld-card"><header class="ld-head"><h3>${p.title}</h3><span class="ld-actions"><button data-a="hearPart" data-v="${p.id}">${icon('play', 16)} <span>Hear this part</span></button></span></header>
+        ${right}<ol class="ls-lines">${p.lines.map(lineView).join('')}</ol>
+        ${p.again.length ? `<div class="ls-again"><h4>If the student says “I did not understand”</h4><p class="muted fine">A simpler way to say it. Students hear this only when they ask.</p><ol class="ls-lines">${p.again.map(lineView).join('')}</ol></div>` : ''}</article>`)}${embedded && !lessonLocked() ? `<p class="mock-only">${lessonPhoneButton()}</p>` : ''}</div>`;
+  };
+  // Hearing a line. A changed line has no recording in this mockup, so a voice on this computer reads it.
+  const sound = new Audio();
+  let queue = [], turn = 0, hold;
+  const mark = () => {
+    root.querySelectorAll('.ls-line').forEach(el => { const on = queue[turn] === el.dataset.row; el.classList.toggle('on', on); const b = el.querySelector('[data-a="hear"]'); b.innerHTML = icon(on ? 'pause' : 'play', 18); b.setAttribute('aria-label', on ? 'Stop' : 'Hear this line'); });
+    const b = root.querySelector('[data-a="hearPart"]'); if (b) b.innerHTML = queue.length > 1 ? `${icon('pause', 16)} <span>Stop</span>` : `${icon('play', 16)} <span>Hear this part</span>`;
+  };
+  const quiet = () => { queue = []; turn = 0; clearTimeout(hold); sound.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); mark(); };
+  const play = ids => { quiet(); queue = ids; playTurn(); };
+  const playTurn = () => {
+    const l = findLine(queue[turn]);
+    if (!l) return quiet();
+    mark();
+    const row = root.querySelector(`[data-row="${l.id}"]`); if (queue.length > 1 && row) row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const mine = queue, next = () => { if (queue !== mine) return; hold = setTimeout(() => { turn++; playTurn(); }, queue.length > 1 ? (l.pause || 0) * 1000 : 0); };
+    if (!l.edited) { sound.src = `audio/lesson/${l.id}.en.opus`; sound.onended = next; sound.play().catch(() => {}); return; }
+    const v = window.speechSynthesis && speechSynthesis.getVoices().find(x => x.localService && x.name.includes(l.who === 'ravi' ? 'Ravi' : 'Heera'));
+    if (!v) { toast('This computer has no voice for a changed line'); hold = setTimeout(next, 900); return; }
+    const u = new SpeechSynthesisUtterance(l.text); u.voice = v; u.lang = v.lang; u.onend = next; speechSynthesis.speak(u);
+  };
+  let newLines = 0;
+  const putLine = (list, at, l) => { list.splice(at, 0, l); quiet(); render(); };
+
   // Preview as student (components/Preview.tsx): the lesson now follows the textbook's pages.
   const lesson = () => PAGES.map(p => {
     const parts = data.shownOn(p);
@@ -433,15 +522,15 @@
     <p class="pv-note">A close preview of the content. The student app has its own layout and controls.</p>
     <div class="pv-frame phone"><div class="pv-nav">${['Lesson', 'Study guide', 'Glossary', 'Quiz', 'Flashcards', 'Questions'].map((l, i) => `<button aria-pressed="${i === 0}" data-a="same">${l}</button>`).join('')}</div><div class="pv-screen"><div class="reader"><h3>Exploring Magnets</h3>${lesson()}</div></div></div></div>`;
 
-  const TABS = [['pages', 'Pages'], ['text', 'Chapter Text'], ['glossary', 'Glossary'], ['mindmap', 'Mind map'], ['summary', 'Study guide'], ['quiz', 'Quiz'], ['flashcards', 'Flashcards'], ['qa', 'Q&amp;A'], ['tables', 'Tables'], ['audio', 'Audio'], ['preview', 'Preview as Student']];
-  const BODY = { pages: pagesTab, text: textTab, glossary: glossaryTab, mindmap: mapTab, summary: summaryTab, quiz: quizTab, flashcards: cardsTab, qa: qaTab, tables: tablesTab, audio: audioTab, preview: previewTab };
+  const TABS = [['pages', 'Pages'], ['text', 'Chapter Text'], ['glossary', 'Glossary'], ['mindmap', 'Mind map'], ['summary', 'Study guide'], ['quiz', 'Quiz'], ['flashcards', 'Flashcards'], ['qa', 'Q&amp;A'], ['tables', 'Tables'], ['audio', 'Audio'], ['lesson', 'Audio lesson'], ['preview', 'Preview as Student']];
+  const BODY = { pages: pagesTab, text: textTab, glossary: glossaryTab, mindmap: mapTab, summary: summaryTab, quiz: quizTab, flashcards: cardsTab, qa: qaTab, tables: tablesTab, audio: audioTab, lesson: lessonTab, preview: previewTab };
 
   const reviewPanel = tab => {
     const inStep = !hasDraft() && T.status !== 'drafting';
     const centre = T.status === 'drafting' ? making() : inStep ? sourcesStep() : BODY[tab]();
     return `<section class="panel panel-review"><header class="ch-review-head"><h2 class="panel-title">Review &amp; Editor</h2>
       ${hasDraft() ? `<div class="ch-state"><div class="ch-save"><span class="chip ok ch-saved">✓ All changes saved</span>${readOnly() ? `<span class="chip ok">${CHIP[T.status][0]} • Read-only</span>` : '<span class="muted">You are editing this chapter.</span>'}</div>${readOnly() ? `<button class="ch-edit-again" data-a="editAgain">${icon('pen', 18)} Edit and publish a new version</button>` : ''}</div>
-        <nav class="ch-tabs">${TABS.map(([id, l]) => `<button aria-pressed="${tab === id}" data-go="chapter.${id}" class="${id === 'pages' ? 'is-new' : ''}">${l}</button>`).join('')}</nav>` : ''}</header>
+        <nav class="ch-tabs">${TABS.map(([id, l]) => `<button aria-pressed="${tab === id}" data-go="chapter.${id}" class="${['pages', 'lesson'].includes(id) ? 'is-new' : ''}">${l}</button>`).join('')}</nav>` : ''}</header>
       <div class="ch-review-body" data-keep="body-${tab}">${centre}</div></section>`;
   };
 
@@ -465,7 +554,7 @@
     return `<aside class="panel panel-outputs"><div class="panel-head"><h2 class="panel-title">${title}</h2><button class="small ghost pane-hide" data-a="same">⟩</button></div>
       <section class="ch-card ch-action">${action()}</section>
       <section class="ch-card ch-checklist"><div class="ch-card-head"><h3>Publish checklist</h3><span class="muted">${done} of ${list.length} completed</span></div><div class="ch-check-body"><ul>${list.map(([ok, l]) => `<li class="${ok ? 'ok' : 'todo'}"><span class="mark">${ok ? icon('tick', 11) : ''}</span><span>${l}</span></li>`).join('')}</ul><div class="ch-ring" style="background:conic-gradient(var(--primary) ${pct}%, var(--border) 0)"><span>${pct}%</span></div></div></section>
-      ${hasDraft() ? `<section class="ch-card"><h3>Output State</h3><ul class="ch-outputs">${[['pages', 'Pages', true], ['text', 'Chapter text'], ['glossary', 'Glossary'], ['mindmap', 'Mind map'], ['quiz', 'Quiz'], ['flashcards', 'Flashcards'], ['preview', 'Preview']].map(([id, l, isNew]) => `<li class="${isNew ? 'is-new' : ''}"><button aria-pressed="${tab === id}" data-go="chapter.${id}">${l}${id === 'preview' ? '' : `<span class="chip ${openFlags().length && id === 'pages' ? 'warn' : 'ok'}">${openFlags().length && id === 'pages' ? 'Needs review' : 'Generated'}</span>`}</button></li>`).join('')}</ul></section>` : ''}</aside>`;
+      ${hasDraft() ? `<section class="ch-card"><h3>Output State</h3><ul class="ch-outputs">${[['pages', 'Pages', true], ['text', 'Chapter text'], ['glossary', 'Glossary'], ['mindmap', 'Mind map'], ['quiz', 'Quiz'], ['flashcards', 'Flashcards'], ['lesson', 'Audio lesson', true], ['preview', 'Preview']].map(([id, l, isNew]) => `<li class="${isNew ? 'is-new' : ''}"><button aria-pressed="${tab === id}" data-go="chapter.${id}">${l}${id === 'preview' ? '' : id === 'lesson' ? `<span class="chip ${{ none: '', making: 'sel', review: 'warn', approved: 'ok' }[T.lesson]}">${{ none: 'Not made', making: 'Writing', review: 'Needs review', approved: 'Approved' }[T.lesson]}</span>` : `<span class="chip ${openFlags().length && id === 'pages' ? 'warn' : 'ok'}">${openFlags().length && id === 'pages' ? 'Needs review' : 'Generated'}</span>`}</button></li>`).join('')}</ul></section>` : ''}</aside>`;
   };
 
   const chapter = tab => {
@@ -526,9 +615,10 @@
   const render = () => {
     root.querySelectorAll('[data-keep]').forEach(el => { kept[el.dataset.keep] = el.scrollTop; });
     const [name, arg] = T.screen.split('.');
-    const view = { dashboard, classes, newclass: newClass, class: () => classPage(arg), students: () => studentsPage(arg), newsubject: () => newSubject(arg), subject: () => subjectPage(arg), addchapter: () => addChapter(arg), chapter: () => chapter(arg), viewer: () => viewer(+arg), published: publishedPage, insights };
+    const view = { dashboard, classes, newclass: newClass, class: () => classPage(arg), students: () => studentsPage(arg), student: () => studentProfile(arg), newstudent: () => newStudent(arg), newsubject: () => newSubject(arg), subject: () => subjectPage(arg), addchapter: () => addChapter(arg), chapter: () => chapter(arg), viewer: () => viewer(+arg), published: publishedPage, insights };
     root.innerHTML = (view[name] || dashboard)();
     root.querySelectorAll('[data-keep]').forEach(el => { el.scrollTop = kept[el.dataset.keep] || 0; });
+    mark();
     // The page or card being looked at stays in view inside its own list.
     root.querySelectorAll('.ld-list [aria-current="true"], .sv-thumbs .on').forEach(current => {
       const list = current.closest('.ld-list, .sv-thumbs'), box = list.getBoundingClientRect(), at = current.getBoundingClientRect();
@@ -538,6 +628,7 @@
   };
   const go = screen => {
     if (screen.startsWith('viewer') && !T.screen.startsWith('viewer')) T.from = T.screen.startsWith('chapter') ? T.screen : 'chapter.pages';
+    quiet();
     T.screen = screen;
     if (embedded) post({ type: 'route', screen });
     else if (location.hash.slice(1) !== screen) history.pushState(null, '', '#' + screen);
@@ -549,7 +640,8 @@
   const animate = () => {
     clearInterval(timer);
     timer = setInterval(() => {
-      if (T.status === 'drafting' && T.step < DONE) T.step++;
+      if (T.lesson === 'making') { if (++T.lstep >= 18) { T.lesson = 'review'; T.lpart = 0; } if (T.screen !== 'chapter.lesson') return; }
+      else if (T.status === 'drafting' && T.step < DONE) T.step++;
       else if (T.status === 'building') { T.building += 10; if (T.building >= 100) T.status = 'built'; }
       else if (published() && T.delivered < 21) T.delivered += 3;
       else { clearInterval(timer); return; }
@@ -587,6 +679,34 @@
     quiz(v) { T.quiz = +v; render(); },
     term(v) { T.term = +v; render(); },
     node(v) { T.node = v; },
+    lessonPart(v) { quiet(); T.lpart = +v; const b = root.querySelector('.ch-review-body'); if (b) b.scrollTop = 0; render(); },
+    makeLesson() { T.lesson = 'making'; T.lstep = 0; animate(); },
+    approveLesson() {
+      quiet();
+      const empty = LESSON.parts.findIndex(p => live(p).some(l => !l.text.trim()));
+      if (empty >= 0) { T.lpart = empty; toast('One line is still empty. Write it, or remove it.'); return; }
+      LESSON.parts.flatMap(live).forEach(l => { if (l.edited) l.recorded = true; });
+      T.lesson = 'approved'; toast('Lesson approved');
+    },
+    lessonAgain() { T.lesson = 'review'; },
+    lessonPhone() { quiet(); post({ type: 'lesson', parts: LESSON.parts }); },
+    lineOk(v) { T.lok[v] = true; },
+    addMissing(v) { const p = LESSON.parts.find(x => x.id === v); T.lok[v] = true; putLine(p.lines, p.missing.after + 1, { ...p.missing.line }); toast('Line added'); },
+    lineGone(v) { quiet(); findLine(v).gone = true; },
+    lineBack(v) { delete findLine(v).gone; },
+    lineBelow(v) {
+      const p = LESSON.parts.find(x => linesIn(x).some(l => l.id === v)), list = p.lines.some(l => l.id === v) ? p.lines : p.again, i = list.findIndex(l => l.id === v), id = `new${++newLines}`;
+      putLine(list, i + 1, { id, who: list[i].who === 'priya' ? 'ravi' : 'priya', kind: 'explain', text: '', from: [], edited: true, fresh: true });
+      root.querySelector(`[data-line="${id}"]`).focus();
+    },
+    record(v) {
+      const l = findLine(v); quiet();
+      if (!l.text.trim()) { toast('Write what is said first'); return; }
+      const b = root.querySelector(`[data-row="${v}"]`); b.classList.add('busy');
+      setTimeout(() => { if (l.edited) l.recorded = true; toast('Recorded again'); render(); }, 900);
+    },
+    hear(v) { if (queue[turn] === v) quiet(); else play([v]); },
+    hearPart(v) { if (queue.length > 1) quiet(); else play(LESSON.parts.find(p => p.id === v).lines.filter(l => !l.gone && l.text.trim()).map(l => l.id)); },
     flip() { T.back = !T.back; },
     correct(v) { data.study.quiz[T.quiz].correctOptionId = v; },
     approve() { T.status = 'approved'; },
@@ -596,6 +716,20 @@
     publish() { T.status = 'published'; T.delivered = 0; post({ type: 'publish', notify: T.notify, edits: edits() }); animate(); },
     editAgain() { T.status = 'in_review'; },
     student() { post({ type: 'student' }); },
+    saveHome(v) {
+      const on = root.querySelector('[name="home"]:checked').value === 'voice';
+      if (v === PHONE) { shared.voiceHome = on; post({ type: 'voiceHome', on }); }
+      else T.voice = on ? [...new Set([...T.voice, v])] : T.voice.filter(n => n !== v);
+      go(`students.${T.screen.split('.')[1].split('-')[0]}`);
+      toast(on ? `Saved. ${esc(v)}’s app now opens on Voice home` : `Saved. ${esc(v)}’s app opens on the standard home`);
+    },
+    seePhone(v) { acts.saveHome(v); post({ type: 'phone' }); },
+    addStudent(id) {
+      const name = root.querySelector('#ns-name').value.trim(), on = root.querySelector('[name="home"]:checked').value === 'voice';
+      if (!name) { toast('Write the student’s name first'); return; }
+      T.added.push(name); if (on) T.voice.push(name);
+      go(`students.${id}`); toast(`${esc(name)} added`);
+    },
     zoom(v) { T.zoom = +v ? Math.min(250, Math.max(50, T.zoom + +v)) : 100; },
     chatView(v) { T.chatView = v; },
     openChat(v) { T.chat = v; T.draft = ''; },
@@ -622,7 +756,7 @@
     }
   };
   // These redraw or move by themselves; everything else is redrawn after the tap.
-  const SELF = ['same', 'other', 'addChapter', 'openDraft', 'page', 'pageIndex', 'card', 'quiz', 'term', 'student'];
+  const SELF = ['lessonPart', 'lessonPhone', 'addMissing', 'lineBelow', 'record', 'hear', 'hearPart', 'same', 'other', 'addChapter', 'openDraft', 'page', 'pageIndex', 'card', 'quiz', 'term', 'student', 'saveHome', 'seePhone', 'addStudent'];
 
   root.addEventListener('click', e => {
     const el = e.target.closest('[data-go],[data-a]');
@@ -643,14 +777,29 @@
     const [item, key] = { cf: [card, 'front'], cb: [card, 'back'], qs: [q, 'stem'], qh: [q, 'hint'], qe: [q, 'explanation'], gd: [term, 'definition'], ge: [term, 'example'] }[id];
     item[key] = text;
   };
-  root.addEventListener('change', e => { if (e.target.dataset.edit) save(e.target.dataset.edit, e.target.value); });
+  root.addEventListener('change', e => {
+    const d = e.target.dataset;
+    if (d.edit) save(d.edit, e.target.value);
+    if (d.pause) findLine(d.pause).pause = +e.target.value;
+    if (d.who) { findLine(d.who).who = e.target.value; findLine(d.who).recorded = false; render(); }
+    if (d.line) {
+      const l = findLine(d.line); l.text = l.text.trim();
+      if (!l.text && l.was) e.target.value = l.text = l.was;      // a line is taken away with Remove, not by emptying it
+    }
+  });
   root.addEventListener('input', e => {
+    if (e.target.dataset.line) {
+      const l = findLine(e.target.dataset.line); if (!l.edited) l.was = l.text;
+      Object.assign(l, { text: e.target.value, edited: true, recorded: false });
+      const meta = e.target.closest('.ls-body').querySelector('.ls-meta'); (meta.querySelector('.ls-state') || meta.appendChild(document.createElement('span'))).outerHTML = '<span class="chip warn ls-state">Changed</span>';
+    }
     if (e.target.dataset.reply !== undefined) T.draft = e.target.value;
     if (e.target.dataset.note !== undefined) T.note = e.target.value;
   });
 
   // ---------- presets for the screen list ----------
   const PRESETS = {
+    lessonmake: { lesson: 'none' }, lesson: {}, lessondone: { lesson: 'approved', lok: { t03: true, ...Object.fromEntries(LESSON.parts.flatMap(p => p.lines).filter(l => l.flag).map(l => [l.id, true])) } },
     dashboard: {}, classes: {}, newclass: {}, class: {}, book: { status: 'in_review' }, board: { classView: 'board' }, add: { status: 'none' },
     file: { status: 'sources_added' }, making: { status: 'drafting', step: 11 }, pages: {}, text: {}, cards: {}, quiz: {}, preview: {}, viewer: {},
     approve: { resolved: { pg8: true, pg14: true } }, build: { status: 'approved', resolved: { pg8: true, pg14: true } }, publish: { status: 'built', resolved: { pg8: true, pg14: true } },
@@ -660,12 +809,14 @@
     if (preset) {
       data.restore();
       originals.forEach(([o, copy]) => Object.assign(o, JSON.parse(copy)));
+      LESSON.parts = JSON.parse(LESSON.written);
       window.M.S.tc.modes = {};
       T = Object.assign(fresh(), JSON.parse(JSON.stringify(PRESETS[preset] || {})));
       Object.keys(kept).forEach(k => delete kept[k]);
     }
     if (embedded) window.M.S.tc.modes = Object.assign({}, shared.modes);
     T.screen = screen;
+    quiet();
     render();
     animate();
   };

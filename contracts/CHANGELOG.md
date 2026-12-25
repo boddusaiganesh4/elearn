@@ -2,6 +2,19 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Audio lessons, Voice home and the voice tutor, Pipeline API 1.9.0, Studio API 2.20.0 and Tutor Gateway API 1.3.0 (2026-12-25) (new lesson.schema.json; class-index, draft and tutor schemas; pipeline.yaml, studio-api.yaml, tutor-gateway.yaml)
+
+Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.
+
+- New pack file **`media/lesson.json`** (lesson.schema.json) with its clips `audio/lesson.tNN.lNN.opus`: the chapter as a talk between a teacher and a student, in English. It is under `media/` because installed apps refuse a pack that lists a file name they do not know. Written only when the teacher approved the lesson.
+- Class index `chapters[].audioLesson`: true when the published pack has an audio lesson. The voice screens of the app play these chapters; every other chapter says "Coming soon" there. Chapters published before this need publishing again to get it.
+- draft.json `lesson`: the lesson being worked on, with things for the teacher to check, ideas left out, `stale` and `approvedBy`.
+- Pipeline `POST /v1/drafts/{draftId}/lesson` (plan, then one part at a time) and `POST /v1/speech` (the recording of one line). Studio `POST .../draft/lesson`, `.../draft/lesson/approve` and `.../draft/lesson/speech`.
+- `home: standard | voice` on `Me`, on students in the member list, on `POST .../members`, and `PATCH /v1/classes/{classCode}/members/{userId}`. It says something about a child's health: **it must never appear in the class index, in logs or in anything sent to an AI service.**
+- Tutor `POST /v1/tutor/intent` tells a question, a message to the teacher, "any replies?" and leaving apart.
+- Fixture `golden-pack-v5` (golden-pack-v4 with a lesson). `tools/validate_pack.py` checks the lesson's ids, paragraphs and files.
+- Activity log actions `lesson_approved` and `member_updated`.
+
 ## Studio API 2.19.0 (2026-12-25), students counted once per class (studio-api.yaml)
 
 Additive. `GET /v1/classes` and `GET /v1/overview` counts gain `sectionStudents`: the distinct students across the listed classes of the same grade and section, and `planned`: every chapter of the class's textbooks plus the added chapters on no textbook's list.

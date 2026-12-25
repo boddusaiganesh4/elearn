@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tiny stdlib-only stand-ins for the services you depend on, so you never wait for another AI.
 
-  python tools/stubs.py registry   [--pack-version 1|2|3|4] # port 8103
+  python tools/stubs.py registry   [--pack-version 1|2|3|4|5] # port 8103
   python tools/stubs.py tutor                              # port 8104
   python tools/stubs.py studio-public                      # port 8102 (POST /v1/events, GET replies, student sign-in)
 
@@ -77,6 +77,8 @@ class Registry(BaseHTTPRequestHandler):
             prefix = f"/class-packs/K7M2QX/{CHAPTER}" if ARGS.layout == "class" else f"/packs/{CHAPTER}"
             ch["version"], ch["manifestUrl"] = v, f"{prefix}/{v}/manifest.json"
             ch["clientBytes"] = sum(f["bytes"] for f in mf["files"] if f["role"] == "client")
+            if any(f["path"] == "media/lesson.json" for f in mf["files"]):
+                ch["audioLesson"] = True
             return send(self, 200, json.dumps(idx, ensure_ascii=False).encode(), headers={"Cache-Control": "no-cache"})
         # Layout v1 (/packs/...) is always served; layout v2 (/class-packs/K7M2QX/...) serves the same golden files.
         m = re.fullmatch(r"/(?:packs|class-packs/K7M2QX)/([a-z0-9-]+)/(\d+)/(.+)", path)
@@ -135,6 +137,7 @@ STUDENTS = {
     "asha@school.example": {"id": "stu-asha", "name": "Asha Kumar", "password": "green leaves cook sunlight", "must": False, "classes": ["K7M2QX"]},
     "new@school.example": {"id": "stu-new", "name": "New Student", "password": "temp-pass-1234", "must": True, "classes": ["K7M2QX"]},
     "lonely@school.example": {"id": "stu-lonely", "name": "No Class Yet", "password": "green leaves cook sunlight", "must": False, "classes": []},
+    "meera@school.example": {"id": "stu-meera", "name": "Meera Nair", "password": "green leaves cook sunlight", "must": False, "classes": ["K7M2QX"], "home": "voice"},
     "forgot@school.example": {"id": "stu-forgot", "name": "Ravi Forgot", "password": "lost and gone forever", "must": False, "classes": ["K7M2QX"]},
 }
 TOKENS = {}
@@ -168,6 +171,13 @@ class StudioPublic(BaseHTTPRequestHandler):
             return send(self, 200, b'{"status":"ok"}')
         if u.path == "/v1/auth/config":
             return send(self, 200, b'{"production":false,"emailEnabled":true,"passwordMinLength":8}')
+        if u.path == "/v1/me":
+            st = self.student()
+            if not st:
+                return problem(self, 401, "unauthorized", "Sign in to continue.")
+            token = self.headers["Authorization"][7:]
+            user = {"id": st["id"], "name": st["name"], "email": TOKENS[token], "role": "student", "mustChangePassword": st["must"], "home": st.get("home", "standard")}
+            return send(self, 200, json.dumps(user).encode())
         if u.path == "/v1/me/classes":
             st = self.student()
             if not st:
@@ -193,7 +203,7 @@ class StudioPublic(BaseHTTPRequestHandler):
                 return problem(self, 401, "unauthorized", "That email address and password do not match.", {"detail": "That email address and password do not match."})
             token = f"stub-{st['id']}-{len(TOKENS)}"
             TOKENS[token] = str(b["email"]).strip().lower()
-            user = {"id": st["id"], "name": st["name"], "email": TOKENS[token], "role": "student", "mustChangePassword": st["must"]}
+            user = {"id": st["id"], "name": st["name"], "email": TOKENS[token], "role": "student", "mustChangePassword": st["must"], "home": st.get("home", "standard")}
             return send(self, 200, json.dumps({"user": user, "token": token, "expiresAt": "2099-01-01T00:00:00Z"}).encode())
         if self.path == "/v1/auth/forgot":
             return send(self, 202, b'{"message":"If an account uses that email address, a link to reset the password is on its way."}')
@@ -236,7 +246,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("service", choices=["registry", "tutor", "studio-public"])
     ap.add_argument("--port", type=int)
-    ap.add_argument("--pack-version", type=int, default=1, choices=[1, 2, 3, 4])
+    ap.add_argument("--pack-version", type=int, default=1, choices=[1, 2, 3, 4, 5])
     ap.add_argument("--layout", default="v1", choices=["v1", "class"], help="manifestUrl in the class index: /packs (v1) or /class-packs (v2)")
     ARGS = ap.parse_args()
     handler, port = {"registry": (Registry, 8103), "tutor": (Tutor, 8104), "studio-public": (StudioPublic, 8102)}[ARGS.service]

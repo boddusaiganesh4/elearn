@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.19.0
+  version: 2.20.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -1024,6 +1024,7 @@ paths:
                 email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/ClassRole' }
                 name: { type: string, minLength: 2, maxLength: 60, description: Only for a new student account. }
+                home: { $ref: '#/components/schemas/AppHome' }
                 password: { type: string, description: Optional temporary password for a new account; one is generated otherwise. }
       responses:
         '201':
@@ -1037,6 +1038,27 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/classCode' }
       - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [accounts]
+      operationId: updateMember
+      summary: Choose what a student's app opens on. The student's class teachers and admins. The change is for the account, so it holds in every class.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [home]
+              properties:
+                home: { $ref: '#/components/schemas/AppHome' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
     delete:
       tags: [accounts]
       operationId: removeMember
@@ -1402,6 +1424,93 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '423': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/lesson:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { type: string } }
+      - { name: chapterId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [review]
+      operationId: writeDraftLesson
+      summary: Write the audio lesson with the AI, one step at a time. Saves a new revision each time.
+      description: >-
+        Teachers only, with the editing lock. First step "plan" (a new lesson with empty parts), then step "write" once for
+        each part. 422 while the English of the chapter is not checked. Same If-Match and X-Lock-Holder rules as saving
+        the draft. The teacher edits the lesson with a normal save.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+        - { name: X-Lock-Holder, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step]
+              properties:
+                step: { type: string, enum: [plan, write] }
+                topicId: { type: string, description: Required for step write. }
+      responses:
+        '200':
+          description: The new draft
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/lesson/approve:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { type: string } }
+      - { name: chapterId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [review]
+      operationId: approveDraftLesson
+      summary: Approve the audio lesson. Saves a new revision with draft.lesson.approvedBy.
+      description: >-
+        Separate from approving the chapter. The signed-in teacher's name is recorded. 422 while a part is not written or
+        out of date, a line is empty, or something marked for the teacher is not accepted. Any later change to the lesson
+        removes the approval. The lesson goes out with the next build of the chapter.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+        - { name: X-Lock-Holder, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The new draft
+          content:
+            application/json:
+              schema: { $ref: '../schemas/draft.schema.json' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+  /v1/classes/{classCode}/chapters/{chapterId}/draft/lesson/speech:
+    parameters:
+      - { name: classCode, in: path, required: true, schema: { type: string } }
+      - { name: chapterId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [review]
+      operationId: hearLessonLine
+      summary: The recording of one lesson line, for the teacher to hear. Class teachers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, speaker]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 600 }
+                speaker: { type: string, enum: [teacher, student] }
+                take: { type: integer, minimum: 1, maximum: 99, default: 1 }
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/ogg: { schema: { type: string, format: binary } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /v1/classes/{classCode}/chapters/{chapterId}/draft/pages/{page}:
     parameters:
       - { name: classCode, in: path, required: true, schema: { type: string } }
@@ -1924,10 +2033,18 @@ components:
       properties:
         temporaryPassword: { type: string }
         email: { type: string, enum: [sent, printed], description: printed = local mode without SMTP; the link is on the studio console. }
+    AppHome:
+      type: string
+      enum: [standard, voice]
+      description: >-
+        What the learner app opens on. voice = one large button and every page read aloud, for a student who is blind or has
+        low vision. Shown only to the student and to the student's teachers and admins. Never in the public class index, in
+        logs or in anything sent to an AI service.
     Me:
       type: object
       required: [id, name, email, role, mustChangePassword, classes]
       properties:
+        home: { $ref: '#/components/schemas/AppHome' }
         id: { type: string }
         name: { type: string }
         email: { type: string, format: email }
@@ -1960,6 +2077,7 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/ClassRole' }
+        home: { $ref: '#/components/schemas/AppHome', description: Students only. Left out for a caller who is not a class teacher or an admin. }
         disabled: { type: boolean }
         addedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
     AddedMember:

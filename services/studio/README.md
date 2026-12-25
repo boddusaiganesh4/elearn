@@ -1,6 +1,6 @@
 # Teacher studio (AI-2): studio-api and studio-web
 
-One Next.js app. The API lives under `/v1/...` (exactly the paths of `contracts/openapi/studio-api.yaml`), the teacher web UI under `/`, `/classes/...`, `/commons`, `/settings`, and the public pages under `/welcome`. Data is in PostgreSQL through Drizzle: an embedded one in `DATA_DIR/pgdata` by default, or a real server if you set `DATABASE_URL`. The app reads the shared `contracts/` and `design/` folders at the repository root. See `HANDOFF.md` for decisions and `CHANGE-REQUESTS.md` for contract issues.
+One Next.js app. The API lives under `/v1/...` (exactly the paths of `contracts/openapi/studio-api.yaml`), the teacher web UI under `/`, `/classes/...`, `/commons`, `/settings`, and the public pages under `/welcome`. Data is in PostgreSQL through Drizzle: an embedded one in `DATA_DIR/pgdata` by default, or a real server if you set `DATABASE_URL`. The app reads the shared `contracts/` and `design/` folders at the repository root.
 
 ## Run
 Usually from the repository root with `npm start`. On its own:

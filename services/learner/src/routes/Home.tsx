@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ChapterCard } from "../components/ChapterCard";
 import { Icon } from "../components/Icon";
 import { db } from "../db/db";
@@ -11,7 +11,6 @@ import { go, useLive } from "../state/hooks";
 import { useReplies } from "../state/replies";
 import { loadStudySets, openedChapters } from "../state/reviews";
 import { chapterPath } from "../state/router";
-import { importPack, InstallError } from "../sync/install";
 import { countOf, groupName } from "./library";
 
 interface ReviewDue {
@@ -144,21 +143,8 @@ function MyClasses() {
 
 export function Home() {
   const app = useApp();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [msg, setMsg] = useState("");
   if (!app.classRow) return <p className="pad" role="status">{t("common.loading")}</p>;
   const imported = app.packs.filter((p) => p.imported);
-
-  const onFile = async (file?: File) => {
-    if (!file) return;
-    try {
-      const pack = await importPack(new Uint8Array(await file.arrayBuffer()));
-      setMsg(t("import.done", { title: pack.manifest.title }));
-    } catch (e) {
-      setMsg(e instanceof InstallError && e.code === "already" ? t("import.already") : t("import.failed"));
-    }
-    if (fileRef.current) fileRef.current.value = "";
-  };
 
   return (
     <div className="home pad library">
@@ -178,15 +164,6 @@ export function Home() {
           </ul>
         </section>
       )}
-      <div className="card import-card">
-        <h2><Icon name="folder" size={24} /> {t("import.title")}</h2>
-        <p className="muted small">{t("import.help")}</p>
-        <input ref={fileRef} id="import-file" type="file" accept=".zip,application/zip" className="sr-only" aria-label={t("import.button")} tabIndex={-1} onChange={(e) => void onFile(e.target.files?.[0])} />
-        <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>
-          <Icon name="file" size={20} /> {t("import.button")}
-        </button>
-        {msg && <p role="status">{msg}</p>}
-      </div>
     </div>
   );
 }

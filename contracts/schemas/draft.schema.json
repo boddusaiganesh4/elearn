@@ -56,6 +56,7 @@
         "stale": {"type": "array", "items": {"type": "string"}, "uniqueItems": true, "description": "Items whose class-language text changed after their English was written, as kind:id (summary has no id). Kept by the studio."},
         "checked": {"type": "boolean", "description": "The teacher has checked the English. The pack carries English only when this is true, nothing is stale and nothing is missing."}
       }
-    }
+    },
+    "lesson": { "$ref": "lesson.schema.json#/$defs/DraftLesson", "description": "Optional. The audio lesson, written by the pipeline from the checked English and approved by the teacher on its own. A chapter can be published without it." }
   }
 }

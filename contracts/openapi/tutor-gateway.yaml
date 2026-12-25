@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Tutor Gateway API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Owner: AI-3 (platform). Port 8104. The only service that calls Gemini for learners, and the only one holding the learner-facing API key.
     Rules the implementation must enforce:
@@ -38,6 +38,36 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
                   provider: { type: string, enum: [gemini, fake] }
+  /v1/tutor/intent:
+    post:
+      operationId: tellIntent
+      summary: What a student who speaks to the tutor wants. First step of the voice tutor.
+      description: >-
+        Clear sentences are told apart without the model; only the rest is sent to it. When the model cannot be reached the
+        answer is "question". Nothing is sent to a teacher here, and the text is never logged. Same rate limits as asking.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../schemas/tutor.schema.json#/$defs/IntentRequest' }
+      responses:
+        '200':
+          description: What the student wants
+          content:
+            application/json:
+              schema: { $ref: '../schemas/tutor.schema.json#/$defs/IntentResponse' }
+        '422':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
+        '429':
+          description: Rate limit. Includes Retry-After header.
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/problem+json:
+              schema: { $ref: '../schemas/common.schema.json#/$defs/Problem' }
   /v1/tutor/ask:
     post:
       operationId: askTutor

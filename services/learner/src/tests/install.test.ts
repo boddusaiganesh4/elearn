@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, getJson, readyPack } from "../db/db";
 import { contentHash, sha256Hex } from "../lib/crypto";
-import { readZip } from "../lib/zip";
-import { downloadWithResume, exportPack, importPack, installAudio, installPack, planInstall, dbPartialStore } from "../sync/install";
+import { downloadWithResume, installAudio, installPack, planInstall, dbPartialStore } from "../sync/install";
 import { classIndex, installFakeRegistry, manifestOf, packDir, listFiles, readPackFile, resetDb } from "./helpers";
 import type { Content } from "../lib/types";
 
@@ -147,44 +146,6 @@ describe("registry layout v2: class packs (plan 6.12)", () => {
     const wrong = { ...classChapter("AAAAA1", 2), version: 1 };
     await expect(installPack("AAAAA1", wrong, noSleep)).rejects.toMatchObject({ code: "invalid" });
     expect(await readyPack("how-plants-make-food")).toBeUndefined();
-  });
-});
-
-describe("export and import", () => {
-  it("exports, erases, imports and verifies; rejects a tampered file", async () => {
-    installFakeRegistry();
-    await installPack("K7M2QX", classIndex(1).chapters[0], noSleep);
-    const zip = await exportPack("how-plants-make-food");
-    const names = (await readZip(zip)).map((e) => e.name);
-    expect(names).toContain("manifest.json");
-    expect(names).not.toContain("embeddings.json");
-    await resetDb();
-    const pack = await importPack(zip);
-    expect(pack.version).toBe(1);
-    expect(pack.imported).toBe(true);
-    expect(await getJson<Content>("how-plants-make-food", 1, "content.json")).toBeDefined();
-
-    await resetDb();
-    const entries = await readZip(zip);
-    const bad = entries.map((e) => (e.name === "content.json" ? { ...e, data: new TextEncoder().encode(new TextDecoder().decode(e.data).replace("पौधे", "पेड़")) } : e));
-    const { writeZip } = await import("../lib/zip");
-    await expect(importPack(writeZip(bad))).rejects.toMatchObject({ code: "hash_mismatch" });
-    expect(await readyPack("how-plants-make-food")).toBeUndefined();
-  });
-
-  it("imports the shared tampered zip fixture as a failure", async () => {
-    const { readFileSync } = await import("node:fs");
-    const bytes = new Uint8Array(readFileSync("../../contracts/fixtures/invalid-hash-mismatch.zip"));
-    await expect(importPack(bytes)).rejects.toBeDefined();
-  });
-
-  it("refuses to export a non-redistributable chapter", async () => {
-    installFakeRegistry();
-    await installPack("K7M2QX", classIndex(1).chapters[0], noSleep);
-    const row = (await readyPack("how-plants-make-food"))!;
-    row.manifest.license.redistributable = false;
-    await db.packs.put(row);
-    await expect(exportPack("how-plants-make-food")).rejects.toMatchObject({ code: "not_redistributable" });
   });
 });
 

@@ -229,6 +229,37 @@
   // the teacher's website starts fresh in the state asked for
   const teacher = preset => () => { S.pub = ['published', 'insights'].includes(preset) ? 'new' : 'none'; S.tc.preset = preset; };
   const LIST = [
+    ['Voice bubble (new)', [
+      ['The bubble on Home', 'home', () => M.voice.jump('bubble')],
+      ['Subjects', 'home', () => M.voice.jump('subjects')],
+      ['Chapters', 'home', () => M.voice.jump('chapters')],
+      ['Listening: no audio lesson yet', 'home', () => M.voice.jump('player')],
+      ['Not downloaded yet', 'home', () => M.voice.jump('download')],
+      ['Saying a command', 'home', () => M.voice.jump('ear')],
+      ['Tutor', 'home', () => M.voice.jump('tutor')],
+      ['Tutor: a question', 'home', () => M.voice.jump('question')],
+      ['Tutor: message the teacher', 'home', () => M.voice.jump('message')],
+      ['Tutor: teacher’s reply', 'home', () => M.voice.jump('replies')]
+    ]],
+    ['Audio lesson: Priya and Ravi (new)', [
+      ['1 Teacher: make the lesson', 'studio:chapter.lesson', teacher('lessonmake')],
+      ['1 Teacher: check the lesson', 'studio:chapter.lesson', teacher('lesson')],
+      ['1 Teacher: lesson approved', 'studio:chapter.lesson', teacher('lessondone')],
+      ['2 Phone: the lesson begins', 'home', () => M.voice.jump('lesson')],
+      ['2 A topic', 'home', () => M.voice.jump('topic')],
+      ['2 Your turn to think', 'home', () => M.voice.jump('think')],
+      ['2 Explained another way', 'home', () => M.voice.jump('again')],
+      ['2 Saying a command', 'home', () => M.voice.jump('lessonear')],
+      ['2 The quiz at the end', 'home', () => M.voice.jump('quiz')]
+    ]],
+    ['Voice home for one student (new)', [
+      ['1 Teacher: a student’s profile', 'studio:student.6a-4', teacher('class')],
+      ['1 Teacher: add a student', 'studio:newstudent.6a', teacher('class')],
+      ['2 Phone: fingerprint', 'home', () => { S.voiceHome = true; M.voice.lock(); }],
+      ['3 Voice home', 'home', () => { S.voiceHome = true; M.voice.jump('home'); }],
+      ['4 Tap: subjects', 'home', () => { S.voiceHome = true; M.voice.jump('subjects'); }],
+      ['Other students: fingerprint', 'home', () => M.voice.lock()]
+    ]],
     ['4.3 Classes to chapter (new)', [
       ['Home: my classes', 'home', () => done(2)],
       ['Class 6 – A: subjects', 'class:c6'],
@@ -364,6 +395,7 @@
     if (!a) return;
     e.preventDefault();
     const [g, i] = a.dataset.i.split('.').map(Number);
+    M.voice.close(true);
     const [, hash, prep] = LIST[g][1][i];
     const keep = { offline: offlineSwitch, textSize: S.textSize };
     reset();

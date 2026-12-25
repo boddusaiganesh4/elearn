@@ -32,7 +32,6 @@
   sheets.cardmenu = () => ['This chapter', `<div class="list">
     ${item('ladder', 'Chapter language', langName(), 'data-sheet="language"', 3)}
     ${item('download', S.audio2 ? 'Audio is on this phone' : 'Download audio', S.audio2 ? CH.size : `${CH.size}, then works offline`, 'data-act="getAudio"', 5)}
-    ${item('share', 'Share chapter', 'Send it to a friend', 'data-act="share"', 2)}
     ${item('trash', 'Delete from this phone', 'Your progress is kept', 'data-sheet="delete"', 6)}
   </div>`];
   sheets.delete = () => ['Delete this chapter?', `<p>The chapter leaves this phone. Your progress and questions are kept, and you can download it again.</p>

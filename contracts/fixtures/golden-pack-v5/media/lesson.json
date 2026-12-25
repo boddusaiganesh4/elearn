@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0",
+  "chapterId": "how-plants-make-food",
+  "language": "en",
+  "speakers": {
+    "teacher": "Priya Menon",
+    "student": "Ravi"
+  },
+  "topics": [
+    {
+      "id": "t00",
+      "kind": "intro",
+      "title": "What you will learn",
+      "lines": [
+        {
+          "id": "t00.l01",
+          "speaker": "teacher",
+          "kind": "signpost",
+          "text": "Science, chapter 1. How plants make food.",
+          "paragraphIds": [
+            "p001"
+          ],
+          "file": "audio/lesson.t00.l01.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t00.l02",
+          "speaker": "student",
+          "kind": "example",
+          "text": "I have a puzzle. I never see a plant eat. So where does its food come from?",
+          "paragraphIds": [],
+          "file": "audio/lesson.t00.l02.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t00.l03",
+          "speaker": "teacher",
+          "kind": "signpost",
+          "text": "It makes its own. We will find out two things. What a plant needs, and where the food is made.",
+          "paragraphIds": [
+            "p002",
+            "p003"
+          ],
+          "file": "audio/lesson.t00.l03.opus",
+          "durationMs": 500
+        }
+      ],
+      "again": []
+    },
+    {
+      "id": "t01",
+      "kind": "topic",
+      "title": "What a plant needs",
+      "lines": [
+        {
+          "id": "t01.l01",
+          "speaker": "teacher",
+          "kind": "signpost",
+          "text": "Topic 1 of 2. What a plant needs.",
+          "paragraphIds": [],
+          "file": "audio/lesson.t01.l01.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.l02",
+          "speaker": "student",
+          "kind": "wrong_idea",
+          "text": "Plants eat soil. That is why we put them in soil.",
+          "paragraphIds": [],
+          "file": "audio/lesson.t01.l02.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.l03",
+          "speaker": "teacher",
+          "kind": "question",
+          "text": "Good thinking. Let's test it. What else does a plant get, if you leave it near a window?",
+          "paragraphIds": [
+            "p002"
+          ],
+          "pauseAfterMs": 4000,
+          "file": "audio/lesson.t01.l03.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.l04",
+          "speaker": "teacher",
+          "kind": "correction",
+          "text": "Sunlight. A plant makes its food from sunlight, water and a gas called carbon dioxide.",
+          "paragraphIds": [
+            "p002"
+          ],
+          "file": "audio/lesson.t01.l04.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.l05",
+          "speaker": "student",
+          "kind": "recap",
+          "text": "So soil is not the food. Light, water and gas make the food.",
+          "paragraphIds": [
+            "p002"
+          ],
+          "file": "audio/lesson.t01.l05.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.l06",
+          "speaker": "teacher",
+          "kind": "bridge",
+          "text": "Exactly. Now, which part of the plant does the cooking?",
+          "paragraphIds": [],
+          "file": "audio/lesson.t01.l06.opus",
+          "durationMs": 500
+        }
+      ],
+      "again": [
+        {
+          "id": "t01.a01",
+          "speaker": "teacher",
+          "kind": "explain",
+          "text": "Think of a kitchen. Sunlight is the fire. Water and gas are what you cook.",
+          "paragraphIds": [
+            "p002"
+          ],
+          "file": "audio/lesson.t01.a01.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t01.a02",
+          "speaker": "student",
+          "kind": "recap",
+          "text": "And the plant is the cook.",
+          "paragraphIds": [],
+          "file": "audio/lesson.t01.a02.opus",
+          "durationMs": 500
+        }
+      ]
+    },
+    {
+      "id": "t02",
+      "kind": "topic",
+      "title": "Where the food is made",
+      "lines": [
+        {
+          "id": "t02.l01",
+          "speaker": "teacher",
+          "kind": "signpost",
+          "text": "Topic 2 of 2. Where the food is made.",
+          "paragraphIds": [],
+          "file": "audio/lesson.t02.l01.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t02.l02",
+          "speaker": "teacher",
+          "kind": "question",
+          "text": "Which part of a plant is the greenest?",
+          "paragraphIds": [
+            "p003"
+          ],
+          "pauseAfterMs": 4000,
+          "file": "audio/lesson.t02.l02.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t02.l03",
+          "speaker": "teacher",
+          "kind": "answer",
+          "text": "The leaves. They are green because of chlorophyll, and chlorophyll catches sunlight.",
+          "paragraphIds": [
+            "p003"
+          ],
+          "file": "audio/lesson.t02.l03.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t02.l04",
+          "speaker": "student",
+          "kind": "recap",
+          "text": "So the leaf is the kitchen, and chlorophyll catches the light.",
+          "paragraphIds": [
+            "p003"
+          ],
+          "file": "audio/lesson.t02.l04.opus",
+          "durationMs": 500
+        }
+      ],
+      "again": [
+        {
+          "id": "t02.a01",
+          "speaker": "teacher",
+          "kind": "explain",
+          "text": "A leaf is like a small solar panel. Chlorophyll is the green part that takes in the light.",
+          "paragraphIds": [
+            "p003"
+          ],
+          "file": "audio/lesson.t02.a01.opus",
+          "durationMs": 500
+        }
+      ]
+    },
+    {
+      "id": "t03",
+      "kind": "closing",
+      "title": "Doubts, recap and quiz",
+      "lines": [
+        {
+          "id": "t03.l01",
+          "speaker": "teacher",
+          "kind": "question",
+          "text": "One quick question. Where does a plant mostly make its food?",
+          "paragraphIds": [
+            "p003"
+          ],
+          "pauseAfterMs": 4000,
+          "file": "audio/lesson.t03.l01.opus",
+          "durationMs": 500
+        },
+        {
+          "id": "t03.l02",
+          "speaker": "teacher",
+          "kind": "answer",
+          "text": "In its leaves.",
+          "paragraphIds": [
+            "p003"
+          ],
+          "file": "audio/lesson.t03.l02.opus",
+          "durationMs": 500
+        }
+      ],
+      "again": []
+    }
+  ]
+}

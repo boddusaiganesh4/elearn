@@ -1,7 +1,7 @@
 """Prepared drafts: a test class gets a hand-written draft for one exact file, without any AI call.
 
-DATA_DIR/prepared/<name>/ holds prepared.json ({sha256, classCodes, targetLanguage, pages, seconds}), draft.json and
-media/. A draft job replays it when the uploaded file, the class and the language all match; the usual stages and
+DATA_DIR/prepared/<name>/ holds prepared.json ({sha256, classCodes, targetLanguage, pages, seconds}), draft.json,
+media/ and, when the draft has an audio lesson, its clips in lesson/ (app/stages/lesson.py, ready_made). A draft job replays it when the uploaded file, the class and the language all match; the usual stages and
 progress are shown, spread over `seconds`. Nothing is in the repository: no folder, no replay.
 """
 import hashlib

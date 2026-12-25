@@ -168,6 +168,8 @@ export const users = pgTable("studio_users", {
   emailVerified: boolean("email_verified").notNull().default(true),
   /** The school they named when signing up. */
   school: text("school"),
+  /** What a student's learner app opens on, chosen by their teachers. "voice" is for a student who is blind or has low vision, so keep it private. */
+  home: text("home").$type<"standard" | "voice">().notNull().default("standard"),
   disabledAt: timestamp("disabled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

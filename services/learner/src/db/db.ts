@@ -111,6 +111,8 @@ export interface ProgressRow {
   lastPractice?: "cards" | "quiz";
   /** Mind-map branches looked at. Present (even empty) once the map has been opened. */
   mapSeen?: string[];
+  /** Where listening stopped on the voice screens: the part of the lesson and the line. */
+  voicePlace?: { part: number; i: number };
   /** The language chosen for this chapter; the setting's default applies until then. */
   language?: "en" | "class";
 }

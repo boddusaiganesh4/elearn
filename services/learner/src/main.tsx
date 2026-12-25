@@ -4,6 +4,7 @@ import "./fonts";
 import "@design/tokens.css";
 import "./index.css";
 import "./styles/app.css";
+import "./styles/voice.css";
 import App from "./App";
 
 createRoot(document.getElementById("root")!).render(

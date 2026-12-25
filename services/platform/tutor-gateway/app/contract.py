@@ -17,9 +17,17 @@ class ContractValidator:
                                                      default_specification=DRAFT202012))
                      for p in sorted(schema_dir.glob("*.schema.json"))]
         registry = Registry().with_resources(resources)
-        self._ask_request = Draft202012Validator({"$ref": "tutor.schema.json#/$defs/AskRequest"}, registry=registry,
-                                                 format_checker=Draft202012Validator.FORMAT_CHECKER)
+        self._ask_request, self._intent_request = (
+            Draft202012Validator({"$ref": f"tutor.schema.json#/$defs/{name}"}, registry=registry,
+                                 format_checker=Draft202012Validator.FORMAT_CHECKER) for name in ("AskRequest", "IntentRequest"))
 
     def ask_request_errors(self, instance: Any) -> list[dict[str, str]]:
-        found = sorted(self._ask_request.iter_errors(instance), key=lambda e: list(map(str, e.absolute_path)))
+        return self._errors(self._ask_request, instance)
+
+    def intent_request_errors(self, instance: Any) -> list[dict[str, str]]:
+        return self._errors(self._intent_request, instance)
+
+    @staticmethod
+    def _errors(validator: Draft202012Validator, instance: Any) -> list[dict[str, str]]:
+        found = sorted(validator.iter_errors(instance), key=lambda e: list(map(str, e.absolute_path)))
         return [{"path": "/".join(str(p) for p in e.absolute_path) or "(body)", "message": e.message[:200]} for e in found[:10]]

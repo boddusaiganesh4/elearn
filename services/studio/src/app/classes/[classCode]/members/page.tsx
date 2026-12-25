@@ -7,16 +7,17 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
 import { Blank, PageProblem } from "@/components/Blank";
 import { Icon } from "@/components/icons";
+import { HomeChip, HomePicker, StudentProfile } from "@/components/HomePicker";
 import { DownloadButton, NewAccount } from "@/components/people";
 import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, useToast, usePaged } from "@/components/ui";
 import { ApiProblem, api, del, get, post } from "@/lib/web/api";
 import { setQuery } from "@/lib/web/urlState";
 import { classRoleOf, useMe, type ClassRole } from "@/lib/web/me";
-import type { ClassView } from "@/lib/types";
+import type { Member } from "@/lib/web/roster";
+import type { AppHome, ClassView } from "@/lib/types";
 import { classCrumbs } from "@/lib/web/groups";
 import "../../../pages.css";
 
-type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
 type Entry = { at: string; userName: string; action: string; chapterId?: string; detail: Record<string, unknown> };
 const PER_PAGE = 20;
 const LOG_PER_PAGE = 25;
@@ -32,8 +33,8 @@ export default function MembersPage({ params }: { params: Promise<{ classCode: s
 type Sort = "name" | "added";
 
 /** One side of the class (students or staff): search, a sortable page of people, and the actions on each. */
-function PeopleList({ rows, staff, meId, canManage, onRemove, onAdd }: {
-  rows: Member[]; staff: boolean; meId?: string; canManage: boolean; onRemove: (m: Member) => void; onAdd: () => void;
+function PeopleList({ rows, staff, meId, canManage, onRemove, onProfile, onAdd }: {
+  rows: Member[]; staff: boolean; meId?: string; canManage: boolean; onRemove: (m: Member) => void; onProfile: (m: Member) => void; onAdd: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ by: Sort; down: boolean }>({ by: "name", down: false });
@@ -74,6 +75,7 @@ function PeopleList({ rows, staff, meId, canManage, onRemove, onAdd }: {
             <tr>
               {header("name", t("colPerson"))}
               {staff && <th scope="col">{t("role")}</th>}
+              {!staff && canManage && <th scope="col">{t("homeColumn")}</th>}
               {header("added", t("colCreated"))}
               {canManage && <th scope="col" className="col-actions"><span className="sr-only">{t("colActions")}</span></th>}
             </tr>
@@ -94,8 +96,9 @@ function PeopleList({ rows, staff, meId, canManage, onRemove, onAdd }: {
                   </div>
                 </th>
                 {staff && <td><span className={`role-badge role-${m.role}`}>{t(`role_${m.role}`)}</span></td>}
+                {!staff && canManage && <td><HomeChip home={m.home} /></td>}
                 <td className="mem-date"><time dateTime={m.addedAt}>{new Date(m.addedAt).toLocaleDateString([], { dateStyle: "medium" })}</time></td>
-                {canManage && <td className="col-actions"><MenuButton label={t("actionsFor", { name: m.name })} items={[{ label: t("removeFromClass"), danger: true, onSelect: () => onRemove(m) }]} /></td>}
+                {canManage && <td className="col-actions"><MenuButton label={t("actionsFor", { name: m.name })} items={[...(m.home ? [{ label: t("profile"), onSelect: () => onProfile(m) }] : []), { label: t("removeFromClass"), danger: true, onSelect: () => onRemove(m) }]} /></td>}
               </tr>
             ))}
           </tbody>
@@ -161,6 +164,7 @@ function Members({ classCode }: { classCode: string }) {
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [profile, setProfile] = useState<Member | null>(null);
   const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
   const params = useSearchParams();
   const asked = params.get("tab");
@@ -216,7 +220,7 @@ function Members({ classCode }: { classCode: string }) {
           <div role="tabpanel" id="mem-panel" aria-labelledby={`mem-tab-${tab}`}>
             {tab === "activity" ? <Activity classCode={classCode} /> : (
               <PeopleList key={tab} rows={tab === "students" ? students : staff} staff={tab === "staff"}
-                meId={me?.id} canManage={canManage} onRemove={setRemoving} onAdd={() => setAdding(true)} />
+                meId={me?.id} canManage={canManage} onRemove={setRemoving} onProfile={setProfile} onAdd={() => setAdding(true)} />
             )}
           </div>
         </>
@@ -237,6 +241,10 @@ function Members({ classCode }: { classCode: string }) {
         />
       )}
       {made && <NewAccount account={made} onClose={() => setMade(null)} />}
+      {profile && (
+        <StudentProfile student={profile} classCode={classCode} about={`${profile.email} · ${cls.name}`}
+          onClose={() => setProfile(null)} onSaved={(message) => { setProfile(null); toast(message); void load(); }} />
+      )}
       {removing && (
         <Modal open size="sm" title={t("removeTitle", { name: removing.name })} onClose={() => setRemoving(null)}
           footer={
@@ -265,6 +273,7 @@ function AddMemberDialog({ classCode, only, onClose, onAdded }: {
 }) {
   const me = useMe();
   const [v, setV] = useState({ email: "", name: "", role: "student" as ClassRole });
+  const [home, setHome] = useState<AppHome>("standard");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const needsName = error instanceof ApiProblem && !!error.problem.errors?.some((e) => e.path === "/name");
@@ -275,7 +284,7 @@ function AddMemberDialog({ classCode, only, onClose, onAdded }: {
     setBusy(true);
     setError(null);
     try {
-      onAdded(await post<{ member: Member; temporaryPassword?: string }>(`/v1/classes/${classCode}/members`, { email: v.email, role: v.role, ...(v.name.trim() ? { name: v.name } : {}) }));
+      onAdded(await post<{ member: Member; temporaryPassword?: string }>(`/v1/classes/${classCode}/members`, { email: v.email, role: v.role, ...(v.name.trim() ? { name: v.name } : {}), ...(v.role === "student" && home === "voice" ? { home } : {}) }));
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
@@ -308,6 +317,7 @@ function AddMemberDialog({ classCode, only, onClose, onAdded }: {
           </Field>
         )}
         <p id="am-n-help" className="hint">{v.role === "student" ? t("newStudentHelp") : t("newStaffHelp")}</p>
+        {v.role === "student" && <HomePicker value={home} onChange={setHome} />}
       </form>
     </Modal>
   );

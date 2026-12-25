@@ -31,7 +31,7 @@ function Row({ icon, title, sub, onClick, disabled, danger }: { icon: string; ti
 export function ChapterMenu({ item, chapter, title, lead, onClose }: { item: ChapterItem; chapter: ClassChapter; title: string; lead?: ReactNode; onClose: () => void }) {
   const app = useApp();
   const [view, setView] = useState<"menu" | "language" | "delete">("menu");
-  const { pack, audioSize, redistributable, prog, msg } = item;
+  const { pack, audioSize, prog } = item;
   if (!pack) return null;
 
   if (view === "language") {
@@ -70,14 +70,8 @@ export function ChapterMenu({ item, chapter, title, lead, onClose }: { item: Cha
         ) : (
           <Row icon="download" title={t("menu.audio_get")} sub={app.online ? formatBytes(audioSize) : t("install.need_online")} disabled={!!prog || !app.online} onClick={() => void app.downloadAudio(chapter.chapterId)} />
         ))}
-        {redistributable ? (
-          <Row icon="share" title={t("share.export")} sub={t("menu.share_sub")} onClick={() => void item.share()} />
-        ) : (
-          <Row icon="lock" title={t("share.export")} sub={t("share.blocked")} />
-        )}
         <Row icon="trash" title={t("menu.delete")} sub={t("menu.delete_sub")} danger onClick={() => setView("delete")} />
       </div>
-      {msg && <p role="status" className="muted small">{msg}</p>}
       <p className="muted small">{t("menu.about", { v: pack.version, size })}</p>
     </Dialog>
   );

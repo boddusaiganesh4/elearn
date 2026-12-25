@@ -48,7 +48,7 @@ class LlmProvider(Protocol):
 
     def embed(self, texts: list[str], *, kind: Literal["document", "query"]) -> list[list[float]]: ...
 
-    def tts(self, text: str, *, language: str) -> bytes: ...
+    def tts(self, text: str, *, language: str, voice: Literal["teacher", "student"] | None = None) -> bytes: ...
 
     def usage(self) -> dict: ...
 
@@ -98,7 +98,7 @@ class BaseProvider:
     def _embed(self, texts: list[str], kind: str) -> list[list[float]]:
         raise NotImplementedError
 
-    def _tts(self, text: str, language: str) -> bytes:
+    def _tts(self, text: str, language: str, voice: str | None = None) -> bytes:
         raise NotImplementedError
 
     def embed_model(self) -> str:
@@ -225,10 +225,11 @@ class BaseProvider:
         self._spend()
         return self._embed(texts, kind)
 
-    def tts(self, text: str, *, language: str) -> bytes:
+    def tts(self, text: str, *, language: str, voice: Literal["teacher", "student"] | None = None) -> bytes:
+        """`voice` is a speaker of the audio lesson; None is the voice that reads chapters."""
         self._note_model(self.tts_model())
         self._spend()
-        return self._tts(text, language)
+        return self._tts(text, language, voice) if voice else self._tts(text, language)
 
 
 def l2_normalise(vec: list[float]) -> list[float]:

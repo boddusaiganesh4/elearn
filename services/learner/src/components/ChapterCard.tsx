@@ -33,7 +33,7 @@ export function InstallNotes({ item }: { item: ChapterItem }) {
 
 export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; chapter: ClassChapter; number: number; eyebrow?: string }) {
   const item = useChapterItem(row, chapter);
-  const { app, pack, progress, path, step, sizes, nativeTitle, update, prog, installing, msg, learn } = item;
+  const { app, pack, progress, path, step, sizes, nativeTitle, update, prog, installing, learn } = item;
   const [more, setMore] = useState(false);
   const opened = !!progress?.opened;
   return (
@@ -93,7 +93,6 @@ export function ChapterCard({ row, chapter, number, eyebrow }: { row: ClassRow; 
         <button type="button" className="link-btn see-all" onClick={learn}>{t("learn.see_all")} ›</button>
       )}
       {!app.online && !pack && <p className="muted small">{t("install.need_online")}</p>}
-      {msg && !more && <p role="status" className="muted small">{msg}</p>}
       {more && <ChapterMenu item={item} chapter={chapter} title={t("menu.title")} onClose={() => setMore(false)} />}
     </div>
   );

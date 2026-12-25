@@ -270,3 +270,46 @@ class EnglishOut(BaseModel):
     pages: list[EnglishPage] = Field(default_factory=list)
     figures: list[EnglishFigure] = Field(default_factory=list)
     equations: list[EnglishEquation] = Field(default_factory=list)
+
+
+class LessonTopicPlan(BaseModel):
+    title: str
+    paragraphIds: list[str] = Field(default_factory=list)
+    ideas: list[str] = Field(default_factory=list)
+    wrongIdea: str = ""
+    example: str = ""
+
+
+class LessonPlanOut(BaseModel):
+    hook: str = ""
+    topics: list[LessonTopicPlan]
+
+
+class LessonLineOut(BaseModel):
+    speaker: str  # teacher or student
+    kind: str
+    text: str
+    paragraphIds: list[str] = Field(default_factory=list)
+    pause: bool = False
+    outside: str = ""
+
+
+class LessonPartOut(BaseModel):
+    lines: list[LessonLineOut]
+    again: list[LessonLineOut] = Field(default_factory=list)
+
+
+class LessonProblem(BaseModel):
+    id: str
+    problem: str
+
+
+class LessonMissing(BaseModel):
+    idea: str
+    text: str
+    paragraphIds: list[str] = Field(default_factory=list)
+
+
+class LessonCheckOut(BaseModel):
+    unsupported: list[LessonProblem] = Field(default_factory=list)
+    missing: list[LessonMissing] = Field(default_factory=list)

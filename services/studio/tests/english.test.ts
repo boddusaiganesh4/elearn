@@ -1,24 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { repoRoot } from "@/lib/repo";
 import { applyEnglishRules, editEnglish, englishState, needs } from "@/lib/english";
 import type { Draft } from "@/lib/types";
-import { goldenDraft } from "./helpers";
+import { draftWithEnglish } from "./helpers";
 
-/** The golden draft with the English of golden-pack-v4, laid out as draft.english. */
-function draftWithEnglish(): Draft {
-  const part = (f: string) => JSON.parse(fs.readFileSync(path.join(repoRoot(), "contracts", "fixtures", "golden-pack-v4", f), "utf-8"));
-  const d = goldenDraft();
-  const [content, study, glossary, mindmap, qa] = ["content.json", "study.json", "glossary.json", "mindmap.json", "qa.json"].map(part);
-  d.english = {
-    sentences: content.paragraphs.flatMap((p: { kind: string; sentences: { id: string; sourceSimple: string }[] }) =>
-      p.kind === "equation" ? [] : p.sentences.map((s) => ({ id: s.id, simple: s.sourceSimple }))),
-    ...study.english, glossary: glossary.english.terms, mindmap: mindmap.english.nodes, qa: qa.english.items,
-    figures: content.english.figures, equations: content.english.equations,
-  };
-  return d;
-}
 const change = (prev: Draft, fn: (d: Draft) => void, made: string[] = []) => {
   const next = structuredClone(prev);
   fn(next);

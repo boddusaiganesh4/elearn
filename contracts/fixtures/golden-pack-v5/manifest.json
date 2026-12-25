@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "1.0",
+  "chapterId": "how-plants-make-food",
+  "version": 5,
+  "createdAt": "2026-12-05T10:00:00Z",
+  "title": "How plants make food",
+  "sourceLanguage": "en",
+  "targetLanguage": "hi",
+  "glossaryVersion": 1,
+  "contentHash": "e143e28e93190e7f156a5fe0f82b160863cd66de218d48ae0263ad20a8aa68dd",
+  "files": [
+    {
+      "path": "audio/lesson.t00.l01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t00.l02.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t00.l03.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.a01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.a02.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l02.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l03.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l04.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l05.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t01.l06.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t02.a01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t02.l01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t02.l02.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t02.l03.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t02.l04.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t03.l01.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/lesson.t03.l02.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p001.s01.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p001.s01.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p002.s01.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p002.s01.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p002.s02.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p002.s02.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p003.s01.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p003.s01.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p003.s02.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p003.s02.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p004.s01.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p004.s01.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p005.s01.simple.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio/p005.s01.standard.opus",
+      "sha256": "bda4642306e16bb0d8bbde1dc07df98e5c3829b07918f24f1b3c30cafce5ca1a",
+      "bytes": 268,
+      "role": "client"
+    },
+    {
+      "path": "audio.json",
+      "sha256": "3db3f72c24692a10f60ae4781a99f9714fba30dd8d7b09e98e3c95395816b7c9",
+      "bytes": 2085,
+      "role": "client"
+    },
+    {
+      "path": "content.json",
+      "sha256": "2807844faa24179ccc4ca4d2527d60fcfd93dae765984fbac0724d31bb5f8cd3",
+      "bytes": 7894,
+      "role": "client"
+    },
+    {
+      "path": "embeddings.json",
+      "sha256": "6e8553059d0d7b26e18eda92739c3fd8eb48cd37a1c56056d11e68835da5db49",
+      "bytes": 71139,
+      "role": "server"
+    },
+    {
+      "path": "glossary.json",
+      "sha256": "219a52f0c86db962226c1e3f524617190d593383b0f2f380d829c84ee716ecc7",
+      "bytes": 1606,
+      "role": "client"
+    },
+    {
+      "path": "media/leaf-gas-exchange.svg",
+      "sha256": "554ac7cbf9343e8c3d7fb02b74d58ec8b851d6ef76ba6469399969b76e8bb20a",
+      "bytes": 229,
+      "role": "client"
+    },
+    {
+      "path": "media/lesson.json",
+      "sha256": "0a19b30a30483507de7e2bcf96514206529a35aa4f8fa6e2f3a9f2db45bd272f",
+      "bytes": 6536,
+      "role": "client"
+    },
+    {
+      "path": "media/page-001.jpg",
+      "sha256": "7f9b8654572106e77e530fbc3cfc3288bd63e54e3821d9596906e9626901afd4",
+      "bytes": 925,
+      "role": "client"
+    },
+    {
+      "path": "media/page-002.jpg",
+      "sha256": "7f9b8654572106e77e530fbc3cfc3288bd63e54e3821d9596906e9626901afd4",
+      "bytes": 925,
+      "role": "client"
+    },
+    {
+      "path": "media/page-003.jpg",
+      "sha256": "7f9b8654572106e77e530fbc3cfc3288bd63e54e3821d9596906e9626901afd4",
+      "bytes": 925,
+      "role": "client"
+    },
+    {
+      "path": "mindmap.json",
+      "sha256": "ebcafe71ed209a16425736aabe12225394f660fe643135cb3c20e9262c9e05c0",
+      "bytes": 4027,
+      "role": "client"
+    },
+    {
+      "path": "qa.json",
+      "sha256": "4cee4db3489fc5c4e4f896921d25eb4e2027a2cd13af99e2210cf274bf8a7227",
+      "bytes": 1823,
+      "role": "client"
+    },
+    {
+      "path": "study.json",
+      "sha256": "7738aa6333886c6fe311f739808275ebc5d63beb3e651abd8d2349b39ed8b285",
+      "bytes": 5909,
+      "role": "client"
+    }
+  ],
+  "license": {
+    "name": "Original sample text written for ALP. Not NCERT.",
+    "attribution": "ALP fixture",
+    "redistributable": true
+  },
+  "generator": {
+    "pipelineVersion": "fixture-1",
+    "models": [
+      "fixture"
+    ]
+  },
+  "review": {
+    "status": "approved",
+    "approvedBy": "Fixture Teacher",
+    "approvedAt": "2026-12-05T09:30:00Z"
+  },
+  "changelog": "Now with an audio lesson."
+}

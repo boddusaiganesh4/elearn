@@ -1,4 +1,5 @@
 import type { FieldError } from "@/lib/schemas";
+import type { OpenItem } from "@/lib/lesson";
 import type { Draft, Flag } from "@/lib/types";
 
 /** Pure rules for saving and approving a draft. No I/O, so they are unit-tested directly. */
@@ -140,8 +141,38 @@ export function applySentenceStatus(prev: Draft, next: Draft): Draft {
   return out;
 }
 
+/** Line ids are unique and belong to their part, and every paragraph a line names is in the chapter. */
+export function lessonErrors(d: Draft): FieldError[] {
+  if (!d.lesson) return [];
+  const ids = paragraphIdSet(d);
+  const errs: FieldError[] = [];
+  const seen = new Set<string>();
+  d.lesson.topics.forEach((t, i) => {
+    const at = `/lesson/topics/${i}`;
+    if (seen.has(t.id)) errs.push({ path: `${at}/id`, message: "is used twice" });
+    seen.add(t.id);
+    for (const part of ["lines", "again"] as const) {
+      t[part].forEach((l, n) => {
+        const path = `${at}/${part}/${n}`;
+        if (!l.id.startsWith(`${t.id}.${part === "lines" ? "l" : "a"}`)) errs.push({ path: `${path}/id`, message: "does not belong to this part" });
+        if (seen.has(l.id)) errs.push({ path: `${path}/id`, message: "is used twice" });
+        seen.add(l.id);
+        for (const id of l.paragraphIds) if (!ids.has(id)) errs.push({ path: `${path}/paragraphIds`, message: `${id} is not a paragraph of this chapter` });
+      });
+    }
+  });
+  return errs;
+}
+
+const OPEN: Record<OpenItem["kind"], string> = {
+  unwritten: "is not written yet", stale: "is out of date: the chapter text changed", empty: "has no words",
+  check: "is marked for you to check", missing: "leaves out an idea of the chapter",
+};
+export const lessonBlockers = (items: OpenItem[]): FieldError[] =>
+  items.map((o) => ({ path: `/lesson/${o.lineId ?? o.topicId}`, message: OPEN[o.kind] }));
+
 export function allErrors(prev: Draft, next: Draft): FieldError[] {
-  return [...immutableErrors(prev, next), ...flagErrors(prev, next), ...citationErrors(next), ...mindmapErrors(next), ...markerErrors(next)];
+  return [...lessonErrors(next), ...immutableErrors(prev, next), ...flagErrors(prev, next), ...citationErrors(next), ...mindmapErrors(next), ...markerErrors(next)];
 }
 
 export function approvalBlockers(d: Draft): FieldError[] {
@@ -160,20 +191,23 @@ export function approvalBlockers(d: Draft): FieldError[] {
 /** What the test AI (LLM_PROVIDER=fake) writes in place of a translation: "[hi] none of these 1". */
 const SAMPLE = /\[(?:en|hi|kn|ta|te|mr|bn|gu|ml|or|pa|as)(?:-simple)?\]/;
 
+function sampleIn(path: string, value: unknown): FieldError[] {
+  if (typeof value === "string") return SAMPLE.test(value) ? [{ path, message: `sample text: ${value.slice(0, 80)}` }] : [];
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, child]) => sampleIn(`${path}/${key}`, child));
+}
+
 /** Every piece of sample text in what students would get. */
 export function sampleTextErrors(d: Draft): FieldError[] {
-  const errs: FieldError[] = [];
-  const walk = (path: string, value: unknown) => {
-    if (typeof value === "string") {
-      if (SAMPLE.test(value)) errs.push({ path, message: `sample text: ${value.slice(0, 80)}` });
-    } else if (value && typeof value === "object") {
-      for (const [key, child] of Object.entries(value)) walk(`${path}/${key}`, child);
-    }
-  };
-  for (const part of ["content", "glossary", "study", "mindmap", "qa"] as const) walk(`/${part}`, d[part]);
-  if (d.english?.checked) walk("/english", d.english); // only checked English reaches students
-  return errs;
+  return [
+    ...(["content", "glossary", "study", "mindmap", "qa"] as const).flatMap((part) => sampleIn(`/${part}`, d[part])),
+    ...(d.english?.checked ? sampleIn("/english", d.english) : []), // only checked English reaches students
+    ...(d.lesson?.approvedBy ? lessonSampleErrors(d) : []),
+  ];
 }
+
+export const lessonSampleErrors = (d: Draft): FieldError[] =>
+  (d.lesson?.topics ?? []).flatMap((t) => [...t.lines, ...t.again].flatMap((l) => sampleIn(`/lesson/${l.id}`, l.text)));
 
 export function markVerified(d: Draft): Draft {
   const out = structuredClone(d);

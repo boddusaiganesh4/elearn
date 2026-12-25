@@ -102,3 +102,13 @@ def test_a_class_moving_from_v1_continues_its_version_numbers(client: TestClient
     assert r.status_code == 201 and r.json()["manifestUrl"] == f"/class-packs/AAAAA1/{CHAPTER}/2/manifest.json"
     entry = client.put(f"/v1/classes/AAAAA1/chapters/{CHAPTER}", json={"version": 2}, headers=ADMIN).json()["chapters"][0]
     assert entry["manifestUrl"] == f"/class-packs/AAAAA1/{CHAPTER}/2/manifest.json"
+
+
+def test_the_class_index_says_which_chapters_have_an_audio_lesson(client: TestClient, openapi) -> None:
+    make_class(client, "AAAAA1")
+    for version in range(1, 6):  # only the fifth sample has a lesson
+        assert client.post("/v1/classes/AAAAA1/packs", content=golden_zip(version), headers=ADMIN).status_code == 201
+    for version, wanted in ((5, True), (4, None)):
+        r = client.put(f"/v1/classes/AAAAA1/chapters/{CHAPTER}", json={"version": version}, headers=ADMIN)
+        openapi.check(r, "/v1/classes/{classCode}/chapters/{chapterId}", "put")
+        assert r.json()["chapters"][0].get("audioLesson") is wanted

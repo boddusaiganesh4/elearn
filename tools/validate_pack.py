@@ -88,6 +88,38 @@ def check_english(content, glossary, study, mindmap, qa, err):
         same("qa", qa["items"], qa["english"]["items"])
 
 
+LESSON = "media/lesson.json"
+
+
+def check_lesson(lesson, listed, pids, err, warn):
+    """The audio lesson: ids unique and in their own topic, cited paragraphs real, one listed file per line, no clip left over."""
+    seen, files = set(), set()
+    topics = [t["id"] for t in lesson["topics"]]
+    if len(set(topics)) != len(topics):
+        err("lesson: duplicate topic ids")
+    for t in lesson["topics"]:
+        for part, letter in (("lines", "l"), ("again", "a")):
+            for ln in t[part]:
+                if not ln["id"].startswith(f"{t['id']}.{letter}"):
+                    err(f"lesson {ln['id']}: does not belong to {t['id']} {part}")
+                if ln["id"] in seen:
+                    err(f"lesson: duplicate line id {ln['id']}")
+                seen.add(ln["id"])
+                if ln["file"] != f"audio/lesson.{ln['id']}.opus":
+                    err(f"lesson {ln['id']}: file name does not match the line")
+                if ln["file"] not in listed:
+                    err(f"lesson: file not in manifest {ln['file']}")
+                files.add(ln["file"])
+                for i in ln["paragraphIds"]:
+                    if i not in pids:
+                        err(f"lesson {ln['id']}: cites unknown paragraph {i}")
+        if t["kind"] == "topic" and not t["again"]:
+            warn(f"lesson {t['id']}: no 'explain again' part")
+    for path in listed:
+        if path.startswith("audio/lesson.") and path not in files:
+            err(f"lesson: clip without a line {path}")
+
+
 def validate(root: Path, strict: bool = False):
     errors, warnings = [], []
     err, warn = errors.append, warnings.append
@@ -278,6 +310,21 @@ def validate(root: Path, strict: bool = False):
         for sid in sids:
             if (sid, "simple") not in seen:
                 warn(f"audio: no simple-level track for {sid}")
+    if LESSON in listed and (root / LESSON).is_file():
+        try:
+            lesson = json.loads((root / LESSON).read_text(encoding="utf-8"))
+        except ValueError as e:
+            err(f"{LESSON}: not valid JSON ({e})")
+        else:
+            problems = errors_for("lesson.schema.json", lesson)
+            for m in problems:
+                err(f"{LESSON} {m}")
+            if not problems:
+                if lesson["chapterId"] != manifest.get("chapterId"):
+                    err(f"{LESSON}: chapterId differs from manifest")
+                check_lesson(lesson, listed, pids, err, warn)
+    elif any(p.startswith("audio/lesson.") for p in listed):
+        err("lesson clips without media/lesson.json")
     em = docs.get("embeddings.json")
     if em:
         for v in em["vectors"]:

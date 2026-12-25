@@ -10,6 +10,14 @@ LANGUAGE_NAMES = {
     "hi": "Hindi", "kn": "Kannada", "ta": "Tamil", "te": "Telugu", "mr": "Marathi", "bn": "Bengali",
     "gu": "Gujarati", "ml": "Malayalam", "or": "Odia", "pa": "Punjabi", "as": "Assamese",
 }
+# The audio lesson (app/stages/lesson.py): who speaks, and Google's ready-made voice for each of them.
+LESSON_SPEAKERS = {"teacher": "Priya Menon", "student": "Ravi"}
+LESSON_VOICES = {"teacher": "Sulafat", "student": "Puck"}
+
+
+def lesson_voice(speaker: str) -> str:
+    """LESSON_VOICE_TEACHER and LESSON_VOICE_STUDENT change a voice without changing the code."""
+    return os.environ.get(f"LESSON_VOICE_{speaker.upper()}", "").strip() or LESSON_VOICES[speaker]
 
 
 def _load_dotenv(path: Path) -> None:

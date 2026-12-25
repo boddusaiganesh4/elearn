@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { addToDay } from "../state/activity";
+import { voiceIsOpen } from "../voice/back";
 
 const TICK = 10;
 /** A screen left open and untouched stops counting. */
@@ -20,6 +21,7 @@ export function StudyClock({ studying }: { studying: boolean }) {
     };
     INPUT.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
     const timer = window.setInterval(() => {
+      if (voiceIsOpen()) return; // the voice screens count for themselves
       const listening = now.current.playing;
       const learning = now.current.studying && document.visibilityState === "visible" && (listening || Date.now() - touched.current < IDLE_MS);
       if (listening || learning) void addToDay({ learn: learning ? TICK : 0, listen: listening ? TICK : 0 });

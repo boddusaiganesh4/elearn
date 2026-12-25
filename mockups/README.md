@@ -1,6 +1,6 @@
 # eLearn new UI mockup
 
-A clickable mockup of the redesign in [UI-ENHANCEMENT-PLAN.md](../UI-ENHANCEMENT-PLAN.md), at the size of a Motorola Edge 70 Pro screen (452 x 985). It is separate from the app: no app code uses it.
+A clickable mockup of the student app's redesign, at the size of a Motorola Edge 70 Pro screen (452 x 985). It is separate from the app: no app code uses it.
 
 **Open it:** double-click `index.html`. No server or internet is needed.
 
@@ -16,6 +16,40 @@ It writes `book/` (18 pages and the cut-out figures), which git ignores. Without
 - Tap inside the phone as you would in the app. The `‹` button under the screen acts as Android Back.
 - The list on the left jumps to any screen. The numbers are the plan's sections.
 - Above the list: dark or light, text size, offline, start over.
+
+**Voice bubble (the "Voice bubble (new)" entries):** the round bubble floats over every student screen; drag it to move it. Tap it, then:
+
+- **Subjects → chapters → audio.** Swipe right for next and left for previous, or use the arrows. Each name is spoken. Tap to open.
+- **While a chapter plays:** tap to pause, double tap to start again, swipe to change chapter, tap the wave to jump.
+- **Tap the bubble again to give a command:** "open subjects", "open chapters", "open Exploring Magnets", "continue", "next chapter", "faster", "open tutor".
+- **In the tutor** the student asks questions, messages the teacher (sent only after "yes") and hears replies. The message appears in My teacher.
+- **Keyboard:** left and right arrows, Enter, Escape.
+
+The wave follows how loud the voice really is. For recordings that comes from `js/voice-levels.js`, made by `voice-levels.py` (needs ffmpeg; run it again if the recordings change).
+All movement stops when the computer is set to reduce motion.
+
+*Not real yet:* the microphone is not used, so pick or type what the student says. No Gemini is called: the tutor uses the chapter's prepared answers.
+Only "Exploring Magnets" plays recordings; the other chapters are three-sentence samples read by an English voice on this computer. Voice is in English only, so it lists four subjects.
+Files: `js/voice.js`, `js/voice-data.js`, `css/voice.css`, and `js/motion.js` for the movement between the app's own screens.
+
+**Audio lesson (the "Audio lesson: Priya and Ravi (new)" entries):** the chapter as a conversation between a teacher and a student.
+
+- **Teacher:** the chapter's *Audio lesson* tab. Make the lesson, then read, hear, change, add or remove lines, look at the marked ones, and approve. "Hear it on a student's phone" plays it with the changes.
+- **Student:** "Exploring Magnets" in the voice bubble now plays the lesson: a start, six topics, and a last part with doubts, recap and quiz. The one who speaks comes forward, and the waves start there.
+- **Repeat** goes back one line. **Explain again** plays a simpler version and returns. After a question the lesson waits; **More time** and **Hear the answer** appear.
+- **Say:** "next topic", "open topic 4", "repeat", "I did not understand", "which topic is this", "more time".
+- "Listening: no audio lesson yet" shows a chapter without a lesson, read sentence by sentence.
+
+*Not real yet:* the script in `js/lesson.js` was written by hand, not by the AI. The voices are Microsoft Heera and Microsoft Ravi, which come with Windows; the real ones will sound different.
+A line changed by the teacher is read by the same voices only if this computer has them (Chrome or Edge on Windows). The app's own voice may also be Heera here, so it can sound like Priya.
+The topics are short, about a minute each; the plan aims for 4 to 6. After changing the script, run `lesson-voices.py --all`, then `voice-levels.py`.
+
+**Voice home for one student (the "Voice home for one student (new)" entries):** for a student who is blind or has low vision.
+
+- **Teacher:** Classes → Class 6 – A → Students → Profile, and choose *Standard home* or *Voice home*. It can also be chosen while adding a student. "Save and see the phone" shows Kabir Singh's phone.
+- **Student:** after the fingerprint the app opens on one big bubble. It speaks, and a tap anywhere opens the subjects. Everything after that is the same as the voice bubble.
+- Back and the home button return to the big bubble. "Open the full app" shows the normal screens; the bubble there leads back.
+- Every other student keeps the standard home and the small bubble. The fingerprint is a tap in this mockup.
 
 **Classes to chapter:** Home → Class 6 – A → Science → Curiosity → 4 Exploring Magnets. Science Club holds "Food from sunlight".
 

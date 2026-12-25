@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 import { call, ensureOk } from "@/lib/upstream";
-import type { Draft, PageMode } from "@/lib/types";
+import type { Draft, LessonSpeaker, PageMode } from "@/lib/types";
 
 export type PipelineJob = {
   jobId: string;
@@ -62,6 +62,18 @@ export async function rewritePage(draftId: string, page: number, body: { mode: P
 export async function makeEnglish(draftId: string, draft: Draft): Promise<{ draft: Draft; made: string[] }> {
   const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/english`), { ...jsonInit({ draft }), timeoutMs: 300_000 }));
   return res.json();
+}
+
+/** Plan a new audio lesson, or write one part of it. Spends quota, so no retries. */
+export async function writeLesson(draftId: string, body: { draft: Draft; step: "plan" | "write"; topicId?: string }): Promise<{ draft: Draft }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/lesson`), { ...jsonInit(body), timeoutMs: 180_000 }));
+  return res.json();
+}
+
+/** The recording of one lesson line. The pipeline keeps it, so asking twice costs nothing. */
+export async function speakLine(body: { text: string; speaker: LessonSpeaker; take?: number }): Promise<{ type: string; data: ArrayBuffer }> {
+  const res = await ensureOk(await call(url("/v1/speech"), { ...jsonInit(body), timeoutMs: 60_000 }));
+  return { type: res.headers.get("content-type") ?? "audio/ogg", data: await res.arrayBuffer() };
 }
 
 export async function getSourceLayout(sourceId: string, page: number): Promise<Record<string, unknown>> {

@@ -4,9 +4,9 @@ import { setLang, t } from "../i18n";
 import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } from "../lib/biometric";
 import { holdToken, tokenOf } from "./session";
 import type { ClassChapter } from "../lib/types";
-import { AccountError, changePassword, login, logout, myClasses, type Account } from "../api/account";
+import { AccountError, changePassword, login, logout, myClasses, myHome, type Account } from "../api/account";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
-import { InstallError, installAudio, installPack, updateSize, type InstallProgress } from "../sync/install";
+import { InstallError, installAudio, installPack, updateSize, type InstallErrorCode, type InstallProgress } from "../sync/install";
 import { retryNow, syncNow } from "../sync/outbox";
 import { reportDownloads } from "../sync/receipts";
 import { useLive, useOnline } from "./hooks";
@@ -57,11 +57,14 @@ interface AppCtx {
   switchClass: (code: string) => Promise<void>;
   classes: ClassRow[];
   /** classCode: the class the chapter is listed in, when it is not the active one. */
-  install: (chapter: ClassChapter, classCode?: string) => Promise<void>;
-  downloadAudio: (chapterId: string) => Promise<void>;
+  install: (chapter: ClassChapter, classCode?: string, onProgress?: (p: InstallProgress) => void) => Promise<InstallOutcome>;
+  downloadAudio: (chapterId: string, onProgress?: (p: InstallProgress) => void) => Promise<InstallOutcome>;
   checkUpdates: () => Promise<void>;
   applySw: () => void;
 }
+
+/** Empty when it worked; "busy" when the same chapter is already being downloaded. What went wrong is also shown in `errors`. */
+export type InstallOutcome = "" | "busy" | InstallErrorCode;
 
 const Ctx = createContext<AppCtx | null>(null);
 
@@ -71,11 +74,11 @@ export function useApp(): AppCtx {
   return v;
 }
 
+const outcomeOf = (e: unknown): InstallOutcome => (e instanceof InstallError ? e.code : "network");
+
 function messageFor(e: unknown): string {
   if (e instanceof InstallError) {
     if (e.code === "quota") return t("install.quota");
-    if (e.code === "not_redistributable") return t("share.blocked");
-    if (e.code === "already") return t("import.already");
     if (e.code === "signin") return t("install.signin");
   }
   return t("install.failed");
@@ -166,25 +169,32 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     });
 
   const install = useCallback(
-    async (chapter: ClassChapter, from?: string) => {
+    async (chapter: ClassChapter, from?: string, onProgress?: (p: InstallProgress) => void): Promise<InstallOutcome> => {
       const code = from ?? classCode;
-      if (!code || busy.current.has(chapter.chapterId)) return;
+      if (!code || busy.current.has(chapter.chapterId)) return "busy";
       busy.current.add(chapter.chapterId);
       setErrors((e) => ({ ...e, [chapter.chapterId]: "" }));
       void navigator.storage?.persist?.();
       setStatus(t("install.started", { title: chapter.title }));
       try {
-        await installPack(code, chapter, { onProgress: (p) => setBusy(chapter.chapterId, p) });
+        await installPack(code, chapter, {
+          onProgress: (p) => {
+            setBusy(chapter.chapterId, p);
+            onProgress?.(p);
+          },
+        });
         setUpdates((u) => {
           const n = { ...u };
           delete n[chapter.chapterId];
           return n;
         });
         setStatus(t("install.done", { title: chapter.title }));
+        return "";
       } catch (e) {
         const msg = messageFor(e);
         setErrors((er) => ({ ...er, [chapter.chapterId]: msg }));
         setStatus(msg);
+        return outcomeOf(e);
       } finally {
         busy.current.delete(chapter.chapterId);
         setBusy(chapter.chapterId, null);
@@ -193,17 +203,19 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
     [classCode],
   );
 
-  const downloadAudio = useCallback(async (chapterId: string) => {
-    if (busy.current.has(chapterId)) return;
+  const downloadAudio = useCallback(async (chapterId: string, onProgress?: (p: InstallProgress) => void): Promise<InstallOutcome> => {
+    if (busy.current.has(chapterId)) return "busy";
     busy.current.add(chapterId);
     setBusy(chapterId, "audio");
     try {
-      await installAudio(chapterId);
+      await installAudio(chapterId, { onProgress });
       setStatus(t("audio.installed"));
+      return "";
     } catch (e) {
       const msg = messageFor(e);
       setErrors((er) => ({ ...er, [chapterId]: msg }));
       setStatus(msg);
+      return outcomeOf(e);
     } finally {
       busy.current.delete(chapterId);
       setBusy(chapterId, null);
@@ -212,12 +224,22 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   const classes = useLive(() => db.classes.toArray(), [], [] as ClassRow[]);
 
+  /** The first screen the teacher chose may have changed since the last sign-in. */
+  const syncHome = useCallback(async (token: string) => {
+    const home = await myHome(token).catch(() => undefined);
+    await db.transaction("rw", db.profile, async () => {
+      const now = (await db.profile.get(1))?.account;
+      if (home && now && now.home !== home) await updateProfile({ account: { ...now, home } });
+    });
+  }, []);
+
   const syncClasses = useCallback(async () => {
     const account = (await db.profile.get(1))?.account;
     const token = tokenOf(account);
     // Locked behind the fingerprint: the token is not out yet, and an empty one must not look like an ended session.
     if (!account || account.mustChangePassword || !token) return;
     try {
+      void syncHome(token);
       const mine = await myClasses(token);
       await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
     } catch (e) {

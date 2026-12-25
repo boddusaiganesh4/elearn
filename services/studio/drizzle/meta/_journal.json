@@ -71,6 +71,13 @@
       "when": 1798004032027,
       "tag": "0009_classes_textbooks",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798183755896,
+      "tag": "0010_student_app_home",
+      "breakpoints": true
     }
   ]
 }

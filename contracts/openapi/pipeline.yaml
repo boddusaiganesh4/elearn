@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Pipeline API
-  version: 1.8.0
+  version: 1.9.0
   description: |
     Owner: AI-1 (pipeline). Port 8101. Turns source documents into a Draft, and an approved Draft into a pack zip.
     Provider mode (Gemini, local models or fake) is chosen by the LLM_PROVIDER env var, never by the caller.
@@ -317,6 +317,70 @@ paths:
                 properties:
                   draft: { $ref: '../schemas/draft.schema.json' }
                   made: { type: array, items: { type: string }, description: The items that got English, as kind:id. }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/{draftId}/lesson:
+    parameters:
+      - { name: draftId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: writeLesson
+      summary: Write the audio lesson, one step at a time. Synchronous; nothing is stored.
+      description: >-
+        The caller sends the draft as it is now. step "plan" replaces draft.lesson with the parts of a new lesson, all
+        without lines. step "write" writes one part (topicId), checks it, marks what the teacher must look at and lists
+        ideas it left out; the other parts are not changed. The lesson is written from the English text, so the English
+        of the chapter must be checked first (422 otherwise). Any approval of the lesson is removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft, step]
+              properties:
+                draft: { $ref: '../schemas/draft.schema.json' }
+                step: { type: string, enum: [plan, write] }
+                topicId: { type: string, description: Required for step write. }
+      responses:
+        '200':
+          description: The draft with its lesson changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft]
+                properties:
+                  draft: { $ref: '../schemas/draft.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/speech:
+    post:
+      operationId: speakLine
+      summary: The recording of one lesson line, in English. Makes it if there is none yet.
+      description: >-
+        Recordings are kept by speaker, text and take, and the build job uses the same ones, so what the teacher hears is
+        what students get. A higher take records the same words again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, speaker]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 600 }
+                speaker: { type: string, enum: [teacher, student] }
+                take: { type: integer, minimum: 1, maximum: 99, default: 1 }
+      responses:
+        '200':
+          description: The recording
+          headers:
+            X-Duration-Ms: { schema: { type: integer }, description: Its length. }
+          content:
+            audio/ogg: { schema: { type: string, format: binary } }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }

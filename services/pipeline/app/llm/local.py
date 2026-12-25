@@ -83,7 +83,7 @@ class LocalProvider(BaseProvider):
             raise LocalModelMissing("local model not installed: an embedder with 768 dimensions is required")
         return vectors
 
-    def _tts(self, text, language) -> bytes:
+    def _tts(self, text, language, voice=None) -> bytes:
         if not _installed("transformers") or not _installed("torch"):
             raise LocalModelMissing("local model not installed: facebook/mms-tts (transformers + torch)")
         import torch
@@ -97,7 +97,8 @@ class LocalProvider(BaseProvider):
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(model.config.sampling_rate)
+            # there is one voice for each language, so the lesson's student is the same voice, a little higher
+            w.setframerate(round(model.config.sampling_rate * (1.12 if voice == "student" else 1)))
             w.writeframes(pcm)
         return buf.getvalue()
 

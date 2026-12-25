@@ -13,7 +13,13 @@ export interface Account {
   name: string;
   role: string;
   mustChangePassword: boolean;
+  /**
+   * "voice": the teacher chose the big voice bubble as this student's first screen. Private to the student, so it is kept
+   * only here and never put in an event, a log or anything sent to the tutor.
+   */
+  home?: AppHome;
 }
+export type AppHome = "standard" | "voice";
 export interface MyClass {
   classCode: string;
   name: string;
@@ -45,8 +51,8 @@ async function fail(res: Response): Promise<AccountError> {
   return new AccountError(res.status, body.detail ?? body.title ?? `HTTP ${res.status}`, fields);
 }
 
-type SignedIn = { token: string; expiresAt: string; user: { id: string; email: string; name: string; role: string; mustChangePassword: boolean } };
-const accountFrom = (body: SignedIn): Account => ({ token: body.token, expiresAt: body.expiresAt, userId: body.user.id, email: body.user.email, name: body.user.name, role: body.user.role, mustChangePassword: body.user.mustChangePassword });
+type SignedIn = { token: string; expiresAt: string; user: { id: string; email: string; name: string; role: string; mustChangePassword: boolean; home?: AppHome } };
+const accountFrom = (body: SignedIn): Account => ({ token: body.token, expiresAt: body.expiresAt, userId: body.user.id, email: body.user.email, name: body.user.name, role: body.user.role, mustChangePassword: body.user.mustChangePassword, home: body.user.home });
 
 export async function login(email: string, password: string): Promise<Account> {
   const res = await request(`${EVENTS_URL}/v1/auth/login`, json({ email, password }));
@@ -71,6 +77,13 @@ export async function myClasses(token: string): Promise<MyClass[]> {
   const res = await request(`${EVENTS_URL}/v1/me/classes`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw await fail(res);
   return (await res.json()) as MyClass[];
+}
+
+/** Which first screen the teacher chose. Undefined from a server that does not say. */
+export async function myHome(token: string): Promise<AppHome | undefined> {
+  const res = await request(`${EVENTS_URL}/v1/me`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw await fail(res);
+  return ((await res.json()) as { home?: AppHome }).home;
 }
 
 /** A short-lived token the registry asks for before giving a restricted chapter of this class. */

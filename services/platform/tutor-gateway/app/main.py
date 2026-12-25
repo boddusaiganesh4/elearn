@@ -17,7 +17,7 @@ from .llm import LlmProvider, build_provider
 from .obs import RequestContextMiddleware, setup_logging
 from .postprocess import Outcome
 from .registry import RegistryClient
-from .routers import ask, health
+from .routers import ask, health, intent
 
 ANSWER_TTL_SECONDS = 24 * 60 * 60
 ANSWER_CACHE_SIZE = 2000
@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None, *, provider: LlmProvider | None
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(ask.router)
+    app.include_router(intent.router)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST", "OPTIONS"],
                        allow_headers=ALLOWED_HEADERS, expose_headers=EXPOSED_HEADERS)

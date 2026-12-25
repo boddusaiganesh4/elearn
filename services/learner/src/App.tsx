@@ -24,6 +24,7 @@ import { useReplies } from "./state/replies";
 import { go, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
+import { VoiceBubble } from "./voice/VoiceBubble";
 
 function applyPrefs(profile: Profile): void {
   const el = document.documentElement;
@@ -173,6 +174,7 @@ function Shell() {
       )}
       </div>
       <p className={toast ? "toast" : "sr-only"} role="status" aria-live="polite">{app.status}</p>
+      {joined && <VoiceBubble key={account.userId} settled={!offerFingerprint && app.profile.sharePrompted} />}
       {offerFingerprint && <FingerprintOffer />}
       {joined && !offerFingerprint && !app.profile.sharePrompted && (
         <Dialog title={t("share.prompt_title")} onClose={() => void updateProfile({ sharePrompted: true })}>

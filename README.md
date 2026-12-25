@@ -15,7 +15,9 @@ Also in the studio: a viewer for the uploaded PDF, an English switch in the prev
 language they read less well, a printable handout of the published chapter with a QR code to it, **Glossary Commons**, redesigned
 **Class insights**, and **delete chapter / delete class** controls (which also remove layout v2 packs from the registry).
 
-Plan and product reasoning: [eLearn-Ecosystem-Plan.md](eLearn-Ecosystem-Plan.md). Android setup and status: [ANDROID-APP.md](ANDROID-APP.md).
+Android setup and status: [ANDROID-APP.md](ANDROID-APP.md). Voice learning: [VOICE-LEARNING-PLAN.md](VOICE-LEARNING-PLAN.md).
+The earlier plans are finished and no longer in the folder. Code comments such as "plan 6.12" or "UI §8.1" point to them;
+they are in Git history (commit `a421e4a`).
 **No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
 
 ## Layout
@@ -178,11 +180,19 @@ On a real phone (motorola edge 70 pro) the same day: sign-in, chapter download, 
 dark system bars, Back closing panels, swiping a card with vibration, reading aloud, the microphone permission prompt, and a question
 to the teacher sent after a lost connection, answered, and corrected. Details in [ANDROID-APP.md](ANDROID-APP.md) section 13.
 
-**Not verified** (needs people, your key or your say): the five-student test (UI plan section 12); a native-speaker review of every
-Hindi string; real Gemini output, including the page-explanation trial in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md) and the
-quality of Hindi and English drafts; speaking a question into the microphone; "Share chapter", "Save progress file", "Save picture"
-and "Copy link" on the phone (Android's share sheet); TalkBack; Lighthouse; low-end Android devices; the GitHub Actions run; the
-`deploy/` templates on a real server; release signing and iOS. See each service's `HANDOFF.md` for the lane's own notes.
+**Not verified** (needs people, your key or your say): the five-student test (below); a native-speaker review of every
+Hindi string; real Gemini output, including a trial of the page explanations on a real chapter and the quality of Hindi and
+English drafts; speaking a question into the microphone; "Save progress file", "Save picture" and "Copy link"
+on the phone (Android's share sheet); TalkBack; Lighthouse; low-end Android devices; the GitHub Actions run; the `deploy/`
+templates on a real server; release signing and iOS.
 
-**Before real students use it:** decide decision D1 in the implementation plan (books you may upload and show), and deploy the tutor
-gateway and studio before shipping the app, because the app asks them for things older servers do not have.
+**Five-student test:** without help, each student (1) starts a chapter and finds the meaning of a word, (2) finishes the
+flashcards, (3) does the quiz and practises what they got wrong, (4) finds a topic in the mind map, (5) sends a question to the
+teacher and finds the reply, and (6) opens the textbook page an explanation of a picture came from. Goal: at least four of five
+finish each task alone.
+
+**Before real students use it:**
+
+- Decide whether teachers may upload, and students may see, pages of restricted books such as NCERT's.
+- Fix shared phones: signing out leaves progress, questions and teacher replies on the phone for the next student.
+- Deploy the tutor gateway and studio before shipping the app, because the app asks them for things older servers do not have.

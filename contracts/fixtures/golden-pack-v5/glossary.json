@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "chapterId": "how-plants-make-food",
+  "glossaryVersion": 1,
+  "terms": [
+    {
+      "id": "photosynthesis",
+      "en": "photosynthesis",
+      "localized": "प्रकाश संश्लेषण",
+      "definition": "वह क्रिया जिसमें पौधे धूप की मदद से अपना भोजन बनाते हैं।",
+      "example": "जैसे आप रसोई में खाना पकाते हैं, वैसे ही पौधा पत्तियों में अपना खाना पकाता है।",
+      "status": "locked",
+      "paragraphIds": [
+        "p002",
+        "p003"
+      ]
+    },
+    {
+      "id": "chlorophyll",
+      "en": "chlorophyll",
+      "localized": "क्लोरोफिल",
+      "definition": "पत्तियों का हरा पदार्थ जो धूप को पकड़ता है।",
+      "example": "पत्ती का हरा रंग इसी की वजह से होता है।",
+      "status": "locked",
+      "paragraphIds": [
+        "p003"
+      ]
+    }
+  ],
+  "english": {
+    "terms": [
+      {
+        "id": "photosynthesis",
+        "definition": "The way plants make their food with the help of sunlight.",
+        "example": "You cook in a kitchen; a plant cooks its food in its leaves."
+      },
+      {
+        "id": "chlorophyll",
+        "definition": "The green substance in leaves that catches sunlight.",
+        "example": "It is why a leaf looks green."
+      }
+    ]
+  }
+}

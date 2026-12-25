@@ -1,0 +1,1 @@
+ALTER TABLE "studio_users" ADD COLUMN "home" text DEFAULT 'standard' NOT NULL;

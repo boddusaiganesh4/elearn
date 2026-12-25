@@ -186,6 +186,8 @@ export interface ClassChapter {
   number?: number;
   /** The teacher asked for it to be shown as new. */
   announce?: boolean;
+  /** The published pack has an audio lesson, so the voice screens can play it. */
+  audioLesson?: boolean;
   chapterId: string;
   title: string;
   version: number;

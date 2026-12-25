@@ -11,6 +11,7 @@ import {
 import { log } from "@/lib/log";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import type { FieldError } from "@/lib/schemas";
+import type { AppHome } from "@/lib/types";
 
 const ROLES: Role[] = ["admin", "teacher", "reviewer", "student"];
 const STAFF_CLASS_ROLES: ClassRole[] = ["teacher", "reviewer"];
@@ -28,6 +29,8 @@ export type MeView = {
   id: string; name: string; email: string; role: Role; mustChangePassword: boolean;
   approved: boolean; hasPassword: boolean; providers: Provider[];
   classes: { classCode: string; role: ClassRole }[];
+  /** Students only: what the learner app opens on. */
+  home?: AppHome;
 };
 export type MyClassView = { classCode: string; name: string; language: string; role: ClassRole };
 
@@ -65,6 +68,7 @@ export async function me(actor: Actor): Promise<MeView> {
   return {
     id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: u.mustChangePassword, classes: cls,
     approved: u.approved, hasPassword: !!u.passwordHash, providers: linked.map((i) => i.provider),
+    ...(u.role === "student" ? { home: u.home } : {}),
   };
 }
 
@@ -375,16 +379,21 @@ export async function adminPassword(id: string, body: unknown): Promise<{ tempor
 
 // ---------------------------------------------------------------- class members
 
-export type MemberView = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
+export type MemberView = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string; home?: AppHome };
 
-export async function listMembers(classCode: string): Promise<MemberView[]> {
+/**
+ * `withHome` adds what each student's app opens on. It says something about a child's health, so it is only for the class's
+ * teachers and admins, never for reviewers, downloads, the activity log or the class index.
+ */
+export async function listMembers(classCode: string, withHome = false): Promise<MemberView[]> {
   const rows = await db
-    .select({ userId: users.id, name: users.name, email: users.email, role: classMembers.role, disabledAt: users.disabledAt, addedAt: classMembers.addedAt })
+    .select({ userId: users.id, name: users.name, email: users.email, role: classMembers.role, disabledAt: users.disabledAt, addedAt: classMembers.addedAt, home: users.home })
     .from(classMembers)
     .innerJoin(users, eq(users.id, classMembers.userId))
     .where(eq(classMembers.classCode, classCode))
     .orderBy(asc(classMembers.role), asc(users.name));
-  return rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, role: r.role, disabled: !!r.disabledAt, addedAt: r.addedAt.toISOString() }));
+  return rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, role: r.role, disabled: !!r.disabledAt, addedAt: r.addedAt.toISOString(),
+    ...(withHome && r.role === "student" ? { home: r.home } : {}) }));
 }
 
 /**
@@ -392,9 +401,10 @@ export async function listMembers(classCode: string): Promise<MemberView[]> {
  * returned once); staff accounts are made by an admin. A student account can only be a student of a class.
  */
 export async function addMember(actor: Actor, classCode: string, body: unknown): Promise<{ member: MemberView; temporaryPassword?: string }> {
-  const b = (body ?? {}) as { email?: unknown; role?: unknown; name?: unknown; password?: unknown };
+  const b = (body ?? {}) as { email?: unknown; role?: unknown; name?: unknown; password?: unknown; home?: unknown };
   const role = (b.role ?? "student") as ClassRole;
   const errors = emailProblems(b.email);
+  if (b.home !== undefined) errors.push(...(role === "student" ? homeProblems(b.home) : [{ path: "/home", message: "is only for students" }]));
   if (!CLASS_ROLES.includes(role)) errors.push({ path: "/role", message: "must be teacher, reviewer or student" });
   check(errors);
   let u = await userByEmail(b.email as string);
@@ -416,8 +426,21 @@ export async function addMember(actor: Actor, classCode: string, body: unknown):
   if (u.role === "student" && role !== "student") throw fail.validation("This is a student account. Add it as a student, or ask an admin to change its role.", [{ path: "/role", message: "must be student for a student account" }]);
   if (u.role !== "student" && role === "student") throw fail.validation("This is a staff account. Add it as a teacher or reviewer.", [{ path: "/role", message: "must be teacher or reviewer for a staff account" }]);
   await db.insert(classMembers).values({ classCode, userId: u.id, role }).onConflictDoUpdate({ target: [classMembers.classCode, classMembers.userId], set: { role } });
-  const member = (await listMembers(classCode)).find((m) => m.userId === u.id)!;
+  if (b.home !== undefined) await db.update(users).set({ home: b.home as AppHome }).where(eq(users.id, u.id));
+  const member = (await listMembers(classCode, true)).find((m) => m.userId === u.id)!;
   return { member, ...(temp ? { temporaryPassword: temp } : {}) };
+}
+
+const homeProblems = (home: unknown): FieldError[] => (home === "standard" || home === "voice" ? [] : [{ path: "/home", message: "must be standard or voice" }]);
+
+/** Chooses what a student's app opens on. It is one setting for the account, so it holds in every class the student is in. */
+export async function updateMember(classCode: string, userId: string, body: unknown): Promise<MemberView> {
+  const home = (body as { home?: unknown } | null)?.home;
+  check(homeProblems(home));
+  const target = (await listMembers(classCode)).find((m) => m.userId === userId);
+  if (!target || target.role !== "student") throw fail.notFound("That person is not a student of this class.");
+  await db.update(users).set({ home: home as AppHome }).where(eq(users.id, userId));
+  return { ...target, home: home as AppHome };
 }
 
 export async function removeMember(classCode: string, userId: string) {

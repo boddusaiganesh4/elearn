@@ -163,6 +163,8 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
                 entry[key] = value if value is not None else earlier[key]
         if body.announce:
             entry["announce"] = True
+        if "media/lesson.json" in pack.files:
+            entry["audioLesson"] = True
         others = [c for c in doc["chapters"] if c["chapterId"] != chapter_id]
         position = next((i for i, c in enumerate(doc["chapters"]) if c["chapterId"] == chapter_id), len(others))
         others.insert(position, entry)

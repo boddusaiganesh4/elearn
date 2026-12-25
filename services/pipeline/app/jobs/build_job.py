@@ -1,11 +1,19 @@
 """Build job: audio -> embed -> package -> done. Never re-translates, re-numbers or re-orders approved text."""
+from app.config import lesson_voice
 from app.jobs import prepared
 from app.jobs.context import JobContext
 from app.jobs.store import read_json, write_json
 from app.llm.local import LocalModelMissing
+from app.stages import lesson
 from app.stages.audio import run_audio
 from app.stages.embed import run_embeddings
 from app.stages.package import run_validator, validation_failure, write_pack, zip_pack
+
+
+def voice_key(settings) -> str:
+    """What makes two recordings of the same words differ. The teacher's preview uses the same key (app/api/lesson.py)."""
+    voices = ",".join(lesson_voice(s) for s in ("teacher", "student"))
+    return f"{settings.provider}|{settings.model_tts}|{voices}"
 
 
 def _remember_models(ctx: JobContext, extra: list[str] | None = None) -> list[str]:
@@ -24,20 +32,29 @@ def run_build(ctx: JobContext) -> None:
     warnings: list[str] = []
 
     ready_made = draft["draftId"].startswith(prepared.DRAFT_PREFIX)
-    if ready_made:  # a test draft: show the stages, record no audio and no search data, call no model
+    if ready_made:  # a test draft: show the stages, record only its lesson (whose clips are ready too), call no model
         prepared.walk(ctx, "audio", 1, 69, 9)
         prepared.walk(ctx, "embed", 70, 84, 3)
         options = {"audio": False, "embeddings": False}
         _remember_models(ctx, [prepared.MODEL_NAME])
     ctx.progress("audio", 1)
+    cache_dir = ctx.settings.data_dir / "audio-cache"
+    spoken_until = 35 if lesson.publishable(draft) else 69  # the audio lesson takes the second half of the stage
     if options.get("audio", True) and not (pack_dir / "audio.json").is_file():
         try:
-            cached = run_audio(provider, draft, levels, pack_dir, ctx.dir, ctx.ticker("audio", 1, 69),
-                               cache_dir=ctx.settings.data_dir / "audio-cache",
+            cached = run_audio(provider, draft, levels, pack_dir, ctx.dir, ctx.ticker("audio", 1, spoken_until),
+                               cache_dir=cache_dir,
                                key_prefix=f"{ctx.settings.provider}|{ctx.settings.model_tts}")
             _remember_models(ctx, cached)
         except LocalModelMissing as exc:
             warnings.append(f"audio skipped: {exc}")
+    if (ready_made or options.get("audio", True)) and lesson.publishable(draft) and not (pack_dir / lesson.LESSON_FILE).is_file():
+        try:
+            recorded = lesson.run_lesson(provider, draft, pack_dir, ctx.ticker("audio", spoken_until, 69), cache_dir, voice_key(ctx.settings))
+            _remember_models(ctx, recorded)
+        except LocalModelMissing as exc:
+            lesson.drop_lesson(pack_dir)
+            warnings.append(f"audio lesson skipped: {exc}")
     models = _remember_models(ctx)
     ctx.progress("embed", 70)
     if options.get("embeddings", True) and not (pack_dir / "embeddings.json").is_file():

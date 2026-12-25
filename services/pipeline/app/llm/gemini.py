@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 
-from app.config import Settings
+from app.config import Settings, lesson_voice
 from app.llm.adapter import BaseProvider, UpstreamUnavailable, l2_normalise
 from app.llm.rotation import ANY, Rotator, quota_free_at, thinks_by_level
 from app.util.timeutil import utcnow
@@ -24,7 +24,7 @@ MAX_WAIT = 65.0  # longer than this and the job pauses instead of sleeping
 MAX_WAITS = 2
 REFUSED_FOR = timedelta(hours=1)  # a key that was refused, or a model this key cannot use
 FIRST_KEY = {"embed": 1, "bulk": 1, "hard": 2, "tts": 2}  # spread the work; the live tutor starts on key 0
-CREATIVE_TASKS = {"quiz", "summary_flashcards"}
+CREATIVE_TASKS = {"quiz", "summary_flashcards", "lesson_plan", "lesson_topic"}
 
 
 def _status_of(exc: Exception) -> int | None:
@@ -167,12 +167,12 @@ class GeminiProvider(BaseProvider):
             raise UpstreamUnavailable("embedding response has the wrong shape")
         return vectors
 
-    def _tts(self, text, language) -> bytes:
+    def _tts(self, text, language, voice=None) -> bytes:
         from google.genai import types
         config = types.GenerateContentConfig(
             response_modalities=["AUDIO"],
             speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Kore"))))
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=lesson_voice(voice) if voice else "Kore"))))
 
         def call(model: str, client) -> bytes:
             response = client.models.generate_content(model=model, contents=text, config=config)

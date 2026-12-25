@@ -290,26 +290,6 @@ test("offline question without a stored answer shows chapter parts and can be sa
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 });
 
-test("export, delete, import verifies; a tampered file is rejected", async ({ page }) => {
-  await join(page);
-  await install(page);
-  await openMenu(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: /^Share chapter/ }).click()]);
-  await page.keyboard.press("Escape");
-  const path = await download.path();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Storage", exact: true }).click();
-  await expect(page).toHaveURL(/#\/settings\/storage$/);
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Yes, do it" }).click();
-  await page.getByRole("button", { name: "Home" }).click();
-  await page.locator("#import-file").setInputFiles("../../contracts/fixtures/invalid-hash-mismatch.zip");
-  await expect(page.getByText("could not be checked")).toBeVisible();
-  await page.locator("#import-file").setInputFiles(path);
-  await expect(page.getByText("Installed How plants make food.")).toBeVisible();
-  await page.getByRole("button", { name: /^(Start|Open chapter)$/ }).first().click();
-  await expect(page.locator("#para-p003")).toBeVisible();
-});
 
 test("preview screens make no network requests", async ({ page }) => {
   await join(page);

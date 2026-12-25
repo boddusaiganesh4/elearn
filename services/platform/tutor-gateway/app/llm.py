@@ -85,6 +85,8 @@ class FakeProvider:
                       thinking: Literal["low", "high"] = "low") -> BaseModel:
         self._count()
         self.generate_calls += 1
+        if task == "tutor_intent":
+            return schema.model_validate({"intent": "question"})
         mode = (re.search(r"^MODE: (\w+)$", system, re.M) or [None, "new_to_this"])[1]
         language = (re.search(r"^LANGUAGE: (\w+)$", system, re.M) or [None, "English"])[1]
         body = prompt.split("RECENT TURNS", 1)[0]

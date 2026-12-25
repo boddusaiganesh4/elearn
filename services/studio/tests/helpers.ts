@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import { load as loadYaml } from "js-yaml";
-import type { Draft } from "@/lib/types";
+import type { Draft, DraftLesson, LessonLine, LessonTopic } from "@/lib/types";
 
 import { repoRoot } from "@/lib/repo";
 const ROOT = repoRoot();
@@ -31,6 +31,32 @@ export function goldenDraft(): Draft {
     flags: [],
     review: { status: "draft" },
   };
+}
+
+/** The golden draft with the English of golden-pack-v4, laid out as draft.english. */
+export function draftWithEnglish(checked = false): Draft {
+  const part = (f: string) => readJson(path.join(FIXTURES, "golden-pack-v4", f));
+  const d = goldenDraft();
+  const [content, study, glossary, mindmap, qa] = ["content.json", "study.json", "glossary.json", "mindmap.json", "qa.json"].map(part);
+  d.english = {
+    sentences: content.paragraphs.flatMap((p: { kind: string; sentences: { id: string; sourceSimple: string }[] }) =>
+      p.kind === "equation" ? [] : p.sentences.map((s) => ({ id: s.id, simple: s.sourceSimple }))),
+    ...study.english, glossary: glossary.english.terms, mindmap: mindmap.english.nodes, qa: qa.english.items,
+    figures: content.english.figures, equations: content.english.equations, ...(checked ? { checked: true } : {}),
+  };
+  return d;
+}
+
+/** The lesson of golden-pack-v5, as the pipeline would write it: one example is marked for the teacher. */
+export function goldenLesson(): DraftLesson {
+  const doc = readJson(path.join(FIXTURES, "golden-pack-v5", "media", "lesson.json")) as DraftLesson;
+  const line = ({ id, speaker, kind, text, paragraphIds, pauseAfterMs }: LessonLine): LessonLine => ({
+    id, speaker, kind, text, paragraphIds, ...(pauseAfterMs ? { pauseAfterMs } : {}),
+    ...(id === "t00.l02" ? { check: { reason: "outside_book" as const, message: "This example is not from the chapter." } } : {}),
+  });
+  return { speakers: doc.speakers, topics: doc.topics.map((t) => ({
+    id: t.id, kind: t.kind, title: t.title, paragraphIds: t.kind === "topic" ? [t.id === "t01" ? "p002" : "p003"] : [], lines: t.lines.map(line), again: t.again.map(line),
+  })) };
 }
 
 export const goldenEvents = () => readJson(path.join(FIXTURES, "events.example.json")) as { events: Record<string, unknown>[] };
@@ -166,6 +192,14 @@ export async function startPipelineDouble() {
       const wrong = json.options.find((o: { id: string }) => o.id === json.wrongOptionId);
       return send(res, 200, { note: `Not "${wrong.text}": see the chapter.`, paragraphIds: cite });
     }
+    if (req.method === "POST" && url.pathname === "/v1/drafts/how-plants-make-food-d1/lesson") {
+      if (state.branchMode === "quota") return send(res, 429, { type: "urn:alp:problem:quota-exhausted", title: "Quota exhausted", status: 429, code: "quota_exhausted", detail: "quota", retryAfterSeconds: 120 });
+      const lesson = goldenLesson();
+      if (json.step === "plan") return send(res, 200, { draft: { ...json.draft, lesson: { ...lesson, topics: lesson.topics.map((t) => ({ ...t, lines: [], again: [] })) } } });
+      const topics = json.draft.lesson.topics.map((t: LessonTopic) => (t.id === json.topicId ? lesson.topics.find((x) => x.id === t.id) : t));
+      return send(res, 200, { draft: { ...json.draft, lesson: { ...json.draft.lesson, topics } } });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/speech") return send(res, 200, Buffer.from(`OggS ${json.speaker} ${json.take} ${json.text}`), "audio/ogg");
     if (req.method === "GET" && url.pathname === "/v1/quota") return send(res, 200, { provider: "fake", requestsToday: 12, estimatedDailyLimit: 400, paused: false });
     problem(res, 404, "not_found");
   });

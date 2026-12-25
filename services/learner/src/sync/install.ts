@@ -5,9 +5,8 @@ import { packBase, registryFile, resolveRegistry } from "../api/config";
 import { db, readyPack, type PackRow } from "../db/db";
 import { contentHash, nowIso, sha256Hex } from "../lib/crypto";
 import type { ClassChapter, Manifest, ManifestFile } from "../lib/types";
-import { readZip, writeZip, ZipError } from "../lib/zip";
 
-export type InstallErrorCode = "hash_mismatch" | "network" | "quota" | "invalid" | "already" | "not_redistributable" | "signin";
+export type InstallErrorCode = "hash_mismatch" | "network" | "quota" | "invalid" | "signin";
 
 export class InstallError extends Error {
   readonly code: InstallErrorCode;
@@ -335,62 +334,4 @@ export function audioBytes(pack: PackRow): number {
 
 export function audioBytesFromManifest(manifest: Manifest): number {
   return manifest.files.filter((f) => f.role === "client" && isAudioClip(f.path)).reduce((n, f) => n + f.bytes, 0);
-}
-
-/** Export: manifest.json plus every client file present for the installed version. */
-export async function exportPack(chapterId: string): Promise<Uint8Array> {
-  const pack = await readyPack(chapterId);
-  if (!pack) throw new InstallError("invalid", "chapter not installed");
-  if (!pack.manifest.license.redistributable) throw new InstallError("not_redistributable", "licence forbids sharing");
-  const entries = [{ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(pack.manifest)) }];
-  for (const f of pack.manifest.files) {
-    if (f.role !== "client") continue;
-    const row = await db.files.get([chapterId, pack.version, f.path]);
-    if (row) entries.push({ name: f.path, data: new Uint8Array(row.data) });
-  }
-  return writeZip(entries);
-}
-
-/** Import a shared file: same verification as a download; installs only if every check passes. */
-export async function importPack(bytes: Uint8Array): Promise<PackRow> {
-  try {
-    const entries = new Map((await readZip(bytes)).map((e) => [e.name, e.data]));
-    const rawManifest = entries.get("manifest.json");
-    if (!rawManifest) throw new InstallError("invalid", "manifest.json is missing");
-    const manifest = JSON.parse(new TextDecoder().decode(rawManifest)) as Manifest;
-    await checkManifest(manifest);
-    const { chapterId, version } = manifest;
-    const old = await readyPack(chapterId);
-    if (old && old.version >= version) throw new InstallError("already", "this version or a newer one is installed");
-    const staged: { entry: ManifestFile; data: Uint8Array }[] = [];
-    let audioComplete = true;
-    for (const entry of manifest.files.filter((f) => f.role === "client")) {
-      const data = entries.get(entry.path);
-      if (!data) {
-        if (isAudioClip(entry.path)) {
-          audioComplete = false;
-          continue;
-        }
-        throw new InstallError("invalid", `${entry.path} is missing`);
-      }
-      if (!(await verifyFile(entry, data))) throw new InstallError("hash_mismatch", `${entry.path} failed verification`);
-      staged.push({ entry, data });
-    }
-    const classRow = (await db.classes.toArray()).find((c) => c.index.chapters.some((ch) => ch.chapterId === chapterId));
-    await db.packs.put({
-      chapterId, version, classCode: classRow?.classCode ?? "imported", imported: !classRow, manifest,
-      contentHash: manifest.contentHash, status: "installing", installedAt: nowIso(), audioReady: false,
-    });
-    try {
-      for (const s of staged) await stageFile(chapterId, version, s.entry, s.data);
-    } catch (e) {
-      await discardStaged(chapterId, version);
-      throw e;
-    }
-    await swapIn(chapterId, version, audioComplete);
-    return (await db.packs.get([chapterId, version])) as PackRow;
-  } catch (e) {
-    if (e instanceof ZipError) throw new InstallError("invalid", "this is not a chapter file");
-    throw asInstallError(e);
-  }
 }

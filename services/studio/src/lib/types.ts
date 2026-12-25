@@ -214,6 +214,27 @@ export type Flag = {
 };
 
 /** The chapter in English (draft.schema.json "english"): made by the pipeline, checked by the teacher, matched to the items by id. */
+export type LessonSpeaker = "teacher" | "student";
+export type LessonKind = "signpost" | "explain" | "example" | "wrong_idea" | "correction" | "question" | "answer" | "picture" | "recap" | "bridge";
+export type LessonLine = {
+  id: string; speaker: LessonSpeaker; kind: LessonKind; text: string; paragraphIds: string[]; pauseAfterMs?: number;
+  /** Goes up by one when the teacher asks for the line to be recorded again. */
+  take?: number;
+  /** Something for the teacher to look at; it blocks approving the lesson until accepted. */
+  check?: { reason: "outside_book" | "numbers" | "not_in_chapter" | "uncorrected" | "style"; message: string; accepted?: boolean };
+};
+export type LessonTopic = {
+  id: string; kind: "intro" | "topic" | "closing"; title: string; paragraphIds: string[];
+  ideas?: string[]; wrongIdea?: string; example?: string;
+  lines: LessonLine[];
+  /** The same idea in simpler words, for a student who says they did not understand. */
+  again: LessonLine[];
+  missing?: { idea: string; line: Pick<LessonLine, "speaker" | "kind" | "text" | "paragraphIds"> }[];
+  stale?: boolean;
+};
+/** The audio lesson of the chapter. It goes out with the chapter only when it is approved on its own. */
+export type DraftLesson = { speakers: Record<LessonSpeaker, string>; topics: LessonTopic[]; approvedBy?: string; approvedAt?: string };
+
 export type DraftEnglish = {
   sentences?: { id: string; simple: string }[];
   mindmap?: { id: string; label: string; definition?: string; example?: string }[];
@@ -263,7 +284,11 @@ export type Draft = {
   flags: Flag[];
   review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string };
   english?: DraftEnglish;
+  lesson?: DraftLesson;
 };
+
+/** What the learner app opens on. voice: one large button and everything read aloud, for a student who is blind or has low vision. */
+export type AppHome = "standard" | "voice";
 
 /**
  * Class insights. Every number that comes from learners is shown only when at least minGroup distinct learners are behind it

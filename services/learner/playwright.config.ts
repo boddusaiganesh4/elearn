@@ -22,6 +22,8 @@ export default defineConfig({
     { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 3 --port 8123 --layout class`, url: "http://localhost:8123/v1/health", reuseExistingServer: false },
     // Version 4 can also be read in English.
     { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 4 --port 8133 --layout class`, url: "http://localhost:8133/v1/health", reuseExistingServer: false },
+    // Version 5 has an audio lesson.
+    { command: `${python} "${shared}/tools/stubs.py" registry --pack-version 5 --port 8143 --layout class`, url: "http://localhost:8143/v1/health", reuseExistingServer: false },
     { command: `${python} "${shared}/tools/stubs.py" tutor`, url: "http://localhost:8104/v1/health", reuseExistingServer: false },
     { command: `${python} "${shared}/tools/stubs.py" studio-public`, url: "http://localhost:8102/v1/health", reuseExistingServer: false },
     { command: "npx vite preview --port 5105 --strictPort --host 127.0.0.1", url: "http://localhost:5105", reuseExistingServer: true },

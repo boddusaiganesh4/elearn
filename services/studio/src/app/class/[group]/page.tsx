@@ -9,6 +9,7 @@ import { ErrorAlert, Field, Loading } from "@/components/common";
 import { Waiting } from "@/components/GroupCard";
 import { Icon } from "@/components/icons";
 import { NewAccount } from "@/components/people";
+import { HomeChip, HomePicker, StudentProfile } from "@/components/HomePicker";
 import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
 import { LANGUAGES } from "@/lib/languages";
 import { ApiProblem, get, messageOf, post } from "@/lib/web/api";
@@ -17,6 +18,7 @@ import { COMMON_SUBJECTS, countText, GROUP_ICON, groupClasses, groupName, subjec
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { useOverview } from "@/lib/web/overview";
 import { addStudent, copyStudents, downloadClassList, membersOf, mergeStudents, removeStudent, type ClassStudent, type Member, type Missed } from "@/lib/web/roster";
+import type { AppHome } from "@/lib/types";
 import { useUrlParam } from "@/lib/web/urlState";
 import type { ChapterProject, ClassView, Textbook } from "@/lib/types";
 import "../../classes/class.css";
@@ -49,6 +51,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   const [adding, setAdding] = useState<"subject" | "student" | null>(null);
   const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
   const [removing, setRemoving] = useState<ClassStudent | null>(null);
+  const [profile, setProfile] = useState<ClassStudent | null>(null);
   const [subjectsPerPage, setSubjectsPerPage] = useState<number>(SUBJECT_PAGE_SIZES[0]);
   const subjectPages = usePaged(data?.group?.subjects ?? [], subjectsPerPage, String(subjectsPerPage));
 
@@ -159,7 +162,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
         ) : (
           <>
             <Students group={group} students={students} mine={mine} canAdd={mine.length > 0} onAdd={() => setAdding("student")}
-              onAddToRest={(s) => void addToRest(s)} onRemove={setRemoving} subjectsOf={subjectsOf} notTaught={notTaught} />
+              onAddToRest={(s) => void addToRest(s)} onRemove={setRemoving} onProfile={setProfile} subjectsOf={subjectsOf} notTaught={notTaught} />
             <Invite />
           </>
         )}
@@ -183,6 +186,10 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
           }} />
       )}
       {made && <NewAccount account={made} onClose={() => setMade(null)} />}
+      {profile && (
+        <StudentProfile student={profile} classCode={profile.codes.find((code) => mine.includes(code)) ?? profile.codes[0]} about={`${profile.email} · ${name}`}
+          onClose={() => setProfile(null)} onSaved={(message) => { setProfile(null); toast(message); void refresh(); }} />
+      )}
       {removing && (
         <Modal open size="sm" title={t("removeTitle", { name: removing.name })} onClose={() => setRemoving(null)}
           footer={
@@ -206,9 +213,9 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   );
 }
 
-function Students({ group, students, mine, canAdd, notTaught, subjectsOf, onAdd, onAddToRest, onRemove }: {
+function Students({ group, students, mine, canAdd, notTaught, subjectsOf, onAdd, onAddToRest, onRemove, onProfile }: {
   group: ClassGroup; students: ClassStudent[]; mine: string[]; canAdd: boolean; notTaught: string[]; subjectsOf: (codes: string[]) => string;
-  onAdd: () => void; onAddToRest: (s: ClassStudent) => void; onRemove: (s: ClassStudent) => void;
+  onAdd: () => void; onAddToRest: (s: ClassStudent) => void; onRemove: (s: ClassStudent) => void; onProfile: (s: ClassStudent) => void;
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ by: "name" | "added"; down: boolean }>({ by: "name", down: false });
@@ -258,6 +265,7 @@ function Students({ group, students, mine, canAdd, notTaught, subjectsOf, onAdd,
               <tr>
                 {header("name", t("colPerson"))}
                 <th scope="col">{t("colSubjects")}</th>
+                {canAdd && <th scope="col">{t("homeColumn")}</th>}
                 {header("added", t("colCreated"))}
                 <th scope="col" className="col-actions"><span className="sr-only">{t("colActions")}</span></th>
               </tr>
@@ -281,10 +289,12 @@ function Students({ group, students, mine, canAdd, notTaught, subjectsOf, onAdd,
                         <><span className="chip warn">{t("someSubjects", { have: s.codes.length, total })}</span> <span className="muted fine">{t("missingSubjects", { subjects: subjectsOf(missing) })}</span></>
                       )}
                     </td>
+                    {canAdd && <td><HomeChip home={s.home} /></td>}
                     <td className="mem-date"><time dateTime={s.addedAt}>{new Date(s.addedAt).toLocaleDateString([], { dateStyle: "medium" })}</time></td>
                     <td className="col-actions">
                       <div className="row-tools">
                         {!s.disabled && missing.some((code) => mine.includes(code)) && <button type="button" className="small" onClick={() => onAddToRest(s)}>{t("addToRest")}<span className="sr-only">: {s.name}</span></button>}
+                        {s.home && <button type="button" className="small" onClick={() => onProfile(s)}>{t("profile")}<span className="sr-only">: {s.name}</span></button>}
                         {s.codes.some((code) => mine.includes(code)) && <MenuButton label={t("actionsFor", { name: s.name })} items={[{ label: t("removeFromClass"), danger: true, onSelect: () => onRemove(s) }]} />}
                       </div>
                     </td>
@@ -388,6 +398,7 @@ function AddStudentDialog({ name, classCodes, onClose, onAdded }: {
   name: string; classCodes: string[]; onClose: () => void; onAdded: (r: Awaited<ReturnType<typeof addStudent>>) => void;
 }) {
   const [v, setV] = useState({ email: "", name: "" });
+  const [home, setHome] = useState<AppHome>("standard");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const fieldError = (path: string) => (error instanceof ApiProblem ? error.problem.errors?.find((e) => e.path === path)?.message : undefined);
@@ -397,7 +408,8 @@ function AddStudentDialog({ name, classCodes, onClose, onAdded }: {
     setBusy(true);
     setError(null);
     try {
-      onAdded(await addStudent(classCodes, v));
+      // Only a chosen Voice home is sent: a student who already has it in another class keeps it.
+      onAdded(await addStudent(classCodes, { ...v, ...(home === "voice" ? { home } : {}) }));
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -420,6 +432,7 @@ function AddStudentDialog({ name, classCodes, onClose, onAdded }: {
         <Field id="st-n" label={t("newPersonName")} hint={t("newStudentHelp")} error={fieldError("/name")}>
           <input id="st-n" autoComplete="off" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
         </Field>
+        <HomePicker value={home} onChange={setHome} />
       </form>
     </Modal>
   );

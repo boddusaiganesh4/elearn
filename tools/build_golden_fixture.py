@@ -207,6 +207,46 @@ EN_QA = {"items": [
      "answer": "Chlorophyll is the green substance in leaves. It catches sunlight."}]}
 
 
+# The audio lesson (golden-pack-v5): (id, speaker, kind, text, paragraphs, pause in ms).
+LESSON = [
+    ("t00", "intro", "What you will learn", [
+        ("t00.l01", "teacher", "signpost", "Science, chapter 1. How plants make food.", ["p001"], 0),
+        ("t00.l02", "student", "example", "I have a puzzle. I never see a plant eat. So where does its food come from?", [], 0),
+        ("t00.l03", "teacher", "signpost", "It makes its own. We will find out two things. What a plant needs, and where the food is made.", ["p002", "p003"], 0)], []),
+    ("t01", "topic", "What a plant needs", [
+        ("t01.l01", "teacher", "signpost", "Topic 1 of 2. What a plant needs.", [], 0),
+        ("t01.l02", "student", "wrong_idea", "Plants eat soil. That is why we put them in soil.", [], 0),
+        ("t01.l03", "teacher", "question", "Good thinking. Let's test it. What else does a plant get, if you leave it near a window?", ["p002"], 4000),
+        ("t01.l04", "teacher", "correction", "Sunlight. A plant makes its food from sunlight, water and a gas called carbon dioxide.", ["p002"], 0),
+        ("t01.l05", "student", "recap", "So soil is not the food. Light, water and gas make the food.", ["p002"], 0),
+        ("t01.l06", "teacher", "bridge", "Exactly. Now, which part of the plant does the cooking?", [], 0)], [
+        ("t01.a01", "teacher", "explain", "Think of a kitchen. Sunlight is the fire. Water and gas are what you cook.", ["p002"], 0),
+        ("t01.a02", "student", "recap", "And the plant is the cook.", [], 0)]),
+    ("t02", "topic", "Where the food is made", [
+        ("t02.l01", "teacher", "signpost", "Topic 2 of 2. Where the food is made.", [], 0),
+        ("t02.l02", "teacher", "question", "Which part of a plant is the greenest?", ["p003"], 4000),
+        ("t02.l03", "teacher", "answer", "The leaves. They are green because of chlorophyll, and chlorophyll catches sunlight.", ["p003"], 0),
+        ("t02.l04", "student", "recap", "So the leaf is the kitchen, and chlorophyll catches the light.", ["p003"], 0)], [
+        ("t02.a01", "teacher", "explain", "A leaf is like a small solar panel. Chlorophyll is the green part that takes in the light.", ["p003"], 0)]),
+    ("t03", "closing", "Doubts, recap and quiz", [
+        ("t03.l01", "teacher", "question", "One quick question. Where does a plant mostly make its food?", ["p003"], 4000),
+        ("t03.l02", "teacher", "answer", "In its leaves.", ["p003"], 0)], []),
+]
+
+
+def add_lesson(out: Path):
+    def line(ln):
+        lid, speaker, kind, text, cites, pause = ln
+        file = f"audio/lesson.{lid}.opus"
+        make_opus(out / file)
+        return {"id": lid, "speaker": speaker, "kind": kind, "text": text, "paragraphIds": cites,
+                **({"pauseAfterMs": pause} if pause else {}), "file": file, "durationMs": 500}
+    wj(out / "media" / "lesson.json", {
+        "schemaVersion": "1.0", "chapterId": CH, "language": "en", "speakers": {"teacher": "Priya Menon", "student": "Ravi"},
+        "topics": [{"id": i, "kind": k, "title": t, "lines": [line(x) for x in lines], "again": [line(x) for x in again]}
+                   for i, k, t, lines, again in LESSON]})
+
+
 def add_english(content):
     content["english"] = EN_CONTENT
     for p in content["paragraphs"]:
@@ -241,6 +281,8 @@ def build(version: int, out: Path):
                 make_opus(out / f)
                 tracks.append({"sentenceId": s["id"], "level": lvl, "file": f, "durationMs": 500})
     wj(out / "audio.json", {"schemaVersion": "1.0", "chapterId": CH, "language": "hi", "codec": "opus", "tracks": tracks})
+    if version >= 5:
+        add_lesson(out)
     files = []
     for p in sorted(out.rglob("*")):
         if p.is_file():
@@ -254,7 +296,7 @@ def build(version: int, out: Path):
                 "generator": {"pipelineVersion": "fixture-1", "models": ["fixture"]},
                 "review": {"status": "approved", "approvedBy": "Fixture Teacher", "approvedAt": f"2026-12-0{version}T09:30:00Z"},
                 "changelog": {1: "Initial version.", 2: "Clearer wording of the chlorophyll sentence.", 3: "Now page by page, with the pages of the book.",
-                              4: "Can now be read in English too."}[version]}
+                              4: "Can now be read in English too.", 5: "Now with an audio lesson."}[version]}
     wj(out / "manifest.json", manifest)
 
 
@@ -279,6 +321,8 @@ def main():
     zip_dir(FX / "golden-pack-v3", FX / "golden-pack-v3.zip")
     build(4, FX / "golden-pack-v4")
     zip_dir(FX / "golden-pack-v4", FX / "golden-pack-v4.zip")
+    build(5, FX / "golden-pack-v5")
+    zip_dir(FX / "golden-pack-v5", FX / "golden-pack-v5.zip")
     # negative fixture: tampered file, same manifest
     bad = FX / "_tmp_bad"
     shutil.copytree(FX / "golden-pack-v1", bad, dirs_exist_ok=False) if not bad.exists() else None

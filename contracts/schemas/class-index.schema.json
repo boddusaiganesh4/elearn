@@ -45,7 +45,8 @@
           "changelog": { "type": "string" },
           "textbookId": { "$ref": "common.schema.json#/$defs/ChapterId" },
           "number": { "type": "integer", "minimum": 1, "description": "The chapter's number in its textbook." },
-          "announce": { "type": "boolean", "description": "The teacher asked for this publication to be shown to students as new." }
+          "announce": { "type": "boolean", "description": "The teacher asked for this publication to be shown to students as new." },
+          "audioLesson": { "type": "boolean", "description": "Set by the registry when the pack has an audio lesson (media/lesson.json). The voice screens play these chapters and show the others as coming soon." }
         }
       }
     }

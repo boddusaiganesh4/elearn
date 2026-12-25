@@ -6,12 +6,13 @@ import type { Actor } from "@/lib/auth/core";
 import { errorsFor } from "@/lib/schemas";
 import { activeLock, getChapterRow, toProject } from "@/lib/service/chapters";
 import { env } from "@/lib/env";
-import { allErrors, applySentenceStatus, approvalBlockers, citationErrors, markerErrors, markVerified, mindmapErrors, sampleTextErrors } from "@/lib/service/draft-rules";
-import { makeEnglish, rewritePage } from "@/lib/clients/pipeline";
+import { allErrors, applySentenceStatus, approvalBlockers, citationErrors, lessonBlockers, lessonErrors, lessonSampleErrors, markerErrors, markVerified, mindmapErrors, sampleTextErrors } from "@/lib/service/draft-rules";
+import { makeEnglish, rewritePage, speakLine, writeLesson } from "@/lib/clients/pipeline";
 import { applyEnglishRules } from "@/lib/english";
+import { applyLessonRules, lessonReady, openItems } from "@/lib/lesson";
 import { aiProblem } from "@/lib/service/ai-problem";
 import { UpstreamError } from "@/lib/upstream";
-import type { Baseline, ChapterProject, Draft, LockView, PageMode } from "@/lib/types";
+import type { Baseline, ChapterProject, Draft, LessonSpeaker, LockView, PageMode } from "@/lib/types";
 
 const LEASE_MS = 10 * 60 * 1000;
 
@@ -150,11 +151,15 @@ export async function saveDraft(classCode: string, chapterId: string, headers: E
   return commitRevision(classCode, chapterId, expected, prev, next);
 }
 
+/** `made`: lesson topics the AI just wrote. `approvedBy`: the teacher who approves the lesson with this change. */
+type LessonChange = { made?: string[]; approvedBy?: string };
+
 /**
  * Store next as a new revision on top of expected; the chapter goes back to in_review (it needs approving again).
- * Every change goes through here, so this is where English that no longer matches the text is marked (lib/english.ts).
+ * Every change goes through here, so this is where English and lesson topics that no longer match the text are marked
+ * (lib/english.ts, lib/lesson.ts).
  */
-function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft, made: string[] = []): Promise<Draft> {
+function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft, made: string[] = [], lesson: LessonChange = {}): Promise<Draft> {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .select()
@@ -163,7 +168,9 @@ function commitRevision(classCode: string, chapterId: string, expected: number, 
       .for("update");
     if (fresh.draftRevision !== expected) throw fail.conflict(`Someone saved a newer revision (${fresh.draftRevision}). Reload before saving.`);
     const revision = fresh.draftRevision + 1;
-    const saved: Draft = { ...applySentenceStatus(prev, applyEnglishRules(prev, next, made)), revision, review: { status: "in_review" } };
+    const ruled = applyLessonRules(prev, applyEnglishRules(prev, next, made), lesson.made);
+    if (ruled.lesson && lesson.approvedBy) Object.assign(ruled.lesson, { approvedBy: lesson.approvedBy, approvedAt: new Date().toISOString() });
+    const saved: Draft = { ...applySentenceStatus(prev, ruled), revision, review: { status: "in_review" } };
     await tx.insert(drafts).values({ classCode, chapterId, revision, body: saved as unknown as Record<string, unknown> });
     await tx
       .update(chapters)
@@ -220,6 +227,64 @@ export async function makeDraftEnglish(classCode: string, chapterId: string, hea
   const errors = errorsFor("draft.schema.json", next);
   if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return usable English. Try again.", { errors });
   return commitRevision(classCode, chapterId, expected, prev, next, result.made);
+}
+
+// ---------------------------------------------------------------- the audio lesson
+
+const ENGLISH_FIRST = "Check the English first. The audio lesson is written from the English of the chapter.";
+
+/** "plan" starts a new lesson with empty parts; "write" writes one part. The editor asks for the parts one after another. */
+export async function writeDraftLesson(classCode: string, chapterId: string, headers: EditHeaders, body: unknown): Promise<Draft> {
+  const b = (body ?? {}) as { step?: unknown; topicId?: unknown };
+  if (b.step !== "plan" && b.step !== "write") throw fail.validation('step must be "plan" or "write".', [{ path: "/step", message: "unknown" }]);
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  if (!lessonReady(prev)) throw fail.validation(ENGLISH_FIRST);
+  const topicId = b.step === "write" ? String(b.topicId ?? "") : undefined;
+  if (topicId !== undefined && !prev.lesson?.topics.some((t) => t.id === topicId)) {
+    throw fail.validation("The lesson has no such part.", [{ path: "/topicId", message: "not found" }]);
+  }
+  let made: Draft;
+  try {
+    made = (await writeLesson(prev.draftId, { draft: prev, step: b.step, ...(topicId ? { topicId } : {}) })).draft;
+  } catch (e) {
+    if (e instanceof UpstreamError && e.problem.code === "validation_failed") throw fail.validation(e.problem.detail ?? "The lesson cannot be made yet.");
+    throw aiProblem(e, "lesson");
+  }
+  const next: Draft = { ...prev, lesson: made.lesson };
+  const errors = [...errorsFor("draft.schema.json", next), ...(next.lesson ? lessonErrors(next) : [{ path: "/lesson", message: "is missing" }])];
+  if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return a usable lesson. Try again.", { errors });
+  return commitRevision(classCode, chapterId, expected, prev, next, [], { made: topicId ? [topicId] : next.lesson!.topics.map((t) => t.id) });
+}
+
+/** The signed-in teacher approves the lesson. Their name is recorded; any later change to the lesson removes it. */
+export async function approveDraftLesson(classCode: string, chapterId: string, headers: EditHeaders, actor?: Actor): Promise<Draft> {
+  if (!isAccount(actor)) throw new ApiError(403, "forbidden", "Sign in with your own account to approve.");
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  if (!prev.lesson) throw fail.validation("This chapter has no audio lesson yet.");
+  const blockers = [...lessonBlockers(openItems(prev.lesson)), ...(env().allowSampleText ? [] : lessonSampleErrors(prev))];
+  if (blockers.length) throw fail.validation("Look at the marked lines before approving the lesson.", blockers.slice(0, 20));
+  return commitRevision(classCode, chapterId, expected, prev, prev, [], { approvedBy: actor.name });
+}
+
+/** One line, spoken. The words come from the caller, so the teacher can hear a line before it is saved. */
+export async function hearLessonLine(classCode: string, chapterId: string, body: unknown): Promise<{ type: string; data: ArrayBuffer }> {
+  await getChapterRow(classCode, chapterId);
+  const b = (body ?? {}) as { text?: unknown; speaker?: unknown; take?: unknown };
+  const text = str(b.text, 600);
+  const take = b.take === undefined ? 1 : Number(b.take);
+  const errs = [
+    ...(!text ? [{ path: "/text", message: "is required (at most 600 characters)" }] : []),
+    ...(b.speaker !== "teacher" && b.speaker !== "student" ? [{ path: "/speaker", message: "must be teacher or student" }] : []),
+    ...(!Number.isInteger(take) || take < 1 || take > 99 ? [{ path: "/take", message: "must be 1 to 99" }] : []),
+  ];
+  if (errs.length) throw fail.validation("That line cannot be spoken.", errs);
+  try {
+    return await speakLine({ text: text!, speaker: b.speaker as LessonSpeaker, take });
+  } catch (e) {
+    throw aiProblem(e, "recording");
+  }
 }
 
 // ---------------------------------------------------------------- quick edits (from Insights)

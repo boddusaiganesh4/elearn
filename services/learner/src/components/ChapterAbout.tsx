@@ -4,6 +4,7 @@ import { updateProfile } from "../db/db";
 import { t } from "../i18n";
 import { useChapter } from "../state/chapter";
 import { Dialog } from "./Dialog";
+import { hasLesson } from "../voice/lesson";
 
 export function AboutChapter({ onClose }: { onClose: () => void }) {
   const { data } = useChapter();
@@ -15,7 +16,7 @@ export function AboutChapter({ onClose }: { onClose: () => void }) {
         {checked && <li>✓ {t("para.verified")}</li>}
         <li>{t("chapter.version", { v: data.pack.version })}</li>
         <li>{t("chapter.licence", { name: license.name })}</li>
-        <li>{t(license.redistributable ? "chapter.may_share" : "chapter.no_share")}</li>
+        {hasLesson(data.pack.manifest) && <li>{t("chapter.lesson_voices")}</li>}
       </ul>
     </Dialog>
   );

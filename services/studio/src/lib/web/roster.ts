@@ -2,13 +2,14 @@
  * Students of a whole class (every subject of a grade and section). Each subject keeps its own list on the server, so
  * adding or removing one student means doing it once for each subject the teacher may change.
  */
-import { del, get, messageOf, post } from "@/lib/web/api";
+import { del, get, messageOf, patch, post } from "@/lib/web/api";
+import type { AppHome } from "@/lib/types";
 import type { ClassRole } from "@/lib/web/me";
 
-export type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string };
+export type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string; /** Students only, and only for people who may change it. */ home?: AppHome };
 export type Added = { member: Member; temporaryPassword?: string };
 /** `addedAt`: when they first joined any subject of the class. */
-export type ClassStudent = { userId: string; name: string; email: string; disabled: boolean; addedAt: string; codes: string[] };
+export type ClassStudent = { userId: string; name: string; email: string; disabled: boolean; addedAt: string; codes: string[]; home?: AppHome };
 export type Missed = { classCode: string; message: string };
 
 export const membersOf = (classCode: string) => get<Member[]>(`/v1/classes/${classCode}/members`);
@@ -19,8 +20,9 @@ export function mergeStudents(rosters: { classCode: string; members: Member[] }[
   for (const { classCode, members } of rosters) {
     for (const m of members) {
       if (m.role !== "student") continue;
-      const person = people.get(m.userId) ?? { userId: m.userId, name: m.name, email: m.email, disabled: m.disabled, addedAt: m.addedAt, codes: [] };
+      const person = people.get(m.userId) ?? { userId: m.userId, name: m.name, email: m.email, disabled: m.disabled, addedAt: m.addedAt, codes: [], ...(m.home ? { home: m.home } : {}) };
       if (m.addedAt < person.addedAt) person.addedAt = m.addedAt;
+      person.home ??= m.home;
       person.codes.push(classCode);
       people.set(m.userId, person);
     }
@@ -32,8 +34,8 @@ export function mergeStudents(rosters: { classCode: string; members: Member[] }[
  * Adds a student to each of these classes. The first one decides: if it is refused (no name for a new account, a staff
  * address) nothing is added and the error is thrown. Later refusals are reported, not thrown.
  */
-export async function addStudent(classCodes: string[], person: { email: string; name?: string }): Promise<Added & { missed: Missed[] }> {
-  const body = { email: person.email, role: "student", ...(person.name?.trim() ? { name: person.name.trim() } : {}) };
+export async function addStudent(classCodes: string[], person: { email: string; name?: string; home?: AppHome }): Promise<Added & { missed: Missed[] }> {
+  const body = { email: person.email, role: "student", ...(person.name?.trim() ? { name: person.name.trim() } : {}), ...(person.home ? { home: person.home } : {}) };
   const [first, ...rest] = classCodes;
   const added = await post<Added>(`/v1/classes/${first}/members`, body);
   const missed: Missed[] = [];
@@ -46,6 +48,9 @@ export async function addStudent(classCodes: string[], person: { email: string; 
   }
   return { ...added, missed };
 }
+
+/** What this student's app opens on. It belongs to the student, so one class is enough to set it. */
+export const setHome = (classCode: string, userId: string, home: AppHome) => patch<Member>(`/v1/classes/${classCode}/members/${userId}`, { home });
 
 export async function removeStudent(classCodes: string[], userId: string): Promise<Missed[]> {
   const missed: Missed[] = [];

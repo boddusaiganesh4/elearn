@@ -73,7 +73,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="tb-empty">{children}</p>;
 }
 
-export type Entry = { id: string; title: React.ReactNode; sub?: React.ReactNode; mark?: React.ReactNode };
+export type Entry = { id: string; title: React.ReactNode; sub?: React.ReactNode; mark?: React.ReactNode; /** Shown in place of its number. */ n?: string | number };
 
 /**
  * The list on the left, the chosen item on the right, with previous and next. In a narrow column the list becomes a
@@ -99,7 +99,7 @@ export function ListDetail({ label, entries, selected, onSelect, noun, children 
         {entries.map((e, i) => (
           <li key={e.id}>
             <button type="button" id={`ld-${e.id}`} aria-current={e.id === selected ? "true" : undefined} onClick={() => onSelect(e.id)}>
-              <span className="ld-n" aria-hidden="true">{i + 1}</span>
+              <span className="ld-n" aria-hidden="true">{e.n ?? i + 1}</span>
               <span className="ld-text">
                 <span className="ld-title">{e.title}</span>
                 {e.sub && <span className="ld-sub">{e.sub}</span>}

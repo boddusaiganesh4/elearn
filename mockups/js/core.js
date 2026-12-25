@@ -5,6 +5,7 @@
   const fresh = () => ({
     chapter: 'food', recent: 'food', saved: {},   // the open chapter, the last one studied, and the rest
     pub: 'new', noClasses: false, notify: false,  // chapter 4: none (not published) | new | seen
+    voiceHome: false,        // set by the teacher in the student's profile: the app opens on one big bubble
     tc: { modes: {}, screen: null, preset: null, notify: true },   // the teacher's website (teacher.html)
     lang: 'en', langs: ['en'],         // chapter language, and the ones saved on the phone
     ch2: 'started',          // the chapter card on Home: none | loading | ready | started

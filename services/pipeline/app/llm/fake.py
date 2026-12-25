@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import math
 import random
 import re
 import struct
@@ -282,6 +283,62 @@ class FakeProvider(BaseProvider):
                            for g in data.get("glossary", [])]
         return out
 
+    # ---- the audio lesson: "[en]" marks it as sample text, so the studio does not let it reach students
+    def _task_lesson_plan(self, _data, _lang, paras) -> dict:
+        text = [p for p in paras if len(p["text"].split()) > 4] or paras
+        size = max(1, -(-len(text) // 4))
+        groups = [text[i:i + size] for i in range(0, len(text), size)]
+        return {"hook": "I found something odd at home today. Can you guess why it happens?", "topics": [
+            {"title": " ".join(re.sub(r"[^\w\s]", "", g[0]["text"]).split()[:5]), "paragraphIds": [p["id"] for p in g],
+             "ideas": [_snippet(p["text"], 200) for p in g][:5], "wrongIdea": "I think it is the other way round.",
+             "example": "Something you can hold in your kitchen."} for g in groups]}
+
+    def _task_lesson_topic(self, data, _lang, paras) -> dict:
+        def line(speaker, kind, text, ids=(), **extra):
+            return {"speaker": speaker, "kind": kind, "text": text, "paragraphIds": list(ids), **extra}
+        if "hook" in data:
+            titles = [t["title"] for t in data["topics"]]
+            if "mistakes" in data:
+                p = paras[-1]
+                return {"lines": [
+                    line("student", "question", "[en] I still have one doubt. Is it always like this?"),
+                    line("teacher", "answer", "Yes. The chapter says so.", [p["id"]]),
+                    line("student", "recap", "Then I can tell it in my own words now."),
+                    line("teacher", "question", "One quick question. What was the last thing we learnt?", pause=True),
+                    line("teacher", "answer", self._say(p["text"]), [p["id"]]),
+                    line("teacher", "bridge", "That is how we learn. Well done, both of you.")], "again": []}
+            return {"lines": [
+                line("teacher", "signpost", f"[en] {data['title']}."),
+                line("teacher", "explain", "Hello. I am Priya Menon, and this is Ravi."),
+                line("student", "example", data["hook"], outside="The puzzle"),
+                line("teacher", "signpost", "Today we will learn about these things. " + ". ".join(titles) + "."),
+                line("student", "explain", "What if I get stuck?"),
+                line("teacher", "explain", "Then say, I did not understand, and I will explain it another way.")], "again": []}
+        facts = [line("teacher", "explain", self._say(p["text"]), [p["id"]]) for p in paras[:6]]
+        title = data["ideas"][0] if data.get("ideas") else "this"
+        words = [line("teacher", "explain", f"A new word. {w['word']}. {self._say(w['meaning'])}", [paras[0]["id"]]) for w in data.get("words", [])]
+        return {"lines": [
+            line("teacher", "signpost", "[en] Here is the next topic."),
+            line("student", "wrong_idea", data.get("wrongIdea") or "I think it is the other way round."),
+            line("teacher", "correction", "Good thinking. Let's test it. " + self._say(paras[0]["text"]), [paras[0]["id"]]),
+            *facts[1:], *words,
+            line("student", "example", data.get("example") or "Like something at home?", outside="Something at home"),
+            line("teacher", "question", "What do you think, listener?", pause=True),
+            line("teacher", "answer", self._say(paras[-1]["text"]), [paras[-1]["id"]]),
+            line("student", "recap", "So now I can say it in one sentence. " + self._say(title)),
+            line("teacher", "bridge", "Exactly. Let us go on.")],
+            "again": [line("teacher", "explain", "[en] Here is another way to say it. " + self._say(paras[0]["text"]), [paras[0]["id"]]),
+                      line("student", "recap", "Now I understand.")]}
+
+    @staticmethod
+    def _say(text: str) -> str:
+        """The first sentence, without symbols, short enough for the ear."""
+        first = re.split(r"(?<=[.?!])\s", text)[0]
+        return " ".join(re.sub(r"[^\w\s,.'?-]", " ", first).split()[:22]).rstrip(" ,.") + "."
+
+    def _task_lesson_check(self, _data, _lang, _paras) -> dict:
+        return {"unsupported": [], "missing": []}
+
     # ---- embeddings and speech ------------------------------------------
     def _embed(self, texts, kind) -> list[list[float]]:
         out = []
@@ -292,11 +349,18 @@ class FakeProvider(BaseProvider):
             out.append([round(v / norm, 6) for v in vec])
         return out
 
-    def _tts(self, text, language) -> bytes:
+    def _tts(self, text, language, voice=None) -> bytes:
+        """Half a second of silence, or for a lesson line soft beeps, one for each word: lower for the teacher, higher for the student."""
         buf = io.BytesIO()
+        frames = struct.pack("<h", 0) * 12000
+        if voice:
+            pitch, beep, gap = (220 if voice == "teacher" else 330), 24000 // 5, 24000 // 8
+            tone = b"".join(struct.pack("<h", round(2500 * math.sin(2 * math.pi * pitch * n / 24000) * min(1, n / 400, (beep - n) / 400)))
+                            for n in range(beep))
+            frames = (tone + struct.pack("<h", 0) * gap) * max(1, len(text.split()))
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(24000)
-            w.writeframes(struct.pack("<h", 0) * 12000)
+            w.writeframes(frames)
         return buf.getvalue()
