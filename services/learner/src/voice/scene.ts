@@ -249,11 +249,21 @@ export function createScene(host: Host): Scene {
     P.told = null;
     P.lines = [];
   };
-  /** Opens the chapter's lesson, where the student stopped last time. */
-  const load = async (): Promise<boolean> => {
+  /** The load under way. Asked again for the same chapter, it is waited for, not started over (the screen waits on the first). */
+  let opening: { key: string; job: Promise<boolean> } | null = null;
+  const load = (): Promise<boolean> => {
     const ch = chap();
     const key = keyOf(ch);
-    if (P.key === key && P.told) return true;
+    if (P.key === key && P.told) return Promise.resolve(true);
+    if (opening?.key === key) return opening.job;
+    const job = read(ch, key).finally(() => {
+      if (opening?.job === job) opening = null;
+    });
+    opening = { key, job };
+    return job;
+  };
+  /** Opens the chapter's lesson, where the student stopped last time. */
+  const read = async (ch: VoiceChapter, key: string): Promise<boolean> => {
     const mine = ++P.loading;
     const [told, place] = await Promise.all([host.load(ch).catch(() => null), host.place(ch.id).catch(() => undefined)]);
     if (mine !== P.loading || gone) return false;
