@@ -237,7 +237,7 @@ export function Reader() {
   const bilingual = data.classLanguage !== "en";
   const chapterId = data.pack.chapterId;
   const paragraphs = data.content.paragraphs;
-  const set = (more: Partial<typeof prefs>) => void updateProfile({ prefs: { ...prefs, ...more } });
+  const set = (more: Partial<typeof prefs>) => void updateProfile({ prefs: more });
   const [picked, setCompare] = useState<ReadingLevel | null>(null);
   const compare = picked && picked !== level && levels.includes(picked) ? picked : null;
   const [selected, setSelected] = useState<string | null>(null);
@@ -390,7 +390,7 @@ export function Reader() {
     const here = paragraphs[part]?.id;
     setLevel(l);
     if (compare === l) setCompare(null);
-    await updateProfile({ prefs: { ...prefs, level: l } });
+    await updateProfile({ prefs: { level: l } });
     // The same part stays in view although the text above it changed length.
     if (here && part > 0) window.requestAnimationFrame(() => document.getElementById(`para-${here}`)?.scrollIntoView({ block: "start" }));
   };

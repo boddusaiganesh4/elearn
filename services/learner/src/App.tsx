@@ -137,7 +137,7 @@ function Shell() {
   }
 
   return (
-    <AudioProvider initialSpeed={app.profile.prefs.speed} onSpeed={(s) => void updateProfile({ prefs: { ...app.profile.prefs, speed: s } })}>
+    <AudioProvider initialSpeed={app.profile.prefs.speed} onSpeed={(s) => void updateProfile({ prefs: { speed: s } })}>
       <div className="shell">
       <a href="#main" className="skip" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
         {t("nav.skip")}

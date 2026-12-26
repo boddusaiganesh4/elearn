@@ -90,7 +90,7 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
       contrast: () => state().profile.prefs.highContrast,
       textSize: () => state().profile.prefs.textSize,
       speed: () => state().profile.prefs.speed,
-      setSpeed: (speed) => void updateProfile({ prefs: { ...state().profile.prefs, speed } }),
+      setSpeed: (speed) => void updateProfile({ prefs: { speed } }),
       missing: (s, c) => {
         const pack = packOf(s, c);
         // The copy on the phone may be from before the lesson was made.

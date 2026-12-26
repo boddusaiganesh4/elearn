@@ -12,7 +12,7 @@ export default function Ladder() {
   const all = useLive(async () => (await db.progress.toArray()).flatMap((p) => p.quizResults), [], [] as QuizResult[]);
   const suggested = suggestLadder(all, level);
   const rec = termRecognition(all);
-  const set = (l: 0 | 1 | 2 | 3) => updateProfile({ prefs: { ...app.profile.prefs, ladder: l } });
+  const set = (l: 0 | 1 | 2 | 3) => updateProfile({ prefs: { ladder: l } });
   return (
     <div className="ladder">
       <p>{t("ladder.intro")}</p>

@@ -132,6 +132,8 @@ test("a chapter with every step done is under Finished, and Home says Practise a
 test("textbooks and classes are switches on one page: they add nothing to the way back", async ({ page }) => {
   await start(page);
   await main(page, "Subjects").click();
+  // Home names Mathematics too, and stays on screen until Subjects is drawn.
+  await expect(page.getByRole("heading", { name: "Subjects", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: /Mathematics/ }).click();
   await page.getByRole("button", { name: "Practice book" }).click();
   await at(page, "#/book/MATH22/practice");

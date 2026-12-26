@@ -298,8 +298,11 @@ export async function getProfile(): Promise<Profile> {
   return fresh;
 }
 
-/** One transaction, so two saves at once cannot overwrite each other with a stale copy. */
-export async function updateProfile(patch: Partial<Profile>): Promise<Profile> {
+/**
+ * One transaction, so two saves at once cannot overwrite each other with a stale copy. Pass only the preferences that
+ * changed: the screen's copy of the others may not have caught up with the last change.
+ */
+export async function updateProfile(patch: Omit<Partial<Profile>, "prefs"> & { prefs?: Partial<Profile["prefs"]> }): Promise<Profile> {
   return db.transaction("rw", db.profile, async () => {
     const cur = await getProfile();
     const next = { ...cur, ...patch, prefs: { ...cur.prefs, ...(patch.prefs ?? {}) } };

@@ -51,7 +51,7 @@ function Sure({ title, body, yes, no, danger = true, onYes, onClose }: { title: 
 function usePrefs() {
   const app = useApp();
   const prefs = app.profile.prefs;
-  return { app, prefs, setPrefs: (patch: Partial<typeof prefs>) => void updateProfile({ prefs: { ...prefs, ...patch } }) };
+  return { app, prefs, setPrefs: (patch: Partial<typeof prefs>) => void updateProfile({ prefs: patch }) };
 }
 
 /** "Class 6 – A and Science Club" */

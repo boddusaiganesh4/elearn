@@ -292,3 +292,19 @@ for (const [name, theme, prefs] of [["light", "light", {}], ["dark", "dark", {}]
     await scan("teacher chat");
   });
 }
+
+test("two settings changed one right after the other are both kept", async ({ page }) => {
+  await start(page);
+  await go(page, "settings/reading");
+  await expect(page.getByLabel("Focus reading")).toBeVisible();
+  // Both in one step, so the screen is not drawn again in between.
+  await page.evaluate(() => {
+    for (const title of ["Dyslexia comfort", "Focus reading"]) {
+      [...document.querySelectorAll("label.item")].find((l) => l.textContent!.startsWith(title))!.querySelector("input")!.click();
+    }
+  });
+  await expect(html(page)).toHaveAttribute("data-comfort", "on");
+  await page.reload();
+  await expect(page.getByLabel("Dyslexia comfort")).toBeChecked();
+  await expect(page.getByLabel("Focus reading")).toBeChecked();
+});

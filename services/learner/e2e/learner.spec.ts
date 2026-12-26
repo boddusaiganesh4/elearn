@@ -556,6 +556,8 @@ test("mind map on a phone: bottom sheet for details, no page overflow", async ({
 
 for (const scheme of ["light", "dark"] as const) {
   const scanner = (page: Page) => async (label: string) => {
+    // A panel that is still sliding in is partly off the screen, and its buttons then count as too small to touch.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
     const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
     const bad = res.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
@@ -633,7 +635,7 @@ test("Today card, Progress page and reading settings (plan 4.2)", async ({ page 
   // The chapter being studied is at the top, with its next unfinished step on the one gold button.
   await page.locator(".hero").getByRole("button", { name: /^Continue/ }).click();
   await expect(page).toHaveURL(/#\/chapter\/how-plants-make-food\/(read|map|cards|quiz)/);
-  await page.getByRole("button", { name: "Progress" }).click();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
   await expect(page.getByRole("heading", { name: /^Progress: \d+ minutes?$/, level: 1 })).toBeVisible();
   await expect(page.locator(".pcard")).toContainText("How plants make food");
   await expect(page.getByRole("group", { name: "Minutes studied each day this week" }).getByRole("button")).toHaveCount(7);

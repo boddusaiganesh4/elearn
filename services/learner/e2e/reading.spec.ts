@@ -43,6 +43,13 @@ test("a whole chapter is read and heard with no internet", async ({ page, contex
   const total = await page.locator("[data-sentence]").count();
   const heard = new Set<string>();
   await expect(full.getByText(new RegExp(` of ${total}$`))).toBeVisible();
+  // The test recordings are very short and the player goes on by itself: hold it on one sentence while stepping through.
+  await full.getByRole("switch", { name: /^Repeat sentence/ }).check();
+  await expect(async () => {
+    const back = full.getByRole("button", { name: "Previous sentence" });
+    if (await back.isEnabled()) await back.click({ timeout: 1000 });
+    await expect(full.getByText(/^1 of /)).toBeVisible({ timeout: 500 });
+  }).toPass();
   // Something is playing: a held volume button stays a volume button (MainActivity asks this).
   await expect.poll(() => page.evaluate(() => (window as unknown as { elearnVoiceKey: { free: () => boolean } }).elearnVoiceKey.free())).toBe(false);
   for (let n = 1; n <= total; n++) {
