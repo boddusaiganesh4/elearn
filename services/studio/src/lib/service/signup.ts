@@ -1,4 +1,6 @@
 /** Making your own account, and signing in with Google or Microsoft. */
+import { sendMail } from "@/lib/mail";
+import { signupEmail } from "@/lib/emails";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { authFlows, identities, sessions, users } from "@/db/schema";
@@ -10,7 +12,7 @@ import { authorizeUrl, configured, newFlow, redeem, type Identity, type Provider
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
 import { log } from "@/lib/log";
-import { underLimit } from "@/lib/service/accounts";
+import { underLimit, inBackground, signInLink } from "@/lib/service/accounts";
 import type { FieldError } from "@/lib/schemas";
 
 const FLOW_COOKIE = "alp_oauth";
@@ -260,6 +262,9 @@ export async function register(req: Request, body: unknown): Promise<Response> {
     await forget(ticket!);
   }
   await record({ userId: user.id, name: user.name }, "user_created", {}, { email: user.email, role: user.role, selfSignup: true, ...(id ? { provider: id.provider } : {}) });
+  inBackground("sign-up", async () => sendMail(signupEmail(user.email, {
+    name: user.name, url: signInLink(user.role), role: user.role, provider: id ? (id.provider === "google" ? "Google" : "Microsoft") : undefined,
+  })));
   const session = await newSession(user.id, "web");
   const headers = new Headers({ "Content-Type": "application/json" });
   headers.append("Set-Cookie", sessionCookie(session.token, session.maxAgeSeconds));

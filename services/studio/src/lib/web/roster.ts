@@ -7,7 +7,7 @@ import type { AppHome } from "@/lib/types";
 import type { ClassRole } from "@/lib/web/me";
 
 export type Member = { userId: string; name: string; email: string; role: ClassRole; disabled: boolean; addedAt: string; /** Students only, and only for people who may change it. */ home?: AppHome };
-export type Added = { member: Member; temporaryPassword?: string };
+export type Added = { member: Member; temporaryPassword?: string; invited?: boolean };
 /** `addedAt`: when they first joined any subject of the class. */
 export type ClassStudent = { userId: string; name: string; email: string; disabled: boolean; addedAt: string; codes: string[]; home?: AppHome };
 export type Missed = { classCode: string; message: string };

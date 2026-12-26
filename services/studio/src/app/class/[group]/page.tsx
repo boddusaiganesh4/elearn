@@ -49,7 +49,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   const [error, setError] = useState<unknown>(null);
   const [tab, setTab] = useUrlParam("tab", TABS, "subjects");
   const [adding, setAdding] = useState<"subject" | "student" | null>(null);
-  const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [made, setMade] = useState<{ name: string; email: string; password: string; invited?: boolean } | null>(null);
   const [removing, setRemoving] = useState<ClassStudent | null>(null);
   const [profile, setProfile] = useState<ClassStudent | null>(null);
   const [subjectsPerPage, setSubjectsPerPage] = useState<number>(SUBJECT_PAGE_SIZES[0]);
@@ -180,7 +180,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
         <AddStudentDialog name={name} classCodes={mine} onClose={() => setAdding(null)}
           onAdded={(r) => {
             setAdding(null);
-            if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword });
+            if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword, invited: r.invited });
             if (!r.temporaryPassword || r.missed.length) report(r.member.name, mine.length, r.missed);
             void refresh();
           }} />

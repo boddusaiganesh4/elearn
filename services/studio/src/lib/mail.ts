@@ -3,11 +3,14 @@ import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
 /**
- * Outgoing mail for password resets. Gmail works with an App Password (Google account → Security → 2-Step Verification
+ * Outgoing mail: account and password messages. Gmail works with an App Password (Google account → Security → 2-Step Verification
  * → App passwords): SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_USER=the Gmail address, SMTP_PASS=the 16-letter App Password.
  * Without SMTP settings, local mode prints the message to the studio console instead; production mode sends nothing.
  */
-export type Mail = { to: string; subject: string; text: string };
+export type Mail = { to: string; subject: string; text: string; html?: string };
+
+/** Made-up addresses (RFC 2606 and local names). Sending to them only bounces and harms the sender's standing. */
+export const madeUpAddress = (to: string) => /@(?:[^@]*\.)?(?:example|test|invalid|localhost|local)$|@(?:[^@]*\.)?example\.(?:com|net|org)$/i.test(to);
 
 let transport: { key: string; t: Transporter } | null = null;
 
@@ -45,9 +48,10 @@ export async function sendMail(mail: Mail): Promise<"sent" | "printed" | "skippe
     process.stdout.write(`\n--- email (not sent: SMTP is not configured) ---\nTo: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}\n--- end of email ---\n\n`);
     return "printed";
   }
+  if (madeUpAddress(mail.to)) return "skipped";
   try {
     const s = env().smtp;
-    await transporter().sendMail({ from: s.from || s.user, to: mail.to, subject: mail.subject, text: mail.text });
+    await transporter().sendMail({ from: s.from || s.user, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
     return "sent";
   } catch (e) {
     log("error", "email could not be sent", undefined, { subject: mail.subject, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });

@@ -165,7 +165,7 @@ function Members({ classCode }: { classCode: string }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [profile, setProfile] = useState<Member | null>(null);
-  const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [made, setMade] = useState<{ name: string; email: string; password: string; invited?: boolean } | null>(null);
   const params = useSearchParams();
   const asked = params.get("tab");
   const tab: Tab = asked === "staff" ? "staff" : asked === "activity" && canManage ? "activity" : "students";
@@ -235,7 +235,7 @@ function Members({ classCode }: { classCode: string }) {
             setAdding(false);
             setTab(r.member.role === "student" ? "students" : "staff");
             void load();
-            if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword });
+            if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword, invited: r.invited });
             else toast(t("memberAdded", { name: r.member.name }));
           }}
         />
@@ -269,7 +269,7 @@ function AddMemberDialog({ classCode, only, onClose, onAdded }: {
   classCode: string;
   only?: string;
   onClose: () => void;
-  onAdded: (r: { member: Member; temporaryPassword?: string }) => void;
+  onAdded: (r: { member: Member; temporaryPassword?: string; invited?: boolean }) => void;
 }) {
   const me = useMe();
   const [v, setV] = useState({ email: "", name: "", role: "student" as ClassRole });
@@ -284,7 +284,7 @@ function AddMemberDialog({ classCode, only, onClose, onAdded }: {
     setBusy(true);
     setError(null);
     try {
-      onAdded(await post<{ member: Member; temporaryPassword?: string }>(`/v1/classes/${classCode}/members`, { email: v.email, role: v.role, ...(v.name.trim() ? { name: v.name } : {}), ...(v.role === "student" && home === "voice" ? { home } : {}) }));
+      onAdded(await post<{ member: Member; temporaryPassword?: string; invited?: boolean }>(`/v1/classes/${classCode}/members`, { email: v.email, role: v.role, ...(v.name.trim() ? { name: v.name } : {}), ...(v.role === "student" && home === "voice" ? { home } : {}) }));
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
 

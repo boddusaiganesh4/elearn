@@ -2,6 +2,13 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Account emails, Studio API 2.22.0 (2026-12-26) (studio-api.yaml)
+
+Additive. Release order: contracts, then studio.
+
+- A new account gets a welcome email with a link to choose a password (7 days). `POST /v1/users` and `POST .../members` answer `invited: true` when it is being sent. The temporary password is still returned.
+- People who sign up themselves get a welcome email, and a password change is confirmed by email. Made-up addresses (`.example`, `.local`, `.test`, `.invalid`) are never sent to.
+
 ## An admin can delete an account, Studio API 2.21.0 (2026-12-26) (studio-api.yaml)
 
 Additive. Release order: contracts, then studio.

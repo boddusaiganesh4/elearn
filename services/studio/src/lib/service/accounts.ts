@@ -9,7 +9,8 @@ import {
   passwordProblems, randomSecret, record, sessionSecretOf, sha256, verifyPassword, type Actor,
 } from "@/lib/auth/core";
 import { log } from "@/lib/log";
-import { mailConfigured, sendMail } from "@/lib/mail";
+import { madeUpAddress, mailConfigured, sendMail } from "@/lib/mail";
+import { inviteEmail, passwordChangedEmail, resetEmail } from "@/lib/emails";
 import type { FieldError } from "@/lib/schemas";
 import type { AppHome } from "@/lib/types";
 
@@ -139,20 +140,43 @@ export function resetLink(token: string, role: Role): string {
   return role === "student" ? `${env().learnerOrigin}/#/reset?token=${token}` : `${env().origin}/reset#token=${token}`;
 }
 
-/** Makes a single-use reset token for a person and emails them the link. Returns how the email went. */
-export async function sendResetEmail(u: typeof users.$inferSelect, reason: "forgot" | "admin") {
+const INVITE_DAYS = 7;
+type Account = Pick<typeof users.$inferSelect, "id" | "name" | "email" | "role">;
+
+/** A link that sets a password once, until `minutes` from now. */
+async function newResetLink(u: Account, minutes: number): Promise<string> {
   const token = randomSecret(32);
-  const minutes = env().resetMinutes;
   await db.insert(passwordResets).values({ tokenHash: sha256(token), userId: u.id, expiresAt: new Date(Date.now() + minutes * 60_000) });
-  const intro = reason === "forgot"
-    ? "Someone asked to reset the password for this email address. If it was not you, ignore this email; your password stays the same."
-    : "Your school admin sent you a link to choose a new password.";
-  return sendMail({
-    to: u.email,
-    subject: "Reset your eLearn password",
-    text: `Hello ${u.name},\n\n${intro}\n\nChoose a new password here (the link works once, for ${minutes} minutes):\n${resetLink(token, u.role)}\n`,
-  });
+  return resetLink(token, u.role);
 }
+
+export const signInLink = (role: Role) => (role === "student" ? `${env().learnerOrigin}/#/login` : `${env().origin}/login`);
+
+/** Makes a single-use reset token for a person and emails them the link. Returns how the email went. */
+export async function sendResetEmail(u: Account, reason: "forgot" | "admin") {
+  const minutes = env().resetMinutes;
+  return sendMail(resetEmail(u.email, { name: u.name, url: await newResetLink(u, minutes), minutes, reason }));
+}
+
+/** Account mail goes out after the answer does: a slow mail server must not hold the page. */
+export function inBackground(what: string, send: () => Promise<unknown>): void {
+  void send().catch((e) => log("error", `${what} email failed`, undefined, { error: e instanceof Error ? e.message : "unknown" }));
+}
+
+/** Welcomes someone whose account was made for them, with a link to choose their own password. True when it will be emailed. */
+function invite(u: Account, className?: string): boolean {
+  const real = mailConfigured() && !madeUpAddress(u.email);
+  // Without mail settings, local mode still prints it on the console, so the flow can be tried.
+  if (real || !env().production) {
+    inBackground("welcome", async () => sendMail(inviteEmail(u.email, {
+      name: u.name, url: await newResetLink(u, INVITE_DAYS * 24 * 60), days: INVITE_DAYS, audience: u.role === "student" ? "student" : "staff", className,
+    })));
+  }
+  return real;
+}
+
+const tellPasswordChanged = (u: Account, byAdmin = false) =>
+  inBackground("password changed", async () => sendMail(passwordChangedEmail(u.email, { name: u.name, url: signInLink(u.role), byAdmin })));
 
 /**
  * Always answers the same way: the caller never learns whether the email has an account. The email is sent in the
@@ -197,6 +221,8 @@ export async function resetPassword(req: Request, body: unknown): Promise<typeof
     await tx.delete(sessions).where(eq(sessions.userId, u.id));
   });
   clearFailures(req);
+  // Choosing the first password from a welcome email is not a change worth a second email.
+  if (u.passwordHash && !u.mustChangePassword) tellPasswordChanged(u);
   return u;
 }
 
@@ -215,6 +241,7 @@ export async function changePassword(actor: Actor, body: unknown, req: Request) 
   const current = sessionSecretOf(req);
   await db.delete(sessions).where(and(eq(sessions.userId, u.id), current ? ne(sessions.idHash, sha256(current)) : undefined));
   await db.delete(passwordResets).where(eq(passwordResets.userId, u.id));
+  tellPasswordChanged(u);
 }
 
 /**
@@ -333,7 +360,7 @@ async function insertUser(input: { email: string; name: string; role: Role; pass
  * An admin makes an account. The password is either typed by the admin or generated; either way it is temporary:
  * the person must choose their own at first sign-in. Returned once, never stored in clear.
  */
-export async function createUser(body: unknown): Promise<{ user: UserView; temporaryPassword: string }> {
+export async function createUser(body: unknown): Promise<{ user: UserView; temporaryPassword: string; invited: boolean }> {
   const b = (body ?? {}) as { email?: unknown; name?: unknown; role?: unknown; password?: unknown };
   const role = (b.role ?? "teacher") as Role;
   const errors = [...emailProblems(b.email), ...nameProblems(b.name)];
@@ -342,7 +369,7 @@ export async function createUser(body: unknown): Promise<{ user: UserView; tempo
   check(errors);
   if (await userByEmail(b.email as string)) throw fail.validation("Someone already has an account with that email address.", [{ path: "/email", message: "is taken" }]);
   const made = await insertUser({ email: b.email as string, name: b.name as string, role, password: typeof b.password === "string" ? b.password : undefined });
-  return { user: toUserView(made.user), temporaryPassword: made.temporaryPassword };
+  return { user: toUserView(made.user), temporaryPassword: made.temporaryPassword, invited: invite(made.user) };
 }
 
 export async function updateUser(actor: Actor, id: string, body: unknown): Promise<UserView> {
@@ -381,6 +408,8 @@ export async function updateUser(actor: Actor, id: string, body: unknown): Promi
   const losesAdmin = u.role === "admin" && ((set.role && set.role !== "admin") || set.disabledAt);
   if (losesAdmin && (await activeAdmins(u.id)) === 0) throw fail.conflict("Keep at least one active admin.");
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, id));
+  // Links already sent to an old address must not open the account any more.
+  if (set.email && set.email !== u.email) await db.delete(passwordResets).where(eq(passwordResets.userId, id));
   // A new role or a disabled account takes effect at once: sign the person out everywhere.
   if (set.disabledAt || (set.role && set.role !== u.role)) await db.delete(sessions).where(eq(sessions.userId, id));
   if (set.role === "student") await db.update(classMembers).set({ role: "student" }).where(eq(classMembers.userId, id));
@@ -404,6 +433,7 @@ export async function adminPassword(id: string, body: unknown): Promise<{ tempor
   const password = temporaryPassword();
   await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: true }).where(eq(users.id, id));
   await db.delete(sessions).where(eq(sessions.userId, id));
+  tellPasswordChanged(u, true);
   return { temporaryPassword: password };
 }
 
@@ -430,7 +460,7 @@ export async function listMembers(classCode: string, withHome = false): Promise<
  * Adds someone to a class by email address. A teacher may create a student account here (a temporary password is
  * returned once); staff accounts are made by an admin. A student account can only be a student of a class.
  */
-export async function addMember(actor: Actor, classCode: string, body: unknown): Promise<{ member: MemberView; temporaryPassword?: string }> {
+export async function addMember(actor: Actor, classCode: string, body: unknown): Promise<{ member: MemberView; temporaryPassword?: string; invited?: boolean }> {
   const b = (body ?? {}) as { email?: unknown; role?: unknown; name?: unknown; password?: unknown; home?: unknown };
   const role = (b.role ?? "student") as ClassRole;
   const errors = emailProblems(b.email);
@@ -439,6 +469,7 @@ export async function addMember(actor: Actor, classCode: string, body: unknown):
   check(errors);
   let u = await userByEmail(b.email as string);
   let temp: string | undefined;
+  let invited: boolean | undefined;
   if (!u) {
     if (role !== "student" && actor.role !== "admin") {
       throw fail.validation("Nobody has an account with that email yet. Ask your school admin to create a staff account.", [{ path: "/email", message: "has no account" }]);
@@ -458,7 +489,12 @@ export async function addMember(actor: Actor, classCode: string, body: unknown):
   await db.insert(classMembers).values({ classCode, userId: u.id, role }).onConflictDoUpdate({ target: [classMembers.classCode, classMembers.userId], set: { role } });
   if (b.home !== undefined) await db.update(users).set({ home: b.home as AppHome }).where(eq(users.id, u.id));
   const member = (await listMembers(classCode, true)).find((m) => m.userId === u.id)!;
-  return { member, ...(temp ? { temporaryPassword: temp } : {}) };
+  if (temp) {
+    const [c] = await db.select({ name: classes.name, grade: classes.grade, section: classes.section }).from(classes).where(eq(classes.classCode, classCode));
+    // A grade with a section is one class to a student, whichever subject they were added through.
+    invited = invite(u, c?.section ? `Class ${c.grade} – ${c.section}` : c?.name);
+  }
+  return { member, ...(temp ? { temporaryPassword: temp, invited } : {}) };
 }
 
 const homeProblems = (home: unknown): FieldError[] => (home === "standard" || home === "voice" ? [] : [{ path: "/home", message: "must be standard or voice" }]);

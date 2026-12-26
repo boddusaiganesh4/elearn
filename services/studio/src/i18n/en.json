@@ -600,6 +600,7 @@
   "enableAccount": "Enable",
   "disableAccount": "Disable",
   "accountCreatedTitle": "Account created",
+  "invitedNote": "A welcome email is on its way, with a link to choose a password. The temporary password below also works.",
   "tempPasswordsTitle": "New temporary passwords",
   "savedPerson": "Saved changes for {name}.",
   "fullName": "Full name",

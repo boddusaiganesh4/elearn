@@ -113,7 +113,7 @@ type Dialog =
   | { kind: "import" }
   | { kind: "edit"; person: Person }
   | { kind: "delete"; person: Person }
-  | { kind: "credentials"; people: { name: string; email: string; role: Role; password: string }[]; title: string }
+  | { kind: "credentials"; people: { name: string; email: string; role: Role; password: string; invited?: boolean }[]; title: string }
   | { kind: "confirm"; action: BulkAction; people: Person[] };
 type BulkAction = "disable" | "enable" | "email" | "temporary";
 
@@ -589,7 +589,7 @@ function PersonDialog({ person, self, classes, defaultRole = "teacher", onClose,
   self?: boolean;
   classes: ClassView[];
   onClose: () => void;
-  onCreated?: (made: { name: string; email: string; role: Role; password: string }) => void;
+  onCreated?: (made: { name: string; email: string; role: Role; password: string; invited?: boolean }) => void;
   onSaved?: () => void;
 }) {
   const [v, setV] = useState({ email: person?.email ?? "", name: person?.name ?? "", role: person?.role ?? defaultRole, password: "" });
@@ -615,9 +615,9 @@ function PersonDialog({ person, self, classes, defaultRole = "teacher", onClose,
         await syncClasses(v.email.trim().toLowerCase(), person.id, v.role, keep, inClasses);
         onSaved?.();
       } else {
-        const r = await post<{ user: Person; temporaryPassword: string }>("/v1/users", { email: v.email, name: v.name, role: v.role, ...(ownPassword && v.password ? { password: v.password } : {}) });
+        const r = await post<{ user: Person; temporaryPassword: string; invited?: boolean }>("/v1/users", { email: v.email, name: v.name, role: v.role, ...(ownPassword && v.password ? { password: v.password } : {}) });
         await syncClasses(r.user.email, r.user.id, r.user.role, [], inClasses).catch(() => undefined);
-        onCreated?.({ name: r.user.name, email: r.user.email, role: r.user.role, password: r.temporaryPassword });
+        onCreated?.({ name: r.user.name, email: r.user.email, role: r.user.role, password: r.temporaryPassword, invited: r.invited });
       }
     } catch (err) {
       setError(err);
@@ -677,7 +677,7 @@ function PersonDialog({ person, self, classes, defaultRole = "teacher", onClose,
 
 // ---------------------------------------------------------------- credentials (shown once)
 
-function CredentialsDialog({ title, people, onClose }: { title: string; people: { name: string; email: string; role: Role; password: string }[]; onClose: () => void }) {
+function CredentialsDialog({ title, people, onClose }: { title: string; people: { name: string; email: string; role: Role; password: string; invited?: boolean }[]; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const text = (p: (typeof people)[number]) => `${t("credName")}: ${p.name}\n${t("credEmail")}: ${p.email}\n${t("credPassword")}: ${p.password}\n${t("credWhere")}: ${signInUrl(p.role)}\n${t("credNote")}`;
   const copy = async (key: string, value: string) => {
@@ -702,6 +702,7 @@ function CredentialsDialog({ title, people, onClose }: { title: string; people: 
         </>
       }
     >
+      {people.some((p) => p.invited) && <p className="notice" role="status">{t("invitedNote")}</p>}
       <ul className="cred-list">
         {people.map((p) => (
           <li key={p.email} className="cred">
@@ -844,7 +845,7 @@ function ImportDialog({ classes, existing, onClose }: { classes: ClassView[]; ex
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [result, setResult] = useState<{ made: { name: string; email: string; role: Role; password: string }[]; failed: { row: ImportRow; message: string }[] } | null>(null);
+  const [result, setResult] = useState<{ made: { name: string; email: string; role: Role; password: string; invited?: boolean }[]; failed: { row: ImportRow; message: string }[] } | null>(null);
   const codes = useMemo(() => new Set(classes.map((c) => c.classCode)), [classes]);
 
   const rows = useMemo((): ImportRow[] => {
@@ -888,10 +889,10 @@ function ImportDialog({ classes, existing, onClose }: { classes: ClassView[]; ex
   async function run() {
     setBusy(true);
     setProgress(0);
-    const made: { name: string; email: string; role: Role; password: string }[] = [];
+    const made: { name: string; email: string; role: Role; password: string; invited?: boolean }[] = [];
     const failed = await runAll(good, async (r) => {
-      const res = await post<{ user: Person; temporaryPassword: string }>("/v1/users", { email: r.email, name: r.name, role: r.role, ...(r.password ? { password: r.password } : {}) });
-      made.push({ name: res.user.name, email: res.user.email, role: res.user.role, password: res.temporaryPassword });
+      const res = await post<{ user: Person; temporaryPassword: string; invited?: boolean }>("/v1/users", { email: r.email, name: r.name, role: r.role, ...(r.password ? { password: r.password } : {}) });
+      made.push({ name: res.user.name, email: res.user.email, role: res.user.role, password: res.temporaryPassword, invited: res.invited });
       await syncClasses(res.user.email, res.user.id, res.user.role, [], new Set(r.classes));
     }, setProgress);
     setResult({ made, failed: failed.map((f) => ({ row: f.item, message: f.message })) });
@@ -918,6 +919,7 @@ function ImportDialog({ classes, existing, onClose }: { classes: ClassView[]; ex
         }
       >
         <p role="status"><strong>{t("importCreated", { n: result.made.length })}</strong>{result.failed.length > 0 && ` · ${t("importFailed", { n: result.failed.length })}`}</p>
+        {result.made.some((p) => p.invited) && <p className="notice" role="status">{t("invitedNote")}</p>}
         {result.failed.length > 0 && (
           <ul className="problem-list">
             {result.failed.map((f) => <li key={f.row.line}>{t("csvLine", { n: f.row.line })} {f.row.email}: {f.message}</li>)}

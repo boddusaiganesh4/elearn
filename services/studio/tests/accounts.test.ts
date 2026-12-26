@@ -41,10 +41,13 @@ import * as chapterRoute from "@/app/v1/classes/[classCode]/chapters/[chapterId]
 import { resetAuthThrottle } from "@/lib/http";
 import { hashPassword, newId, newSession } from "@/lib/auth/core";
 import { ensureAdmin, LOCAL_ADMIN, resetResetLimits } from "@/lib/service/accounts";
+import { inviteEmail } from "@/lib/emails";
+import { madeUpAddress } from "@/lib/mail";
 
 // Outgoing mail is captured instead of sent.
-const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string }[] }));
-vi.mock("@/lib/mail", () => ({
+const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string; html?: string }[] }));
+vi.mock("@/lib/mail", async (original) => ({
+  ...(await original<typeof import("@/lib/mail")>()),
   mailConfigured: () => true,
   sendMail: async (m: { to: string; subject: string; text: string }) => { mail.sent.push(m); return "sent"; },
 }));
@@ -828,5 +831,64 @@ describe("an admin deleting an account", () => {
 
     const me = (await call(meRoute.GET, as(admin, "GET", "/v1/me"))).body;
     expect((await remove(admin, me.id, { confirmEmail: ADMIN.email })).status).toBe(409);
+  });
+});
+
+// ------------------------------------------------------------------ account emails
+
+describe("account emails", () => {
+  const to = (email: string) => mail.sent.filter((m) => m.to === email);
+
+  it("welcomes a new account with a link that sets the password, without sending the temporary one", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    const code = await newClassAs(t.cookie);
+    const added = await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: "asha@school.example", name: "Asha Rao", role: "student" }), { classCode: code });
+    expect(added.status).toBe(201);
+    await vi.waitFor(() => expect(to("asha@school.example")).toHaveLength(1));
+    const [welcome] = to("asha@school.example");
+    expect(welcome.subject).toContain("Class 7 Science");
+    expect(welcome.text).not.toContain(added.body.temporaryPassword);
+    expect(welcome.html).not.toContain(added.body.temporaryPassword);
+    expect(welcome.text).toContain("for 7 days");
+    expect(welcome.html).toContain("Choose your password");
+
+    expect((await call(resetRoute.POST, anon("POST", "/v1/auth/reset", { token: linkToken(welcome.text), password: "brand new garden words" }))).status).toBe(204);
+    await appLogin("asha@school.example", "brand new garden words");
+    // The first password is not a "your password changed" event.
+    expect(to("asha@school.example")).toHaveLength(1);
+
+    // Adding the same student again does not welcome them twice.
+    await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: "asha@school.example", role: "student" }), { classCode: code });
+    expect(to("asha@school.example")).toHaveLength(1);
+  });
+
+  it("confirms a password change, and tells the owner when an admin sets a temporary one", async () => {
+    const s = await makeUser("Asha Rao", "asha@school.example", "student");
+    const token = await appLogin(s.email);
+    expect((await call(mePassword.PUT, bearer(token, "PUT", "/v1/me/password", { current: PASS, password: "brand new garden words" }))).status).toBe(204);
+    await vi.waitFor(() => expect(to(s.email)).toHaveLength(1));
+    expect(to(s.email)[0].subject).toBe("Your eLearn password was changed");
+
+    const temp = (await call(userPassword.POST, request("POST", `/v1/users/${s.id}/password`, { mode: "temporary" }), { id: s.id })).body.temporaryPassword;
+    await vi.waitFor(() => expect(to(s.email)).toHaveLength(2));
+    expect(to(s.email)[1].text).toContain("temporary password");
+    expect(to(s.email)[1].text).not.toContain(temp);
+  });
+
+  it("a link sent to an old address stops working when the address changes", async () => {
+    const made = await call(usersRoute.POST, request("POST", "/v1/users", { email: "typo@school.example", name: "New One", role: "teacher" }));
+    await vi.waitFor(() => expect(to("typo@school.example")).toHaveLength(1));
+    expect((await call(userRoute.PATCH, request("PATCH", `/v1/users/${made.body.user.id}`, { email: "right@school.example" }), { id: made.body.user.id })).status).toBe(200);
+    const used = await call(resetRoute.POST, anon("POST", "/v1/auth/reset", { token: linkToken(to("typo@school.example")[0].text), password: "brand new garden words" }));
+    expect(used.status).toBe(422);
+  });
+
+  it("never carries a stranger's link in a name, never breaks the layout, and knows made-up addresses", async () => {
+    const bad = inviteEmail("a@school.example", { name: "Win at www.bad.site", url: "http://localhost:8102/reset#token=x", days: 7, audience: "staff" });
+    expect(bad.text).toContain("Hello,");
+    expect(bad.text + bad.html).not.toContain("bad.site");
+    expect(inviteEmail("a@school.example", { name: "A & B", url: "u", days: 7, audience: "student" }).html).toContain("Hello A &amp; B,");
+    for (const a of ["a@school.example", "admin@elearn.local", "a@x.test", "a@x.invalid", "a@example.com"]) expect(madeUpAddress(a), a).toBe(true);
+    for (const a of ["a@gmail.com", "a@school.edu.in", "a@testing.org"]) expect(madeUpAddress(a), a).toBe(false);
   });
 });

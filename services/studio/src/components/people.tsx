@@ -56,7 +56,7 @@ export function ShownOnce({ message, secret }: { message: string; secret: string
 }
 
 /** A student account that was just made: its temporary password is shown once, with what to hand over. */
-export function NewAccount({ account: made, onClose }: { account: { name: string; email: string; password: string }; onClose: () => void }) {
+export function NewAccount({ account: made, onClose }: { account: { name: string; email: string; password: string; invited?: boolean }; onClose: () => void }) {
   const toast = useToast();
   return (
     <Modal open size="md" title={t("accountCreatedTitle")} onClose={onClose}
@@ -65,6 +65,7 @@ export function NewAccount({ account: made, onClose }: { account: { name: string
       <div className="cred">
         <div className="person"><Avatar name={made.name} /><div className="person-text"><span className="person-name">{made.name}</span><span className="person-email">{made.email}</span></div></div>
         <div className="cred-secret"><span className="muted fine">{t("temporaryPassword")}</span><code className="secret-code">{made.password}</code></div>
+        {made.invited && <p className="notice" role="status">{t("invitedNote")}</p>}
         <p className="hint">{t("studentSignInWhere", { url: LEARNER_ORIGIN })}</p>
         <div className="row">
           <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(made.password).then(() => toast(t("copied")))}>{t("copyPassword")}</button>
