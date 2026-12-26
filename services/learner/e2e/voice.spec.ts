@@ -68,7 +68,12 @@ test("by voice: the chapter with a lesson plays, others are coming soon, and the
   await expect(voice.getByRole("heading", { name: "How animals breathe" })).toBeVisible();
   await voice.getByRole("button", { name: "Previous", exact: true }).click();
 
+  // The lesson cannot be fetched: the screen says why, and the next tap tries again.
+  await page.route("**/*.opus", (route) => route.abort());
   await voice.getByRole("button", { name: "Download" }).click();
+  await expect(voice.locator(".v-title p")).toHaveText("The download did not finish. Tap to try again.", { timeout: 30_000 });
+  await page.unroute("**/*.opus");
+  // One tap downloads: there is no second Download button to find.
   await voice.getByRole("button", { name: "Download" }).click();
   await expect(voice.locator(".v-topic")).toContainText("What you will learn", { timeout: 20_000 });
   await expect(voice.locator(".v-cap")).toContainText("Priya Menon");
@@ -135,7 +140,6 @@ test("the Android app's held volume button: it opens the voice screens, but not 
   await expect.poll(free).toBe(true);
   await hold();
   await voice.getByRole("button", { name: "Open Science" }).click();
-  await voice.getByRole("button", { name: "Download" }).click();
   await voice.getByRole("button", { name: "Download" }).click();
   // The lesson plays: the button is left to the volume.
   await expect(voice.locator(".v-cap")).toContainText("Priya Menon", { timeout: 20_000 });

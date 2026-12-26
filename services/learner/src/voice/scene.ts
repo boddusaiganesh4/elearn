@@ -110,7 +110,7 @@ export function createScene(host: Host): Scene {
   let SUBJECTS = host.subjects();
   const V = {
     open: false, mode: "subjects" as Mode, sub: 0, c: 0, last: {} as Record<string, number>, ear: false, state: "idle" as Mood,
-    dl: null as { id: string; p: number } | null, resume: false, ask: null as { text: string; hit: Found } | null, deaf: "",
+    dl: null as { id: string; p: number } | null, failed: null as { id: string; words: string } | null, resume: false, ask: null as { text: string; hit: Found } | null, deaf: "",
     home: remembered<{ side: "left" | "middle" | "right"; up: number }>("voice-bubble"),
   };
   const T = { you: "", ans: "", on: 0, note: null as { top: string; text: string } | null, chips: [] as string[], usual: [] as string[], saved: null as string[] | null, pending: null as { kind: "send" | "offer"; text: string } | { kind: "record" } | null, said: [] as { role: "learner" | "tutor"; text: string }[] };
@@ -600,7 +600,12 @@ export function createScene(host: Host): Scene {
   const enter = () => {
     if (V.mode === "subjects") show("chapters");
     else if (V.mode === "chapters") {
-      if (!chap().soon) return show("player", { c: V.c });
+      if (!chap().soon) {
+        // A button that says Download downloads: not a second Download button on the next screen.
+        const need = !!missing();
+        show("player", { c: V.c, quiet: need });
+        return void (need && download());
+      }
       ticket++;
       SOUND.edge();
       say(soonWords());
@@ -609,8 +614,16 @@ export function createScene(host: Host): Scene {
   };
   const download = () => {
     if (V.dl) return say("It is still downloading.");
-    if (!host.online()) return say("You need the internet to download this chapter.");
-    const s = sub(), ch = chap(), dl = (V.dl = { id: ch.id, p: 0 });
+    const s = sub(), ch = chap();
+    /** Said, and written where the chapter's name is, for the student who is looking. */
+    const failed = (words: string) => {
+      V.failed = { id: ch.id, words };
+      paint();
+      say(words);
+    };
+    if (!host.online()) return failed("You need the internet to download this chapter.");
+    V.failed = null;
+    const dl = (V.dl = { id: ch.id, p: 0 });
     const here = () => V.open && V.mode === "player" && chap().id === ch.id;
     SOUND.page();
     say("Downloading.");
@@ -631,7 +644,7 @@ export function createScene(host: Host): Scene {
         return later(() => announce(true), 500);
       }
       SOUND.edge();
-      say({ space: "There is not enough space on this phone for this chapter.", signin: "Sign in again to download this chapter.", busy: "This chapter is already downloading.", network: "The download did not finish. Tap to try again." }[trouble]);
+      failed({ space: "There is not enough space on this phone for this chapter.", signin: "Sign in again to download this chapter.", busy: "This chapter is already downloading.", network: "The download did not finish. Tap to try again." }[trouble]);
     });
   };
   const goBack = () => {
@@ -743,6 +756,7 @@ export function createScene(host: Host): Scene {
     if (V.mode !== "player") measure(); // a longer title pushes the sea up
     panel.querySelector('[data-v="prev"]')?.setAttribute("aria-disabled", String(i === 0));
     panel.querySelector('[data-v="next"]')?.setAttribute("aria-disabled", String(i >= lastItem()));
+    if (V.mode === "player" && V.failed?.id === chap().id && missing()) el.querySelector("p")!.textContent = V.failed.words;
     if (V.dl && V.mode === "player" && V.dl.id === has(items()[i] ?? NOTHING).id) {
       if (btn) btn.textContent = "Downloading";
       el.querySelector("p")!.textContent = `Downloading, ${Math.round(V.dl.p * 100)}%`;
