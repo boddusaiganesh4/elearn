@@ -70,6 +70,8 @@ test("every setting works, and is still there after a restart", async ({ page })
   await on("Chapter language").selectOption({ label: "Class language" });
   await on("Speed").selectOption({ label: "1.25×" });
 
+  // A choice shows once it is stored. Reloading before then loses it, on a slow machine.
+  await expect(on("Speed")).toHaveValue("1.25");
   await page.reload();
   const pressed = async (group: string, name: string) => expect(choose(group, name)).toHaveAttribute("aria-pressed", "true");
   for (const [name, value] of [["theme", "dark"], ["contrast", "high"], ["motion", "calm"], ["text-size", "2"], ["line", "2"], ["comfort", "on"]]) await expect(html(page)).toHaveAttribute(`data-${name}`, value);
@@ -99,6 +101,7 @@ test("every setting works, and is still there after a restart", async ({ page })
   // The app language last: the names above are English.
   await go(page, "settings/language");
   await on("App language").selectOption({ label: "हिन्दी" });
+  await expect(html(page)).toHaveAttribute("lang", "hi");
   await page.reload();
   await expect(html(page)).toHaveAttribute("lang", "hi");
   await expect(page.getByRole("heading", { name: "भाषा और आवाज़", level: 1 })).toBeVisible();
@@ -303,7 +306,9 @@ test("two settings changed one right after the other are both kept", async ({ pa
       [...document.querySelectorAll("label.item")].find((l) => l.textContent!.startsWith(title))!.querySelector("input")!.click();
     }
   });
-  await expect(html(page)).toHaveAttribute("data-comfort", "on");
+  // The second change first: once it shows, both saves are done, and the first must still be there.
+  await expect(page.getByLabel("Focus reading")).toBeChecked();
+  await expect(page.getByLabel("Dyslexia comfort")).toBeChecked();
   await page.reload();
   await expect(page.getByLabel("Dyslexia comfort")).toBeChecked();
   await expect(page.getByLabel("Focus reading")).toBeChecked();
