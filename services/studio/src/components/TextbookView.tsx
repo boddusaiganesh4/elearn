@@ -104,18 +104,18 @@ export function TextbookView({ classCode, books, chapters, canChange, onBooksCha
             )}
           </div>
           <div className="table-wrap">
-            <table className="table">
+            <table className="table chapter-table">
               <thead><tr><th>{t("chapterNo")}</th><th>{t("chapterWord")}</th><th>{t("statusColumn")}</th><th>{t("studentsWhoHave")}</th><th><span className="sr-only">{t("actionColumn")}</span></th></tr></thead>
               <tbody>
                 {book.chapters.map((line) => {
                   const c = at(line.number);
                   return (
                     <tr key={line.number}>
-                      <td>{line.number}</td>
-                      <td>{c ? c.title : line.title}</td>
-                      <td>{c ? <StatusChip status={c.status} /> : <span className="chip">{t("notAdded")}</span>}</td>
-                      <td>{c?.delivery ? t("haveOfStudents", { have: c.delivery.have, students: c.delivery.students }) : "–"}</td>
-                      <td>
+                      <td className="ct-no">{line.number}</td>
+                      <td className="ct-title">{c ? c.title : line.title}</td>
+                      <td className="ct-status">{c ? <StatusChip status={c.status} /> : <span className="chip">{t("notAdded")}</span>}</td>
+                      <td className={c?.delivery ? "ct-have" : "ct-have ct-none"}>{c?.delivery ? t("haveOfStudents", { have: c.delivery.have, students: c.delivery.students }) : "–"}</td>
+                      <td className="ct-act">
                         {c ? <Link className="btn small" href={`/classes/${classCode}/chapters/${c.chapterId}`}>{t("openWord")}<span className="sr-only"> {c.title}</span></Link>
                           : canChange && <button type="button" className="small" onClick={() => onAddChapter({ id: book.id, number: line.number })}>{t("addChapter")}<span className="sr-only">: {line.title}</span></button>}
                       </td>
@@ -130,15 +130,15 @@ export function TextbookView({ classCode, books, chapters, canChange, onBooksCha
       {loose.length > 0 && (
         <div className="table-wrap loose-chapters">
           <h3>{t("otherChapters")}</h3>
-          <table className="table">
+          <table className="table chapter-table">
             <thead><tr><th>{t("chapterWord")}</th><th>{t("statusColumn")}</th><th>{t("studentsWhoHave")}</th><th><span className="sr-only">{t("actionColumn")}</span></th></tr></thead>
             <tbody>
               {loose.map((c) => (
                 <tr key={c.chapterId}>
-                  <td>{c.title}</td>
-                  <td><StatusChip status={c.status} /></td>
-                  <td>{c.delivery ? t("haveOfStudents", { have: c.delivery.have, students: c.delivery.students }) : "–"}</td>
-                  <td><Link className="btn small" href={`/classes/${classCode}/chapters/${c.chapterId}`}>{t("openWord")}<span className="sr-only"> {c.title}</span></Link></td>
+                  <td className="ct-title">{c.title}</td>
+                  <td className="ct-status"><StatusChip status={c.status} /></td>
+                  <td className={c.delivery ? "ct-have" : "ct-have ct-none"}>{c.delivery ? t("haveOfStudents", { have: c.delivery.have, students: c.delivery.students }) : "–"}</td>
+                  <td className="ct-act"><Link className="btn small" href={`/classes/${classCode}/chapters/${c.chapterId}`}>{t("openWord")}<span className="sr-only"> {c.title}</span></Link></td>
                 </tr>
               ))}
             </tbody>

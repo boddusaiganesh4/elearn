@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { Loading } from "@/components/common";
 import { StatCards } from "@/components/StatCards";
-import { Breadcrumb } from "@/components/ui";
+import { Breadcrumb, Pagination, ScrollArea, usePaged } from "@/components/ui";
 import { get } from "@/lib/web/api";
 import { classTone } from "@/lib/web/classTheme";
 import { useOverview } from "@/lib/web/overview";
@@ -13,6 +13,7 @@ import type { ClassView, Insights } from "@/lib/types";
 import "../pages.css";
 
 type Row = { c: ClassView; i: Insights | null };
+const PAGE_SIZE = 10;
 
 /** Average across the quizzes the server showed (each already has enough learners behind it), weighted by attempts. */
 function quizScore(i: Insights | null): number | null {
@@ -25,6 +26,7 @@ function Bars({ title, rows }: { title: string; rows: { key: string; name: strin
   return (
     <section className="card" aria-label={title}>
       <h2>{title}</h2>
+      <ScrollArea label={title} max={360}>
       <ul className="bar-rows">
         {rows.map((r) => (
           <li key={r.key}>
@@ -34,6 +36,7 @@ function Bars({ title, rows }: { title: string; rows: { key: string; name: strin
           </li>
         ))}
       </ul>
+      </ScrollArea>
     </section>
   );
 }
@@ -51,6 +54,8 @@ export default function Analytics() {
     return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the set of classes changes
   }, [codes]);
+
+  const paged = usePaged(rows ?? [], PAGE_SIZE);
 
   if (!data || !rows) return <div className="page"><Loading /></div>;
   const sum = (f: (r: Row) => number) => rows.reduce((n, r) => n + f(r), 0);
@@ -96,20 +101,21 @@ export default function Analytics() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ c, i }) => {
+                {paged.visible.map(({ c, i }) => {
                   const score = quizScore(i);
                   return (
                     <tr key={c.classCode} className={`tone-${classTone(c.grade)}`}>
                       <th scope="row"><span className="swatch" aria-hidden="true" />{c.name}</th>
-                      <td className="num">{i?.activeLearners ?? "–"}</td>
-                      <td className="num">{score === null ? <span className="muted">{t("notEnough")}</span> : `${score}%`}</td>
-                      <td className="num">{i ? i.escalatedQuestions.filter((q) => !q.replied).length : "–"}</td>
+                      <td className="num" data-label={t("statActiveLearners")}>{i?.activeLearners ?? "–"}</td>
+                      <td className="num" data-label={t("quizCorrectAvg")}>{score === null ? <span className="muted">{t("notEnough")}</span> : `${score}%`}</td>
+                      <td className="num" data-label={t("statQuestions")}>{i ? i.escalatedQuestions.filter((q) => !q.replied).length : "–"}</td>
                       <td className="num"><Link className="btn small" href={`/classes/${c.classCode}/insights`}>{t("insightsTitle")}<span className="sr-only">: {c.name}</span></Link></td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            <Pagination label={t("byClass")} page={paged.page} pageSize={PAGE_SIZE} total={rows.length} onPage={paged.setPage} />
             {floor ? <p className="hint">{t("insFloor", { n: floor })}</p> : null}
           </section>
         </>

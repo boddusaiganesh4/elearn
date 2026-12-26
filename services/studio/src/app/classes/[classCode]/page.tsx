@@ -335,7 +335,7 @@ function ClassHome({ classCode }: { classCode: string }) {
           <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="trend" size={22} /></span><span className="stat-n">{waiting ?? "–"}</span></span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
         </Link></li>
         <li><Link className="tile" href="/commons">
-          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="glossary" size={22} /></span><span className="chip warn">{t("commonsDesc")}</span></span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
+          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="glossary" size={22} /></span></span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
         </Link></li>
       </ul>
 

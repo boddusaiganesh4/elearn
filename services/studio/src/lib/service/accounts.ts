@@ -240,21 +240,52 @@ export async function deleteAccount(actor: Actor, body: unknown, req: Request): 
     );
   }
   if (u.role === "admin" && (await activeAdmins(u.id)) === 0) throw fail.conflict("You are the only admin. Make someone else an admin first.");
-  const mine = await db.select({ classCode: classMembers.classCode }).from(classMembers).where(and(eq(classMembers.userId, u.id), eq(classMembers.role, "teacher")));
-  for (const m of mine) {
-    const [others] = await db.select({ n: count() }).from(classMembers).where(and(eq(classMembers.classCode, m.classCode), eq(classMembers.role, "teacher"), ne(classMembers.userId, u.id)));
+  const mine = await teacherOf(u.id);
+  if (mine.alone) throw fail.conflict(`You are the only teacher of ${mine.alone}. Add another teacher first, or ask the school admin.`);
+  await eraseAccount(u, mine.codes);
+  clearFailures(req, u.email);
+}
+
+/**
+ * An admin deletes someone else's account, with the same erasing as when people delete their own. The person's email address
+ * must be given again, so that a slip of the hand on the wrong row deletes nobody. Admins delete their own in Settings.
+ */
+export async function removeAccount(actor: Actor, id: string, body: unknown): Promise<void> {
+  if (id === actor.userId) throw fail.conflict("Delete your own account in Settings.");
+  const [u] = await db.select().from(users).where(eq(users.id, id));
+  if (!u) throw fail.notFound("That account no longer exists.");
+  const given = (body as { confirmEmail?: unknown } | null)?.confirmEmail;
+  if (typeof given !== "string" || normalizeEmail(given) !== u.email) {
+    throw fail.validation("Type this person's email address to confirm.", [{ path: "/confirmEmail", message: "does not match" }]);
+  }
+  const theirs = await teacherOf(u.id);
+  if (theirs.alone) throw fail.conflict(`${u.name} is the only teacher of ${theirs.alone}. Add another teacher to that class first.`);
+  await eraseAccount(u, theirs.codes);
+}
+
+/** The classes a person teaches, and the name of one where they are the only teacher. */
+async function teacherOf(userId: string): Promise<{ codes: string[]; alone?: string }> {
+  const mine = await db.select({ classCode: classMembers.classCode }).from(classMembers).where(and(eq(classMembers.userId, userId), eq(classMembers.role, "teacher")));
+  const codes = mine.map((m) => m.classCode);
+  for (const classCode of codes) {
+    const [others] = await db.select({ n: count() }).from(classMembers).where(and(eq(classMembers.classCode, classCode), eq(classMembers.role, "teacher"), ne(classMembers.userId, userId)));
     if (Number(others?.n ?? 0) === 0) {
-      const [c] = await db.select({ name: classes.name }).from(classes).where(eq(classes.classCode, m.classCode));
-      throw fail.conflict(`You are the only teacher of ${c?.name ?? m.classCode}. Add another teacher first, or ask the school admin.`);
+      const [c] = await db.select({ name: classes.name }).from(classes).where(eq(classes.classCode, classCode));
+      return { codes, alone: c?.name ?? classCode };
     }
   }
+  return { codes };
+}
+
+/** Removes everything that names a person. `teaches`: the classes they teach, whose printed teacher name may be theirs. */
+async function eraseAccount(u: typeof users.$inferSelect, teaches: string[]): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.delete(sessions).where(eq(sessions.userId, u.id));
     await tx.delete(passwordResets).where(eq(passwordResets.userId, u.id));
     await tx.delete(identities).where(eq(identities.userId, u.id));
     await tx.delete(locks).where(eq(locks.userId, u.id));
     await tx.delete(inquiries).where(eq(inquiries.email, u.email));
-    if (mine.length) await tx.update(classes).set({ teacherName: null }).where(and(eq(classes.teacherName, u.name), inArray(classes.classCode, mine.map((m) => m.classCode))));
+    if (teaches.length) await tx.update(classes).set({ teacherName: null }).where(and(eq(classes.teacherName, u.name), inArray(classes.classCode, teaches)));
     await tx.delete(classMembers).where(eq(classMembers.userId, u.id));
     await tx.delete(downloads).where(eq(downloads.userId, u.id));
     await tx.update(audit).set({ userId: "deleted", userName: DELETED_NAME }).where(eq(audit.userId, u.id));
@@ -264,7 +295,6 @@ export async function deleteAccount(actor: Actor, body: unknown, req: Request): 
     await tx.delete(users).where(eq(users.id, u.id));
     await tx.insert(audit).values({ id: newId(), userId: "deleted", userName: DELETED_NAME, action: "account_deleted", detail: { role: u.role } });
   });
-  clearFailures(req, u.email);
 }
 
 // ---------------------------------------------------------------- people (admin page)

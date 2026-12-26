@@ -373,6 +373,29 @@ button.small.verify { display: block; margin-top: 6px; }
   .toolbar { position: static; }
   .result-count { margin-left: 0; }
   .search { max-width: none; }
+
+  /* Accounts can be hundreds of people: name first, then role, classes and status on one wrapping line, without column names. */
+  .people-table.acct-table tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 56px 12px 48px; }
+  .people-table.acct-table .col-check { position: absolute; left: 12px; top: 20px; width: auto; }
+  .people-table.acct-table .col-actions { position: absolute; right: 8px; top: 12px; }
+  .people-table.acct-table .col-person { flex: 1 0 100%; min-width: 0; }
+  .people-table.acct-table td[data-label] { display: block; min-width: 0; max-width: 100%; }
+  .people-table.acct-table td[data-label]::before { content: none; }
+  .people-table.acct-table td.acct-last { color: var(--text-2); font-size: 0.8125rem; }
+  .people-table.acct-table td.acct-last::before { content: attr(data-label) ": "; }
+  .people-table.acct-table td.acct-created { display: none; }
+
+  /* The textbook's chapter list: a row per chapter with its button on screen, instead of a table wider than the phone. */
+  .chapter-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .chapter-table, .chapter-table tbody { display: block; }
+  .chapter-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .table.chapter-table td { display: block; padding: 0; border: 0; }
+  .chapter-table .ct-no { grid-area: 1 / 1; color: var(--text-2); }
+  .chapter-table .ct-title { grid-area: 1 / 2 / 2 / 4; font-weight: 600; overflow-wrap: anywhere; }
+  .chapter-table .ct-status { grid-area: 2 / 2; }
+  .chapter-table .ct-act { grid-area: 2 / 3; text-align: right; }
+  .chapter-table .ct-have { grid-area: 3 / 2 / 4 / 4; color: var(--text-2); font-size: 0.8125rem; }
+  .table.chapter-table td.ct-none { display: none; }
 }
 
 /* role and class pickers in dialogs */

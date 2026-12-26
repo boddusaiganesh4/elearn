@@ -787,3 +787,46 @@ describe("deleting my own account", () => {
     expect(denied.status).toBe(403);
   });
 });
+
+// ------------------------------------------------------------------ an admin deleting someone else
+
+describe("an admin deleting an account", () => {
+  const remove = (cookie: string, id: string, body: unknown) => call(userRoute.DELETE, as(cookie, "DELETE", `/v1/users/${id}`, body), { id });
+  const left = (id: string) => db.select().from(users).where(eq(users.id, id));
+
+  it("needs the person's email typed, then removes the account, its sessions and its name", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    const code = await newClassAs(t.cookie);
+    const s = await makeUser("Asha Rao", "asha@school.example", "student");
+    expect((await call(membersRoute.POST, as(t.cookie, "POST", `/v1/classes/${code}/members`, { email: s.email, role: "student" }), { classCode: code })).status).toBe(201);
+    const token = await appLogin(s.email);
+    const admin = await webLogin(ADMIN.email, ADMIN.password);
+
+    expect((await remove(admin, s.id, {})).status).toBe(422);
+    expect((await remove(admin, s.id, { confirmEmail: t.email })).status).toBe(422);
+    expect(await left(s.id)).toHaveLength(1);
+
+    expect((await remove(admin, s.id, { confirmEmail: " ASHA@school.example " })).status).toBe(204);
+    expect(await left(s.id)).toHaveLength(0);
+    expect(await db.select().from(classMembers).where(eq(classMembers.userId, s.id))).toHaveLength(0);
+    expect((await call(meRoute.GET, bearer(token, "GET", "/v1/me"))).status).toBe(401);
+    expect(JSON.stringify(await db.select().from(audit))).not.toContain("Asha Rao");
+    expect((await remove(admin, s.id, { confirmEmail: s.email })).status).toBe(404);
+  });
+
+  it("is closed to teachers, and keeps a class with a teacher and the admin's own account", async () => {
+    const t = await teacher("Priya Menon", "priya@school.example");
+    await newClassAs(t.cookie);
+    const other = await teacher("Ravi Shah", "ravi@school.example");
+    expect((await remove(other.cookie, t.id, { confirmEmail: t.email })).status).toBe(403);
+
+    const admin = await webLogin(ADMIN.email, ADMIN.password);
+    const only = await remove(admin, t.id, { confirmEmail: t.email });
+    expect(only.status).toBe(409);
+    expect(JSON.stringify(only.body)).toContain("only teacher");
+    expect(await left(t.id)).toHaveLength(1);
+
+    const me = (await call(meRoute.GET, as(admin, "GET", "/v1/me"))).body;
+    expect((await remove(admin, me.id, { confirmEmail: ADMIN.email })).status).toBe(409);
+  });
+});

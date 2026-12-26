@@ -167,6 +167,12 @@
 .analytics-page .bar-rows .meter { grid-area: 2 / 1 / 3 / 3; height: 8px; }
 .analytics-page .an-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .analytics-page .an-table td { white-space: nowrap; }
+/* Phones: the class name on its own line, then its figures with their names, then the button. */
+@media (max-width: 719.98px) {
+  .analytics-page .an-table tr { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 0; }
+  .analytics-page .an-table td { display: flex; justify-content: space-between; gap: 12px; white-space: normal; }
+  .analytics-page .an-table td[data-label]::before { min-width: 0; }
+}
 
 /* how one student's app opens */
 .vh-chip { background: #0b1636; color: #fff; border-color: #0b1636; font-weight: 600; }

@@ -7,7 +7,7 @@ import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field } from "@/components/common";
 import { DownloadButton } from "@/components/people";
 import { Avatar, MenuButton, Modal, Pagination, Tabs, ToastProvider, fullDate, relativeTime, useToast } from "@/components/ui";
-import { ApiProblem, del, get, messageOf, patch, post } from "@/lib/web/api";
+import { ApiProblem, api, del, get, messageOf, patch, post } from "@/lib/web/api";
 import { useMe, type ClassRole, type Role } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
 import type { ClassView } from "@/lib/types";
@@ -112,6 +112,7 @@ type Dialog =
   | { kind: "add" }
   | { kind: "import" }
   | { kind: "edit"; person: Person }
+  | { kind: "delete"; person: Person }
   | { kind: "credentials"; people: { name: string; email: string; role: Role; password: string }[]; title: string }
   | { kind: "confirm"; action: BulkAction; people: Person[] };
 type BulkAction = "disable" | "enable" | "email" | "temporary";
@@ -258,6 +259,7 @@ function Accounts() {
       p.disabled
         ? { label: t("enableAccount"), onSelect: () => setDialog({ kind: "confirm", action: "enable", people: [p] }), separatorBefore: true }
         : { label: t("disableAccount"), onSelect: () => setDialog({ kind: "confirm", action: "disable", people: [p] }), danger: true, disabled: self, separatorBefore: true },
+      { label: t("deleteAccountMenu"), onSelect: () => setDialog({ kind: "delete", person: p }), danger: true, disabled: self },
     ];
   };
 
@@ -378,7 +380,7 @@ function Accounts() {
                 )}
               </div>
             ) : (
-              <table className="people-table">
+              <table className="people-table acct-table">
                 <caption className="sr-only">{t("peopleCaption", { from: (current - 1) * pageSize + 1, to: (current - 1) * pageSize + visible.length, n: filtered.length })}</caption>
                 <thead>
                   <tr>
@@ -438,10 +440,10 @@ function Accounts() {
                           <span className={`status-pill status-${st}`}><span className="dot" aria-hidden="true" />{t(`status_${st}`)}</span>
                           {st === "waiting" && <button type="button" className="small verify" onClick={() => void verify(p)}>{t("verifyAccount")}<span className="sr-only">: {p.name}</span></button>}
                         </td>
-                        <td data-label={t("colLastSignIn")} className="col-hide-md">
+                        <td data-label={t("colLastSignIn")} className="col-hide-md acct-last">
                           {p.lastSignInAt ? <time dateTime={p.lastSignInAt} title={fullDate(p.lastSignInAt)}>{relativeTime(p.lastSignInAt)}</time> : <span className="muted">{t("never")}</span>}
                         </td>
-                        <td data-label={t("colCreated")} className="col-hide-lg"><time dateTime={p.createdAt} title={fullDate(p.createdAt)}>{new Date(p.createdAt).toLocaleDateString([], { dateStyle: "medium" })}</time></td>
+                        <td data-label={t("colCreated")} className="col-hide-lg acct-created"><time dateTime={p.createdAt} title={fullDate(p.createdAt)}>{new Date(p.createdAt).toLocaleDateString([], { dateStyle: "medium" })}</time></td>
                         <td className="col-actions">
                           <MenuButton label={t("actionsFor", { name: p.name })} items={rowActions(p)} />
                         </td>
@@ -480,6 +482,19 @@ function Accounts() {
           classes={classes}
           onClose={() => setDialog(null)}
           onSaved={() => { void load(); setDialog(null); toast(t("savedPerson", { name: dialog.person.name })); }}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <DeletePersonDialog
+          person={dialog.person}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            const gone = dialog.person;
+            setDialog(null);
+            setSelected((s) => new Set([...s].filter((id) => id !== gone.id)));
+            toast(t("deletedPerson", { name: gone.name }));
+            void load();
+          }}
         />
       )}
       {dialog?.kind === "import" && (
@@ -777,6 +792,44 @@ function ConfirmDialog({ action, people, onClose, onDone }: {
           {busy && n > 1 && <progress max={n} value={progress} aria-label={t("progress")}>{progress}/{n}</progress>}
         </>
       )}
+    </Modal>
+  );
+}
+
+/** Deleting someone for good. Their email has to be typed, so it cannot happen by a stray click on the wrong row. */
+function DeletePersonDialog({ person, onClose, onDeleted }: { person: Person; onClose: () => void; onDeleted: () => void }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const matches = typed.trim().toLowerCase() === person.email;
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/v1/users/${person.id}`, { method: "DELETE", json: { confirmEmail: typed.trim() } });
+      onDeleted();
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open size="sm" busy={busy} onClose={onClose} title={t("deletePersonTitle", { name: person.name })} description={t("deletePersonBody")}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={busy}>{t("cancel")}</button>
+          <button type="submit" form="delete-person" className="danger-solid" disabled={busy || !matches}>{busy ? t("working") : t("deletePersonButton")}</button>
+        </>
+      }>
+      <form id="delete-person" className="stack" onSubmit={(e) => { e.preventDefault(); if (matches && !busy) void remove(); }}>
+        <p className="muted">{t(person.role === "student" ? "deletePersonStudent" : "deletePersonStaff")}</p>
+        {error ? <p className="notice bad" role="alert">{messageOf(error)}</p> : null}
+        <Field id="delete-person-email" label={t("deletePersonType", { email: person.email })}>
+          <input id="delete-person-email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </Field>
+      </form>
     </Modal>
   );
 }

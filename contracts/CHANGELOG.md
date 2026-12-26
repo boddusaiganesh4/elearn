@@ -2,6 +2,12 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## An admin can delete an account, Studio API 2.21.0 (2026-12-26) (studio-api.yaml)
+
+Additive. Release order: contracts, then studio.
+
+- `DELETE /v1/users/{id}` with `confirmEmail` (that person's address): removes the account and what names it, as `DELETE /v1/me` does. Admins only. 409 for your own account and for the only teacher of a class.
+
 ## Audio lessons, Voice home and the voice tutor, Pipeline API 1.9.0, Studio API 2.20.0 and Tutor Gateway API 1.3.0 (2026-12-25) (new lesson.schema.json; class-index, draft and tutor schemas; pipeline.yaml, studio-api.yaml, tutor-gateway.yaml)
 
 Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.

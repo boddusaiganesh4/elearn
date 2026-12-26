@@ -1,5 +1,6 @@
 "use client";
 
+import { countText } from "@/lib/web/groups";
 import { createContext, useContext } from "react";
 import { t } from "@/i18n";
 import type { Overview } from "@/lib/types";
@@ -28,7 +29,7 @@ export function attentionItems(data: Overview | null): Attention[] {
     else if (c.status === "drafting" || c.status === "building") out.push({ ...base, rank: 4, kind: "working", tone: "work", title: t("needWorking", { title: c.title }) });
   }
   for (const q of data.waitingQuestions) {
-    out.push({ key: `q/${q.classCode}`, rank: 1, kind: "questions", tone: "todo", title: t("needQuestions", { n: q.count }), detail: names.get(q.classCode) ?? q.classCode, href: `/classes/${q.classCode}/insights?tab=questions` });
+    out.push({ key: `q/${q.classCode}`, rank: 1, kind: "questions", tone: "todo", title: countText(q.count, "needQuestionsOne", "needQuestions"), detail: names.get(q.classCode) ?? q.classCode, href: `/classes/${q.classCode}/insights?tab=questions` });
   }
   if (data.pendingAccounts) {
     out.push({ key: "accounts", rank: 1, kind: "accounts", tone: "todo", title: t("needAccounts", { n: data.pendingAccounts }), detail: t("needAccountsDetail"), href: "/admin?status=waiting" });
