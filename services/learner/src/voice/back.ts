@@ -7,6 +7,8 @@ export function voiceOpened(back: (() => void) | null): void {
 }
 /** The Back button. False when the voice screens are not open. */
 export function voiceBack(): boolean {
-  goBack?.();
-  return goBack !== null;
+  // Asked before going back: the press that closes the voice screens is still theirs.
+  const back = goBack;
+  back?.();
+  return back !== null;
 }

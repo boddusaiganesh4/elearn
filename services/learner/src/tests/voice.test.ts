@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { voiceBack, voiceOpened } from "../voice/back";
 import type { PackRow } from "../db/db";
 import { chaptersOf } from "../voice/chapters";
 import { findPlace, parseCommand, type Where } from "../voice/commands";
@@ -165,5 +166,13 @@ describe("chapters without an audio lesson", () => {
   it("knows from the copy on the phone too", () => {
     const pack = { chapterId: "materials", classCode: "AAAAAA", version: 1, manifest: { files: [{ path: "media/lesson.json" }] } } as unknown as PackRow;
     expect(chaptersOf(index, [pack]).filter((c) => !c.soon).map((c) => c.id)).toEqual(["materials", "magnets"]);
+  });
+});
+
+describe("the phone's Back button on the voice screens", () => {
+  it("is taken by the voice screens, also by the press that closes them", () => {
+    voiceOpened(() => voiceOpened(null));
+    expect(voiceBack()).toBe(true);
+    expect(voiceBack()).toBe(false);
   });
 });

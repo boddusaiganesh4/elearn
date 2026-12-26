@@ -15,8 +15,9 @@ export function installBackButton(isLocked: () => boolean): () => void {
   if (!isNativeApp()) return () => undefined;
   const listener = App.addListener("backButton", () => {
     if (voiceBack()) return;
-    // The last one is on top: a panel over the page viewer is closed before the viewer.
-    const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].pop();
+    // The last one is on top: a panel over the page viewer is closed before the viewer. The voice screens are not counted:
+    // they stay in the page while closed (and voiceBack above answers when they are open).
+    const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]:not(.voice)')].pop();
     if (dialog) {
       dialog.querySelector<HTMLElement>(".dialog-close, [data-back-close]")?.click();
       return;
