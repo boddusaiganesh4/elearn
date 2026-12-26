@@ -73,6 +73,89 @@ test("the chat button on Home opens Tutor and My teacher, and Back returns to Ho
   expect(await under(page)).toEqual([]);
 });
 
+const bell = (page: Page) => page.locator(".over").getByRole("button", { name: /^Notifications/ });
+const notes = (page: Page) => page.getByRole("dialog", { name: "Notifications" });
+
+test("the bell opens a small panel under itself, which X and Back close, and a reply opens in the teacher chat", async ({ page }) => {
+  await start(page);
+  await expect(bell(page)).toHaveAccessibleName("Notifications, 1 new");
+  await bell(page).click();
+  const sheet = notes(page);
+  await expect(sheet.getByRole("button", { name: /repli|Teacher reply/ })).toBeVisible();
+  // Under the bell and inside the screen, not at the bottom; today's practice is not news.
+  const from = (await bell(page).boundingBox())!;
+  const panel = (await sheet.boundingBox())!;
+  expect(panel.y).toBeGreaterThanOrEqual(from.y + from.height);
+  expect(panel.y).toBeLessThan(from.y + from.height + 24);
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(PHONE.width);
+  await expect(sheet.getByRole("button", { name: /Practise/ })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  await at(page, "#/");
+  await bell(page).click();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await at(page, "#/");
+  await bell(page).click();
+  await sheet.getByRole("button", { name: /repli|Teacher reply/ }).click();
+  await expect.poll(() => url(page)).toMatch(new RegExp(`^#/chapter/${CH}/teacher`));
+  await page.goBack();
+  await at(page, "#/");
+  await expect(sheet).toHaveCount(0);
+});
+
+const noReplies = (page: Page) => page.route("**/v1/public/classes/*/replies*", (route) => route.fulfill({ json: { replies: [] }, headers: { "Access-Control-Allow-Origin": "*" } }));
+
+/** The class of the test server, as `change` leaves it. Asked for in full each time, never "not modified". */
+async function classAs(page: Page, change: (index: { chapters: Record<string, unknown>[] }) => void) {
+  await page.route(/\/v1\/classes\/K7M2QX$/, async (route) => {
+    const headers = { ...route.request().headers() };
+    delete headers["if-none-match"];
+    const res = await route.fetch({ headers });
+    const index = await res.json();
+    change(index);
+    await route.fulfill({ response: res, json: index });
+  });
+}
+const quiet = (index: { chapters: Record<string, unknown>[] }) => void (index.chapters = index.chapters.map((c) => ({ ...c, announce: false })));
+
+test("a chapter and a subject the teacher adds later are told once, until they are opened", async ({ page }) => {
+  await noReplies(page);
+  await classAs(page, quiet);
+  await start(page);
+  await expect(bell(page)).toHaveAccessibleName("Notifications");
+  await bell(page).click();
+  await expect(notes(page).getByText("Nothing new")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Later the teacher adds a chapter, and the student is added to another subject.
+  await classAs(page, (index) => {
+    quiet(index);
+    index.chapters.push({ chapterId: "how-rivers-run", title: "How rivers run", version: 1, manifestUrl: "/class-packs/none/how-rivers-run/1/manifest.json", publishedAt: "2026-12-30T10:00:00Z", clientBytes: 1000 });
+  });
+  await page.route("**/v1/me/classes", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: [...(await res.json()), { classCode: "ENG222", name: "Class 10 English", language: "hi", role: "student" }] });
+  });
+  await page.route(/\/v1\/classes\/ENG222$/, (route) => route.fulfill({ json: { classCode: "ENG222", name: "Class 10 English", subject: "English", grade: 10, language: "hi", teacherName: "A. Thomas", chapters: [] }, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.reload();
+  await expect(bell(page)).toHaveAccessibleName("Notifications, 2 new", { timeout: 20_000 });
+  await bell(page).click();
+  await expect(notes(page).getByRole("button", { name: /English New subject with A\. Thomas/ })).toBeVisible();
+  await notes(page).getByRole("button", { name: /How rivers run/ }).click();
+  await at(page, "#/chapter/how-rivers-run");
+  await page.goBack();
+  await at(page, "#/");
+  await expect(bell(page)).toHaveAccessibleName("Notifications, 1 new");
+  await bell(page).click();
+  await notes(page).getByRole("button", { name: /English/ }).click();
+  await at(page, "#/subject/ENG222");
+  await page.goBack();
+  await expect(bell(page)).toHaveAccessibleName("Notifications");
+});
+
 test("Read and Ask go back to the chapter's page, and then to where the chapter was opened", async ({ page }) => {
   await start(page);
   await openFromSubject(page);

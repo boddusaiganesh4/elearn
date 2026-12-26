@@ -1,4 +1,5 @@
 import { BrandMark, Icon } from "./components/Icon";
+import { Bell } from "./components/Notifications";
 import { useEffect, useRef, useState } from "react";
 import { AudioProvider } from "./audio/AudioProvider";
 import { StudyClock } from "./components/StudyClock";
@@ -20,6 +21,7 @@ import { SubjectPage } from "./routes/Subject";
 import { Subjects } from "./routes/Subjects";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
+import { markSeen } from "./sync/known";
 import { go, navigate, startOver, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
@@ -49,6 +51,11 @@ function Shell() {
   const joined = signedIn && !account.mustChangePassword && !!app.profile.activeClassCode;
   const offerFingerprint = useFingerprintOffer();
   const replies = useReplies();
+  // A subject or chapter the student has opened is no longer news to the bell.
+  useEffect(() => {
+    if (route.name === "subject" || route.name === "book") void markSeen({ classCode: route.classCode });
+    if (route.name === "chapter") void markSeen({ chapterId: route.chapterId });
+  }, [route.name, route.classCode, route.chapterId]);
 
   useEffect(() => {
     applyPrefs(app.profile);
@@ -159,12 +166,7 @@ function Shell() {
             <Icon name="ask" size={22} />
           </button>
         )}
-        {joined && (
-          <button type="button" className="icon-btn ghost bell"onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
-            <Icon name="bell" size={22} />
-            {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
-          </button>
-        )}
+        {joined && <Bell size={22} />}
       </header>
       )}
       {app.swWaiting && (

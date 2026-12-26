@@ -1,63 +1,27 @@
 /** Home: the chapter being studied with one thing to do now, a short list for today, the subjects, and this week. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import brand from "@brand";
 import { ChapterMenu } from "../components/ChapterMenu";
 import { ChapterNow } from "../components/ChapterNow";
-import { Avatar } from "../components/Avatar";
 import { BrandMark, Icon } from "../components/Icon";
+import { Bell, drawingOf, NewChapterRow, ReplyItem } from "../components/Notifications";
 import { OverBar } from "../components/OverBar";
-import { Scene, Thumb } from "../components/Scene";
+import { Scene } from "../components/Scene";
 import { Tone } from "../components/Rows";
 import { readyFirst, SubjectCard } from "../components/SubjectCard";
 import { db, type DayRow, type ProgressRow } from "../db/db";
 import { getLang, t } from "../i18n";
 import { chapterPlace, groupClasses, newFromTeacher, published, studying, type Published } from "../lib/library";
-import { chapterArt } from "../lib/look";
-import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib/srs";
 import { calendarWeek } from "../lib/stats";
 import { useApp } from "../state/app";
 import { useChapterItem } from "../state/chapterItem";
 import { go, navigate, useLive } from "../state/hooks";
+import { reviewTitle, useReviewDue } from "../state/notices";
 import { useSteps } from "../state/path";
 import { useReplies } from "../state/replies";
-import { loadStudySets, openedChapters } from "../state/reviews";
 import { chapterPath } from "../state/router";
 
-interface ReviewDue {
-  n: number;
-  min: number;
-}
-
-const reviewTitle = (n: number) => (n === 1 ? t("today.review_one") : t("today.review", { n }));
-
-/** One review item for everything FSRS says is due today, plus today's new items (plan 6.1). */
-function useReviewDue(): ReviewDue | undefined {
-  const app = useApp();
-  const reviewed = useLive(async () => { const r = await db.reviews.orderBy("due").toArray(); return `${r.length}:${Math.max(0, ...r.map((x) => x.reviewedAt))}`; }, [], "");
-  const opened = useLive(async () => [...(await openedChapters())].sort().join(), [], "");
-  const [due, setDue] = useState<ReviewDue>();
-  const newPerDay = app.profile.prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY;
-  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${reviewed}|${opened}|${newPerDay}`;
-
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const sets = await loadStudySets(app.packs, app.profile.prefs.chapterLanguage);
-      const rows = await db.reviews.toArray();
-      const seen = await openedChapters();
-      const queue = buildQueue(rows, sets.filter((x) => seen.has(x.pack.chapterId)).flatMap((x) => newCandidates(x.pack.chapterId, x.study)), liveKeys(new Map(sets.map((x) => [x.pack.chapterId, x.live]))), Date.now(), newPerDay);
-      if (live) setDue(queue.length ? { n: queue.length, min: Math.max(1, Math.round((queue.length * 20) / 60)) } : undefined);
-    })();
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return due;
-}
-
 const locale = () => (getLang() === "hi" ? "hi-IN" : "en-IN");
-const drawingOf = (p: Published) => chapterArt(p.row.index.subject, p.chapter.title, chapterPlace(p.row.index, p.chapter.chapterId).number - 1);
 
 /** The words in the sky: a greeting and the date. */
 function Greeting() {
@@ -106,13 +70,11 @@ const NAMED = 3;
 
 /** What there is to do, built only from data on this phone: new chapters, a teacher's reply, and the daily review. */
 function Today({ fresh }: { fresh: Published[] }) {
-  const app = useApp();
   const replies = useReplies();
   const review = useReviewDue();
   const named = fresh.slice(0, NAMED);
   const more = fresh.length - named.length;
   const n = fresh.length + (replies.first ? 1 : 0) + (review ? 1 : 0);
-  const teacher = replies.first && app.classes.find((c) => c.classCode === replies.first?.classCode)?.index.teacherName;
   return (
     <section aria-labelledby="today-h" className="home-today">
       <div className="head"><h2 id="today-h">{t("today.title")}</h2>{n > 0 && <span>{t(n === 1 ? "today.one_thing" : "today.n_things", { n })}</span>}</div>
@@ -120,11 +82,7 @@ function Today({ fresh }: { fresh: Published[] }) {
         <ul className="list">
           {named.map((p) => (
             <li key={`${p.row.classCode}/${p.chapter.chapterId}`}>
-              <button type="button" className="item" onClick={() => go(chapterPath(p.chapter.chapterId))}>
-                <Thumb subject={p.row.index.subject} name={drawingOf(p)} share={`ch-${p.chapter.chapterId}`} />
-                <span className="grow"><b>{p.chapter.title}</b><small>{p.row.index.teacherName ? t("today.new_from", { name: p.row.index.teacherName }) : t("today.new_chapter")}</small></span>
-                <span className="badge new">{t("chapter.new")}</span>
-              </button>
+              <NewChapterRow p={p} share onOpen={() => go(chapterPath(p.chapter.chapterId))} />
             </li>
           ))}
           {more > 0 && (
@@ -136,15 +94,7 @@ function Today({ fresh }: { fresh: Published[] }) {
               </button>
             </li>
           )}
-          {replies.first && (
-            <li>
-              <button type="button" className="item" onClick={() => go(replies.to)}>
-                <Avatar name={teacher} />
-                <span className="grow"><b>{teacher ? t("today.replied", { name: teacher }) : t("today.reply_tile")}</b><small className="two">{replies.unseen === 1 ? replies.first.text : t("today.reply_many", { n: replies.unseen })}</small></span>
-                <Icon name="chevron-right" size={20} />
-              </button>
-            </li>
-          )}
+          {replies.first && <li><ReplyItem reply={replies.first} text={replies.unseen === 1 ? undefined : t("today.reply_many", { n: replies.unseen })} onOpen={() => go(replies.to)} /></li>}
           {review && (
             <li>
               <button type="button" className="item" onClick={() => go("/review")}>
@@ -183,22 +133,15 @@ let known: { progress: ProgressRow[]; days: DayRow[] } | undefined;
 
 export function Home() {
   const app = useApp();
-  const replies = useReplies();
   const steps = useSteps(app.packs);
   const stored = useLive(async () => (known = { progress: await db.progress.toArray(), days: await db.days.toArray() }), [], known);
-  const bell = (
-    <button type="button" className="icon-btn ghost bell" onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
-      <Icon name="bell" />
-      {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
-    </button>
-  );
   // The tutor and the teacher chat of the chapter Home is about.
   const chat = (chapterId: string) => (
     <button type="button" className="icon-btn ghost chat" onClick={() => navigate(chapterPath(chapterId, "ask"), { direct: true })} aria-label={t("nav.chat")}>
       <Icon name="ask" />
     </button>
   );
-  const bar = (subject?: string, chapterId?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{chapterId && chat(chapterId)}{bell}</OverBar>;
+  const bar = (subject?: string, chapterId?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{chapterId && chat(chapterId)}<Bell /></OverBar>;
   if (!app.classRow || !stored) {
     return (
       <div className="scene-page home">

@@ -19,6 +19,17 @@
 .sheet .list { background: color-mix(in srgb, var(--subtle) 50%, var(--raise)); box-shadow: none; }
 .sheet .item { padding-inline: 12px; }
 .sheet .tile-ic { background: color-mix(in srgb, var(--t) 17%, var(--raise)); }
+/* A small panel hung under the button that opened it (the bell); the little corner points back at it. */
+.scrim-pop { display: block; padding: 0; background: color-mix(in srgb, var(--scrim) 60%, transparent); }
+.dialog.pop { position: fixed; top: var(--pop-top); inset-inline-end: var(--pop-end); width: min(360px, calc(100vw - 2 * var(--pop-end))); max-height: calc(100dvh - var(--pop-top) - 24px - var(--safe-bottom)); overflow: visible; border-radius: 20px; transform-origin: calc(100% - var(--pop-point)) 0; }
+.pop::before { content: ""; position: absolute; top: -6px; inset-inline-end: calc(var(--pop-point) - 7px); width: 14px; height: 14px; rotate: 45deg; border-radius: 3px; background: var(--raise); }
+.pop > header { min-height: 56px; padding: 0 60px 0 18px; }
+.pop h2 { font-size: 1.1rem; }
+.pop .dialog-close { top: 4px; inset-inline-end: 4px; }
+.pop .dialog-in { padding: 0 8px 10px; }
+.pop .list { background: none; box-shadow: none; }
+.pop .item { padding-inline: 10px; }
+.pop .list-note { padding-inline: 10px; }
 .pair { display: flex; gap: 10px; }
 .pair > * { flex: 1; min-width: 0; }
 .quote { margin: 8px 0; padding: 12px 16px; border-inline-start: 4px solid var(--link); border-radius: 14px; background: var(--subtle); line-height: 1.75; }

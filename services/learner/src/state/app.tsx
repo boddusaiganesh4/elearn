@@ -7,6 +7,7 @@ import type { ClassChapter } from "../lib/types";
 import { AccountError, changePassword, login, logout, myClasses, myHome, type Account } from "../api/account";
 import { onceMore } from "../api/http";
 import { refreshClass, syncAccountClasses } from "../sync/classes";
+import { startKnown } from "../sync/known";
 import { InstallError, installAudio, installPack, updateSize, type InstallErrorCode, type InstallProgress } from "../sync/install";
 import { retryNow, syncNow } from "../sync/outbox";
 import { reportDownloads } from "../sync/receipts";
@@ -248,6 +249,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       const mine = await onceMore(() => myClasses(token));
       const kept = await syncAccountClasses(mine.map((c) => c.classCode), (await db.profile.get(1))?.activeClassCode);
       setClassCheck(kept.length < mine.length ? "failed" : "known");
+      if (kept.length === mine.length) await startKnown();
     } catch (e) {
       // The session ended on the server (expired, password changed, account disabled): sign in again.
       if (e instanceof AccountError && e.status === 401) await updateProfile({ sessionExpired: true });
@@ -356,6 +358,13 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
   useEffect(() => {
     if (online && profile.account && !profile.sessionExpired) void syncClasses();
   }, [online, profile.account?.userId, profile.account?.mustChangePassword, profile.sessionExpired, syncClasses]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A subject the teacher added shows when the student comes back to the app, not only after a restart.
+  useEffect(() => {
+    const visible = () => document.visibilityState === "visible" && void syncClasses();
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, [syncClasses]);
 
   // Tell the teacher's website which chapters are on the phone: after a download, on opening, and on coming back online.
   const onPhone = allPacks.filter((p) => p.status === "ready" && !p.imported).map((p) => `${p.classCode}/${p.chapterId}@${p.version}`).join();

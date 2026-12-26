@@ -48,6 +48,13 @@ export interface Profile {
   fingerprintDeclined?: boolean;
   /** The three tips on a chapter's Learn page were seen or skipped. */
   tipsSeen?: boolean;
+  /** The subjects and chapters this student has already come across (sync/known.ts). */
+  known?: Known;
+}
+export interface Known {
+  userId: string;
+  classes: string[];
+  chapters: string[];
 }
 export interface ClassRow {
   classCode: string;
