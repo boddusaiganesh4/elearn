@@ -419,6 +419,7 @@
  "home.copied": "Class code copied",
  "home.code_pill": "Code: {code}",
  "home.my_classes": "My classes",
+ "nav.chat": "Ask the tutor or your teacher",
  "nav.replies": "Teacher replies",
  "nav.replies_new": "Teacher replies, {n} new",
  "login.email_ph": "name@school.example",

@@ -113,6 +113,8 @@ fieldset.card > legend + * { clear: both; }
   .net { margin-inline-start: auto; }
   .topbar .bell { margin-inline-start: auto; }
   .topbar .net + .bell { margin-inline-start: 0; }
+  .topbar .chat { margin-inline-start: auto; }
+  .topbar .net + .chat, .topbar .chat + .bell { margin-inline-start: 0; }
   .main { padding-bottom: calc(var(--foot) + var(--player) + 40px); }
   .main:has(.workspace), .main:has(.map-page), .main:has(.review) { padding-bottom: 0; }
   /* Pages without the app's top bar: keep their heading, and what scrolls, out from under the status bar. */

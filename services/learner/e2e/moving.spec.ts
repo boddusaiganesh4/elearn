@@ -61,6 +61,18 @@ test("Subjects, Progress and You go back to Home, and changing tabs makes no tra
   expect(await under(page)).toEqual([]);
 });
 
+test("the chat button on Home opens Tutor and My teacher, and Back returns to Home", async ({ page }) => {
+  await start(page);
+  await page.locator(".over").getByRole("button", { name: "Ask the tutor or your teacher" }).click();
+  await at(page, `#/chapter/${CH}/ask`);
+  const who = page.getByRole("group", { name: "Who to ask" });
+  await expect(who.getByRole("button", { name: "Tutor" })).toHaveAttribute("aria-pressed", "true");
+  await expect(who.getByRole("button", { name: /My teacher/ })).toBeVisible();
+  await page.locator(".chapter-bar").getByRole("button", { name: "Back" }).click();
+  await at(page, "#/");
+  expect(await under(page)).toEqual([]);
+});
+
 test("Read and Ask go back to the chapter's page, and then to where the chapter was opened", async ({ page }) => {
   await start(page);
   await openFromSubject(page);

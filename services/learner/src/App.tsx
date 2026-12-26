@@ -20,7 +20,7 @@ import { SubjectPage } from "./routes/Subject";
 import { Subjects } from "./routes/Subjects";
 import { AppProvider, useApp } from "./state/app";
 import { useReplies } from "./state/replies";
-import { go, startOver, useRoute } from "./state/router";
+import { go, navigate, startOver, useRoute } from "./state/router";
 import { useSizeClass } from "./state/hooks";
 import { followSystemBars } from "./lib/systemBars";
 import { watchTaps } from "./lib/motion";
@@ -154,8 +154,13 @@ function Shell() {
         <span className={app.online ? "sr-only" : "net off"} role="status">
           {app.online ? "" : `● ${t("net.offline")}`}
         </span>
+        {joined && replies.chat && (
+          <button type="button" className="icon-btn ghost chat" onClick={() => navigate(replies.chat!, { direct: true })} aria-label={t("nav.chat")}>
+            <Icon name="ask" size={22} />
+          </button>
+        )}
         {joined && (
-          <button type="button" className="icon-btn ghost bell" onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
+          <button type="button" className="icon-btn ghost bell"onClick={() => go(replies.to)} aria-label={replies.unseen ? t("nav.replies_new", { n: replies.unseen }) : t("nav.replies")}>
             <Icon name="bell" size={22} />
             {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
           </button>

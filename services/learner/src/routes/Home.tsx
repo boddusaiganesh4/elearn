@@ -17,7 +17,7 @@ import { buildQueue, DEFAULT_NEW_PER_DAY, liveKeys, newCandidates } from "../lib
 import { calendarWeek } from "../lib/stats";
 import { useApp } from "../state/app";
 import { useChapterItem } from "../state/chapterItem";
-import { go, useLive } from "../state/hooks";
+import { go, navigate, useLive } from "../state/hooks";
 import { useSteps } from "../state/path";
 import { useReplies } from "../state/replies";
 import { loadStudySets, openedChapters } from "../state/reviews";
@@ -192,7 +192,13 @@ export function Home() {
       {replies.unseen > 0 && <span className="bell-dot" aria-hidden="true">{replies.unseen}</span>}
     </button>
   );
-  const bar = (subject?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{bell}</OverBar>;
+  // The tutor and the teacher chat of the chapter Home is about.
+  const chat = (chapterId: string) => (
+    <button type="button" className="icon-btn ghost chat" onClick={() => navigate(chapterPath(chapterId, "ask"), { direct: true })} aria-label={t("nav.chat")}>
+      <Icon name="ask" />
+    </button>
+  );
+  const bar = (subject?: string, chapterId?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{chapterId && chat(chapterId)}{bell}</OverBar>;
   if (!app.classRow || !stored) {
     return (
       <div className="scene-page home">
@@ -212,7 +218,7 @@ export function Home() {
   const isFresh = new Set(waiting.map((p) => p.row.classCode));
   return (
     <div className="scene-page home">
-      {bar(now?.row.index.subject)}
+      {bar(now?.row.index.subject, now?.chapter.chapterId)}
       {now ? <ChapterScene key={`${now.row.classCode}/${now.chapter.chapterId}`} at={now} /> : (
         <Scene name="notes" className="hero" sea={<p className="sc-note">{t("home.no_chapters")}</p>}><Greeting /></Scene>
       )}

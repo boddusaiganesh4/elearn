@@ -215,7 +215,7 @@ if (inBrowser) {
 }
 
 /** Push (default) or replace a hash route. Does nothing if the URL would not change. */
-export function navigate(to: string, opts: { replace?: boolean; how?: Way } = {}): void {
+export function navigate(to: string, opts: { replace?: boolean; how?: Way; /** Back returns to this very page. */ direct?: boolean } = {}): void {
   const url = address(to);
   if (url === here()) return;
   if (opts.replace) put(url);
@@ -223,8 +223,8 @@ export function navigate(to: string, opts: { replace?: boolean; how?: Way } = {}
     const next = parseHash(url);
     const now = parseHash(here());
     // Read or Ask opened from outside a chapter gets the chapter's page underneath. "Open in the chapter" in the daily
-    // review does not: there Back returns to the review.
-    if (compact() && next.name === "chapter" && next.tab && next.tab !== "learn" && !next.tool && now.name !== "review" && now.chapterId !== next.chapterId) push(address(chapterPath(next.chapterId!, "learn")));
+    // review does not: there Back returns to the review. Nor does the chat button, which asks to come back to its page.
+    if (!opts.direct && compact() && next.name === "chapter" && next.tab && next.tab !== "learn" && !next.tool && now.name !== "review" && now.chapterId !== next.chapterId) push(address(chapterPath(next.chapterId!, "learn")));
     push(url);
   }
   changed(opts.how ?? (opts.replace ? "swap" : "in"));
