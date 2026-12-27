@@ -83,6 +83,8 @@ test("the bell opens a small panel under itself, which X and Back close, and a r
   const sheet = notes(page);
   await expect(sheet.getByRole("button", { name: /repli|Teacher reply/ })).toBeVisible();
   // Under the bell and inside the screen, not at the bottom; today's practice is not news.
+  // Measured once it has finished sliding into place.
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const from = (await bell(page).boundingBox())!;
   const panel = (await sheet.boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(from.y + from.height);
