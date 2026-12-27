@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { hasVoice, useAudio } from "../../audio/AudioProvider";
 import { sentenceItem } from "../../audio/queue";
 import { db, updateProgress } from "../../db/db";
@@ -120,8 +120,9 @@ export default function MapPage({ branch }: { branch?: string }) {
   );
   const goTo = (to: string) => (cameFrom(to) ? history.back() : navigate(to, { replace: true }));
 
-  // Escape closes what is on top: a topic's details, then an open branch, then the map.
-  useEffect(() => {
+  // Escape closes what is on top: a topic's details, then an open branch, then the map. Set up together with the screen,
+  // not after it is drawn: a second Escape pressed at once must not still see what the first one closed.
+  useLayoutEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (selected) setNodeParam(undefined);
