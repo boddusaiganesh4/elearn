@@ -5,7 +5,7 @@ import { OverBar } from "../components/OverBar";
 import { Ring } from "../components/Ring";
 import { Scene, Thumb } from "../components/Scene";
 import { db } from "../db/db";
-import { getLang, t } from "../i18n";
+import { getLang, t, subjectName } from "../i18n";
 import { termRecognition } from "../lib/ladder";
 import { chapterPlace, published } from "../lib/library";
 import { chapterArt } from "../lib/look";
@@ -21,7 +21,7 @@ import { chapterPath, go } from "../state/router";
 
 /** A local "YYYY-MM-DD" as a short date or weekday in the app's language. */
 const dayName = (day: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(getLang() === "hi" ? "hi-IN" : "en-IN", options).format(new Date(`${day}T12:00:00`));
+  new Intl.DateTimeFormat(`${getLang()}-IN`, options).format(new Date(`${day}T12:00:00`));
 
 /** The minutes of each day. A tap on a day shows its number. */
 function WeekChart({ days }: { days: Day[] }) {
@@ -47,12 +47,12 @@ export function Progress() {
   const app = useApp();
   const stored = useLive(() => Promise.all([db.progress.toArray(), db.reviews.toArray(), db.days.toArray()]), [], null);
   const [sets, setSets] = useState<ChapterStudy[] | null>(null);
-  const fallback = app.profile.prefs.chapterLanguage;
+  const appLanguage = app.profile.uiLang;
   // The chapter files are read again only when a chapter or its reading language changes.
-  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${fallback}|${stored?.[0].map((p) => p.language).join()}`;
+  const key = `${app.packs.map((p) => `${p.chapterId}@${p.version}`).join()}|${appLanguage}|${stored?.[0].map((p) => p.language).join()}`;
   useEffect(() => {
     let live = true;
-    void loadStudySets(app.packs, fallback).then((x) => live && setSets(x));
+    void loadStudySets(app.packs, appLanguage).then((x) => live && setSets(x));
     return () => {
       live = false;
     };
@@ -106,7 +106,7 @@ export function Progress() {
     // Only words that have a card can be practised.
     const topics = s.glossary.terms.filter((term) => hard.has(term.id) && s.study.flashcards.some((c) => c.termId === term.id));
     const next = state.resume?.id ?? state.next;
-    const about = known ? t("progress.known", { subject, n: known.count, total: known.total }) : subject;
+    const about = known ? t("progress.known", { subject: subjectName(subject), n: known.count, total: known.total }) : subjectName(subject);
     return (
       <li key={id} className="card pcard">
         <button type="button" onClick={() => go(chapterPath(id))}>

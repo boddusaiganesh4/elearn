@@ -10,6 +10,8 @@ from app.config import PIPELINE_VERSION
 from app.jobs.context import JobFailure
 from app.jobs.store import atomic_write
 from app.stages.english import pack_parts
+from app.stages.localize import pack_language
+from app.stages.localize import publishable as language_publishable
 from app.util.contracts import validate_pack_script
 from app.util.hashing import content_hash, sha256_file
 from app.util.nfc import nfc_deep
@@ -56,6 +58,11 @@ def write_pack(pack_dir: Path, draft: dict, license_: dict, version: int, models
     for part in PACK_PARTS:
         atomic_write(pack_dir / f"{part}.json", dump_json(nfc_deep(parts[part])))
     _copy_media(draft, media_src, pack_dir)
+    # One file per added language that the teacher approved. They live under media/, which installed apps accept.
+    for language in draft.get("translations") or {}:
+        if language != draft["content"]["targetLanguage"] and language_publishable(draft, language):
+            (pack_dir / "media").mkdir(parents=True, exist_ok=True)
+            atomic_write(pack_dir / "media" / f"lang.{language}.json", dump_json(nfc_deep(pack_language(draft, language))))
     files = []
     for path in sorted(p for p in pack_dir.rglob("*") if p.is_file() and p.name != "manifest.json"):
         rel = path.relative_to(pack_dir).as_posix()

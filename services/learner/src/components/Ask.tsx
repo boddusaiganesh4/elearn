@@ -127,7 +127,7 @@ export function Ask() {
       setBusy(true);
       setAnswering(false);
       push({ role: "learner", text: shown ?? question, question, quote: about });
-      const request = buildAskRequest({ ...ctx, question, mode: used, level, turns, english: data.language === "en" });
+      const request = buildAskRequest({ ...ctx, question, mode: used, level, turns, answerLanguage: data.language === data.classLanguage ? undefined : data.language });
       try {
         const result = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
         if (mine !== turn.current) return;
@@ -188,7 +188,7 @@ export function Ask() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.online, pending.length, !!msgs]);
 
-  const speech = useSpeechRecognition(lang === "hi" ? "hi-IN" : "en-IN", (said: string) => setText(said));
+  const speech = useSpeechRecognition(`${lang}-IN`, (said: string) => setText(said));
 
   const confirmSend = async () => {
     const m = consentFor;

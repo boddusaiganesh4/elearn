@@ -7,8 +7,9 @@ import { errorsFor } from "@/lib/schemas";
 import { activeLock, getChapterRow, toProject } from "@/lib/service/chapters";
 import { env } from "@/lib/env";
 import { allErrors, applySentenceStatus, approvalBlockers, citationErrors, lessonBlockers, lessonErrors, lessonSampleErrors, markerErrors, markVerified, mindmapErrors, sampleTextErrors } from "@/lib/service/draft-rules";
-import { makeEnglish, rewritePage, speakLine, writeLesson } from "@/lib/clients/pipeline";
+import { makeEnglish, makeTranslation, rewritePage, speakLine, writeLesson } from "@/lib/clients/pipeline";
 import { applyEnglishRules } from "@/lib/english";
+import { applyTranslationRules, CHAPTER_LANGUAGES, translationState } from "@/lib/translations";
 import { applyLessonRules, lessonReady, openItems } from "@/lib/lesson";
 import { aiProblem } from "@/lib/service/ai-problem";
 import { UpstreamError } from "@/lib/upstream";
@@ -159,7 +160,7 @@ type LessonChange = { made?: string[]; approvedBy?: string };
  * Every change goes through here, so this is where English and lesson topics that no longer match the text are marked
  * (lib/english.ts, lib/lesson.ts).
  */
-function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft, made: string[] = [], lesson: LessonChange = {}): Promise<Draft> {
+function commitRevision(classCode: string, chapterId: string, expected: number, prev: Draft, next: Draft, made: string[] = [], lesson: LessonChange = {}, language: { machine?: string; approved?: string } = {}): Promise<Draft> {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .select()
@@ -168,7 +169,7 @@ function commitRevision(classCode: string, chapterId: string, expected: number, 
       .for("update");
     if (fresh.draftRevision !== expected) throw fail.conflict(`Someone saved a newer revision (${fresh.draftRevision}). Reload before saving.`);
     const revision = fresh.draftRevision + 1;
-    const ruled = applyLessonRules(prev, applyEnglishRules(prev, next, made), lesson.made);
+    const ruled = applyTranslationRules(prev, applyLessonRules(prev, applyEnglishRules(prev, next, made), lesson.made), language);
     if (ruled.lesson && lesson.approvedBy) Object.assign(ruled.lesson, { approvedBy: lesson.approvedBy, approvedAt: new Date().toISOString() });
     const saved: Draft = { ...applySentenceStatus(prev, ruled), revision, review: { status: "in_review" } };
     await tx.insert(drafts).values({ classCode, chapterId, revision, body: saved as unknown as Record<string, unknown> });
@@ -229,6 +230,70 @@ export async function makeDraftEnglish(classCode: string, chapterId: string, hea
   return commitRevision(classCode, chapterId, expected, prev, next, result.made);
 }
 
+// ---------------------------------------------------------------- more languages
+
+function languageOf(code: string): string {
+  if (!(CHAPTER_LANGUAGES as readonly string[]).includes(code)) throw fail.notFound("The app does not offer that language.");
+  return code;
+}
+
+/**
+ * Make a language, or bring it up to date: the AI writes the lines that are missing or whose English changed. For the
+ * class language that is only the voice lesson, because the rest of the chapter is already written in it.
+ */
+export async function makeDraftTranslation(classCode: string, chapterId: string, code: string, headers: EditHeaders): Promise<Draft> {
+  const language = languageOf(code);
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  let result: { draft: Draft; made: string[] };
+  try {
+    result = await makeTranslation(prev.draftId, language, prev);
+  } catch (e) {
+    if (e instanceof UpstreamError && e.problem.code === "validation_failed") throw fail.validation(e.problem.detail ?? "This language cannot be made yet.");
+    throw aiProblem(e, "translation");
+  }
+  const block = result.draft.translations?.[language];
+  const before = translationState(prev, language);
+  if (!block || (!result.made.length && before.missing.size + before.stale.size > 0)) {
+    throw new ApiError(422, "schema_mismatch", "The AI did not return a usable translation. Try again or write it yourself.");
+  }
+  const next: Draft = { ...prev, translations: { ...prev.translations, [language]: block } };
+  const errors = errorsFor("draft.schema.json", next);
+  if (errors.length) throw new ApiError(422, "schema_mismatch", "The AI did not return a usable translation. Try again.", { errors });
+  return commitRevision(classCode, chapterId, expected, prev, next, [], {}, { machine: language });
+}
+
+/** Take a language off the chapter. A version already published keeps it until the chapter is published again. */
+export async function removeDraftTranslation(classCode: string, chapterId: string, code: string, headers: EditHeaders): Promise<Draft> {
+  const language = languageOf(code);
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  if (!prev.translations?.[language]) throw fail.notFound("The chapter does not have that language.");
+  const { [language]: _gone, ...rest } = prev.translations;
+  const next: Draft = { ...prev, translations: rest };
+  if (!Object.keys(rest).length) delete next.translations;
+  return commitRevision(classCode, chapterId, expected, prev, next);
+}
+
+/** The signed-in teacher approves one language. Their name is recorded; any later change to its lines removes it. */
+export async function approveDraftTranslation(classCode: string, chapterId: string, code: string, headers: EditHeaders, actor?: Actor): Promise<Draft> {
+  const language = languageOf(code);
+  if (!isAccount(actor)) throw new ApiError(403, "forbidden", "Sign in with your own account to approve.");
+  const expected = await editingAt(classCode, chapterId, headers);
+  const prev = await readDraft(classCode, chapterId);
+  const block = prev.translations?.[language];
+  if (!block) throw fail.notFound("The chapter does not have that language.");
+  const state = translationState(prev, language);
+  const open = [...state.missing, ...state.stale];
+  if (!state.source.size) throw fail.validation("There is nothing to approve in this language yet.");
+  if (open.length) {
+    throw fail.validation(`${open.length} line${open.length === 1 ? " is" : "s are"} missing or out of date. Make them first.`, open.slice(0, 20).map((path) => ({ path: `/translations/${language}/${path}`, message: "is missing or out of date" })));
+  }
+  const { flags: _read, ...lines } = block;
+  const next: Draft = { ...prev, translations: { ...prev.translations, [language]: { ...lines, checked: true, checkedBy: actor.name, checkedAt: new Date().toISOString() } } };
+  return commitRevision(classCode, chapterId, expected, prev, next, [], {}, { approved: language });
+}
+
 // ---------------------------------------------------------------- the audio lesson
 
 const ENGLISH_FIRST = "Check the English first. The audio lesson is written from the English of the chapter.";
@@ -271,17 +336,19 @@ export async function approveDraftLesson(classCode: string, chapterId: string, h
 /** One line, spoken. The words come from the caller, so the teacher can hear a line before it is saved. */
 export async function hearLessonLine(classCode: string, chapterId: string, body: unknown): Promise<{ type: string; data: ArrayBuffer }> {
   await getChapterRow(classCode, chapterId);
-  const b = (body ?? {}) as { text?: unknown; speaker?: unknown; take?: unknown };
+  const b = (body ?? {}) as { text?: unknown; speaker?: unknown; take?: unknown; language?: unknown };
+  const language = b.language === undefined ? "en" : String(b.language);
   const text = str(b.text, 600);
   const take = b.take === undefined ? 1 : Number(b.take);
   const errs = [
     ...(!text ? [{ path: "/text", message: "is required (at most 600 characters)" }] : []),
     ...(b.speaker !== "teacher" && b.speaker !== "student" ? [{ path: "/speaker", message: "must be teacher or student" }] : []),
     ...(!Number.isInteger(take) || take < 1 || take > 99 ? [{ path: "/take", message: "must be 1 to 99" }] : []),
+    ...(language !== "en" && !(CHAPTER_LANGUAGES as readonly string[]).includes(language) ? [{ path: "/language", message: "is not a language of the app" }] : []),
   ];
   if (errs.length) throw fail.validation("That line cannot be spoken.", errs);
   try {
-    return await speakLine({ text: text!, speaker: b.speaker as LessonSpeaker, take });
+    return await speakLine({ text: text!, speaker: b.speaker as LessonSpeaker, take, ...(language !== "en" ? { language } : {}) });
   } catch (e) {
     throw aiProblem(e, "recording");
   }

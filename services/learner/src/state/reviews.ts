@@ -4,7 +4,7 @@ import { db, getJson, type DayRow, type Ease, type PackRow, type ProgressRow, ty
 import { itemId, liveIds, localDay, schedule, type SrsOptions } from "../lib/srs";
 import type { Glossary, Content, Mindmap, Study } from "../lib/types";
 import { cleanMindmap, cleanStudy } from "../lib/cleanIds";
-import { inEnglish, readsEnglish, type ChapterLanguage } from "../lib/chapterLanguage";
+import { addedLanguages, availableLanguages, inLanguage, languageFilePath, readingLanguage, wantedLanguage, type LanguageFile } from "../lib/chapterLanguage";
 import { addToDay } from "./activity";
 
 export async function rateItem(chapterId: string, kind: ReviewKind, ref: string, ease: Ease, opts: SrsOptions, now = Date.now()): Promise<ReviewRow> {
@@ -44,7 +44,7 @@ export interface ChapterStudy {
 }
 
 /** Each chapter's practice items, in the language that chapter is read in. */
-export async function loadStudySets(packs: PackRow[], fallback?: ChapterLanguage): Promise<ChapterStudy[]> {
+export async function loadStudySets(packs: PackRow[], appLanguage: string): Promise<ChapterStudy[]> {
   const out = await Promise.all(
     packs.map(async (pack) => {
       const [study, mindmap, content, glossary, progress] = await Promise.all([
@@ -56,9 +56,14 @@ export async function loadStudySets(packs: PackRow[], fallback?: ChapterLanguage
       ]);
       if (!study || !mindmap || !content) return null;
       const stored = { content, study, mindmap, glossary: glossary ?? { terms: [] }, qa: { items: [] } };
-      const text = readsEnglish(content, progress?.language, fallback) ? inEnglish(stored) : stored;
+      const own = content.targetLanguage;
+      const added = addedLanguages(pack.manifest);
+      const wanted = wantedLanguage(progress?.language, appLanguage, own);
+      const code = readingLanguage(availableLanguages(content, added), wanted, own);
+      const file = added.includes(code) && code !== own ? await getJson<LanguageFile>(pack.chapterId, pack.version, languageFilePath(code)) : undefined;
+      const text = inLanguage(stored, code, file);
       const lang = text.content.targetLanguage;
-      return { pack, title: pack.manifest.title, lang, study: cleanStudy(text.study, lang), mindmap: cleanMindmap(text.mindmap, lang), content: text.content, glossary: text.glossary, live: liveIds(study, mindmap) };
+      return { pack, title: code === wanted && lang !== "en" ? text.content.title.target : pack.manifest.title, lang, study: cleanStudy(text.study, lang), mindmap: cleanMindmap(text.mindmap, lang), content: text.content, glossary: text.glossary, live: liveIds(study, mindmap) };
     }),
   );
   return out.filter((x): x is ChapterStudy => x !== null);

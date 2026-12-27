@@ -69,7 +69,8 @@ def enforce_rate_limits(request: Request, class_code: str) -> None:
 
 
 def answer_language(chapter: ChapterData, body: dict[str, Any]) -> str:
-    """The language the student is reading the chapter in: English when they chose it, else the class language."""
+    """The language the student is reading the chapter in: English when they chose it, else the language of the chapter
+    as it was loaded (an added language when the teacher approved it, otherwise the class language)."""
     return "en" if body.get("answerLanguage") == "en" else chapter.language
 
 
@@ -91,7 +92,8 @@ async def answer(request: Request, body: dict[str, Any], info: dict[str, Any]) -
     state = request.app.state
     enforce_rate_limits(request, body["classCode"])
     try:
-        chapter = await state.registry.resolve(body["classCode"], body["chapterId"], body["chapterVersion"])
+        chapter = await state.registry.resolve(body["classCode"], body["chapterId"], body["chapterVersion"],
+                                               body.get("answerLanguage"))
     except UpstreamUnavailable as exc:
         raise ProblemError(503, "upstream_unavailable", "The chapter could not be loaded. Try again later.") from exc
     history = body.get("history") or []

@@ -1,6 +1,5 @@
 import { createContext, useContext } from "react";
 import type { PackRow } from "../db/db";
-import type { ChapterLanguage } from "../lib/chapterLanguage";
 import type { AudioIndex, Content, Glossary, GlossaryTerm, Mindmap, Qa, ReadingLevel, Study } from "../lib/types";
 import type { SearchIndex } from "../tutor/search";
 import type { StudyTool } from "./router";
@@ -16,9 +15,13 @@ export interface ChapterData {
   terms: Map<string, GlossaryTerm>;
   index: SearchIndex;
   classCode: string;
-  /** The language the chapter above is in: English, or the class language. */
-  language: ChapterLanguage;
+  /** The language the chapter above is in. */
+  language: string;
   classLanguage: string;
+  /** Every language this chapter can be read in. */
+  languages: string[];
+  /** The wanted language, when the chapter does not have it. */
+  missing: string | undefined;
   /** The teacher added checked English. */
   hasEnglish: boolean;
 }
@@ -31,7 +34,7 @@ export interface ChapterCtx {
   level: ReadingLevel;
   setLevel: (l: ReadingLevel) => void;
   /** Changes the lesson's language, keeping the place and the progress. */
-  setLanguage: (language: ChapterLanguage) => void;
+  setLanguage: (language: string) => void;
   tab: Tab;
   setTab: (t: Tab) => void;
   highlight: string | null;

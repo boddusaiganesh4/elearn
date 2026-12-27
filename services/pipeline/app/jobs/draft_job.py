@@ -12,6 +12,7 @@ from app.stages.english import generate_english
 from app.stages.extract import extract
 from app.stages.flags import FlagBook
 from app.stages.glossary import build_glossary
+from app.stages.localize import add_languages
 from app.stages.pages import add_page_flags, run_pages
 from app.stages.segment import build_ids
 from app.stages.study import generate_study
@@ -75,6 +76,7 @@ def run_draft(ctx: JobContext) -> None:
              "flags": flags.flags, "review": {"status": "draft"}}
     if english:
         draft["english"] = english
+    draft = add_languages(provider, draft, req.get("languages") or [], ctx.settings.data_dir, ctx.ticker("generate", 99, 99))
     draft = nfc_deep(draft)
     errors = errors_for("draft.schema.json", draft)
     if errors:

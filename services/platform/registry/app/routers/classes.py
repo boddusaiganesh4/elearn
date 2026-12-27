@@ -1,6 +1,8 @@
 """Class metadata and chapter assignment. The class index is what the learner app loads after a class code."""
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -11,10 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..auth import require_admin
 from ..errors import ProblemError
 from ..httputil import etag_matches, strong_etag
-from ..storage import Storage, is_class_code, is_slug, sha256_bytes
+from ..storage import Storage, StoredPack, is_class_code, is_slug, sha256_bytes
 
 router = APIRouter()
 NO_CACHE = {"Cache-Control": "no-cache"}
+LANGUAGE_FILE = re.compile(r"media/lang\.([a-z]{2,3})\.json")
 Language = Literal["hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "or", "pa", "as"]
 
 
@@ -59,6 +62,37 @@ def _code_or_422(class_code: str) -> None:
     if not is_class_code(class_code):
         raise ProblemError(422, "validation_failed", "classCode must be six characters from A-Z and 0-9.",
                            errors=[{"path": "classCode", "message": "does not match ^[A-Z0-9]{6}$"}])
+
+
+def _languages(pack: StoredPack) -> list[dict[str, Any]]:
+    """The languages a chapter can be read in besides English, with its title in each: the class language, and every
+    language the teacher approved (one media/lang.<code>.json each). `title` of the entry stays English."""
+    found: dict[str, dict[str, Any]] = {}
+
+    def title_of(path: str, pick: str) -> str | None:
+        try:
+            value: Any = json.loads((pack.directory / path).read_bytes())
+            for key in pick.split("."):
+                value = value[key]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return value if isinstance(value, str) and value else None
+
+    own = pack.manifest["targetLanguage"]
+    title = title_of("content.json", "title.target")
+    if title:
+        found[own] = {"language": own, "title": title}
+    for path in sorted(pack.files):
+        match = LANGUAGE_FILE.fullmatch(path)
+        if not match or match[1] in found:
+            continue
+        title = title_of(path, "title")
+        if title:
+            found[match[1]] = {"language": match[1], "title": title}
+    for code, entry in found.items():
+        if f"media/lesson.{code}.json" in pack.files:
+            entry["audioLesson"] = True
+    return list(found.values())
 
 
 def _utc_now() -> str:
@@ -165,6 +199,9 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
             entry["announce"] = True
         if "media/lesson.json" in pack.files:
             entry["audioLesson"] = True
+        languages = _languages(pack)
+        if languages:
+            entry["languages"] = languages
         others = [c for c in doc["chapters"] if c["chapterId"] != chapter_id]
         position = next((i for i, c in enumerate(doc["chapters"]) if c["chapterId"] == chapter_id), len(others))
         others.insert(position, entry)

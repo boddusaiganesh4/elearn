@@ -12,6 +12,8 @@ LANGUAGE_NAMES = {"en": "English", "hi": "Hindi", "kn": "Kannada", "ta": "Tamil"
 NOT_GROUNDED = {
     "hi": "यह बात इस अध्याय में नहीं है। आप यह सवाल शिक्षक को भेज सकते हैं।",
     "en": "This is not in this chapter. You can send the question to your teacher.",
+    "te": "ఇది ఈ పాఠంలో లేదు. మీరు ఈ ప్రశ్నను మీ టీచర్‌కు పంపవచ్చు.",
+    "kn": "ಇದು ಈ ಪಾಠದಲ್ಲಿ ಇಲ್ಲ. ನೀವು ಈ ಪ್ರಶ್ನೆಯನ್ನು ನಿಮ್ಮ ಶಿಕ್ಷಕರಿಗೆ ಕಳುಹಿಸಬಹುದು.",
 }
 MAX_HISTORY_TURNS = 6
 

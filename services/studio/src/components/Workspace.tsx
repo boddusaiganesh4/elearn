@@ -15,8 +15,10 @@ import { Preview } from "@/components/Preview";
 import { BookProvider, pageBase } from "@/components/PageViewer";
 import { PagesEditor } from "@/components/tabs/Pages";
 import { EnglishEditor } from "@/components/tabs/English";
+import { LanguageBar, LanguageEditor } from "@/components/tabs/Languages";
 import { LessonEditor, type LessonProgress } from "@/components/tabs/Lesson";
 import { applyEnglishRules, englishState } from "@/lib/english";
+import { applyTranslationRules, CHAPTER_LANGUAGES, ownName, translationState } from "@/lib/translations";
 import { applyLessonRules, lessonApproved } from "@/lib/lesson";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { JobProgress, SourcesStep } from "@/components/Steps";
@@ -76,6 +78,17 @@ function currentStep(status: ChapterProject["status"]): number {
   }
 }
 
+/** Which other languages a build would carry: only the approved ones. */
+function languageNotes(draft: Draft): string[] {
+  const codes = CHAPTER_LANGUAGES.filter((c) => draft.translations?.[c]);
+  const ready = codes.filter((c) => translationState(draft, c).checked);
+  const left = codes.filter((c) => !ready.includes(c));
+  return [
+    ...(ready.length ? [t("lgIncluded", { names: ready.map(ownName).join(", ") })] : []),
+    ...(left.length ? [t("lgLeftOut", { names: left.map(ownName).join(", ") })] : []),
+  ];
+}
+
 export function Workspace({ classCode, chapterId }: { classCode: string; chapterId: string }) {
   const base = chapterPath(classCode, chapterId);
   const me = useMe();
@@ -86,6 +99,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [error, setError] = useState<unknown>(null);
   const [panel, setPanel] = useUrlParam<Panel>("panel", PANELS, "review");
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "text");
+  // "class" shows the chapter as it is written; another code shows that language beside the English.
+  const [asked_, setLanguage] = useUrlParam<string>("lang", ["class", ...CHAPTER_LANGUAGES], "class");
+  const [translating, setTranslating] = useState<string | null>(null);
   const size = useSizeClass();
   const wide = size !== "compact" && size !== "medium";
   const panes = usePaneLayout();
@@ -130,7 +146,8 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const processing = status === "drafting" || (watching && (status === "draft_ready" || status === "in_review"));
   const reviewable = status === "draft_ready" || status === "in_review";
   const canEdit = (reviewable || editing) && !isReviewer;
-  const readOnly = !canEdit || !lock.mine || remaking !== null || writingEnglish || lessonAt !== null || approvingLesson;
+  const readOnly = !canEdit || !lock.mine || remaking !== null || writingEnglish || lessonAt !== null || approvingLesson || translating !== null;
+  const language = draft?.translations?.[asked_] && asked_ !== draft.content.targetLanguage ? asked_ : "class";
 
   // ---------------------------------------------------------------- loading
   const loadChapter = useCallback(async () => {
@@ -243,7 +260,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     const edit = structuredClone(draftRef.current);
     fn(edit);
     // The same rules the server applies, so the screen shows at once which English and which lesson parts no longer match.
-    const next = applyLessonRules(draftRef.current, applyEnglishRules(draftRef.current, edit));
+    const next = applyTranslationRules(draftRef.current, applyLessonRules(draftRef.current, applyEnglishRules(draftRef.current, edit)));
     draftRef.current = next;
     setDraft(next);
     dirty.current++;
@@ -292,6 +309,25 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     } finally { setWritingEnglish(false); }
   }
 
+  /** One step on another language that the server stores as a new revision. Our own edits are saved first. */
+  async function languageStep(code: string, method: "POST" | "DELETE", path = "") {
+    if (!draftRef.current || translating) return;
+    setTranslating(code);
+    try {
+      await flush();
+      if (dirty.current) throw new Error(t("unsaved"));
+      const r = await api<Draft>(`${base}/draft/translations/${code}${path}`, { method, headers: { "If-Match": `"${revRef.current}"`, "X-Lock-Holder": holder.current } });
+      draftRef.current = r.data;
+      revRef.current = r.data.revision;
+      setDraft(r.data);
+      setSave("saved");
+      void loadChapter();
+    } finally { setTranslating(null); }
+  }
+  const makeLanguage = (code: string) => languageStep(code, "POST");
+  const approveLanguage = (code: string) => languageStep(code, "POST", "/approve");
+  const removeLanguage = async (code: string) => { await languageStep(code, "DELETE"); setLanguage("class"); };
+
   /** One step on the audio lesson that the server stores as a new revision. */
   async function lessonStep(path: string, json?: unknown) {
     const r = await api<Draft>(`${base}/draft/lesson${path}`, { method: "POST", ...(json ? { json } : {}), headers: { "If-Match": `"${revRef.current}"`, "X-Lock-Holder": holder.current } });
@@ -339,7 +375,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     setError(null);
     try { await fn(); } catch (e) { setError(e); } finally { setBusy(false); }
   }
-  const generate = (confirmRegenerate: boolean) => post(`${base}/draft/generate`, confirmRegenerate ? { confirmRegenerate: true } : {}).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; setShowSources(false); await loadChapter(); });
+  const generate = (confirmRegenerate: boolean, languages: string[] = []) => post(`${base}/draft/generate`, { ...(confirmRegenerate ? { confirmRegenerate: true } : {}), ...(languages.length ? { languages } : {}) }).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; setShowSources(false); await loadChapter(); });
   const approve = () => run(async () => {
     await flush();
     await post(`${base}/approve`, {});
@@ -462,16 +498,19 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         canAdd={["created", "sources_added", "failed"].includes(chapter.status)}
         canGenerate={["sources_added", "failed"].includes(chapter.status)} regenerate={showSources && (reviewable)}
         restarted={chapter.status === "sources_added" && chapter.draftRevision > 0} sources={sources} onView={openViewer}
-        onChanged={() => void loadChapter()} onGenerate={(c) => generate(c)} />
+        onChanged={() => void loadChapter()} onGenerate={generate} />
     );
   } else if (!draft) {
     centre = <Loading />;
   } else {
     const common = { draft, update, readOnly };
+    const own = draft.content.targetLanguage;
+    const languageProps = { ...common, readOnly: !canEdit || !lock.mine, busy: translating, basePath: base, onMake: makeLanguage, onApprove: approveLanguage };
     centre = (
       <FigureBase.Provider value={`${base}/figures/${draft.draftId}`}>
       <BookProvider base={pageBase(base, draft)} pages={draft.content.pages}>
       <JumpContext.Provider value={(pid, sid) => jump(pid, sid)}>
+        {language !== "class" ? <LanguageEditor key={language} {...languageProps} code={language} onRemove={removeLanguage} /> : <>
         {tab === "pages" && paged && <PagesEditor {...common} busyPage={remaking} onRewrite={rewritePage} onResolve={resolve} />}
         {tab === "text" && folded && (
           <ReviewTable {...common} level={level} onLevel={setLevel} compare={compare} onCompare={setCompare} changedOnly={changedOnly} onChangedOnly={setChangedOnly}
@@ -511,7 +550,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
         {tab === "english" && bilingual && <EnglishEditor {...common} busy={writingEnglish} onMake={writeEnglish} />}
         {tab === "audio" && <AudioScript draft={draft} />}
         {tab === "lesson" && <LessonEditor {...common} basePath={base} progress={lessonAt} onMake={() => writeLesson()} onWrite={writeLesson} onApprove={approveLesson} />}
+        {tab === "lesson" && draft.lesson && (CHAPTER_LANGUAGES as readonly string[]).includes(own) && <LanguageEditor key={own} {...languageProps} code={own} />}
         {tab === "preview" && <Preview draft={draft} />}
+        </>}
       </JumpContext.Provider>
       </BookProvider>
       </FigureBase.Provider>
@@ -683,7 +724,13 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                 )}
               </>
             )}
-            {hasDraft && (
+            {hasDraft && draft && (
+              <LanguageBar draft={draft} current={language} english={tab === "english"} readOnly={!canEdit || !lock.mine} busy={translating}
+                onPick={(code) => { setLanguage(code); if (code === "class" && tab === "english") setTab("text"); }}
+                onEnglish={() => { setLanguage("class"); setTab("english"); }}
+                onAdd={(code) => { void run(async () => { await makeLanguage(code); setLanguage(code); }); }} />
+            )}
+            {hasDraft && language === "class" && (
               <nav className={wideHead ? "ch-tabs wide" : "ch-tabs"} aria-label={t("panelOutputs")}>
                 {tabs.map((id) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{wideHead && <Icon name={TAB_ICON[id]} size={17} />}{t(TAB_LABEL[id])}</button>)}
               </nav>
@@ -720,6 +767,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
                         <p className="muted">{t("buildHelp")}</p>
                         {bilingual && <p className="muted" role="note">{t(englishState(draft).checked ? "enIncluded" : "enNotIncluded")}</p>}
                         {draft && <p className="muted" role="note">{t(!draft.lesson ? "lsNoneInBuild" : lessonApproved(draft) ? "lsIncluded" : "lsNotIncluded")}</p>}
+                        {draft && languageNotes(draft).map((note) => <p key={note} className="muted" role="note">{note}</p>)}
                         <button className="primary ch-main" disabled={busy} onClick={() => void build()}><Icon name="tools" size={18} /> {t("buildButton")}</button>
                       </>
                     )}

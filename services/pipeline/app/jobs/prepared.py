@@ -11,6 +11,7 @@ from pathlib import Path
 
 from app.jobs.context import JobContext, JobFailure
 from app.jobs.store import read_json, write_json
+from app.stages.localize import add_languages
 from app.stages.pages import render_pages
 from app.util.contracts import errors_for
 from app.util.nfc import nfc
@@ -70,5 +71,6 @@ def run_prepared_draft(ctx: JobContext, folder: Path) -> None:
         for page in pages:
             if 1 <= page["n"] <= len(images):
                 page["image"] = images[page["n"] - 1]
+    draft = add_languages(ctx.provider, draft, req.get("languages") or [], ctx.settings.data_dir, ctx.ticker("generate", 99, 99))
     write_json(store.draft_path(draft["draftId"]), draft)
     store.update(ctx.job_id, status="succeeded", stage="done", percent=100, result={"draftId": draft["draftId"]})

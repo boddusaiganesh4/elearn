@@ -21,7 +21,7 @@ export default function ListenMode() {
   const { data, level, recordQuizResult, closeTool } = useChapter();
   const audio = useAudio();
   const lang = data.content.targetLanguage;
-  const bcp = lang === "hi" ? "hi-IN" : "en-IN";
+  const bcp = `${lang}-IN`;
   const chapterId = data.pack.chapterId;
   const queue = useMemo(() => buildQueue(data, level), [data, level]);
   const [at, setAt] = useState(0);
@@ -65,7 +65,7 @@ export default function ListenMode() {
 
   const ask = async (question: string) => {
     setStatus(t("voice.thinking"));
-    const request = buildAskRequest({ ...ctx, question, mode: "new_to_this", level, turns: [], english: data.language === "en" });
+    const request = buildAskRequest({ ...ctx, question, mode: "new_to_this", level, turns: [], answerLanguage: data.language === data.classLanguage ? undefined : data.language });
     const r = await answerQuestion({ question, index: data.index, online: navigator.onLine, request });
     if (r.kind === "stored") say(r.item.answer);
     else if (r.kind === "tutor") say(r.response.answer);

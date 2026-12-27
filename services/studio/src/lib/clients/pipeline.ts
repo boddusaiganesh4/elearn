@@ -64,6 +64,12 @@ export async function makeEnglish(draftId: string, draft: Draft): Promise<{ draf
   return res.json();
 }
 
+/** Make what is missing or out of date in one more language. Spends quota, so no retries; a whole chapter takes a while. */
+export async function makeTranslation(draftId: string, language: string, draft: Draft): Promise<{ draft: Draft; made: string[] }> {
+  const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/translations/${encodeURIComponent(language)}`), { ...jsonInit({ draft }), timeoutMs: 600_000 }));
+  return res.json();
+}
+
 /** Plan a new audio lesson, or write one part of it. Spends quota, so no retries. */
 export async function writeLesson(draftId: string, body: { draft: Draft; step: "plan" | "write"; topicId?: string }): Promise<{ draft: Draft }> {
   const res = await ensureOk(await call(url(`/v1/drafts/${encodeURIComponent(draftId)}/lesson`), { ...jsonInit(body), timeoutMs: 180_000 }));
@@ -71,7 +77,7 @@ export async function writeLesson(draftId: string, body: { draft: Draft; step: "
 }
 
 /** The recording of one lesson line. The pipeline keeps it, so asking twice costs nothing. */
-export async function speakLine(body: { text: string; speaker: LessonSpeaker; take?: number }): Promise<{ type: string; data: ArrayBuffer }> {
+export async function speakLine(body: { text: string; speaker: LessonSpeaker; take?: number; language?: string }): Promise<{ type: string; data: ArrayBuffer }> {
   const res = await ensureOk(await call(url("/v1/speech"), { ...jsonInit(body), timeoutMs: 60_000 }));
   return { type: res.headers.get("content-type") ?? "audio/ogg", data: await res.arrayBuffer() };
 }

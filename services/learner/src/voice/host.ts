@@ -7,6 +7,8 @@ export interface VoiceChapter {
   id: string;
   n: number;
   title: string;
+  /** Other names it answers to when spoken: its English one. */
+  also?: string[];
   art: ArtName;
   /** It has no audio lesson yet: it is shown, but cannot be opened. */
   soon: boolean;
@@ -15,6 +17,7 @@ export interface VoiceSubject {
   /** The class code. */
   id: string;
   name: string;
+  also?: string[];
   /** The textbook, or empty. */
   book: string;
   /** "Class 6 – A" */
@@ -34,6 +37,8 @@ export type DownloadTrouble = "" | "space" | "signin" | "network" | "busy";
 
 export interface Answer {
   text: string;
+  /** The language of the answer, when it is not the app's. */
+  lang?: string;
   /** From the answers saved with the chapter, not from the tutor. */
   saved?: boolean;
   /** Nothing was found: the student is asked whether to send it to the teacher. */
@@ -72,7 +77,7 @@ export interface Host {
   opened: (subject: VoiceSubject, chapter: VoiceChapter) => void;
   /** Seconds listened to. */
   listened: (seconds: number) => void;
-  /** Questions a student could ask, in English. */
+  /** Questions a student could ask. */
   ideas: (chapter: VoiceChapter) => Promise<string[]>;
   ask: (subject: VoiceSubject, chapter: VoiceChapter, question: string, before: { role: "learner" | "tutor"; text: string }[]) => Promise<Answer>;
   /** What a sentence means when the app's own rules are not sure. Null: nobody could say. */

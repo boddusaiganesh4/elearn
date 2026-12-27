@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lists eLearn under the phone's Settings > Apps > eLearn > Language (Android 13 and newer). The same four as src/i18n. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="hi" />
+    <locale android:name="te" />
+    <locale android:name="kn" />
+</locale-config>

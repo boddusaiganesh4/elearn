@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { t, type Key } from "@/i18n";
+import { languageName } from "@/lib/languages";
+import { CHAPTER_LANGUAGES, ownName } from "@/lib/translations";
 import { Dictate, DictateNote, ErrorAlert, fmtTime } from "@/components/common";
 import { Icon } from "@/components/icons";
 import { usePendingLesson } from "@/components/PendingLesson";
@@ -36,8 +38,20 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
   restarted: boolean;
   /** The uploaded files (newest last) and a way to open one in the viewer. */
   sources: SourceView[]; onView: (s: SourceView) => void;
-  onChanged: () => void; onGenerate: (confirm: boolean) => Promise<void>;
+  onChanged: () => void; onGenerate: (confirm: boolean, languages: string[]) => Promise<void>;
 }) {
+  const offered = language === "en" ? [] : CHAPTER_LANGUAGES.filter((c) => c !== language);
+  const [languages, setLanguages] = useState<string[]>([]);
+  const tick = (code: string, on: boolean) => setLanguages((all) => (on ? [...all, code] : all.filter((c) => c !== code)));
+  const picker = offered.length > 0 && (canGenerate || regenerate) && (
+    <fieldset className="lg-choose">
+      <legend>{t("lgChoose")}</legend>
+      {offered.map((code) => (
+        <label key={code}><input type="checkbox" checked={languages.includes(code)} onChange={(e) => tick(code, e.target.checked)} /> <span lang={code}>{ownName(code)}</span> · {languageName(code)}</label>
+      ))}
+      <p className="hint">{t("lgChooseHelp")}</p>
+    </fieldset>
+  );
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
@@ -50,7 +64,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
   const latest = [...sources].reverse().find((x) => x.filename) ?? null;
 
   const generate = canGenerate && count > 0 && !regenerate
-    ? <button className="primary" onClick={() => void onGenerate(false).catch(setError)}><Icon name="sparkle" size={18} />{t("generate")}</button>
+    ? <button className="primary" onClick={() => void onGenerate(false, languages).catch(setError)}><Icon name="sparkle" size={18} />{t("generate")}</button>
     : null;
 
   async function send(file: File) {
@@ -74,6 +88,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
       <h2>{t("sourcesTitle")}</h2>
       <p className="muted">{t("sourcesHelp")}</p>
       <ErrorAlert error={error} />
+      {picker}
       {generate && (
         <div className="generate-banner">
           <Icon name="sparkle" size={22} />
@@ -135,7 +150,7 @@ export function SourcesStep({ basePath, count, canAdd, canGenerate, regenerate, 
       {regenerate && (
         <div>
           <p className="notice" role="note">{t("regenerateWarn")}</p>
-          {!confirming ? <button onClick={() => setConfirming(true)}>{t("regenerate")}</button> : <button className="danger" onClick={() => void onGenerate(true).catch(setError)}>{t("regenerateConfirm")}</button>}
+          {!confirming ? <button onClick={() => setConfirming(true)}>{t("regenerate")}</button> : <button className="danger" onClick={() => void onGenerate(true, languages).catch(setError)}>{t("regenerateConfirm")}</button>}
         </div>
       )}
     </div>

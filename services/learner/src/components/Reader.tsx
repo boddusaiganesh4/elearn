@@ -8,7 +8,7 @@ import { Share } from "@capacitor/share";
 import { useAudio } from "../audio/AudioProvider";
 import { buildQueue } from "../audio/queue";
 import { db, getFileBytes, getProgress, updateProfile, updateProgress } from "../db/db";
-import { t } from "../i18n";
+import { t, subjectName } from "../i18n";
 import { isNativeApp } from "../lib/biometric";
 import { formatBytes } from "../lib/crypto";
 import { paragraphsRead } from "../lib/progress";
@@ -234,7 +234,7 @@ export function Reader() {
   // "English help" is for reading in the class language.
   const ladder = lang === "en" ? 0 : prefs.ladder;
   const levels = data.hasEnglish ? TWO_LEVELS : LEVELS;
-  const bilingual = data.classLanguage !== "en";
+  const bilingual = data.classLanguage !== "en" || data.languages.length > 1;
   const chapterId = data.pack.chapterId;
   const paragraphs = data.content.paragraphs;
   const set = (more: Partial<typeof prefs>) => void updateProfile({ prefs: more });
@@ -508,7 +508,7 @@ export function Reader() {
 
       <div ref={listRef} className="paras">
         <header className="read-head">
-          {row && <p>{t("progress.place", { subject: row.index.subject, n: chapterPlace(row.index, chapterId).number })}</p>}
+          {row && <p>{t("progress.place", { subject: subjectName(row.index.subject), n: chapterPlace(row.index, chapterId).number })}</p>}
           {titled ? view(paragraphs[0], 0) : <h1 className="read-title" lang={lang}>{title}</h1>}
           {allChecked && <p className="read-checked"><Icon name="check" size={18} /> {row?.index.teacherName ? t("read.checked_by", { name: row.index.teacherName }) : t("para.verified")}</p>}
           <div className="level-row">
@@ -628,7 +628,7 @@ export function Reader() {
       )}
       {panel === "about" && <AboutChapter onClose={() => setPanel(null)} />}
       {panel === "language" && (
-        <LanguagePicker current={data.language} classLanguage={data.classLanguage} english={data.hasEnglish} onPick={setLanguage} onClose={() => setPanel(null)} />
+        <LanguagePicker current={data.language} classLanguage={data.classLanguage} available={data.languages} onPick={setLanguage} onClose={() => setPanel(null)} />
       )}
       {panel === "pages" && (
         <PageGrid

@@ -272,6 +272,24 @@ class EnglishOut(BaseModel):
     equations: list[EnglishEquation] = Field(default_factory=list)
 
 
+class LocalizeItem(BaseModel):
+    id: str
+    text: str = ""
+
+
+class LocalizeOut(BaseModel):
+    items: list[LocalizeItem] = Field(default_factory=list)
+
+
+class LocalizeProblem(BaseModel):
+    id: str
+    problem: str = ""
+
+
+class LocalizeCheckOut(BaseModel):
+    problems: list[LocalizeProblem] = Field(default_factory=list)
+
+
 class LessonTopicPlan(BaseModel):
     title: str
     paragraphIds: list[str] = Field(default_factory=list)

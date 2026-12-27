@@ -1,4 +1,6 @@
 /** What a student can say while a voice screen is open (VOICE-LEARNING-PLAN.md 3.1 and 3.2). Everything here works on the phone, without the internet. */
+import { bare, nativeCommand, nativeNumber, numberBeside, phrases, westernDigits } from "./native";
+
 export interface Where {
   mode: "home" | "subjects" | "chapters" | "player";
   /** A chapter that is on the phone is open. */
@@ -15,7 +17,8 @@ export type Command =
   | { do: "tutor" | "teacher" | "subjects" | "chapters" | "help" | "fullApp" | "close" | "next" | "previous" | "back" }
   | { do: "restart" | "faster" | "slower" | "pause" | "continue" };
 
-export const plainWords = (text: string): string => text.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
+/** Letters and digits of any of the app's languages; the vowel signs of Indian scripts count as part of a letter. */
+export const plainWords = (text: string): string => westernDigits(text).toLowerCase().replace(/\u2019/g, "'").replace(/[^\p{L}\p{M}\p{N}\u200c\u200d' ]/gu, " ").replace(/\s+/g, " ").trim();
 
 /** "two" is often heard as "to", "four" as "for". Only used right after the word "chapter" or "topic". */
 const NUMBERS: Record<string, number> = Object.fromEntries(
@@ -28,6 +31,8 @@ export const numberFrom = (word: string | undefined): number | undefined => (wor
 export function parseCommand(text: string, where: Where): Command | null {
   const t = plainWords(text);
   if (!t) return null;
+  const own = nativeCommand(t, where) as Command | null;
+  if (own) return own;
   if (where.playing && where.lesson) {
     const topic = numberFrom(t.match(/^(?:open |go to |play )?(?:topic|part)(?: number)? (\w+)$/)?.[1]);
     if (/did ?n.?t (understand|get)|did not (understand|get)|do ?n.?t (understand|get)|do not (understand|get)|not understood|explain|another way|simpler/.test(t)) return { do: "explain" };
@@ -61,7 +66,9 @@ export function parseCommand(text: string, where: Where): Command | null {
 
 export interface Named {
   name: string;
-  chapters: { n: number; title: string }[];
+  /** Other names it answers to: its English one, when `name` is in another language. */
+  also?: string[];
+  chapters: { n: number; title: string; also?: string[] }[];
 }
 export interface Place {
   subject: number;
@@ -79,14 +86,15 @@ const near = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 
 /** "Open chapter 4" (in the subject that is open) or a subject or chapter by its name, even when only part of it was heard. */
 export function findPlace(text: string, subjects: Named[], current: number): Place | null {
   const said = plainWords(text);
-  const number = numberFrom(said.match(/\bchapter(?: number)? (\w+)/)?.[1]);
+  const number = numberFrom(said.match(/\bchapter(?: number)? (\w+)/)?.[1]) ?? numberBeside(said, "chapter");
   const here = subjects[current];
   if (number && here) {
     const chapter = here.chapters.findIndex((c) => c.n === number);
     if (chapter >= 0) return { subject: current, chapter, name: here.chapters[chapter].title, score: 1 };
     if (/\bchapter(?: number)? \d+$/.test(said)) return null;
   }
-  const want = said.replace(ASKING, " ").split(" ").filter((w) => w.length > 1);
+  const asking = new Set((phrases()?.asking ?? []).map(bare));
+  const want = said.replace(ASKING, " ").split(" ").filter((w) => w.length > 1 && !asking.has(bare(w)) && nativeNumber(w) === undefined);
   let best: Place | null = null;
   const rate = (name: string, place: Omit<Place, "score" | "name">, shown = name) => {
     const have = plainWords(name).split(" ").filter((w) => !SMALL.test(w));
@@ -97,9 +105,11 @@ export function findPlace(text: string, subjects: Named[], current: number): Pla
     if (score && (!best || score > best.score)) best = { ...place, score, name: shown };
   };
   subjects.forEach((s, subject) => {
-    rate(s.name, { subject });
-    if (/math/i.test(s.name)) rate("maths", { subject }, s.name);
-    s.chapters.forEach((c, chapter) => rate(c.title, { subject, chapter }));
+    for (const name of [s.name, ...(s.also ?? [])]) {
+      rate(name, { subject }, s.name);
+      if (/math/i.test(name)) rate("maths", { subject }, s.name);
+    }
+    s.chapters.forEach((c, chapter) => [c.title, ...(c.also ?? [])].forEach((title) => rate(title, { subject, chapter }, c.title)));
   });
   return best;
 }

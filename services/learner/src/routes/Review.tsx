@@ -51,7 +51,7 @@ export function Review() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const loaded = await loadStudySets(app.packs, app.profile.prefs.chapterLanguage);
+      const loaded = await loadStudySets(app.packs, app.profile.uiLang);
       const all = await db.reviews.toArray();
       const opened = await openedChapters();
       if (!live) return;

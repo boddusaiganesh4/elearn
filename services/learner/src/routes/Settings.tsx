@@ -12,10 +12,10 @@ import { MainHead, PageBar } from "../components/PageHead";
 import { Choice, Open, Pick, Row, Toggle, Tone } from "../components/Rows";
 import { Thumb } from "../components/Scene";
 import { deleteDownload, eraseEverything, eraseProgress, storageUsed, updateProfile } from "../db/db";
-import { getLang, t } from "../i18n";
+import { getLang, t, LANGS, LANG_NAMES, LANG_ENGLISH_NAMES, type Lang } from "../i18n";
 import { biometricState, isNativeApp, type BiometricState } from "../lib/biometric";
 import { formatBytes } from "../lib/crypto";
-import { chapterPlace, groupClasses, published } from "../lib/library";
+import { chapterPlace, groupClasses, published, packTitle } from "../lib/library";
 import { chapterArt, lookStyle } from "../lib/look";
 import { saveFile } from "../lib/saveFile";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
@@ -118,7 +118,7 @@ function Overview({ active }: { active?: SettingsSection }) {
         {row("look", isDark() ? "moon" : "sun", 1, t(`settings.theme.${prefs.theme ?? "phone"}`))}
         {row("reading", "text", 5, t("settings.sum.reading", { size: t(`settings.size.${prefs.textSize}`) }))}
         {row("study", "flashcards", 3, t("settings.sum.study", { n: prefs.srsNewPerDay ?? DEFAULT_NEW_PER_DAY }))}
-        {row("language", "listen", 4, t("settings.sum.language", { lang: t(`language.${prefs.chapterLanguage === "class" ? "class" : "english"}`), speed: prefs.speed }))}
+        {row("language", "listen", 4, t("settings.sum.language", { lang: LANG_NAMES[app.profile.uiLang], speed: prefs.speed }))}
       </Group>
       <Group title={t("settings.group.phone")}>
         {row("storage", "phone", 2, app.packs.length ? t(app.packs.length === 1 ? "settings.sum.storage_one" : "settings.sum.storage", { n: app.packs.length, size }) : t("settings.sum.storage_none"))}
@@ -168,14 +168,14 @@ const InList = ({ children }: { children: ReactNode }) => <div className="item">
 function Reading() {
   const { app, prefs, setPrefs } = usePrefs();
   const roomy = useMediaQuery("(min-width: 600px)");
-  const hindi = prefs.chapterLanguage === "class" && app.classRow?.language === "hi";
-  // The English text of a chapter that is read in the class language. Chapters in English have no use for it.
-  const levels = prefs.chapterLanguage === "class" || prefs.level === "source" ? (["standard", "simple", "source"] as const) : (["standard", "simple"] as const);
+  const english = app.profile.uiLang === "en";
+  // The English text of a chapter that is read in another language. Read in English, there is no use for it.
+  const levels = !english || prefs.level === "source" ? (["standard", "simple", "source"] as const) : (["standard", "simple"] as const);
   return (
     <>
       <section className="card preview" aria-label={t("settings.preview")}>
         <small>{t("settings.preview")}</small>
-        <div className="paras"><p lang={hindi ? "hi" : "en"}>{t(hindi ? "settings.preview_text" : "settings.preview_en")}</p></div>
+        <div className="paras"><p lang={app.profile.uiLang}>{t("settings.preview_text")}</p></div>
       </section>
       <Group title={t("settings.group.text")}>
         <InList><Choice title={t("settings.text_size")} value={prefs.textSize} options={([0, 1, 2, 3] as const).map((v) => [v, ["A−", "A", "A+", "A++"][v], t(`settings.size.${v}`)])} onChange={(textSize) => setPrefs({ textSize })} /></InList>
@@ -211,8 +211,7 @@ function Language() {
   return (
     <>
       <Group title={t("settings.language")}>
-        <Pick title={t("language.title")} value={prefs.chapterLanguage ?? "en"} options={[["en", t("language.english")], ["class", t("language.class")]]} onChange={(chapterLanguage) => setPrefs({ chapterLanguage })} />
-        <Pick title={t("settings.ui_lang")} value={app.profile.uiLang} options={[["en", "English"], ["hi", "हिन्दी"]]} onChange={(uiLang) => void updateProfile({ uiLang })} />
+        <Pick title={t("settings.ui_lang")} value={app.profile.uiLang} options={LANGS.map((l): [Lang, string] => [l, l === "en" ? LANG_NAMES[l] : `${LANG_NAMES[l]} · ${LANG_ENGLISH_NAMES[l]}`])} onChange={(uiLang) => void app.patchProfile({ uiLang })} />
       </Group>
       <Group title={t("settings.audio")}>
         <Pick title={t("player.speed")} value={prefs.speed} options={[0.75, 1, 1.25, 1.5].map((s) => [s, `${s}×`])} onChange={(speed) => setPrefs({ speed })} />
@@ -229,7 +228,7 @@ function Storage() {
   const rows = chapters.map(({ pack, bytes }) => {
     const id = pack.chapterId;
     const at = places.find((p) => p.chapter.chapterId === id);
-    return { id, bytes, title: pack.manifest.title, lang: pack.manifest.targetLanguage, subject: at?.row.index.subject ?? "", place: at ? chapterPlace(at.row.index, id).number - 1 : 0 };
+    return { id, bytes, title: packTitle(app.classes, pack), lang: getLang(), subject: at?.row.index.subject ?? "", place: at ? chapterPlace(at.row.index, id).number - 1 : 0 };
   });
   const least = Math.max(...rows.map((c) => c.bytes)) / 10;
   return (

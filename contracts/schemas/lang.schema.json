@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "media/lang.<code>.json",
+  "description": "The text of a chapter in one more language, matched to the items of the pack by id. Written only for a language the teacher approved. It lives under media/ because installed apps refuse a pack that lists a file name they do not know.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "chapterId",
+    "language",
+    "title",
+    "content",
+    "study",
+    "glossary",
+    "mindmap",
+    "qa"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "chapterId": {
+      "$ref": "common.schema.json#/$defs/ChapterId"
+    },
+    "language": {
+      "$ref": "common.schema.json#/$defs/TargetLanguageCode"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sentences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "standard",
+              "simple"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "standard": {
+                "type": "string"
+              },
+              "simple": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "equations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "study": {
+      "type": "object",
+      "required": [
+        "summary",
+        "flashcards",
+        "quiz"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "object"
+        },
+        "flashcards": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "quiz": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "workedExamples": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "comparisonTables": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "glossary": {
+      "type": "object",
+      "required": [
+        "terms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "mindmap": {
+      "type": "object",
+      "required": [
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "qa": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

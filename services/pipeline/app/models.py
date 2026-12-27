@@ -37,6 +37,8 @@ class DraftJobRequest(Camel):
     title: str | None = Field(default=None, max_length=200)
     class_code: str | None = Field(default=None, max_length=12)
     locked_terms: list[LockedTerm] = Field(default_factory=list)
+    # Languages to add beside the class language (MULTI-LANGUAGE-PLAN.md)
+    languages: list[TargetLanguage] = Field(default_factory=list, max_length=8)
 
 
 class License(Camel):

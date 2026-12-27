@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { db, type QuestionRow, type ReplyRow } from "../db/db";
-import { getLang, t } from "../i18n";
+import { getLang, t, subjectName } from "../i18n";
 import { useApp } from "../state/app";
 import { useChapter } from "../state/chapter";
 import { useLive } from "../state/hooks";
@@ -19,6 +19,7 @@ import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Row } from "./Rows";
 import { useSpeechRecognition } from "./voice";
+import { packTitle } from "../lib/library";
 
 /** Room left for the quoted line that goes with a reply. */
 const REPLY_MAX = 400;
@@ -114,7 +115,7 @@ export default function TeacherChat({ message }: { message?: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const shown = useRef(0);
-  const speech = useSpeechRecognition(lang === "hi" ? "hi-IN" : "en-IN", setDraft);
+  const speech = useSpeechRecognition(`${lang}-IN`, setDraft);
 
   const items = questions && replies ? timeline(questions, replies) : undefined;
   const imported = data.classCode === "imported";
@@ -127,7 +128,7 @@ export default function TeacherChat({ message }: { message?: string }) {
     return p ? stripMarkers(p.sentences.map((s) => s.standard).join(" ")) : "";
   };
   const partName = (chapterId: string, paragraphId: string): string => {
-    const title = app.packs.find((p) => p.chapterId === chapterId)?.manifest.title ?? data.pack.manifest.title;
+    const title = packTitle(app.classes, app.packs.find((p) => p.chapterId === chapterId) ?? data.pack);
     const n = chapterId === data.pack.chapterId ? paragraphs.findIndex((p) => p.id === paragraphId) + 1 : Number(paragraphId.replace(/\D/g, ""));
     return n > 0 ? t("teacher.part", { title, n }) : title;
   };
@@ -243,7 +244,7 @@ export default function TeacherChat({ message }: { message?: string }) {
         <Avatar name={teacherName} />
         <div className="chat-who">
           <h1>{teacherName || t("teacher.title")}</h1>
-          {className && <p>{teacherName ? `${t("teacher.title")} · ${classRow.index.subject}` : className}</p>}
+          {className && <p>{teacherName ? `${t("teacher.title")} · ${subjectName(classRow.index.subject)}` : className}</p>}
         </div>
         {!app.online && (
           <span className="net off" role="status">

@@ -6,7 +6,7 @@ import { OverBar, useScenePlace } from "../components/OverBar";
 import { GoogleLogo, MicrosoftLogo } from "../components/ProviderLogos";
 import { AccountError, exchangeOAuthCode, forgotPassword, passwordMinLength, resetPassword, type Provider } from "../api/account";
 import { NetworkError } from "../api/http";
-import { t } from "../i18n";
+import { t, LANGS, LANG_NAMES } from "../i18n";
 import { parseAnswer, startProviderSignIn } from "../lib/oauth";
 import { useApp } from "../state/app";
 import { go, navigate } from "../state/hooks";
@@ -44,9 +44,9 @@ function Entry({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
         <div className="login-top">
           <span className="login-brand"><BrandMark size={32} /><strong>{brand.name}</strong><em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>
           <div className="lang-seg" role="group" aria-label={t("join.language")}>
-            {(["en", "hi"] as const).map((l) => (
+            {LANGS.map((l) => (
               <button key={l} type="button" lang={l} aria-pressed={app.profile.uiLang === l} onClick={() => void app.patchProfile({ uiLang: l })}>
-                {l === "en" ? "English" : "हिन्दी"}
+                {LANG_NAMES[l]}
               </button>
             ))}
           </div>

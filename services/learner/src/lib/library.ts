@@ -1,6 +1,17 @@
 /** How the class indexes on this phone become the library a student browses: class, subject, textbook, chapter. */
 import type { ClassRow, PackRow, ProgressRow } from "../db/db";
+import { getLang } from "../i18n";
 import type { ClassChapter, ClassIndex, Textbook } from "./types";
+
+/** A chapter's title in a language: the app's, unless another is asked for. The English one when it has no other. */
+export const titleOf = (chapter: ClassChapter, language: string = getLang()): string =>
+  (language === "en" ? undefined : chapter.languages?.find((l) => l.language === language)?.title) ?? chapter.title;
+
+/** The title of a downloaded chapter, which the class list knows in every language. An imported file has only English. */
+export const packTitle = (rows: ClassRow[], pack: PackRow): string => {
+  const found = rows.find((c) => c.classCode === pack.classCode)?.index.chapters.find((c) => c.chapterId === pack.chapterId);
+  return found ? titleOf(found) : pack.manifest.title;
+};
 
 /** The "book" that holds the chapters belonging to no textbook. Not a possible textbook id. */
 export const OTHER_BOOK = "_other";

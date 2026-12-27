@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from .retrieve import tokenize
+
 Intent = Literal["question", "message", "replies", "leave"]
 
 _TEACHER = r"(?:(?:my|the|our)\s+)?(?:(?:\w+\s+)?teacher|miss|ma'?am|madam|sir|priya(?:\s+menon)?)"
@@ -38,7 +40,10 @@ _MESSAGE = re.compile(
     rf"|send\s+{_TEACHER}\s+(?:a\s+|this\s+)?(?:message|question)?"
     r")\b[\s,:]*(?P<rest>.*)$", re.I | re.S)
 _FILLER = re.compile(r"^(?:that|this|to say(?: that)?|saying(?: that)?|please)[\s,:]+|^(?:that|this|it|please)$", re.I)
-_MENTIONS = re.compile(r"\b(?:teacher|ma'?am|madam|sir|miss|repl(?:y|ies|ied)|tutor)\b", re.I)
+# The Hindi, Telugu and Kannada words are matched anywhere: a word there takes endings. The app has the rules for these
+# languages (src/voice/native.ts); what it could not tell goes to the model here.
+_MENTIONS = re.compile(r"\b(?:teacher|ma'?am|madam|sir|miss|repl(?:y|ies|ied)|tutor)\b"
+                       r"|टीचर|शिक्षक|अध्यापक|मैडम|ट्यूटर|టీచర్|ఉపాధ్యాయ|మేడమ్|ట్యూటర్|ಶಿಕ್ಷಕ|ಟೀಚರ್|ಮೇಡಂ|ಟ್ಯೂಟರ್", re.I)
 
 
 @dataclass(frozen=True)
@@ -94,8 +99,7 @@ def from_model(out: IntentOutput, said: str) -> Told:
     """A message is sent in the student's name, so words the student did not say are never passed on."""
     if out.intent != "message":
         return Told(out.intent)
-    words = re.findall(r"\w+", said.lower())
     message = tidy_message(out.message)
-    if message and not set(re.findall(r"\w+", message.lower())) <= set(words):
+    if message and not set(tokenize(message)) <= set(tokenize(said)):
         message = None
     return Told("message", message)

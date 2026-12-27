@@ -6,6 +6,7 @@ import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import { load as loadYaml } from "js-yaml";
 import type { Draft, DraftLesson, LessonLine, LessonTopic } from "@/lib/types";
+import { madeFrom, translationState } from "@/lib/translations";
 
 import { repoRoot } from "@/lib/repo";
 const ROOT = repoRoot();
@@ -199,7 +200,23 @@ export async function startPipelineDouble() {
       const topics = json.draft.lesson.topics.map((t: LessonTopic) => (t.id === json.topicId ? lesson.topics.find((x) => x.id === t.id) : t));
       return send(res, 200, { draft: { ...json.draft, lesson: { ...json.draft.lesson, topics } } });
     }
-    if (req.method === "POST" && url.pathname === "/v1/speech") return send(res, 200, Buffer.from(`OggS ${json.speaker} ${json.take} ${json.text}`), "audio/ogg");
+    const translate = /^\/v1\/drafts\/how-plants-make-food-d1\/translations\/([a-z]{2})$/.exec(url.pathname);
+    if (req.method === "POST" && translate) {
+      if (state.branchMode === "quota") return send(res, 429, { type: "urn:alp:problem:quota-exhausted", title: "Quota exhausted", status: 429, code: "quota_exhausted", detail: "quota", retryAfterSeconds: 120 }, "application/problem+json");
+      const code = translate[1];
+      const draft = json.draft as Draft;
+      const state_ = translationState(draft, code);
+      const made = [...state_.missing, ...state_.stale];
+      const before = draft.translations?.[code] ?? { strings: {}, from: {} };
+      const block = {
+        ...before,
+        strings: { ...before.strings, ...Object.fromEntries(made.map((path) => [path, `${code} ${path}`])) },
+        from: { ...before.from, ...Object.fromEntries(made.map((path) => [path, madeFrom(state_.source.get(path)!)])) },
+        ...(made.length ? { flags: { [made[0]]: "Please check: a number" } } : {}),
+      };
+      return send(res, 200, { draft: { ...draft, translations: { ...draft.translations, [code]: block } }, made });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/speech") return send(res, 200, Buffer.from(`OggS ${json.speaker} ${json.take} ${json.text}${json.language ? ` ${json.language}` : ""}`), "audio/ogg");
     if (req.method === "GET" && url.pathname === "/v1/quota") return send(res, 200, { provider: "fake", requestsToday: 12, estimatedDailyLimit: 400, paused: false });
     problem(res, 404, "not_found");
   });

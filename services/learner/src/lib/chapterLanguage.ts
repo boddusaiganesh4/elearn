@@ -1,13 +1,13 @@
 /**
- * The language of the lesson (plan phase 9, UI §6.8), separate from the language of buttons and menus. English is the
- * default wherever the teacher has checked it (content.english); otherwise the class language is shown.
+ * The language a chapter is read in. It follows the app language; a student can pick another for one chapter. A chapter
+ * has the class language, English where the teacher checked it, and one media/lang.<code>.json for each language the
+ * teacher added and approved.
  *
- * Choosing English makes an English copy of the chapter with the same ids, so every screen keeps working as it is and
- * progress, saved words and the quiz place are shared between the two languages.
+ * Another language makes a copy of the chapter with the same ids, so every screen keeps working as it is and progress,
+ * saved words and the quiz place are shared between the languages.
  */
-import type { Content, Glossary, GlossaryTerm, Mindmap, Qa, Study } from "./types";
-
-export type ChapterLanguage = "en" | "class";
+import { isLang, LANG_NAMES, LANGS } from "../i18n";
+import type { Content, Glossary, GlossaryTerm, Manifest, Mindmap, Qa, Study } from "./types";
 
 export interface ChapterText {
   content: Content;
@@ -17,17 +17,50 @@ export interface ChapterText {
   qa: Qa;
 }
 
+/** media/lang.<code>.json: the chapter's text in one more language, matched by id. */
+export interface LanguageFile {
+  language: string;
+  title: string;
+  content: {
+    sentences?: { id: string; standard: string; simple: string }[];
+    pages?: { n: number; title: string }[];
+    figures?: { id: string; alt: string; longDescription: string }[];
+    equations?: { id: string; spoken: string[] }[];
+  };
+  study: NonNullable<Study["english"]>;
+  glossary: { terms: { id: string; localized: string; definition?: string; example?: string }[] };
+  mindmap: NonNullable<Mindmap["english"]>;
+  qa: NonNullable<Qa["english"]>;
+}
+
+export const languageFilePath = (code: string): string => `media/lang.${code}.json`;
+
 export const hasEnglish = (content: Content): boolean => content.targetLanguage !== "en" && !!content.english;
 
-/** What the student chose for this chapter, else what Settings says for chapters, else English. */
-export const chosenLanguage = (chapter: ChapterLanguage | undefined, fallback: ChapterLanguage | undefined): ChapterLanguage =>
-  chapter ?? fallback ?? "en";
+/** The languages the teacher added to this copy of the chapter. */
+export const addedLanguages = (manifest: Manifest): string[] =>
+  manifest.files.flatMap((f) => /^media\/lang\.([a-z]{2,3})\.json$/.exec(f.path)?.[1] ?? []);
 
-export const readsEnglish = (content: Content, chapter: ChapterLanguage | undefined, fallback: ChapterLanguage | undefined): boolean =>
-  hasEnglish(content) && chosenLanguage(chapter, fallback) === "en";
+/** Every language the chapter can be read in. */
+export const availableLanguages = (content: Content, added: string[]): string[] =>
+  [...new Set([...(content.targetLanguage === "en" || content.english ? ["en"] : []), content.targetLanguage, ...added])];
+
+/** What the student wants: the language picked for this chapter, else the app language. */
+export const wantedLanguage = (override: string | undefined, appLanguage: string, classLanguage: string): string =>
+  override === "class" ? classLanguage : (override ?? appLanguage);
+
+/** What the chapter opens in: the wanted language if it has it, else English, else the class language. */
+export function readingLanguage(available: string[], wanted: string, classLanguage: string): string {
+  if (available.includes(wanted)) return wanted;
+  return available.includes("en") ? "en" : classLanguage;
+}
+
+/** The app's languages and the class language, for the picker. */
+export const pickerLanguages = (classLanguage: string): string[] => [...new Set<string>([...LANGS, classLanguage])];
 
 /** A language by its own name ("हिन्दी"), which is how students look for it. */
 export function languageName(code: string): string {
+  if (isLang(code)) return LANG_NAMES[code];
   try {
     const name = new Intl.DisplayNames([code], { type: "language" }).of(code);
     return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : code;
@@ -89,4 +122,53 @@ export function inEnglish({ content, glossary, study, mindmap, qa }: ChapterText
     mindmap: { ...mindmap, nodes: merge(mindmap.nodes, mindmap.english?.nodes) },
     qa: { ...qa, items: merge(qa.items, qa.english?.items) },
   };
+}
+
+/** The chapter in a language the teacher added. */
+export function inAdded({ content, glossary, study, mindmap, qa }: ChapterText, file: LanguageFile): ChapterText {
+  const sentences = byId(file.content.sentences);
+  const equations = byId(file.content.equations);
+  const figures = byId(file.content.figures);
+  const pages = new Map((file.content.pages ?? []).map((p) => [p.n, p.title]));
+  const quiz = byId(file.study.quiz);
+  return {
+    content: {
+      ...content,
+      targetLanguage: file.language,
+      title: { source: content.title.source, target: file.title },
+      paragraphs: content.paragraphs.map((p) => ({
+        ...p,
+        sentences: p.sentences.map((s) => {
+          const found = sentences.get(s.id);
+          return found ? { ...s, standard: found.standard, simple: found.simple } : s;
+        }),
+      })),
+      equations: content.equations?.map((e) => ({ ...e, spoken: equations.get(e.id)?.spoken ?? e.spoken })),
+      figures: content.figures?.map((f) => ({ ...f, ...figures.get(f.id) })),
+      pages: content.pages?.map((p) => ({ ...p, title: pages.get(p.n) ?? p.title })),
+    },
+    glossary: { ...glossary, terms: merge(glossary.terms, file.glossary.terms) },
+    study: {
+      ...study,
+      summary: { ...study.summary, ...file.study.summary },
+      flashcards: merge(study.flashcards, file.study.flashcards),
+      quiz: study.quiz.map((q) => {
+        const found = quiz.get(q.id);
+        if (!found) return q;
+        const options = byId(found.options);
+        return { ...q, stem: found.stem, hint: found.hint, explanation: found.explanation, options: q.options.map((o) => ({ ...o, ...options.get(o.id) })) };
+      }),
+      workedExamples: study.workedExamples && merge(study.workedExamples, file.study.workedExamples),
+      comparisonTables: study.comparisonTables && merge(study.comparisonTables, file.study.comparisonTables),
+    },
+    mindmap: { ...mindmap, nodes: merge(mindmap.nodes, file.mindmap.nodes) },
+    qa: { ...qa, items: merge(qa.items, file.qa.items) },
+  };
+}
+
+/** The chapter in `code`: itself for the class language, its English, or the added language's file. */
+export function inLanguage(text: ChapterText, code: string, file?: LanguageFile): ChapterText {
+  if (code === text.content.targetLanguage) return text;
+  if (code === "en") return inEnglish(text);
+  return file ? inAdded(text, file) : text;
 }

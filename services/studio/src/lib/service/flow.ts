@@ -10,6 +10,7 @@ import { createJob, getDraft, getJob, type PipelineJob } from "@/lib/clients/pip
 import { getClassRow } from "@/lib/service/classes";
 import { activeLock, getChapterRow, refuseCopy, setChapter, toProject, upstreamToApi } from "@/lib/service/chapters";
 import { latestDraft } from "@/lib/service/draft";
+import { CHAPTER_LANGUAGES } from "@/lib/translations";
 import type { ChapterProject, ChapterStatus, Draft } from "@/lib/types";
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
@@ -40,6 +41,16 @@ export async function lockedTermsForClass(classCode: string, exceptChapterId: st
   return [...seen.values()];
 }
 
+/** The languages the teacher ticked, besides the class language (English is always written). */
+function chosenLanguages(raw: unknown, classLanguage: string): string[] {
+  if (raw === undefined) return [];
+  const offered = CHAPTER_LANGUAGES as readonly string[];
+  if (!Array.isArray(raw) || !raw.every((c) => typeof c === "string" && offered.includes(c))) {
+    throw fail.validation("languages is a list of the app's language codes.", [{ path: "/languages", message: `must be of ${offered.join(", ")}` }]);
+  }
+  return offered.filter((c) => c !== classLanguage && raw.includes(c));
+}
+
 export async function generateDraft(classCode: string, chapterId: string, body: unknown): Promise<ChapterProject> {
   const row = await getChapterRow(classCode, chapterId);
   refuseCopy(row);
@@ -55,7 +66,8 @@ export async function generateDraft(classCode: string, chapterId: string, body: 
   const sourceId = row.sourceIds[row.sourceIds.length - 1];
   if (!sourceId) throw fail.conflict("Upload a source first.");
   const nonce = retryDraft || regenerate ? row.nonce + 1 : row.nonce;
-  const idempotencyKey = sha256(`${classCode}|${chapterId}|${sourceId}|${nonce}`).slice(0, 32);
+  const languages = chosenLanguages((body as { languages?: unknown } | null)?.languages, cls.language);
+  const idempotencyKey = sha256(`${classCode}|${chapterId}|${sourceId}|${nonce}${languages.length ? `|${languages.join()}` : ""}`).slice(0, 32);
   let job: PipelineJob;
   try {
     job = await createJob({
@@ -67,6 +79,7 @@ export async function generateDraft(classCode: string, chapterId: string, body: 
       title: row.title.slice(0, 200),
       classCode,
       lockedTerms: await lockedTermsForClass(classCode, chapterId),
+      ...(languages.length ? { languages } : {}),
     });
   } catch (e) {
     upstreamToApi(e);

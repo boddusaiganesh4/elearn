@@ -4,7 +4,7 @@ from app.jobs import prepared
 from app.jobs.context import JobContext
 from app.jobs.store import read_json, write_json
 from app.llm.local import LocalModelMissing
-from app.stages import lesson
+from app.stages import lesson, localize
 from app.stages.audio import run_audio
 from app.stages.embed import run_embeddings
 from app.stages.package import run_validator, validation_failure, write_pack, zip_pack
@@ -48,10 +48,19 @@ def run_build(ctx: JobContext) -> None:
             _remember_models(ctx, cached)
         except LocalModelMissing as exc:
             warnings.append(f"audio skipped: {exc}")
-    if (ready_made or options.get("audio", True)) and lesson.publishable(draft) and not (pack_dir / lesson.LESSON_FILE).is_file():
+    if (ready_made or options.get("audio", True)) and lesson.publishable(draft):
         try:
-            recorded = lesson.run_lesson(provider, draft, pack_dir, ctx.ticker("audio", spoken_until, 69), cache_dir, voice_key(ctx.settings))
-            _remember_models(ctx, recorded)
+            # English, then every language whose lesson words the teacher approved.
+            spoken = [code for code in draft.get("translations") or {} if localize.publishable(draft, code)]
+            share = (69 - spoken_until) / (1 + len(spoken))
+            for number, code in enumerate(["en", *spoken]):
+                if (pack_dir / lesson.lesson_file(code)).is_file():
+                    continue
+                told = draft if code == "en" else draft | {"lesson": localize.lesson_in(draft, code)}
+                start = spoken_until + number * share
+                recorded = lesson.run_lesson(provider, told, pack_dir, ctx.ticker("audio", int(start), int(start + share)),
+                                             cache_dir, voice_key(ctx.settings), code)
+                _remember_models(ctx, recorded)
         except LocalModelMissing as exc:
             lesson.drop_lesson(pack_dir)
             warnings.append(f"audio lesson skipped: {exc}")

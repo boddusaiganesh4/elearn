@@ -1,12 +1,13 @@
 /**
- * Hearing what the student says, in English. In the Android app the phone's own recognition is used, on the phone itself
+ * Hearing what the student says, in the app language. In the Android app the phone's own recognition is used, on the phone itself
  * where it can do that, so commands work without the internet. In a browser it is the browser's recognition.
  */
 import { Capacitor } from "@capacitor/core";
 import { SpeechRecognition } from "@capgo/capacitor-speech-recognition";
+import { getLang } from "../i18n";
 
 const native = Capacitor.isNativePlatform();
-const LANGS = ["en-IN", "en-US"];
+const localesOf = (lang: string): string[] => (lang === "en" ? ["en-IN", "en-US"] : [`${lang}-IN`]);
 
 /** denied: no permission for the microphone. unavailable: this phone cannot do it. silence: nothing was said. network: it needs the internet. */
 export type Trouble = "denied" | "unavailable" | "silence" | "network";
@@ -31,16 +32,25 @@ function browserRecognition(): (new () => BrowserRecognition) | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
-/** Which language and which kind of recognition this phone has. Asked once it works. */
-let way: { language: string; onDevice: boolean } | null = null;
-async function findWay(): Promise<typeof way> {
-  if (way) return way;
-  for (const language of LANGS) {
+interface Way {
+  language: string;
+  onDevice: boolean;
+}
+/** Which kind of recognition this phone has for each language. Asked once it works. */
+const ways = new Map<string, Way>();
+async function findWay(lang: string): Promise<Way | null> {
+  const found = ways.get(lang);
+  if (found) return found;
+  const locales = localesOf(lang);
+  for (const language of locales) {
     const { available } = await SpeechRecognition.isOnDeviceRecognitionAvailable({ language }).catch(() => ({ available: false }));
-    if (available) return (way = { language, onDevice: true });
+    if (available) {
+      ways.set(lang, { language, onDevice: true });
+      return { language, onDevice: true };
+    }
   }
   const { available } = await SpeechRecognition.available().catch(() => ({ available: false }));
-  return available ? { language: LANGS[0], onDevice: false } : null;
+  return available ? { language: locales[0], onDevice: false } : null;
 }
 
 const why = (code: string | undefined): Trouble => (/permission|not-allowed|service-not-allowed|insufficient/i.test(code ?? "") ? "denied" : /network|server/i.test(code ?? "") ? "network" : /no.?match|no-speech|timeout|silence/i.test(code ?? "") ? "silence" : "unavailable");
@@ -64,7 +74,7 @@ function inBrowser(ear: Ear): () => void {
   }
   const r = new C();
   let text = "";
-  r.lang = LANGS[0];
+  r.lang = localesOf(getLang())[0];
   r.interimResults = true;
   r.onresult = (e) => {
     if (!live) return;
@@ -104,7 +114,7 @@ function onPhone(ear: Ear): () => void {
       trouble = "denied";
       return over();
     }
-    const found = await findWay();
+    const found = await findWay(getLang());
     if (!found) {
       trouble = "unavailable";
       return over();
@@ -133,7 +143,7 @@ function onPhone(ear: Ear): () => void {
   };
   void run().catch((e: unknown) => {
     trouble = why(e instanceof Error ? e.message : "");
-    way = null;
+    ways.clear();
     over();
   });
   return () => {

@@ -10,7 +10,7 @@ import { Scene } from "../components/Scene";
 import { Tone } from "../components/Rows";
 import { readyFirst, SubjectCard } from "../components/SubjectCard";
 import { db, type DayRow, type ProgressRow } from "../db/db";
-import { getLang, t } from "../i18n";
+import { getLang, t, subjectName } from "../i18n";
 import { chapterPlace, groupClasses, newFromTeacher, published, studying, type Published } from "../lib/library";
 import { calendarWeek } from "../lib/stats";
 import { useApp } from "../state/app";
@@ -21,7 +21,7 @@ import { useSteps } from "../state/path";
 import { useReplies } from "../state/replies";
 import { chapterPath } from "../state/router";
 
-const locale = () => (getLang() === "hi" ? "hi-IN" : "en-IN");
+const locale = () => `${getLang()}-IN`;
 
 /** The words in the sky: a greeting and the date. */
 function Greeting() {
@@ -39,7 +39,8 @@ function Greeting() {
 function ChapterScene({ at }: { at: Published }) {
   const item = useChapterItem(at.row, at.chapter);
   const [more, setMore] = useState(false);
-  const { title, chapterId } = at.chapter;
+  const { chapterId } = at.chapter;
+  const { title } = item;
   const { subject } = at.row.index;
   return (
     <Scene subject={subject} name={drawingOf(at)} share={`ch-${chapterId}`} className="hero" sea={
@@ -47,9 +48,8 @@ function ChapterScene({ at }: { at: Published }) {
         <div className="sea-head">
           <h2 className="sc-title">
             <button type="button" onClick={item.learn}>
-              <small>{t("progress.place", { subject, n: chapterPlace(at.row.index, chapterId).number })}</small>
-              <b>{title}</b>
-              {item.nativeTitle && item.nativeTitle !== title && <small lang={item.lang}>{item.nativeTitle}</small>}
+              <small>{t("progress.place", { subject: subjectName(subject), n: chapterPlace(at.row.index, chapterId).number })}</small>
+              <b lang={item.titleLang}>{title}</b>
             </button>
           </h2>
           {item.pack && (

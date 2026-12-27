@@ -5,11 +5,13 @@
  * every frame.
  */
 import { PATHS } from "../components/Icon";
+import { getLang, t as word } from "../i18n";
 import { art } from "../lib/look";
 import { voiceOpened } from "./back";
 import { findPlace, parseCommand, plainWords, type Place as Found } from "./commands";
+import { bare, nativeCommand, phrases } from "./native";
 import { FACE, SPEAKER_COLOUR, SPEAKERS, type Speaker } from "./faces";
-import type { Host, Missing, Place, VoiceChapter, VoiceSubject } from "./host";
+import type { Answer, Host, Missing, Place, VoiceChapter, VoiceSubject } from "./host";
 import { byRules, isNo, isYes, tidyMessage, wantsChange } from "./intent";
 import type { Line, Listening } from "./lesson";
 import { guessLevels, measure as measureSound, RATE } from "./levels";
@@ -20,6 +22,12 @@ import { BACK, clamp, css, drawBubble, drawSea, FRONT, height, mix, rgb, SEA, sp
 
 type Mode = "home" | "subjects" | "chapters" | "player" | "tutor";
 type Mood = "idle" | "listening" | "thinking" | "speaking";
+/** A button with something to say: `say` is written on it, `hear` is what pressing it says to the app. */
+interface Chip {
+  say: string;
+  hear: string;
+  main?: boolean;
+}
 interface Timed extends Line {
   env: number[];
   /** Without the silence after it. */
@@ -43,8 +51,6 @@ export interface Scene {
 
 const RANK: Record<Mode, number> = { home: 0, subjects: 1, chapters: 2, player: 3, tutor: 4 };
 const SPEEDS = [0.75, 1, 1.25, 1.5];
-const START = "Tap anywhere to start.";
-const SOON = "Coming soon";
 const MORE_TIME = 8;
 const NOWHERE: VoiceSubject = { id: "", name: "", book: "", group: "", teacher: "", look: { sky: "#0b1636", alt: "#0b1636", sea: "#050b1e", light: "#8fc4ff", accent: "#ffd257" }, art: "book", chapters: [] };
 const NOTHING: VoiceChapter = { id: "", n: 0, title: "", art: "book", soon: true };
@@ -54,17 +60,20 @@ const BARS = ".footbar, .dock, .ask-composer, .chat-composer, .practice-foot, .a
 /** Dropped this near to its place, the bubble goes back into it. */
 const NEAR = 90;
 const PLAY = ["M8 4.5 L14 8.4 L14 15.6 L8 19.5 Z M13.9 8.3 L19.5 12 L19.5 12 L13.9 15.7 Z", "M7 5 L10.5 5 L10.5 19 L7 19 Z M13.5 5 L17 5 L17 19 L13.5 19 Z"];
-const MOODS: Record<Mood, string> = { idle: "Ready", listening: "Listening", thinking: "Thinking", speaking: "Speaking" };
+/** A phrase of the voice screens, in the app language. Looked up when it is needed, so a change of language is heard at once. */
+const v = (key: string, vars?: Record<string, string | number>): string => word(`v.${key}`, vars);
+const chip = (key: string, hear: string, vars?: Record<string, string | number>): Chip => ({ say: v(key, vars), hear });
+const yesNo = (): Chip[] => [{ ...chip("yes", "yes"), main: true }, chip("no", "no")];
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const icon = (name: string, size: number): string => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${PATHS[name]}"/></svg>`;
-const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const count = (n: number, one: string): string => (n === 1 ? v(`one_${one}`) : v(`n_${one}s`, { n }));
 const spans = (text: string): string => text.split(/\s+/).map((w) => `<i>${esc(w)}</i>`).join(" ");
-const chips = (list: string[]): string => `<div class="v-chips">${list.map((x, i) => `<button type="button" class="v-chip ${/^(Yes|Send it)/.test(x) ? "main" : ""}" style="animation-delay:${i * 45}ms" data-hear="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
-const typeBox = (id: string): string => `<form class="v-type"><input id="${id}" aria-label="Type what you would say" placeholder="Or type it here" autocomplete="off" enterkeyhint="send"></form>`;
+const chips = (list: Chip[]): string => `<div class="v-chips">${list.map((x, i) => `<button type="button" class="v-chip ${x.main ? "main" : ""}" style="animation-delay:${i * 45}ms" data-hear="${esc(x.hear)}">${esc(x.say)}</button>`).join("")}</div>`;
+const typeBox = (id: string): string => `<form class="v-type"><input id="${id}" aria-label="${esc(v("type_label"))}" placeholder="${esc(v("type_ph"))}" autocomplete="off" enterkeyhint="send"></form>`;
 const sentence = (m: string): string => {
   const s = m.trim().replace(/\bi\b/g, "I");
-  return s.charAt(0).toUpperCase() + s.slice(1) + (/[.?!]$/.test(s) ? "" : ".");
+  return s.charAt(0).toUpperCase() + s.slice(1) + (/[.?!।]$/.test(s) ? "" : getLang() === "hi" ? "।" : ".");
 };
 const remembered = <T,>(key: string): T | null => {
   try {
@@ -88,8 +97,7 @@ export function createScene(host: Host): Scene {
   // ---------- the pieces on the page ----------
   const root = document.createElement("div");
   root.className = "voice-root";
-  root.lang = "en";
-  root.innerHTML = `<section class="voice" role="dialog" aria-modal="true" aria-label="Voice"><div class="v-sun"></div><canvas class="back"></canvas><div class="v-objs" aria-hidden="true"></div>
+  root.innerHTML = `<section class="voice" role="dialog" aria-modal="true"><div class="v-sun"></div><canvas class="back"></canvas><div class="v-objs" aria-hidden="true"></div>
       <div class="v-duo" aria-hidden="true">${SPEAKERS.map((k) => `<div class="v-face" data-who="${k}" style="--who:${SPEAKER_COLOUR[k]}">${FACE[k]}</div>`).join("")}</div><canvas class="front"></canvas><div class="v-body"></div>
       <div class="v-ui"><div class="gap top"></div><div class="v-top"></div><div class="v-sky"></div><div class="v-panel"></div><div class="v-dock"></div><div class="gap bottom"></div></div>
       <div class="v-ear"></div><p class="v-live" role="status" aria-live="assertive"></p></section>
@@ -101,6 +109,12 @@ export function createScene(host: Host): Scene {
   const duoBox = q(".v-duo"), duo = [...duoBox.children] as HTMLElement[];
   const bubble = q<HTMLButtonElement>(".vb"), ring = q(".vb-ring"), label = q(".vb-label");
   const ink = bubble.firstElementChild as HTMLCanvasElement;
+  /** The names that are on the page from the start follow the app language too. */
+  const relabel = () => {
+    root.lang = getLang();
+    layer.setAttribute("aria-label", v("dialog"));
+  };
+  relabel();
   let tipEl: HTMLElement | null = null;
   /** The screen, the bars of the phone, and the column everything stands in. `side`: a phone held sideways, with the picture left and the words right. */
   let W = 412, H = 900, sb = 0, nb = 0, big = 300, gapY = 0, gapSize = 120, side = false, colW = 412, colX = 0;
@@ -113,7 +127,7 @@ export function createScene(host: Host): Scene {
     dl: null as { id: string; p: number } | null, failed: null as { id: string; words: string } | null, resume: false, ask: null as { text: string; hit: Found } | null, deaf: "",
     home: remembered<{ side: "left" | "middle" | "right"; up: number }>("voice-bubble"),
   };
-  const T = { you: "", ans: "", on: 0, note: null as { top: string; text: string } | null, chips: [] as string[], usual: [] as string[], saved: null as string[] | null, pending: null as { kind: "send" | "offer"; text: string } | { kind: "record" } | null, said: [] as { role: "learner" | "tutor"; text: string }[] };
+  const T = { you: "", ans: "", on: 0, note: null as { top: string; text: string } | null, chips: [] as Chip[], usual: [] as string[], saved: null as Chip[] | null, pending: null as { kind: "send" | "offer"; text: string } | { kind: "record" } | null, said: [] as { role: "learner" | "tutor"; text: string }[] };
   const sub = () => SUBJECTS[V.sub] ?? NOWHERE;
   const chap = () => sub().chapters[V.c] ?? NOTHING;
   const outer = () => RANK[V.mode] < 2; // home and subjects share one row of drawings
@@ -128,7 +142,7 @@ export function createScene(host: Host): Scene {
   begin();
   const soonWords = () => {
     const near = sub().chapters[firstReady()];
-    return `${chap().title} is coming soon.${near ? ` You can listen to chapter ${near.n}, ${near.title}.` : ""}`;
+    return `${v("is_soon", { title: chap().title })}${near ? ` ${v("can_listen", { n: near.n, title: near.title })}` : ""}`;
   };
   let gone = false;
   let ticket = 0; // anything waiting is dropped when the student moves on
@@ -169,7 +183,7 @@ export function createScene(host: Host): Scene {
     if (!V.open) return;
     if (V.mode === "tutor") drawTop();
     const p = V.ear ? ear.querySelector(".v-state span") : null;
-    if (p) p.textContent = s === "thinking" ? "One moment" : s === "listening" ? "Listening" : "Tap the bubble to speak";
+    if (p) p.textContent = s === "thinking" ? v("one_moment") : s === "listening" ? v("mood.listening") : v("tap_bubble");
     bubbleName();
   };
 
@@ -318,7 +332,7 @@ export function createScene(host: Host): Scene {
       P.clip = "";
       P.lines[i] = { ...l, file: undefined };
       P.began = performance.now();
-      say(l.text, { rate: P.rate, who: l.who, story: true, onDone: () => turn === P.turn && P.playing && after() });
+      say(l.text, { rate: P.rate, lang: P.told?.lang, who: l.who, story: true, onDone: () => turn === P.turn && P.playing && after() });
     };
     if (l.file) {
       const file = l.file;
@@ -379,7 +393,7 @@ export function createScene(host: Host): Scene {
     if (!lesson()) return;
     if (n < 0 || n >= parts().length) {
       SOUND.edge();
-      if (!P.playing) say(`That is the ${n < 0 ? "first" : "last"} topic.`);
+      if (!P.playing) say(v(n < 0 ? "first_topic" : "last_topic"));
       return;
     }
     ticket++;
@@ -404,7 +418,7 @@ export function createScene(host: Host): Scene {
       const on = P.playing;
       SOUND.edge();
       pause();
-      return say("There is nothing more to explain here.", { onDone: () => on && resume() });
+      return say(v("nothing_more"), { onDone: () => on && resume() });
     }
     const from = P.side ? P.side.i : P.i;
     ticket++;
@@ -459,7 +473,7 @@ export function createScene(host: Host): Scene {
     fillPart(0);
     drawTopic(true);
     drawCap(true);
-    say("From the start.", { onDone: () => start(0) });
+    say(v("from_start"), { onDone: () => start(0) });
   };
   const finished = () => {
     if (P.side) {
@@ -487,7 +501,8 @@ export function createScene(host: Host): Scene {
     const next = sub().chapters[V.c + 1];
     const { title } = P.ch;
     SOUND.page();
-    if (V.mode === "player") later(() => say(`That is the end of ${title}. ${next && !next.soon ? `Swipe right for ${next.title}, or double tap to hear it again.` : `${next ? "The next chapter is coming soon. " : ""}Double tap to hear it again.`}`), 420);
+    const then = next && !next.soon ? v("swipe_next", { title: next.title }) : `${next ? `${v("next_soon")} ` : ""}${v("double_tap")}`;
+    if (V.mode === "player") later(() => say(`${v("end", { title })} ${then}`), 420);
   };
   const seek = (f: number) => {
     const t = clamp(f, 0, 0.999) * P.total;
@@ -507,7 +522,7 @@ export function createScene(host: Host): Scene {
       // Nothing to go into: stay with the subjects and say so.
       if (V.mode !== "subjects") show("subjects", { s, quiet: true });
       SOUND.edge();
-      return say(SUBJECTS[s] ? `There are no chapters in ${SUBJECTS[s].name} yet.` : "Your teacher has not added any subjects yet.");
+      return say(SUBJECTS[s] ? v("no_chapters_in", { name: SUBJECTS[s].name }) : v("no_subjects_say"));
     }
     if (RANK[mode] > 1 && mode !== "chapters") {
       const to = SUBJECTS[s], n = c ?? V.last[to.id] ?? firstReady(to);
@@ -545,23 +560,27 @@ export function createScene(host: Host): Scene {
     if (V.mode === "home") {
       const n = host.unread();
       // One reminder, then quiet.
-      return say(`${said || "Home. "}${n ? `You have ${n === 1 ? "a new reply" : `${n} new replies`} from your teacher. ` : ""}${START}`, { onDone: () => later(() => say(START), 9000) });
+      const news = n ? `${n === 1 ? v("reply_one") : v("reply_many", { n })} ` : "";
+      return say(`${said || v("home_say")} ${news}${v("start")}`, { onDone: () => later(() => say(v("start")), 9000) });
     }
     if (V.mode === "subjects") {
-      if (!SUBJECTS.length) return say("Your teacher has not added any subjects yet.");
-      return say(`${arrived ? "Subjects. " : ""}${sub().name}, ${V.sub + 1} of ${SUBJECTS.length}.${firstReady() < 0 ? " Coming soon." : ""}`);
+      if (!SUBJECTS.length) return say(v("no_subjects_say"));
+      return say(`${arrived ? `${v("subjects_say")} ` : ""}${v("name_of", { name: sub().name, n: V.sub + 1, total: SUBJECTS.length })}${firstReady() < 0 ? ` ${v("soon_dot")}` : ""}`);
     }
-    if (V.mode === "chapters") return say(`${arrived ? `${sub().name}. ` : ""}Chapter ${chap().n}. ${chap().title}${arrived ? `, ${V.c + 1} of ${sub().chapters.length}` : ""}.${chap().soon ? " Coming soon." : missing() === "chapter" ? " Not downloaded." : ""}`);
+    if (V.mode === "chapters") {
+      const named = v(arrived ? "chapter_say_of" : "chapter_say", { n: chap().n, title: chap().title, i: V.c + 1, total: sub().chapters.length });
+      return say(`${arrived ? `${sub().name}. ` : ""}${named}${chap().soon ? ` ${v("soon_dot")}` : missing() === "chapter" ? ` ${v("not_dl_dot")}` : ""}`);
+    }
     if (V.mode !== "player") return;
-    if (missing()) return say(`${missing() === "lesson" ? "The audio lesson of " : ""}${chap().title} is not downloaded. Tap to download it.`);
+    if (missing()) return say(v(missing() === "lesson" ? "lesson_not_dl" : "ch_not_dl", { title: chap().title }));
     wait(load(), (ok) => {
-      if (!ok) return say(`${chap().title} could not be opened. Open the full app and download it again.`);
+      if (!ok) return say(v("open_failed", { title: chap().title }));
       if (P.told?.lesson && P.first && !said) {
         SOUND.tune(); // the lesson says its own title
         return later(() => start(0), 900);
       }
       const where = P.told?.lesson && P.part ? ` ${parts()[P.part].title}.` : "";
-      say(said || `${P.first ? "Playing" : "Carrying on with"} ${chap().title}.${where}`, { onDone: () => start(P.i) });
+      say(said || `${v(P.first ? "playing" : "carrying_on", { title: chap().title })}${where}`, { onDone: () => start(P.i) });
     });
   };
   const move = (d: number, on = P.playing) => {
@@ -572,14 +591,14 @@ export function createScene(host: Host): Scene {
       SOUND.edge();
       sp.pos.to = at();
       pause();
-      return say(`${sub().chapters[n].title} is coming soon.`, { onDone: () => on && resume() });
+      return say(v("is_soon", { title: sub().chapters[n].title }), { onDone: () => on && resume() });
     }
     if (n < 0 || n >= items().length) {
       SOUND.edge();
       sp.pos.to = at();
       sp.pos.s += d * 1.6;
       if (V.mode === "player" && P.playing) return;
-      return say(`That is the ${d > 0 ? "last" : "first"} ${V.mode === "subjects" ? "subject" : "chapter"}.`);
+      return say(v(`${d > 0 ? "last" : "first"}_${V.mode === "subjects" ? "subject" : "chapter"}`));
     }
     sp.pos.to = n;
     if (V.mode === "player") {
@@ -613,7 +632,7 @@ export function createScene(host: Host): Scene {
     else toggle();
   };
   const download = () => {
-    if (V.dl) return say("It is still downloading.");
+    if (V.dl) return say(v("still_dl"));
     const s = sub(), ch = chap();
     /** Said, and written where the chapter's name is, for the student who is looking. */
     const failed = (words: string) => {
@@ -621,17 +640,17 @@ export function createScene(host: Host): Scene {
       paint();
       say(words);
     };
-    if (!host.online()) return failed("You need the internet to download this chapter.");
+    if (!host.online()) return failed(v("need_net"));
     V.failed = null;
     const dl = (V.dl = { id: ch.id, p: 0 });
     const here = () => V.open && V.mode === "player" && chap().id === ch.id;
     SOUND.page();
-    say("Downloading.");
+    say(v("downloading_say"));
     paint();
     void host.download(s, ch, (p) => {
       dl.p = clamp(p, dl.p, 1);
       const el = here() ? panel.querySelector(".v-title p") : null;
-      if (el) el.textContent = `Downloading, ${Math.round(dl.p * 100)}%`;
+      if (el) el.textContent = v("downloading_pct", { pct: Math.round(dl.p * 100) });
     }).then((trouble) => {
       if (gone) return;
       V.dl = null;
@@ -644,7 +663,7 @@ export function createScene(host: Host): Scene {
         return later(() => announce(true), 500);
       }
       SOUND.edge();
-      failed({ space: "There is not enough space on this phone for this chapter.", signin: "Sign in again to download this chapter.", busy: "This chapter is already downloading.", network: "The download did not finish. Tap to try again." }[trouble]);
+      failed(v(`dl_${trouble}`));
     });
   };
   const goBack = () => {
@@ -658,7 +677,7 @@ export function createScene(host: Host): Scene {
   /** The normal screens, said or tapped: for a parent or teacher who is helping, or when speaking does not work. */
   const openFullApp = () => {
     close({ talking: true });
-    say("Opening the full app. Tap the bubble to come back.");
+    say(v("opening_full"));
   };
   /** For a student with Voice home, leaving goes to the big bubble; for everyone else, back to the app. */
   const leave = () => (host.voiceHome() ? show("home") : close());
@@ -666,6 +685,7 @@ export function createScene(host: Host): Scene {
   const opened = () => {
     before = document.activeElement;
     V.open = true;
+    relabel();
     layer.classList.add("on");
     root.classList.add("on");
     app.inert = true;
@@ -711,23 +731,25 @@ export function createScene(host: Host): Scene {
   const drawTop = () => {
     if (V.mode === "home") {
       delete topBar.dataset.is; // or the buttons would not come back after this screen
-      topBar.innerHTML = `<p><span class="v-brand">${document.querySelector(".brand-mark")?.outerHTML ?? ""} eLearn</span></p><button type="button" class="v-full" data-v="fullApp">Open the full app</button>`;
+      topBar.innerHTML = `<p><span class="v-brand">${document.querySelector(".brand-mark")?.outerHTML ?? ""} eLearn</span></p><button type="button" class="v-full" data-v="fullApp">${esc(v("full_app"))}</button>`;
       return;
     }
-    const [a, b] = V.mode === "subjects" ? [sub().group || "Subjects", "Choose a subject"] : V.mode === "chapters" ? [sub().name, "Choose a chapter"] : V.mode === "player" ? [chap().title, `${sub().name} · Chapter ${chap().n}`] : [`Tutor: ${MOODS[V.state]}`, chap().title];
-    const html = `${V.mode === "subjects" ? '<span class="v-ico none"></span>' : ico("back", "back", "Back")}<p>${esc(a)}<small>${esc(b)}</small></p>${host.voiceHome() ? ico("home", "close", "Home") : ico("close", "close", "Close voice")}`;
+    const [a, b] = V.mode === "subjects" ? [sub().group || v("subjects"), v("choose_subject")] : V.mode === "chapters" ? [sub().name, v("choose_chapter")] : V.mode === "player" ? [chap().title, `${sub().name} · ${v("chapter_n", { n: chap().n })}`] : [v("tutor_state", { state: v(`mood.${V.state}`) }), chap().title];
+    const html = `${V.mode === "subjects" ? '<span class="v-ico none"></span>' : ico("back", "back", v("back"))}<p>${esc(a)}<small>${esc(b)}</small></p>${host.voiceHome() ? ico("home", "close", v("home")) : ico("close", "close", v("close_voice"))}`;
     if (topBar.dataset.is === html) return; // so the focus stays on a button while only the tutor's state changes
     topBar.dataset.is = html;
     topBar.innerHTML = html;
   };
-  const titles = (i: number): [string, string, string, string] => {
+  /** The small line, the name, the line under it, the button, and whether the button is for something still to come. */
+  const titles = (i: number): [string, string, string, string, boolean?] => {
     if (V.mode === "subjects") {
       const x = SUBJECTS[i];
-      if (!x) return ["", "No subjects yet", "Your teacher adds them", "Close"];
-      return [`Subject ${i + 1} of ${SUBJECTS.length}`, x.name, `${!x.chapters.length ? "No chapters yet" : firstReady(x) < 0 ? "Coming soon" : count(x.chapters.length, "chapter")}${x.book ? ` · ${x.book}` : ""}`, `Open ${x.name}`];
+      if (!x) return ["", v("no_subjects"), v("teacher_adds"), v("close")];
+      return [v("subject_of", { i: i + 1, n: SUBJECTS.length }), x.name, `${!x.chapters.length ? v("no_chapters") : firstReady(x) < 0 ? v("soon") : count(x.chapters.length, "chapter")}${x.book ? ` · ${x.book}` : ""}`, v("open_name", { name: x.name })];
     }
     const x = sub().chapters[i] ?? NOTHING;
-    if (x.soon) return [`Chapter ${i + 1} of ${sub().chapters.length}`, x.title, "The audio lesson is not ready yet", SOON];
+    const place = v("chapter_of", { i: i + 1, n: sub().chapters.length });
+    if (x.soon) return [place, x.title, v("not_ready"), v("soon"), true];
     const not = missing(x);
     const known = about.get(keyOf(x));
     if (!known && !not) {
@@ -738,34 +760,35 @@ export function createScene(host: Host): Scene {
         if (V.open && V.mode === "chapters" && shown === i && sub().chapters[i]?.id === x.id) drawTitle(i);
       }).catch(() => undefined);
     }
-    const length = known?.minutes ? `${count(known.minutes, "minute")}${known.lesson ? " with Priya and Ravi" : ""}` : "";
-    return [`Chapter ${i + 1} of ${sub().chapters.length}`, x.title, not === "chapter" ? "Not downloaded" : not ? "Audio lesson not downloaded" : length || "Ready to listen", not ? "Download" : "Listen"];
+    const minutes = known?.minutes ? count(known.minutes, "minute") : "";
+    const length = minutes && known?.lesson ? v("with_people", { length: minutes }) : minutes;
+    return [place, x.title, not === "chapter" ? v("not_dl") : not ? v("lesson_not") : length || v("ready"), v(not ? "download" : "listen")];
   };
   let shown = -1;
   const drawTitle = (i: number) => {
     shown = i;
     const el = panel.querySelector(".v-title");
     if (!el) return;
-    const [a, b, c, go] = titles(i);
+    const [a, b, c, go, soon] = titles(i);
     el.innerHTML = `<small>${esc(a)}</small><h2 class="${b.length > 34 ? "longer" : b.length > 16 ? "long" : ""}">${esc(b)}</h2><p>${esc(c)}</p>`;
     const btn = panel.querySelector(".v-go");
     if (btn) {
       btn.textContent = go;
-      btn.classList.toggle("soon", go === SOON);
+      btn.classList.toggle("soon", !!soon);
     }
     if (V.mode !== "player") measure(); // a longer title pushes the sea up
     panel.querySelector('[data-v="prev"]')?.setAttribute("aria-disabled", String(i === 0));
     panel.querySelector('[data-v="next"]')?.setAttribute("aria-disabled", String(i >= lastItem()));
     if (V.mode === "player" && V.failed?.id === chap().id && missing()) el.querySelector("p")!.textContent = V.failed.words;
     if (V.dl && V.mode === "player" && V.dl.id === has(items()[i] ?? NOTHING).id) {
-      if (btn) btn.textContent = "Downloading";
-      el.querySelector("p")!.textContent = `Downloading, ${Math.round(V.dl.p * 100)}%`;
+      if (btn) btn.textContent = v("downloading");
+      el.querySelector("p")!.textContent = v("downloading_pct", { pct: Math.round(V.dl.p * 100) });
     }
   };
   const greeting = () => {
     const h = new Date().getHours();
     const name = host.student().split(" ")[0];
-    return `Good ${h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"}${name ? `, ${name}` : ""}`;
+    return `${v(h < 12 ? "morning" : h < 17 ? "afternoon" : "evening")}${name ? `, ${name}` : ""}`;
   };
   const paint = (arrive = false) => {
     if (!V.open) return;
@@ -775,21 +798,21 @@ export function createScene(host: Host): Scene {
     layer.classList.toggle("is-home", V.mode === "home");
     const ready = V.mode === "player" && !missing() && loaded();
     layer.classList.toggle("has-lesson", ready && lesson());
-    if (V.mode === "home") panel.innerHTML = `<div class="v-hello"><h2>Tap anywhere to start</h2><p>${esc(greeting())}</p></div>`;
+    if (V.mode === "home") panel.innerHTML = `<div class="v-hello"><h2>${esc(v("start_title"))}</h2><p>${esc(greeting())}</p></div>`;
     else if (V.mode === "tutor") {
       panel.innerHTML = '<div class="v-talk"></div><div class="v-row"><button type="button" class="v-go" data-v="mic"></button></div>';
       drawTalk();
     } else if (ready) {
       panel.innerHTML = `${lesson() ? '<div class="v-topic"></div>' : ""}<div class="v-cap"></div>
-        <div class="v-scrub" role="slider" tabindex="0" aria-label="Place in the chapter" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div><div class="v-time"><span></span><span></span></div>
-        <div class="v-ctrl"><button type="button" class="v-side quiet" data-v="restart" aria-label="Start this chapter again"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5 M4.6 10a8 8 0 1 1-.4 4.5"/></svg></button>
-        ${lesson() ? skip("prev", "Previous chapter", "M17 6l-7 6 7 6zM7 6v12") : ico("chevron-left", "prev", "Previous chapter", "v-side")}<button type="button" class="v-play" data-v="play"><svg class="v-count" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="left" cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="v-mark" width="40" height="40" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="${PLAY[P.playing ? 1 : 0]}"/></svg></button>${lesson() ? skip("next", "Next chapter", "M7 6l7 6-7 6zM17 6v12") : ico("chevron-right", "next", "Next chapter", "v-side")}
-        <button type="button" class="v-side quiet" data-v="speed" aria-label="Speed ${P.rate}">${P.rate}×</button></div>`;
+        <div class="v-scrub" role="slider" tabindex="0" aria-label="${esc(v("place"))}" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div><div class="v-time"><span></span><span></span></div>
+        <div class="v-ctrl"><button type="button" class="v-side quiet" data-v="restart" aria-label="${esc(v("restart"))}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5 M4.6 10a8 8 0 1 1-.4 4.5"/></svg></button>
+        ${lesson() ? skip("prev", v("prev_chapter"), "M17 6l-7 6 7 6zM7 6v12") : ico("chevron-left", "prev", v("prev_chapter"), "v-side")}<button type="button" class="v-play" data-v="play"><svg class="v-count" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="left" cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="v-mark" width="40" height="40" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="${PLAY[P.playing ? 1 : 0]}"/></svg></button>${lesson() ? skip("next", v("next_chapter"), "M7 6l7 6-7 6zM17 6v12") : ico("chevron-right", "next", v("next_chapter"), "v-side")}
+        <button type="button" class="v-side quiet" data-v="speed" aria-label="${esc(v("speed", { rate: P.rate }))}">${P.rate}×</button></div>`;
       if (lesson()) drawTopic();
       drawCap(true);
       drawPlay();
     } else {
-      panel.innerHTML = `<div class="v-title"></div><div class="v-row">${ico("chevron-left", "prev", "Previous", "v-side")}<button type="button" class="v-go" data-v="${items().length ? "open" : "close"}"></button>${ico("chevron-right", "next", "Next", "v-side")}</div><p class="v-hint">Swipe right for next, left for previous</p>`;
+      panel.innerHTML = `<div class="v-title"></div><div class="v-row">${ico("chevron-left", "prev", v("previous"), "v-side")}<button type="button" class="v-go" data-v="${items().length ? "open" : "close"}"></button>${ico("chevron-right", "next", v("next"), "v-side")}</div><p class="v-hint">${esc(v("swipe_hint"))}</p>`;
       drawTitle(arrive ? at() : clamp(Math.round(sp.pos.v), 0, lastItem()));
     }
     if (arrive && !calm()) [...panel.children].forEach((el, i) => el.animate([{ opacity: 0, translate: "0 34px" }, { opacity: 1, translate: "0 0" }], { duration: 520, delay: 70 + i * 60, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" }));
@@ -806,7 +829,7 @@ export function createScene(host: Host): Scene {
     const who = box.querySelector<HTMLElement>(".v-who");
     if (!who || !l.who) return;
     who.style.setProperty("--who", P.wait ? "#fff" : SPEAKER_COLOUR[l.who]);
-    who.textContent = P.wait ? "Your turn to think" : (P.told?.names[l.who] ?? "");
+    who.textContent = P.wait ? v("your_turn") : (P.told?.names[l.who] ?? "");
     box.classList.toggle("is-wait", !!P.wait);
   };
   /** Which topic this is, with one mark for each part of the lesson. */
@@ -814,8 +837,8 @@ export function createScene(host: Host): Scene {
     const box = panel.querySelector(".v-topic"), one = parts()[P.part];
     if (!box || !one) return;
     const n = parts().length;
-    const number = P.part === 0 ? "The start" : P.part === n - 1 ? "Last part" : `Topic ${P.part} of ${n - 2}`;
-    box.innerHTML = `${ico("chevron-left", "topicBack", "Previous topic", "v-ico", `aria-disabled="${P.part === 0}"`)}<p><small>${P.side ? "Explaining it another way" : number}</small>${esc(one.title)}</p>${ico("chevron-right", "topicNext", "Next topic", "v-ico", `aria-disabled="${P.part === n - 1}"`)}
+    const number = P.part === 0 ? v("the_start") : P.part === n - 1 ? v("last_part") : v("topic_of", { i: P.part, n: n - 2 });
+    box.innerHTML = `${ico("chevron-left", "topicBack", v("prev_topic"), "v-ico", `aria-disabled="${P.part === 0}"`)}<p><small>${esc(P.side ? v("another_way") : number)}</small>${esc(one.title)}</p>${ico("chevron-right", "topicNext", v("next_topic"), "v-ico", `aria-disabled="${P.part === n - 1}"`)}
       <div class="v-parts" aria-hidden="true">${parts().map((_, i) => `<i class="${i < P.part ? "done" : i === P.part ? "now" : ""}"></i>`).join("")}</div>`;
     if (turn && !calm()) box.querySelector("p")!.animate([{ opacity: 0, translate: "0 14px" }, { opacity: 1, translate: "0 0" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" });
   };
@@ -826,14 +849,14 @@ export function createScene(host: Host): Scene {
     const held = dock.contains(document.activeElement);
     dock.dataset.key = key;
     const b = (act: string, text: string, off = false) => `<button type="button" class="v-help" data-v="${act}" ${off ? 'aria-disabled="true"' : ""}>${text}</button>`;
-    dock.innerHTML = !key ? "" : key === "wait" ? b("more", "More time") + b("ready", "Hear the answer") : b("sayAgain", "Repeat") + b("explain", "Explain again", key === "one");
+    dock.innerHTML = !key ? "" : key === "wait" ? b("more", v("more_time")) + b("ready", v("hear_answer")) : b("sayAgain", v("repeat")) + b("explain", v("explain_again"), key === "one");
     if (held) (dock.querySelector("button") ?? bubble).focus({ preventScroll: true });
   };
   const drawPlay = () => {
     const b = panel.querySelector(".v-play");
     if (!b) return;
     b.classList.toggle("is-on", P.playing);
-    b.setAttribute("aria-label", P.playing ? "Pause" : "Play");
+    b.setAttribute("aria-label", v(P.playing ? "pause" : "play"));
     const mark = b.querySelector<SVGPathElement>(".v-mark path")!;
     mark.style.setProperty("d", `path("${PLAY[P.playing ? 1 : 0]}")`);
     bubbleName();
@@ -853,9 +876,9 @@ export function createScene(host: Host): Scene {
     fresh.animate([{ scale: deeper ? 0.2 : 1.7, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 620, delay: 90, easing: "cubic-bezier(.2,1.2,.3,1)", fill: "backwards" });
   };
   const bubbleName = () => {
-    const names: Record<Mood, string> = { idle: "Tap to speak", listening: "Stop listening", thinking: "Thinking", speaking: "Stop and speak" };
-    bubble.setAttribute("aria-label", V.open && V.mode === "home" ? "Start. Choose a subject" : V.open ? names[V.state] : "Listen: open subjects by voice");
-    label.textContent = V.open && !V.ear && !side && V.mode !== "tutor" && V.mode !== "home" ? "Tap to speak" : "";
+    const names: Record<Mood, string> = { idle: "tap_to_speak", listening: "bubble_listening", thinking: "mood.thinking", speaking: "bubble_speaking" };
+    bubble.setAttribute("aria-label", v(V.open && V.mode === "home" ? "bubble_home" : V.open ? names[V.state] : "bubble_closed"));
+    label.textContent = V.open && !V.ear && !side && V.mode !== "tutor" && V.mode !== "home" ? v("tap_to_speak") : "";
   };
   const measure = () => {
     W = root.clientWidth || window.innerWidth;
@@ -882,30 +905,35 @@ export function createScene(host: Host): Scene {
   };
 
   // ---------- listening for a command ----------
-  const could = (): string[] => {
-    if (V.ask) return ["Yes", "No"];
+  const could = (): Chip[] => {
+    if (V.ask) return yesNo();
+    const open = (name: string): Chip => ({ say: v("open_name", { name }), hear: `open ${name}` });
+    const tutor = chip("open_tutor", "open tutor"), help = chip("help", "help"), nextChapter = chip("next_chapter", "next chapter");
+    const openSubjects = chip("open_subjects", "open subjects"), openChapters = chip("open_chapters", "open chapters");
     if (V.mode === "subjects") {
       const other = SUBJECTS.find((_, i) => i !== V.sub) ?? sub();
       const ch = SUBJECTS.flatMap((s) => s.chapters).find((c) => !c.soon);
-      return [other.name && `Open ${other.name}`, ch && `Open ${ch.title}`, "Open tutor", host.voiceHome() ? "Open the full app" : "Help"].filter(Boolean) as string[];
+      return [other.name && open(other.name), ch && open(ch.title), tutor, host.voiceHome() ? chip("full_app", "open the full app") : help].filter(Boolean) as Chip[];
     }
     if (V.mode === "chapters") {
       const ch = sub().chapters[firstReady()];
-      return [ch ? `Open chapter ${ch.n}` : "Next chapter", "Open subjects", "Open tutor", "Help"];
+      return [ch ? chip("open_chapter_n", `open chapter ${ch.n}`, { n: ch.n }) : nextChapter, openSubjects, tutor, help];
     }
-    if (missing()) return ["Next chapter", "Open chapters", "Open subjects", "Open tutor"];
-    if (!lesson()) return ["Continue", "Open subjects", "Open chapters", "Next chapter", "Start again", "Open tutor"];
-    if (P.wait) return ["More time", "Hear the answer", "I did not understand", "Open tutor"];
-    return ["Continue", "Next topic", "Repeat", "I did not understand", ...(parts().length > 3 ? [`Open topic ${P.part === 1 ? 2 : 1}`] : []), "Open tutor"];
+    if (missing()) return [nextChapter, openChapters, openSubjects, tutor];
+    const carryOn = chip("continue", "continue"), lost = chip("not_understood", "i did not understand");
+    if (!lesson()) return [carryOn, openSubjects, openChapters, nextChapter, chip("start_again", "start again"), tutor];
+    if (P.wait) return [chip("more_time", "more time"), chip("hear_answer", "hear the answer"), lost, tutor];
+    const n = P.part === 1 ? 2 : 1;
+    return [carryOn, chip("next_topic", "next topic"), chip("repeat", "repeat"), lost, ...(parts().length > 3 ? [chip("open_topic_n", `open topic ${n}`, { n })] : []), tutor];
   };
   const drawEar = () => {
     ear.classList.toggle("on", V.ear);
     ear.inert = !V.ear;
     ui.inert = V.ear;
     if (!V.ear) return;
-    const [state, words] = V.state === "listening" ? ["Listening", V.ask ? V.ask.text : "Say where to go"] : ["Tap the bubble to speak", V.deaf || "Say where to go"];
+    const [state, words] = V.state === "listening" ? [v("mood.listening"), V.ask ? V.ask.text : v("say_where")] : [v("tap_bubble"), V.deaf || v("say_where")];
     ear.innerHTML = `<div class="v-hear"><span class="v-state">${icon("voice", 18)}<span>${state}</span></span><p class="v-heard"><span class="ask">${esc(words)}</span></p></div>
-      <div class="v-say"><p>You can say</p>${chips(could())}${typeBox("v-say")}</div>`;
+      <div class="v-say"><p>${esc(v("you_can_say"))}</p>${chips(could())}${typeBox("v-say")}</div>`;
     // The bubble comes forward into the space between the words and the choices.
     const words2 = ear.firstElementChild as HTMLElement, from = words2.offsetTop + words2.offsetHeight, to = q(".v-say", ear).offsetTop;
     gapY = side ? H * 0.62 : (from + to) / 2;
@@ -938,12 +966,6 @@ export function createScene(host: Host): Scene {
       });
     }, 320);
   };
-  const TROUBLE: Record<Trouble, string> = {
-    silence: "I did not hear anything. Tap the bubble to try again.",
-    denied: "I cannot use the microphone. Allow it in the settings of this phone, or use the buttons.",
-    unavailable: "This phone cannot listen now. Use the buttons, or type.",
-    network: "Listening needs the internet on this phone. Use the buttons, or type.",
-  };
   const heard = (text: string) => {
     const box = ear.querySelector(".v-heard");
     if (!box) return;
@@ -963,7 +985,7 @@ export function createScene(host: Host): Scene {
     SOUND.listen();
     bubble.focus({ preventScroll: true });
     hark(heard, (why) => {
-      V.deaf = TROUBLE[why];
+      V.deaf = v(why);
       mood("idle");
       drawEar();
       say(V.deaf);
@@ -986,17 +1008,17 @@ export function createScene(host: Host): Scene {
     if (V.resume) later(resume, 200);
     V.resume = false;
   };
-  /** Something was said, picked or typed. */
-  const hear = (text: string) => {
+  /** Something was said, picked or typed. `shown` is written on the screen when it differs from what was meant. */
+  const hear = (text: string, shown = text) => {
     if (V.state === "thinking" || !text.trim()) return;
     ticket++;
     deafen();
     hush();
     const tutor = V.mode === "tutor";
     if (tutor) {
-      Object.assign(T, { you: text.trim(), ans: "", note: T.pending ? T.note : null, chips: [] });
+      Object.assign(T, { you: shown.trim(), ans: "", note: T.pending ? T.note : null, chips: [] });
       drawTalk();
-    } else heard(text.trim());
+    } else heard(shown.trim());
     SOUND.heard();
     mood("thinking");
     if (tutor) drawTalk();
@@ -1016,7 +1038,7 @@ export function createScene(host: Host): Scene {
       const { hit } = V.ask;
       V.ask = null;
       if (isYes(text)) return goTo(hit);
-      if (isNo(text)) return say("All right. Tap the bubble and say it again.");
+      if (isNo(text)) return say(v("say_it_again"));
     }
     const carryOn = () => on && resume();
     const playing = V.mode === "player" && !missing() && loaded();
@@ -1028,14 +1050,14 @@ export function createScene(host: Host): Scene {
       case "answer": return answerNow();
       case "nextTopic": return topic(P.part + 1);
       case "previousTopic": return topic(P.part - 1);
-      case "topic": return c.n >= 1 && c.n <= n - 2 ? topic(c.n) : say(`This chapter has ${count(n - 2, "topic")}.`, { onDone: carryOn });
-      case "whichTopic": return say(`This is ${P.part && P.part < n - 1 ? `topic ${P.part} of ${n - 2}, ` : ""}${parts()[P.part].title}.`, { onDone: resume });
+      case "topic": return c.n >= 1 && c.n <= n - 2 ? topic(c.n) : say(count(n - 2, "topic"), { onDone: carryOn });
+      case "whichTopic": return say(v(P.part && P.part < n - 1 ? "which_topic" : "which_part", { i: P.part, n: n - 2, title: parts()[P.part].title }), { onDone: resume });
       case "repeat": return sayAgain();
       case "tutor": return enterTutor();
-      case "teacher": return say("For your teacher, say open tutor first.", { onDone: carryOn });
+      case "teacher": return say(v("teacher_first"), { onDone: carryOn });
       case "subjects": return show("subjects");
       case "chapters": return show("chapters", { c: V.c });
-      case "help": return say(playing && lesson() ? "You can say: next topic, previous topic, repeat, explain again, start again, open subjects, or open tutor." : "You can say: open subjects, open chapters, open a chapter by its name, continue, or open tutor.", { onDone: carryOn });
+      case "help": return say(v(playing && lesson() ? "help_lesson" : "help_general"), { onDone: carryOn });
       case "fullApp": return openFullApp();
       case "close": return leave();
       case "next": return move(1, on);
@@ -1044,16 +1066,16 @@ export function createScene(host: Host): Scene {
       case "restart": return restart();
       case "faster": return speed(1);
       case "slower": return speed(-1);
-      case "pause": return say("Paused.");
+      case "pause": return say(v("paused"));
       case "continue": return resume();
     }
     const hit = findPlace(text, SUBJECTS, V.sub);
     if (hit && hit.score >= 0.6) return goTo(hit);
     if (hit && hit.score >= 0.3) {
-      V.ask = { text: `Did you mean ${hit.name}?`, hit };
+      V.ask = { text: v("did_you_mean", { name: hit.name }), hit };
       return say(V.ask.text, { onDone: openEar });
     }
-    say("Sorry, I did not catch that. Say open subjects, open chapters, or open tutor.", { onDone: carryOn });
+    say(v("sorry"), { onDone: carryOn });
   };
   const speed = (d: 1 | -1 | "cycle") => {
     const now = Math.max(0, SPEEDS.indexOf(P.rate));
@@ -1063,22 +1085,24 @@ export function createScene(host: Host): Scene {
     const b = panel.querySelector('[data-v="speed"]');
     if (b) {
       b.textContent = `${P.rate}×`;
-      b.setAttribute("aria-label", `Speed ${P.rate}`);
+      b.setAttribute("aria-label", v("speed", { rate: P.rate }));
     }
-    if (d !== "cycle") say(`Speed ${P.rate}.`, { onDone: resume });
+    if (d !== "cycle") say(v("speed_say", { rate: P.rate }), { onDone: resume });
     else if (P.playing && !P.wait && !P.lines[P.i].file) start(P.i);
   };
 
   // ---------- the tutor: the only place that uses the internet's AI ----------
-  const TELL = "Tell my teacher I did not understand this part";
-  const REPLIES = "Did my teacher reply?";
-  const usual = () => [...T.usual.slice(0, 1), TELL, REPLIES];
+  // Buttons whose words go to the teacher, or do one fixed thing, carry a code instead of a sentence to be understood.
+  const asked = (question: string): Chip => ({ say: question, hear: question });
+  const tell = (): Chip => chip("tell_teacher", "@tell"), didReply = (): Chip => chip("did_reply", "@replies");
+  const usual = (): Chip[] => [...T.usual.slice(0, 1).map(asked), tell(), didReply()];
+  const teacherName = () => sub().teacher || v("your_teacher");
   const enterTutor = (): void => {
     // The tutor needs a chapter. From one that is still coming, it opens for the first that is ready.
     let s: number | undefined = V.sub, c = V.mode === "subjects" ? (V.last[sub().id] ?? firstReady()) : V.c;
     if (sub().chapters[c]?.soon !== false) {
       s = [V.sub, ...SUBJECTS.keys()].find((i) => SUBJECTS[i] && firstReady(SUBJECTS[i]) >= 0);
-      if (s === undefined) return say("The tutor is coming soon.");
+      if (s === undefined) return say(v("tutor_soon"));
       c = firstReady(SUBJECTS[s]);
     }
     Object.assign(T, { you: "", ans: "", note: null, pending: null, chips: [], saved: null, said: [], usual: [] });
@@ -1088,9 +1112,9 @@ export function createScene(host: Host): Scene {
     const { title } = chap();
     const not = missing() === "chapter";
     wait(not ? Promise.resolve([]) : host.ideas(chap()).catch(() => []), (ideas) => (T.usual = ideas));
-    later(() => reply(not ? `${title} is not downloaded, so I cannot answer questions about it yet. I can take a message for your teacher.` : host.online() ? `Tutor is open for ${title}. Ask me anything, or message your teacher.` : "There is no internet. I can read saved answers from this chapter, and keep a message for your teacher.", { chips: usual() }), 420);
+    later(() => reply(v(not ? "tutor_no_dl" : host.online() ? "tutor_open" : "tutor_offline", { title }), { chips: usual() }), 420);
   };
-  const leaveTutor = () => show("player", { c: V.c, said: missing() ? undefined : `Back to ${chap().title}.` });
+  const leaveTutor = () => show("player", { c: V.c, said: missing() ? undefined : v("back_to", { title: chap().title }) });
   let talk = "";
   const drawTalk = () => {
     const box = panel.querySelector<HTMLElement>(".v-talk");
@@ -1108,7 +1132,7 @@ export function createScene(host: Host): Scene {
     }
     lit(T.on);
     const b = panel.querySelector(".v-go");
-    if (b) b.textContent = V.state === "idle" ? "Tap to speak" : "Stop";
+    if (b) b.textContent = v(V.state === "idle" ? "tap_to_speak" : "stop");
     measure();
   };
   const lit = (n: number) => {
@@ -1119,11 +1143,12 @@ export function createScene(host: Host): Scene {
     // A long answer moves up as it is read.
     if (now && box && box.scrollHeight > box.clientHeight) box.scrollTop = Math.max(box.scrollTop, now.offsetTop - box.clientHeight * 0.6);
   };
-  const reply = (text: string, { chips: c = [], note = null, done }: { chips?: string[]; note?: typeof T.note; done?: () => void } = {}) => {
+  const reply = (text: string, { chips: c = [], note = null, done, lang }: { chips?: Chip[]; note?: typeof T.note; done?: () => void; lang?: string } = {}) => {
     Object.assign(T, { ans: text, on: 0, note, chips: c, saved: c.length ? c : null });
     const box = panel.querySelector(".v-talk");
     if (box) box.scrollTop = 0;
     say(text, {
+      lang,
       onWord: lit,
       onDone: () => {
         drawTalk();
@@ -1133,10 +1158,11 @@ export function createScene(host: Host): Scene {
     drawTalk();
     if (document.activeElement === document.body) takeFocus();
   };
+  const sendIt = (): Chip => ({ ...chip("yes_send", "yes"), main: true });
   const draft = (m: string) => {
     const text = sentence(m);
     T.pending = { kind: "send", text };
-    reply(`Your message says: ${text} Shall I send it?`, { note: { top: `To ${sub().teacher || "your teacher"}`, text }, chips: ["Yes, send it", "Change it", "No"], done: mic });
+    reply(v("message_says", { text }), { note: { top: v("to", { name: teacherName() }), text }, chips: [sendIt(), chip("change_it", "change it"), chip("no", "no")], done: mic });
   };
   const record = (question: string) => {
     T.pending = { kind: "record" };
@@ -1148,32 +1174,36 @@ export function createScene(host: Host): Scene {
     wait(host.sendToTeacher(sub(), ch, text).catch(() => false), (ok) => {
       if (!ok) {
         T.pending = { kind: "send", text };
-        return reply("The message could not be saved. Shall I try again?", { note: { top: `To ${sub().teacher || "your teacher"}`, text }, chips: ["Yes, send it", "No"] });
+        return reply(v("save_failed"), { note: { top: v("to", { name: teacherName() }), text }, chips: [sendIt(), chip("no", "no")] });
       }
       SOUND.sent();
       panel.querySelector(".v-note")?.classList.add("gone");
-      later(() => reply(host.online() ? "Sent to your teacher." : "Saved. It will go to your teacher when you are online.", { chips: usual() }), calm() ? 50 : 640);
+      later(() => reply(v(host.online() ? "sent" : "saved_later"), { chips: usual() }), calm() ? 50 : 640);
     });
   };
   const answer = async (text: string): Promise<void> => {
     const t = plainWords(text), pending = T.pending;
-    if (/^(open|go to|back to|show) (the |my )?subjects?$/.test(t)) return show("subjects");
-    if (/^(open|go to|back to|show) (the |my )?chapters?$/.test(t)) return show("chapters", { c: V.c });
+    if (text === "@replies") return replies();
+    if (text === "@back") return leaveTutor();
+    if (text === "@tell" || text === "@thanks") return draft(v(text === "@tell" ? "msg_not_understood" : "msg_thanks"));
+    const own = nativeCommand(t, { playing: false, lesson: false, waiting: false })?.do;
+    if (own === "subjects" || /^(open|go to|back to|show) (the |my )?subjects?$/.test(t)) return show("subjects");
+    if (own === "chapters" || /^(open|go to|back to|show) (the |my )?chapters?$/.test(t)) return show("chapters", { c: V.c });
     const told = byRules(text);
     if (told?.intent === "leave" && !(pending && isNo(text))) return leaveTutor();
     if (pending?.kind === "record") {
-      if (/^(cancel|never ?mind|nothing)\b/.test(t)) {
+      if (/^(cancel|never ?mind|nothing)\b/.test(t) || phrases()?.cancel.test(bare(t))) {
         T.pending = null;
-        return reply("All right.", { chips: usual() });
+        return reply(v("all_right"), { chips: usual() });
       }
       return draft((told?.intent === "message" && told.message) || tidyMessage(text) || text);
     }
     if (pending) {
       // Nothing leaves the phone without a clear yes.
       if (isYes(text)) return pending.kind === "send" ? send(pending.text) : draft(pending.text);
-      if (wantsChange(text)) return record("All right. Say the message again.");
+      if (wantsChange(text)) return record(v("say_message_again"));
       T.pending = null;
-      if (isNo(text)) return reply("All right, I did not send it.", { chips: usual() });
+      if (isNo(text)) return reply(v("not_sent"), { chips: usual() });
     }
     const mine = ticket;
     // Only a sentence that mentions the teacher in some unusual way goes to the server to be understood.
@@ -1181,24 +1211,27 @@ export function createScene(host: Host): Scene {
     if (mine !== ticket || gone) return;
     if (meant.intent === "leave") return leaveTutor();
     if (meant.intent === "replies") return replies();
-    if (meant.intent === "message") return meant.message ? draft(meant.message) : record("What should I tell your teacher?");
-    if (missing() === "chapter") return reply(`Download ${chap().title} first, and then I can answer questions about it. Shall I ask your teacher?`, ((T.pending = { kind: "offer", text }), { chips: ["Yes", "No"], done: mic }));
-    const a = await host.ask(sub(), chap(), text, T.said).catch(() => ({ text: "The tutor is not working right now.", unanswered: true, saved: false, next: [] as string[] }));
+    if (meant.intent === "message") return meant.message ? draft(meant.message) : record(v("what_tell"));
+    if (missing() === "chapter") return reply(v("download_first", { title: chap().title }), ((T.pending = { kind: "offer", text }), { chips: yesNo(), done: mic }));
+    const a = await host.ask(sub(), chap(), text, T.said).catch((): Answer => ({ text: v("tutor_broken"), unanswered: true }));
     if (mine !== ticket || gone) return;
     T.said = [...T.said, { role: "learner" as const, text }, { role: "tutor" as const, text: a.text }].slice(-6);
     if (a.unanswered) {
       T.pending = { kind: "offer", text };
-      return reply(`${a.text} Shall I ask your teacher?`, { chips: ["Yes", "No"], done: mic });
+      return reply(`${a.text} ${v("shall_ask")}`, { chips: yesNo(), done: mic });
     }
     const next = (a.next?.length ? a.next : T.usual.filter((x) => plainWords(x) !== t)).slice(0, 1);
-    reply(`${a.saved && !host.online() ? "From your saved answers. " : ""}${a.text}`, { chips: [...next, TELL, REPLIES] });
+    const saved = a.saved && !host.online() ? `${v("from_saved")} ` : "";
+    reply(`${saved}${a.text}`, { chips: [...next.map(asked), tell(), didReply()], lang: saved ? undefined : a.lang });
   };
   const replies = () =>
     wait(host.reply().catch(() => null), (got) => {
-      if (!got) return reply("There are no replies yet.", { chips: usual() });
+      if (!got) return reply(v("no_replies"), { chips: usual() });
       if (got.fresh) host.heardReply(got.id);
-      const opening = !got.fresh ? "Here is the last reply." : got.more ? `Yes, ${got.more + 1} new replies.` : "Yes, one new reply.";
-      reply(`${opening} ${got.question ? `You asked: ${sentence(got.question)} ` : ""}Your teacher says: ${sentence(got.text)}${got.more ? " Say any replies, to hear the next one." : ""}`, { chips: [...(got.more ? ["Any replies?"] : T.usual.slice(0, 1)), "Tell my teacher thank you", "Go back to the chapter"] });
+      const opening = !got.fresh ? v("last_reply") : got.more ? v("new_many", { n: got.more + 1 }) : v("new_one");
+      const question = got.question ? `${v("you_asked", { text: sentence(got.question) })} ` : "";
+      const first = got.more ? [chip("any_replies", "@replies")] : T.usual.slice(0, 1).map(asked);
+      reply(`${opening} ${question}${v("teacher_says", { text: sentence(got.text) })}${got.more ? ` ${v("more_replies")}` : ""}`, { chips: [...first, chip("tell_thanks", "@thanks"), chip("back_chapter", "@back")] });
     });
   const mic = () => {
     if (V.mode !== "tutor") return;
@@ -1229,9 +1262,9 @@ export function createScene(host: Host): Scene {
       (why) => {
         T.chips = T.saved ?? usual();
         mood("idle");
-        if (!T.pending) T.ans = TROUBLE[why];
+        if (!T.pending) T.ans = v(why);
         drawTalk();
-        say(TROUBLE[why], { onWord: T.pending ? undefined : lit, onDone: drawTalk });
+        say(v(why), { onWord: T.pending ? undefined : lit, onDone: drawTalk });
       },
     );
   };
@@ -1371,9 +1404,9 @@ export function createScene(host: Host): Scene {
     fullApp: () => openFullApp(),
   };
   layer.addEventListener("click", (e) => {
-    const target = e.target as Element, act = target.closest<HTMLElement>("[data-v]")?.dataset.v, words = target.closest<HTMLElement>("[data-hear]")?.dataset.hear;
+    const target = e.target as Element, act = target.closest<HTMLElement>("[data-v]")?.dataset.v, said = target.closest<HTMLElement>("[data-hear]");
     if (act) ACTS[act]?.();
-    else if (words) hear(words);
+    else if (said?.dataset.hear) hear(said.dataset.hear, said.textContent ?? "");
   });
   layer.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1386,7 +1419,7 @@ export function createScene(host: Host): Scene {
     deafen();
     hush();
     mood("idle");
-    if (V.ear) ear.querySelector(".v-state span")!.textContent = "Type below";
+    if (V.ear) ear.querySelector(".v-state span")!.textContent = v("type_below");
   });
   const onKey = (e: KeyboardEvent) => {
     if (!V.open) return;
@@ -1406,7 +1439,7 @@ export function createScene(host: Host): Scene {
     tipEl?.remove();
     tipEl = null;
     if (!on) return;
-    tipEl = Object.assign(document.createElement("div"), { className: "vb-tip", textContent: "Tap to listen" });
+    tipEl = Object.assign(document.createElement("div"), { className: "vb-tip", textContent: v("tip") });
     tipEl.setAttribute("aria-hidden", "true");
     root.append(tipEl);
   };
@@ -1485,7 +1518,7 @@ export function createScene(host: Host): Scene {
     });
     const s = q(".v-scrub", panel), times = panel.querySelectorAll(".v-time span");
     s.setAttribute("aria-valuenow", String(Math.round(now * 100)));
-    s.setAttribute("aria-valuetext", `Sentence ${P.i + 1} of ${P.lines.length}`);
+    s.setAttribute("aria-valuetext", v("sentence_of", { i: P.i + 1, n: P.lines.length }));
     set(times[0], clock(now * P.total));
     set(times[1], clock(P.total));
     const left = panel.querySelector<SVGElement>(".v-count .left");
@@ -1701,6 +1734,8 @@ export function createScene(host: Host): Scene {
       V.c = Math.max(0, sub().chapters.findIndex((x) => x.id === c));
       if (!V.open && !Object.keys(V.last).length) begin();
       if (!P.playing) P.rate = host.speed();
+      relabel();
+      bubbleName();
       measure();
       if (V.open && !same && !P.playing && !V.ear && V.mode !== "tutor" && V.mode !== "home") {
         Object.assign(sp.pos, { v: at(), to: at(), s: 0 });
@@ -1723,7 +1758,7 @@ export function createScene(host: Host): Scene {
         Object.assign(sp.size, { v: from.width, s: 0 });
       }
       const name = host.student().split(" ")[0];
-      later(() => announce(true, `Welcome back${name ? `, ${name}` : ""}. `), 700);
+      later(() => announce(true, v(name ? "welcome_back_name" : "welcome_back", { name })), 700);
     },
     press: tapBubble,
     playing: () => V.open && P.playing && !P.wait,

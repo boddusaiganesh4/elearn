@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ocr = ["pytesseract", "Pillow"]
+voices = ["piper-tts>=1.4"]  # offline lesson recordings in Hindi, Telugu and Kannada (app/voices.py)
 dev = ["pytest>=8", "ruff", "httpx", "openapi-spec-validator>=0.7", "imageio-ffmpeg"]
 
 [tool.ruff]

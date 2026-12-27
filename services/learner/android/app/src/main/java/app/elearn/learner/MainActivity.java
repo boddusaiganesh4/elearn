@@ -1,6 +1,7 @@
 package app.elearn.learner;
 
 import android.media.AudioManager;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.HapticFeedbackConstants;
@@ -18,6 +19,12 @@ public class MainActivity extends BridgeActivity {
     private final VolumeHold hold = new VolumeHold();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable timer;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppLanguagePlugin.class);
+        super.onCreate(savedInstanceState);
+    }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {

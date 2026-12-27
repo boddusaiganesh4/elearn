@@ -4,7 +4,7 @@ import { MainHead } from "../components/PageHead";
 import { readyFirst, SubjectCard } from "../components/SubjectCard";
 import { db } from "../db/db";
 import { t } from "../i18n";
-import { groupClasses } from "../lib/library";
+import { groupClasses, packTitle } from "../lib/library";
 import { useApp } from "../state/app";
 import { go, navigate, useLive } from "../state/hooks";
 import { useSteps } from "../state/path";
@@ -45,7 +45,7 @@ export function Subjects({ classKey }: { classKey?: string }) {
               <li key={p.chapterId}>
                 <button type="button" className="item" onClick={() => go(chapterPath(p.chapterId))}>
                   <span className="tile-ic" aria-hidden="true"><Icon name="chapter" /></span>
-                  <span className="grow"><b>{p.manifest.title}</b></span>
+                  <span className="grow"><b>{packTitle(app.classes, p)}</b></span>
                   <Icon name="chevron-right" size={20} />
                 </button>
               </li>

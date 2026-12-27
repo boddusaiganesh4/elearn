@@ -6,6 +6,8 @@ import hashlib
 import json
 import logging
 import random
+import re
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -13,11 +15,12 @@ import httpx
 from .cache import TtlCache
 from .errors import ProblemError, UpstreamUnavailable
 from .obs import log
-from .retrieve import ChapterData, build_chapter
+from .retrieve import ChapterData, build_chapter, build_translation
 
 CACHE_SECONDS = 60.0
 KEEP_CHAPTERS = 20
 RETRY_STATUSES = frozenset({502, 503, 504})
+LANGUAGE_FILE = re.compile(r"media/lang\.([a-z]{2,3})\.json")
 
 
 class RegistryClient:
@@ -109,17 +112,42 @@ class RegistryClient:
         content = await self._json_file(f"{prefix}/content.json", manifest, "content.json")
         embeddings = await self._embeddings(prefix, chapter_id, manifest)
         data = build_chapter(chapter_id, version, content_hash, content, embeddings)
+        added = frozenset(found[1] for f in manifest["files"] if (found := LANGUAGE_FILE.fullmatch(f["path"])))
+        data = replace(data, added=added)
         self._chapters.set((prefix, content_hash), data)
         return data
 
-    async def resolve(self, class_code: str, chapter_id: str, version: int) -> ChapterData:
-        """The chapter at the requested version, if the class lists that chapter at that version or newer."""
+    async def translated(self, prefix: str, chapter: ChapterData, language: str) -> ChapterData:
+        """The chapter in one of its added languages. Any failure leaves it in the class language."""
+        key = (f"{prefix}#{language}", chapter.content_hash)
+        cached = self._chapters.get(key)
+        if cached is not None:
+            return cached
+        name = f"media/lang.{language}.json"
+        try:
+            manifest = await self._manifest(prefix, chapter.chapter_id, chapter.version)
+            content = await self._json_file(f"{prefix}/content.json", manifest, "content.json")
+            lang_file = await self._json_file(f"{prefix}/{name}", manifest, name)
+            data = build_translation(chapter, content, lang_file)
+        except (ProblemError, UpstreamUnavailable, ValueError, KeyError) as exc:
+            log(logging.WARNING, "language file not loaded, answering in the class language",
+                chapterId=chapter.chapter_id, language=language, error=type(exc).__name__)
+            return chapter
+        self._chapters.set(key, data)
+        return data
+
+    async def resolve(self, class_code: str, chapter_id: str, version: int, language: str | None = None) -> ChapterData:
+        """The chapter at the requested version, if the class lists that chapter at that version or newer. In `language`
+        when the teacher added it to that version."""
         index = await self._class_index(class_code)
         entry = next((c for c in index["chapters"] if c["chapterId"] == chapter_id), None)
         if entry is None or entry["version"] < version:
             raise ProblemError(404, "not_found", "This class does not have that chapter version.")
         prefix = pack_prefix(entry.get("manifestUrl", ""), class_code, chapter_id, version)
-        return await self._chapter(prefix, chapter_id, version)
+        chapter = await self._chapter(prefix, chapter_id, version)
+        if language and language != chapter.language and language in chapter.added:
+            return await self.translated(prefix, chapter, language)
+        return chapter
 
 
 def pack_prefix(manifest_url: str, class_code: str, chapter_id: str, version: int) -> str:

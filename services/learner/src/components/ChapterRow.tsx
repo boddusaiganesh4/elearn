@@ -10,6 +10,7 @@ import { go } from "../state/hooks";
 import { chapterPath } from "../state/router";
 import { Icon } from "./Icon";
 import { Thumb } from "./Scene";
+import { titleOf } from "../lib/library";
 
 interface Line {
   row: ClassRow;
@@ -19,7 +20,7 @@ interface Line {
 
 /** A chapter to study: a card in the subject's colours. */
 export function LiveRow({ row, chapter, number }: Line) {
-  const { app, pack, path, sizes, update, prog, isNew, learn } = useChapterItem(row, chapter);
+  const { app, pack, path, sizes, update, prog, isNew, learn, title, titleLang } = useChapterItem(row, chapter);
   const done = path?.steps.filter((s) => s.done).length ?? 0;
   const total = path?.steps.length ?? 0;
   const state = prog && prog !== "audio" ? t("book.downloading")
@@ -31,7 +32,7 @@ export function LiveRow({ row, chapter, number }: Line) {
         <Thumb subject={row.index.subject} name={chapterArt(row.index.subject, chapter.title, number - 1)} share={`ch-${chapter.chapterId}`} />
         <span className="grow">
           <small className="nr">{t("crumbs.chapter_n", { n: number })} {isNew && <span className="badge new">{t("chapter.new")}</span>}{update && <span className="badge warn">{t("chapter.update_chip")}</span>}</small>
-          <b>{chapter.title}</b>
+          <b lang={titleLang}>{title}</b>
           <small className="st">{state}</small>
           {done > 0 && <span className="bar" aria-hidden="true"><span style={{ width: `${(done / total) * 100}%` }} /></span>}
         </span>
@@ -48,7 +49,7 @@ export function DoneRow({ row, chapter, number }: Line) {
     <li>
       <button type="button" className="item" onClick={() => go(chapterPath(chapter.chapterId))}>
         <Thumb subject={row.index.subject} name={chapterArt(row.index.subject, chapter.title, number - 1)} share={`ch-${chapter.chapterId}`} />
-        <span className="grow"><b>{chapter.title}</b><small>{t("crumbs.chapter_n", { n: number })}{update && <> · {t("chapter.update_chip")}</>}</small></span>
+        <span className="grow"><b>{titleOf(chapter)}</b><small>{t("crumbs.chapter_n", { n: number })}{update && <> · {t("chapter.update_chip")}</>}</small></span>
         <span className="mark ok"><Icon name="check" size={18} /></span>
       </button>
     </li>

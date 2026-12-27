@@ -1,5 +1,5 @@
 import type { PackRow } from "../db/db";
-import { bookLines, looseChapters, packFor } from "../lib/library";
+import { bookLines, looseChapters, packFor, titleOf } from "../lib/library";
 import type { ClassIndex } from "../lib/types";
 import { chapterArt } from "../lib/look";
 import type { VoiceChapter } from "./host";
@@ -14,6 +14,7 @@ export function chaptersOf(index: ClassIndex, packs: PackRow[]): VoiceChapter[] 
   const loose = looseChapters(index).map((c, i) => ({ id: c.chapterId, n: listed.length + i + 1, title: c.title, c }));
   return [...listed, ...loose].map(({ id, n, title, c }, i) => {
     const pack = c && packFor(packs, index.classCode, id);
-    return { id, n, title: c?.title ?? title, art: chapterArt(index.subject, c?.title ?? title, i), soon: !c?.audioLesson && !(pack && hasLesson(pack.manifest)) };
+    const shown = c ? titleOf(c) : title;
+    return { id, n, title: shown, also: shown === (c?.title ?? title) ? undefined : [c?.title ?? title], art: chapterArt(index.subject, c?.title ?? title, i), soon: !c?.audioLesson && !(pack && hasLesson(pack.manifest)) };
   });
 }

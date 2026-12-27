@@ -9,7 +9,7 @@ import { FingerprintOffer, Unlock, useFingerprintOffer } from "./components/Fing
 import { installBackButton } from "./lib/backButton";
 import { isNativeApp } from "./lib/biometric";
 import { getProfile, updateProfile, type Profile } from "./db/db";
-import { setLang, t } from "./i18n";
+import { setLang, t, subjectName, loadLang } from "./i18n";
 import { ChapterRoute } from "./routes/Chapter";
 import { Home } from "./routes/Home";
 import { ChoosePassword, Login, NoClass, OAuthReturn, Reset } from "./routes/Login";
@@ -28,6 +28,7 @@ import { followSystemBars } from "./lib/systemBars";
 import { watchTaps } from "./lib/motion";
 import { applyTheme } from "./lib/theme";
 import { VoiceBubble } from "./voice/VoiceBubble";
+import { packTitle } from "./lib/library";
 
 function applyPrefs(profile: Profile): void {
   applyTheme(profile.prefs.theme);
@@ -86,7 +87,10 @@ function Shell() {
   }, [app.status]);
 
   const library = route.name === "subject" || route.name === "book";
-  const pageName = route.name === "chapter" ? app.packs.find((p) => p.chapterId === route.chapterId)?.manifest.title : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : library ? (app.classes.find((c) => c.classCode === route.classCode)?.index.subject ?? t("home.my_classes")) : t(`nav.${route.name}`);
+  const openPack = app.packs.find((p) => p.chapterId === route.chapterId);
+  const chapterName = openPack && packTitle(app.classes, openPack);
+  const shownSubject = app.classes.find((c) => c.classCode === route.classCode)?.index.subject;
+  const pageName = route.name === "chapter" ? chapterName : route.name === "home" || route.name === "reset" || route.name === "login" ? undefined : route.name === "review" ? t("review.title") : library ? (shownSubject ? subjectName(shownSubject) : t("home.my_classes")) : t(`nav.${route.name}`);
   useEffect(() => {
     document.title = route.name === "reset" || route.name === "login" ? `${t("login.title")} · ${brand.name}` : pageName ? `${pageName} · ${brand.name}` : brand.name;
   }, [pageName, route.name, app.profile.uiLang]);
@@ -193,7 +197,8 @@ export default function App() {
   const [swWaiting, setSwWaiting] = useState(false);
 
   useEffect(() => {
-    void getProfile().then((p) => {
+    void getProfile().then(async (p) => {
+      await loadLang(p.uiLang).catch(() => undefined);
       setLang(p.uiLang);
       applyPrefs(p);
       setProfile(p);

@@ -57,6 +57,22 @@
         "checked": {"type": "boolean", "description": "The teacher has checked the English. The pack carries English only when this is true, nothing is stale and nothing is missing."}
       }
     },
+    "translations": {
+      "type": "object",
+      "description": "Optional. The chapter in more languages (and, for the class language, the voice lesson in it). Made by the pipeline, checked by a teacher. Published only when checked and nothing is out of date.",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/TargetLanguageCode" },
+      "additionalProperties": {
+        "type": "object", "required": ["strings", "from"], "additionalProperties": false,
+        "properties": {
+          "strings": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Translated text by path, e.g. quiz/q1/options/a/text." },
+          "from": { "type": "object", "additionalProperties": { "type": "string" }, "description": "For each path, the start of the sha1 of the English it was made from. A different value means out of date." },
+          "flags": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Paths the teacher should look at, with the reason." },
+          "checked": { "type": "boolean" },
+          "checkedBy": { "type": "string" },
+          "checkedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+        }
+      }
+    },
     "lesson": { "$ref": "lesson.schema.json#/$defs/DraftLesson", "description": "Optional. The audio lesson, written by the pipeline from the checked English and approved by the teacher on its own. A chapter can be published without it." }
   }
 }

@@ -284,6 +284,19 @@ class FakeProvider(BaseProvider):
         return out
 
     # ---- the audio lesson: "[en]" marks it as sample text, so the studio does not let it reach students
+    def _task_localize(self, data, lang, _paras) -> dict:
+        """Letters of the language's own script, with the numbers, units and symbols of the English kept."""
+        letter = {"hi": "\u0915", "mr": "\u0915", "bn": "\u0995", "as": "\u0995", "pa": "\u0a15", "gu": "\u0a95", "or": "\u0b15",
+                  "ta": "\u0b95", "te": "\u0c15", "kn": "\u0c95", "ml": "\u0d15"}.get(lang, "x")
+
+        def say(text: str) -> str:
+            return " ".join(w if any(c.isdigit() for c in w) else letter * max(2, min(len(w), 8)) for w in text.split())
+
+        return {"items": [{"id": i["id"], "text": say(i["en"])} for i in data["items"]]}
+
+    def _task_localize_check(self, _data, _lang, _paras) -> dict:
+        return {"problems": []}
+
     def _task_lesson_plan(self, _data, _lang, paras) -> dict:
         text = [p for p in paras if len(p["text"].split()) > 4] or paras
         size = max(1, -(-len(text) // 4))

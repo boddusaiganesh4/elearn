@@ -1,3 +1,4 @@
+import { phoneLang, type Lang } from "../i18n";
 import Dexie, { type Table } from "dexie";
 import { clearToken } from "../lib/biometric";
 import { newLearnerId, nowIso } from "../lib/crypto";
@@ -27,14 +28,13 @@ export interface Prefs {
   fourChoices?: boolean;
   /** A short vibration on answers; on unless switched off. */
   haptics?: boolean;
-  /** The language chapters open in, where the teacher added English. English when not set. */
-  chapterLanguage?: "en" | "class";
 }
 export interface Profile {
   id: 1;
   learnerId: string;
   displayName?: string;
-  uiLang: "en" | "hi";
+  /** The one language of the app: menus, chapters and voice screens. */
+  uiLang: Lang;
   prefs: Prefs;
   consentSendToTeacher: boolean;
   activeClassCode?: string;
@@ -122,7 +122,8 @@ export interface ProgressRow {
   /** Where listening stopped on the voice screens: the part of the lesson and the line. */
   voicePlace?: { part: number; i: number };
   /** The language chosen for this chapter; the setting's default applies until then. */
-  language?: "en" | "class";
+  /** A language picked for this chapter only. "class" is what older versions wrote for the class language. */
+  language?: string;
 }
 /** A question the learner sent to the teacher, kept so the chat can show it with its reply. */
 export interface QuestionRow {
@@ -293,7 +294,7 @@ export const DEFAULT_PREFS: Prefs = { level: "standard", textSize: 1, highContra
 export async function getProfile(): Promise<Profile> {
   const existing = await db.profile.get(1);
   if (existing) return existing;
-  const lang = typeof navigator !== "undefined" && navigator.language?.startsWith("hi") ? "hi" : "en";
+  const lang = phoneLang(typeof navigator !== "undefined" ? navigator.language : undefined);
   const fresh: Profile = {
     id: 1,
     learnerId: newLearnerId(),
@@ -310,10 +311,13 @@ export async function getProfile(): Promise<Profile> {
  * changed: the screen's copy of the others may not have caught up with the last change.
  */
 export async function updateProfile(patch: Omit<Partial<Profile>, "prefs"> & { prefs?: Partial<Profile["prefs"]> }): Promise<Profile> {
-  return db.transaction("rw", db.profile, async () => {
+  // Progress joins only for a language change: other callers save the profile inside a transaction of their own.
+  return db.transaction("rw", patch.uiLang ? [db.profile, db.progress] : [db.profile], async () => {
     const cur = await getProfile();
     const next = { ...cur, ...patch, prefs: { ...cur.prefs, ...(patch.prefs ?? {}) } };
     await db.profile.put(next);
+    // A new app language is for every chapter, also one that had its own choice before.
+    if (patch.uiLang && patch.uiLang !== cur.uiLang) await db.progress.toCollection().modify((p) => void delete p.language);
     return next;
   });
 }

@@ -2,6 +2,19 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## More languages for a chapter, Registry API 1.5.0, Pipeline API 1.10.0, Studio API 2.23.0 and Tutor Gateway API 1.4.0 (2026-12-27) (new lang.schema.json; draft, lesson and class-index schemas; registry.yaml, pipeline.yaml, studio-api.yaml)
+
+Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.
+
+- New pack files **`media/lang.<code>.json`** (lang.schema.json): the chapter's text in one more language, with the same ids. **`media/lesson.<code>.json`** with clips `audio/lesson.<code>.tNN.lNN.opus`: the audio lesson in that language. Only languages the teacher approved are written.
+- draft.json `translations`: per language the translated lines, what each was made from, lines to check and the approval.
+- lesson.schema.json `language` may be any language code, not only `en`.
+- Class index chapters gain `languages`: each language besides English with the chapter's title in it, and whether its audio lesson is there. The registry fills it when a chapter is assigned.
+- Pipeline `POST /v1/drafts/{draftId}/translations/{language}`; draft jobs take `languages`; `POST /v1/speech` takes `language`.
+- Studio `POST` and `DELETE .../draft/translations/{language}`, `POST .../draft/translations/{language}/approve`; `.../draft/generate` takes `languages`; `.../draft/lesson/speech` takes `language`.
+- Tutor `answerLanguage` may name an added language: the gateway then answers from that version's `media/lang.<code>.json`, and in the class language when the pack has none.
+- `tools/validate_pack.py` checks that a language file has the same ids as the chapter, and checks each lesson's clips separately.
+
 ## Account emails, Studio API 2.22.0 (2026-12-26) (studio-api.yaml)
 
 Additive. Release order: contracts, then studio.

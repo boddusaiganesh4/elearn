@@ -253,6 +253,17 @@ export type DraftEnglish = {
   comparisonTables?: { id: string; title: string; columns: string[]; rows: string[][] }[];
 };
 
+/** The chapter in one more language: the translated lines by path (lib/translations.ts). */
+export type Translation = {
+  strings: Record<string, string>;
+  /** What each line was made from, to see that the English changed since. */
+  from: Record<string, string>;
+  flags?: Record<string, string>;
+  checked?: boolean;
+  checkedBy?: string;
+  checkedAt?: string;
+};
+
 export type Draft = {
   schemaVersion: "1.0";
   draftId: string;
@@ -285,6 +296,7 @@ export type Draft = {
   review: { status: "draft" | "in_review" | "approved"; approvedBy?: string; approvedAt?: string };
   english?: DraftEnglish;
   lesson?: DraftLesson;
+  translations?: Record<string, Translation>;
 };
 
 /** What the learner app opens on. voice: one large button and everything read aloud, for a student who is blind or has low vision. */

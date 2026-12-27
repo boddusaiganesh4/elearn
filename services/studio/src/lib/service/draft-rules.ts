@@ -203,6 +203,7 @@ export function sampleTextErrors(d: Draft): FieldError[] {
     ...(["content", "glossary", "study", "mindmap", "qa"] as const).flatMap((part) => sampleIn(`/${part}`, d[part])),
     ...(d.english?.checked ? sampleIn("/english", d.english) : []), // only checked English reaches students
     ...(d.lesson?.approvedBy ? lessonSampleErrors(d) : []),
+    ...Object.entries(d.translations ?? {}).flatMap(([code, x]) => (x.checked ? sampleIn(`/translations/${code}`, x.strings) : [])), // only approved languages reach students
   ];
 }
 

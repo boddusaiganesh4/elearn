@@ -5,7 +5,7 @@ import logging
 import math
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 import numpy as np
@@ -29,7 +29,9 @@ HINDI_STOPWORDS = (
     "है हैं था थी थे हो होता होती होते क्या कैसे क्यों कौन कहाँ कहां कब कि की के का को में से पर और या यह वह ये वो एक "
     "ने भी तो ही हम आप मैं मुझे बताओ बताइए बताएं समझाओ समझाइए"
 )
-STOPWORDS = frozenset((ENGLISH_STOPWORDS + " " + HINDI_STOPWORDS).split())
+TELUGU_STOPWORDS = "ఏమిటి ఎలా ఎందుకు ఎవరు ఎక్కడ ఎప్పుడు ఏ ఒక ఇది అది ఈ ఆ మరియు లేదా కోసం గురించి నాకు చెప్పు చెప్పండి వివరించు వివరించండి అంటే"
+KANNADA_STOPWORDS = "ಏನು ಹೇಗೆ ಏಕೆ ಯಾರು ಎಲ್ಲಿ ಯಾವಾಗ ಯಾವ ಒಂದು ಇದು ಅದು ಈ ಆ ಮತ್ತು ಅಥವಾ ಬಗ್ಗೆ ನನಗೆ ಹೇಳಿ ವಿವರಿಸಿ ಎಂದರೇನು ಎಂದರೆ"
+STOPWORDS = frozenset(" ".join((ENGLISH_STOPWORDS, HINDI_STOPWORDS, TELUGU_STOPWORDS, KANNADA_STOPWORDS)).split())
 
 
 def strip_markers(text: str, *, with_ids: bool = False) -> str:
@@ -89,6 +91,7 @@ class ChapterData:
     vector_ids: list[str] = field(default_factory=list)
     vectors: np.ndarray | None = None
     embed_model: str = ""
+    added: frozenset[str] = frozenset()  # languages the pack has a media/lang.<code>.json for
 
     @property
     def dimensions(self) -> int:
@@ -138,6 +141,33 @@ def build_chapter(chapter_id: str, version: int, content_hash: str, content: dic
         data.vector_ids = [v["paragraphId"] for v in rows]
         data.embed_model = embeddings["model"]
     return data
+
+
+def build_translation(chapter: ChapterData, content: dict[str, Any], lang_file: dict[str, Any]) -> ChapterData:
+    """The same chapter with the text of one added language, matched to the paragraphs by id. A paragraph keeps its
+    other words for search, so a question in English or in the class language still finds it. Embeddings stay as they
+    are: they are made for the meaning, not the language."""
+    text = lang_file.get("content", {})
+    sentences = {s["id"]: s for s in text.get("sentences", [])}
+    equations = {e["id"]: e for e in text.get("equations", [])}
+    figures = {f["id"]: f for f in text.get("figures", [])}
+    paragraphs: list[Paragraph] = []
+    for source, known in zip(content["paragraphs"], chapter.paragraphs, strict=True):
+        found = [sentences.get(s["id"]) for s in source["sentences"]]
+        shown = [f["standard"] if f else s["standard"] for f, s in zip(found, source["sentences"], strict=True)]
+        searchable = [strip_markers(f[k], with_ids=True) for f in found if f for k in ("standard", "simple")]
+        extras = list(equations.get(source.get("equationId"), {}).get("spoken", []))
+        if figure := figures.get(source.get("figureId")):
+            extras += [figure["alt"], figure["longDescription"]]
+        tokens = known.tokens | frozenset(content_tokens(" ".join(searchable + extras)))
+        paragraphs.append(Paragraph(known.id, known.kind, " ".join(shown + extras).strip(), tokens, known.english))
+    doc_freq: dict[str, int] = {}
+    for p in paragraphs:
+        for token in p.tokens:
+            doc_freq[token] = doc_freq.get(token, 0) + 1
+    terms = frozenset(m.group(1) for f in sentences.values() for k in ("standard", "simple") for m in MARKER_RE.finditer(f[k]))
+    return replace(chapter, language=lang_file["language"], paragraphs=paragraphs, doc_freq=doc_freq,
+                   term_ids=chapter.term_ids | terms)
 
 
 def lexical_hits(chapter: ChapterData, question: str) -> list[Paragraph]:

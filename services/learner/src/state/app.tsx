@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { db, updateProfile, type ClassRow, type PackRow, type Profile, readyPack } from "../db/db";
-import { setLang, t } from "../i18n";
+import { setLang, t, loadLang, getLang } from "../i18n";
+import { phoneChange, tellPhone } from "../lib/deviceLanguage";
 import { clearToken, saveToken, unlockToken, type PromptText, type Unlocked } from "../lib/biometric";
 import { holdToken, tokenOf } from "./session";
 import type { ClassChapter } from "../lib/types";
@@ -12,6 +13,7 @@ import { InstallError, installAudio, installPack, updateSize, type InstallErrorC
 import { retryNow, syncNow } from "../sync/outbox";
 import { reportDownloads } from "../sync/receipts";
 import { useLive, useOnline } from "./hooks";
+import { titleOf } from "../lib/library";
 
 /** How long the app can sit in the background before it asks for the fingerprint again. */
 const LOCK_AFTER_MS = 2 * 60 * 1000;
@@ -108,9 +110,34 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
   // Opened by the fingerprint (or a fresh password sign-in) since the app started or last locked.
   const [unlocked, setUnlocked] = useState(false);
 
+  // Its words are fetched first; then everything that shows words is drawn again.
+  const [shownLang, setShownLang] = useState(getLang);
   useEffect(() => {
-    setLang(profile.uiLang);
+    let live = true;
+    void loadLang(profile.uiLang)
+      .then(() => {
+        if (!live) return;
+        setLang(profile.uiLang);
+        setShownLang(profile.uiLang);
+      })
+      .catch(() => undefined); // the words stay as they are, and are tried again at the next start
+    return () => {
+      live = false;
+    };
   }, [profile.uiLang]);
+
+  // A language picked in the phone's settings is picked here too, when the app starts and each time it comes back.
+  const chosen = useRef(profile.uiLang);
+  chosen.current = profile.uiLang;
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void phoneChange(chosen.current).then((next) => next && updateProfile({ uiLang: next }));
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
 
   // Every class on the phone is kept up to date, not only the one last used.
   const codes = useLive(async () => (await db.classes.toCollection().primaryKeys()).sort().join(), [], "");
@@ -179,7 +206,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
       busy.current.add(chapter.chapterId);
       setErrors((e) => ({ ...e, [chapter.chapterId]: "" }));
       void navigator.storage?.persist?.();
-      setStatus(t("install.started", { title: chapter.title }));
+      setStatus(t("install.started", { title: titleOf(chapter) }));
       try {
         await installPack(code, chapter, {
           onProgress: (p) => {
@@ -192,7 +219,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
           delete n[chapter.chapterId];
           return n;
         });
-        setStatus(t("install.done", { title: chapter.title }));
+        setStatus(t("install.done", { title: titleOf(chapter) }));
         return "";
       } catch (e) {
         const msg = messageFor(e, !(await readyPack(chapter.chapterId)));
@@ -376,6 +403,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
 
   const patchProfile = useCallback(async (patch: Partial<Profile>) => {
     await updateProfile(patch);
+    if (patch.uiLang) await tellPhone(patch.uiLang);
   }, []);
 
   const value = useMemo<AppCtx>(
@@ -415,7 +443,7 @@ export function AppProvider({ initial, swWaiting, children }: { initial: Profile
         window.setTimeout(() => window.location.reload(), 300);
       },
     }),
-    [profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, classCheck, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
+    [shownLang, profile, classRow, allPacks, online, updates, progress, errors, unseen, status, swWaiting, patchProfile, signIn, signInWith, setPassword, signOut, unlocked, unlock, leaveFingerprint, enableFingerprint, disableFingerprint, classCheck, syncClasses, switchClass, classes, install, downloadAudio, checkUpdates],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

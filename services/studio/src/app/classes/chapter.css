@@ -502,3 +502,16 @@
 .ls-stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; color: var(--text-2); } .ls-stages li { display: inline-flex; align-items: center; gap: 6px; } .ls-stages .now { color: var(--primary); font-weight: 700; } .ls-stages .done { color: var(--success); }
 .ls-empty > .notice { width: 100%; }
 .ls-empty { background: var(--surface); }
+
+/* The languages of a chapter: the bar above the tabs, and the choice before a draft is made. */
+.chapter-page .lg-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+.chapter-page .lg-bar button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px; }
+.chapter-page .lg-bar button[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary); font-weight: 600; }
+.chapter-page .lg-bar .lg-add { border-style: dashed; }
+.chapter-page .lg-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8125rem; }
+.chapter-page .lg-remove { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.chapter-page .lg-choose { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; }
+.chapter-page .lg-choose legend { font-weight: 600; padding: 0 4px; }
+.chapter-page .lg-choose label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
+.chapter-page .lg-choose input { width: 18px; height: 18px; }
+.chapter-page .lg-choose .hint { flex-basis: 100%; margin: 0; }

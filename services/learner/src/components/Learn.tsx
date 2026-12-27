@@ -133,7 +133,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
             <Tile id="voice" icon="listen" tone={5} refs={refs} title={t("tile.listen")} desc={t("tile.voice.desc")} onOpen={open("voice")} />
             <Tile id="glossary" icon="terms" tone={4} refs={refs} title={t("tile.terms")} desc={t(words ? "tile.words_saved" : "tile.words", { n: data.glossary.terms.length, saved: words })} onOpen={open("glossary")} />
             <Tile id="summary" icon="summary" tone={1} refs={refs} title={t("tile.summary")} desc={t("tile.summary.desc")} onOpen={open("summary")} />
-            {data.classLanguage !== "en" && <Tile id="language" icon="globe" tone={3} refs={refs} title={t("tile.language")} desc={languageName(lang)} onOpen={() => setPicking(true)} />}
+            {(data.classLanguage !== "en" || data.languages.length > 1) && <Tile id="language" icon="globe" tone={3} refs={refs} title={t("tile.language")} desc={languageName(data.language)} onOpen={() => setPicking(true)} />}
             {data.content.pages && <Tile id="pages" icon="file" tone={6} wide refs={refs} title={t("tile.pages")} desc={t("tile.pages.desc", { n: data.content.pages.length })} onOpen={open("pages")} />}
             {lang !== "en" && <Tile id="ladder" icon="ladder" tone={2} wide refs={refs} title={t("tile.ladder")} desc={app.profile.prefs.ladder ? t("ladder.l", { n: app.profile.prefs.ladder }) : t("ladder.off")} onOpen={open("ladder")} />}
           </div>
@@ -164,7 +164,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
         </Dialog>
       )}
       {picking && (
-        <LanguagePicker current={data.language} classLanguage={data.classLanguage} english={data.hasEnglish} onPick={setLanguage} onClose={() => setPicking(false)} />
+        <LanguagePicker current={data.language} classLanguage={data.classLanguage} available={data.languages} onPick={setLanguage} onClose={() => setPicking(false)} />
       )}
     </div>
   );

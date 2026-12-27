@@ -12,6 +12,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+from app import voices
 from app.config import LESSON_SPEAKERS
 from app.jobs.context import JobFailure
 from app.jobs.store import read_json, write_json
@@ -387,12 +388,18 @@ def ready_made(data_dir: Path, speaker: str, text: str) -> tuple[Path, int, list
     return None
 
 
-def record_line(provider: LlmProvider, cache_dir: Path, key_prefix: str, speaker: str, text: str, take: int = 1) -> tuple[Path, int, list[str]]:
-    """The clip of one line: from the cache, or recorded now and kept. The teacher hears the same clip students get."""
+def record_line(provider: LlmProvider, cache_dir: Path, key_prefix: str, speaker: str, text: str, take: int = 1,
+                language: str = "en") -> tuple[Path, int, list[str]]:
+    """The clip of one line: from the cache, or recorded now and kept. The teacher hears the same clip students get.
+
+    Without a Gemini key, the Indian languages are recorded with the offline voices (app/voices.py)."""
     text = _t(text)
-    ready = ready_made(cache_dir.parent, speaker, text) if take == 1 else None
+    ready = ready_made(cache_dir.parent, speaker, text) if take == 1 and language == "en" else None
     if ready:
         return ready
+    offline = language != "en" and provider.name != "gemini" and voices.has(language)
+    if language != "en":
+        key_prefix = voices.voice_key(language) if offline else f"{key_prefix}|{language}"
     digest = hashlib.sha256(f"lesson|{key_prefix}|{speaker}|{take}|{text}".encode()).hexdigest()
     clip, info = cache_dir / f"{digest}.opus", cache_dir / f"{digest}.json"
     meta = read_json(info) if clip.is_file() else None
@@ -400,19 +407,22 @@ def record_line(provider: LlmProvider, cache_dir: Path, key_prefix: str, speaker
         return clip, int(meta["durationMs"]), list(meta.get("models", []))
     cache_dir.mkdir(parents=True, exist_ok=True)
     for _ in range(2):
-        wav = provider.tts(text, language="en", voice=speaker)
+        wav = voices.speak(text, language, speaker) if offline else provider.tts(text, language=language, voice=speaker)
         problem = recording_problem(wav, len(text.split()))
         if not problem:
             ms = wav_to_opus(wav, clip)
-            models = [provider.tts_model()]
+            models = voices.model_names(language) if offline else [provider.tts_model()]
             write_json(info, {"durationMs": ms, "models": models})
             return clip, ms, models
     raise InvalidOutput(f"lesson line could not be recorded: {problem}")
 
 
-def run_lesson(provider: LlmProvider, draft: dict, pack_dir: Path, tick: Callable[[float], None], cache_dir: Path, key_prefix: str) -> list[str]:
-    """Record every line and write media/lesson.json. A quota pause resumes from the cache."""
+def run_lesson(provider: LlmProvider, draft: dict, pack_dir: Path, tick: Callable[[float], None], cache_dir: Path, key_prefix: str,
+               language: str = "en") -> list[str]:
+    """Record every line and write media/lesson.json (lesson.<code>.json for another language, whose words are already in
+    draft.lesson). A quota pause resumes from the cache."""
     lesson = draft["lesson"]
+    mark = "" if language == "en" else f".{language}"
     total, done, models = len(every_line(lesson)), 0, set()
     topics = []
     (pack_dir / "audio").mkdir(parents=True, exist_ok=True)
@@ -421,11 +431,11 @@ def run_lesson(provider: LlmProvider, draft: dict, pack_dir: Path, tick: Callabl
         for part, made in parts.items():
             for ln in t[part]:
                 try:
-                    clip, ms, used = record_line(provider, cache_dir, key_prefix, ln["speaker"], ln["text"], ln.get("take", 1))
+                    clip, ms, used = record_line(provider, cache_dir, key_prefix, ln["speaker"], ln["text"], ln.get("take", 1), language)
                 except InvalidOutput as exc:
                     raise JobFailure("upstream_unavailable", f"Line {ln['id']} of the audio lesson could not be recorded. Try the build again, "
                                                              f"or change its words. ({exc})") from exc
-                file = f"audio/lesson.{ln['id']}.opus"
+                file = f"audio/lesson{mark}.{ln['id']}.opus"
                 shutil.copyfile(clip, pack_dir / file)
                 models.update(used)
                 made.append({"id": ln["id"], "speaker": ln["speaker"], "kind": ln["kind"], "text": _t(ln["text"]), "paragraphIds": ln["paragraphIds"],
@@ -433,13 +443,19 @@ def run_lesson(provider: LlmProvider, draft: dict, pack_dir: Path, tick: Callabl
                 done += 1
                 tick(done / total)
         topics.append({"id": t["id"], "kind": t["kind"], "title": t["title"], **parts})
-    write_json(pack_dir / LESSON_FILE, {"schemaVersion": "1.0", "chapterId": draft["chapterId"], "language": "en",
+    (pack_dir / "media").mkdir(parents=True, exist_ok=True)
+    write_json(pack_dir / lesson_file(language), {"schemaVersion": "1.0", "chapterId": draft["chapterId"], "language": language,
                                         "speakers": lesson["speakers"], "topics": topics})
     return sorted(models)
+
+
+def lesson_file(language: str = "en") -> str:
+    return LESSON_FILE if language == "en" else LESSON_FILE.replace("lesson.json", f"lesson.{language}.json")
 
 
 def drop_lesson(pack_dir: Path) -> None:
     """Remove a lesson that was only partly recorded, so the pack does not list clips nobody can play."""
     for path in (pack_dir / "audio").glob("lesson.*.opus"):
         path.unlink()
-    (pack_dir / LESSON_FILE).unlink(missing_ok=True)
+    for path in (pack_dir / "media").glob("lesson*.json"):
+        path.unlink()

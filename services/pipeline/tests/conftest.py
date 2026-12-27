@@ -17,6 +17,8 @@ from referencing.jsonschema import DRAFT202012
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp(prefix="alp-pipeline-import-"))
 os.environ["LLM_PROVIDER"] = "fake"
+# No offline voice models in tests, whatever this machine has downloaded.
+os.environ["VOICES_DIR"] = tempfile.mkdtemp(prefix="alp-pipeline-voices-")
 
 from app.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402

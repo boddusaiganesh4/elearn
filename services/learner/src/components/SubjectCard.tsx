@@ -1,6 +1,6 @@
 /** A subject on Home and on Subjects: its colour, its drawing, and how far the student is. */
 import type { ClassRow } from "../db/db";
-import { t } from "../i18n";
+import { t, subjectName } from "../i18n";
 import { art, lookStyle, themeOf } from "../lib/look";
 import { packFor } from "../lib/library";
 import { useApp } from "../state/app";
@@ -16,7 +16,7 @@ export function SubjectCard({ row, steps, fresh, full }: { row: ClassRow; steps:
       <span className="sub-art art" aria-hidden="true" data-share={`sub-${row.classCode}`} dangerouslySetInnerHTML={{ __html: art(themeOf(subject).art).replaceAll("v-globe", `globe-${row.classCode}`) }} />
       {fresh && <span className="badge new">{t("chapter.new")}</span>}
       <span className="sub-words">
-        <b>{subject}</b>
+        <b>{subjectName(subject)}</b>
         <small>{chapters.length ? t(chapters.length === 1 ? "subject.done_one" : "subject.done", { n: done, total: chapters.length }) : t("class.no_chapters")}</small>
         {chapters.length > 0 && <span className="bar" aria-hidden="true"><span style={{ width: `${(done / chapters.length) * 100}%` }} /></span>}
       </span>

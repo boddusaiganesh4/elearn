@@ -88,10 +88,54 @@ def check_english(content, glossary, study, mindmap, qa, err):
         same("qa", qa["items"], qa["english"]["items"])
 
 
-LESSON = "media/lesson.json"
+LESSON_NAME = re.compile(r"media/lesson(\.[a-z]{2})?\.json")
 
 
-def check_lesson(lesson, listed, pids, err, warn):
+def read_optional(root, name, schema, manifest, err):
+    """A file under media/ that not every pack has. None when it cannot be used."""
+    try:
+        doc = json.loads((root / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        err(f"{name}: not valid JSON ({e})")
+        return None
+    problems = errors_for(schema, doc)
+    for m in problems:
+        err(f"{name} {m}")
+    if problems:
+        return None
+    if doc["chapterId"] != manifest.get("chapterId"):
+        err(f"{name}: chapterId differs from manifest")
+    return doc
+
+
+def check_language(name, lang, content, glossary, study, mindmap, qa, err):
+    """A chapter in one more language has every item of the chapter, matched by id."""
+    def same(what, items, mine, key="id"):
+        a, b = sorted(str(x[key]) for x in items), sorted(str(x.get(key)) for x in mine)
+        if a != b:
+            err(f"{name} {what}: ids differ from the chapter")
+
+    said = [s for p in content["paragraphs"] if p["kind"] != "equation" for s in p["sentences"]]
+    same("sentences", said, lang["content"].get("sentences", []))
+    same("pages", content.get("pages", []), lang["content"].get("pages", []), "n")
+    same("figures", content.get("figures", []), lang["content"].get("figures", []))
+    same("equations", content.get("equations", []), lang["content"].get("equations", []))
+    if glossary:
+        same("glossary", glossary["terms"], lang["glossary"]["terms"])
+    if study:
+        for key in ("flashcards", "quiz", "workedExamples", "comparisonTables"):
+            same(key, study.get(key, []), lang["study"].get(key, []))
+        options = {q["id"]: [o["id"] for o in q["options"]] for q in study["quiz"]}
+        for q in lang["study"]["quiz"]:
+            if [o.get("id") for o in q.get("options", [])] != options.get(q.get("id")):
+                err(f"{name} quiz {q.get('id')}: option ids differ")
+    if mindmap:
+        same("mindmap", mindmap["nodes"], lang["mindmap"]["nodes"])
+    if qa:
+        same("qa", qa["items"], lang["qa"]["items"])
+
+
+def check_lesson(lesson, listed, pids, err, warn, mark=""):
     """The audio lesson: ids unique and in their own topic, cited paragraphs real, one listed file per line, no clip left over."""
     seen, files = set(), set()
     topics = [t["id"] for t in lesson["topics"]]
@@ -105,7 +149,7 @@ def check_lesson(lesson, listed, pids, err, warn):
                 if ln["id"] in seen:
                     err(f"lesson: duplicate line id {ln['id']}")
                 seen.add(ln["id"])
-                if ln["file"] != f"audio/lesson.{ln['id']}.opus":
+                if ln["file"] != f"audio/lesson{mark}.{ln['id']}.opus":
                     err(f"lesson {ln['id']}: file name does not match the line")
                 if ln["file"] not in listed:
                     err(f"lesson: file not in manifest {ln['file']}")
@@ -115,8 +159,9 @@ def check_lesson(lesson, listed, pids, err, warn):
                         err(f"lesson {ln['id']}: cites unknown paragraph {i}")
         if t["kind"] == "topic" and not t["again"]:
             warn(f"lesson {t['id']}: no 'explain again' part")
+    own = re.compile(rf"audio/lesson{re.escape(mark)}\.t[0-9]{{2}}\.")  # not a bare prefix: "lesson.te" begins like "lesson.t01"
     for path in listed:
-        if path.startswith("audio/lesson.") and path not in files:
+        if own.match(path) and path not in files:
             err(f"lesson: clip without a line {path}")
 
 
@@ -310,21 +355,27 @@ def validate(root: Path, strict: bool = False):
         for sid in sids:
             if (sid, "simple") not in seen:
                 warn(f"audio: no simple-level track for {sid}")
-    if LESSON in listed and (root / LESSON).is_file():
-        try:
-            lesson = json.loads((root / LESSON).read_text(encoding="utf-8"))
-        except ValueError as e:
-            err(f"{LESSON}: not valid JSON ({e})")
-        else:
-            problems = errors_for("lesson.schema.json", lesson)
-            for m in problems:
-                err(f"{LESSON} {m}")
-            if not problems:
-                if lesson["chapterId"] != manifest.get("chapterId"):
-                    err(f"{LESSON}: chapterId differs from manifest")
-                check_lesson(lesson, listed, pids, err, warn)
-    elif any(p.startswith("audio/lesson.") for p in listed):
-        err("lesson clips without media/lesson.json")
+    lessons = sorted(path for path in listed if LESSON_NAME.fullmatch(path))
+    for name in lessons:
+        mark = LESSON_NAME.fullmatch(name)[1] or ""
+        lesson = read_optional(root, name, "lesson.schema.json", manifest, err)
+        if lesson:
+            if lesson["language"] != (mark[1:] or "en"):
+                err(f"{name}: language does not match the file name")
+            check_lesson(lesson, listed, pids, err, warn, mark)
+    for path in listed:
+        clip = re.fullmatch(r"audio/lesson(\.[a-z]{2})?\.t[0-9]{2}\.[la][0-9]{2}\.opus", path)
+        if clip and f"media/lesson{clip[1] or ''}.json" not in lessons:
+            err(f"lesson clips without their media/lesson{clip[1] or ''}.json")
+            break
+    for name in sorted(listed):
+        found = re.fullmatch(r"media/lang\.([a-z]{2})\.json", name)
+        if found:
+            lang = read_optional(root, name, "lang.schema.json", manifest, err)
+            if lang:
+                if lang["language"] != found[1]:
+                    err(f"{name}: language does not match the file name")
+                check_language(name, lang, content, gl, study, mm, qa, err)
     em = docs.get("embeddings.json")
     if em:
         for v in em["vectors"]:

@@ -6,17 +6,17 @@ import type { LessonLine } from "@/lib/types";
 
 export const clipKey = (l: Pick<LessonLine, "speaker" | "text" | "take">) => JSON.stringify([l.speaker, l.text.trim(), l.take ?? 1]);
 
-async function fetchClip(path: string, line: LessonLine): Promise<string> {
+async function fetchClip(path: string, line: LessonLine, language?: string): Promise<string> {
   const res = await fetch(path, {
     method: "POST", credentials: "same-origin", headers: { "X-Studio-Client": "web", "Content-Type": "application/json" },
-    body: JSON.stringify({ text: line.text.trim(), speaker: line.speaker, take: line.take ?? 1 }),
+    body: JSON.stringify({ text: line.text.trim(), speaker: line.speaker, take: line.take ?? 1, ...(language ? { language } : {}) }),
   });
   if (!res.ok) throw new ApiProblem(await res.json().catch(() => ({ type: "about:blank", title: "Request failed", status: res.status })));
   return URL.createObjectURL(await res.blob());
 }
 
 /** Plays lines of the lesson, one after the other with their pauses. A recording is fetched once and kept while the tab is open. */
-export function useLinePlayer(path: string, onError: (e: unknown) => void) {
+export function useLinePlayer(path: string, onError: (e: unknown) => void, language?: string) {
   const clips = useRef(new Map<string, Promise<string>>());
   const sound = useRef<HTMLAudioElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,12 +46,12 @@ export function useLinePlayer(path: string, onError: (e: unknown) => void) {
     const key = clipKey(line);
     let c = clips.current.get(key);
     if (!c) {
-      c = fetchClip(path, line);
+      c = fetchClip(path, line, language);
       clips.current.set(key, c);
       c.catch(() => clips.current.delete(key));
     }
     return c;
-  }, [path]);
+  }, [path, language]);
 
   const play = useCallback(async (lines: LessonLine[]) => {
     stop();

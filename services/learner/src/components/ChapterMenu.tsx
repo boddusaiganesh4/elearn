@@ -20,7 +20,7 @@ export function ChapterMenu({ item, chapter, title, onClose }: { item: ChapterIt
   if (!pack) return null;
 
   if (view === "language") {
-    return <LanguagePicker current={item.language} classLanguage={pack.manifest.targetLanguage} english={item.hasEnglish} onPick={item.setLanguage} onClose={onClose} />;
+    return <LanguagePicker current={item.language} classLanguage={pack.manifest.targetLanguage} available={item.languages} onPick={item.setLanguage} onClose={onClose} />;
   }
   if (view === "delete") {
     return (
@@ -46,8 +46,8 @@ export function ChapterMenu({ item, chapter, title, onClose }: { item: ChapterIt
     <Dialog sheet title={title} onClose={onClose}>
       <InstallNotes item={item} />
       <div className="list">
-        {item.hasEnglish && (
-          <Row icon="globe" tone={5} title={t("language.title")} sub={languageName(item.language === "en" ? "en" : pack.manifest.targetLanguage)} onClick={() => setView("language")} />
+        {item.languages.length > 1 && (
+          <Row icon="globe" tone={5} title={t("language.title")} sub={languageName(item.language)} onClick={() => setView("language")} />
         )}
         {audioSize > 0 && (pack.audioReady ? (
           <Row icon="listen" tone={2} title={t("menu.audio_here")} sub={formatBytes(audioSize)} />

@@ -12,7 +12,7 @@ const locale = (lang: string): string => (lang.includes("-") ? lang : `${lang}-I
 const missing = new Set<string>();
 
 /** Asks the phone once, early, so `hasVoice` can answer without waiting. */
-export function checkVoices(langs: string[] = ["hi", "en"]): void {
+export function checkVoices(langs: string[] = ["en", "hi", "te", "kn"]): void {
   if (!native) return;
   for (const lang of langs) {
     void TextToSpeech.isLanguageSupported({ lang: locale(lang) })

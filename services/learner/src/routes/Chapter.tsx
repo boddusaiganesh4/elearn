@@ -22,7 +22,7 @@ import { published } from "../lib/library";
 import { ChapterGet } from "./ChapterGet";
 import { ChapterScene } from "../components/ChapterScene";
 import { settled } from "../lib/motion";
-import { hasEnglish, inEnglish, readsEnglish, type ChapterLanguage, type ChapterText } from "../lib/chapterLanguage";
+import { addedLanguages, availableLanguages, hasEnglish, inLanguage, languageFilePath, languageName, readingLanguage, wantedLanguage, type ChapterText, type LanguageFile } from "../lib/chapterLanguage";
 import { cleanMindmap, cleanQa, cleanStudy } from "../lib/cleanIds";
 import { db } from "../db/db";
 import { useLive } from "../state/hooks";
@@ -35,7 +35,9 @@ interface Files extends ChapterText {
   pack: PackRow;
   audio: AudioIndex | undefined;
   /** The language chosen for this chapter, if the student chose one. */
-  chosen: ChapterLanguage | undefined;
+  chosen: string | undefined;
+  /** The chapter's text in the languages the teacher added. */
+  added: Record<string, LanguageFile>;
 }
 
 async function load(chapterId: string): Promise<Files | null> {
@@ -52,24 +54,34 @@ async function load(chapterId: string): Promise<Files | null> {
     db.progress.get(chapterId),
   ]);
   if (!content || !glossary || !study || !mindmap || !qa) return null;
-  return { pack, content, glossary, study, mindmap, qa, audio, chosen: progress?.language };
+  const added: Record<string, LanguageFile> = {};
+  await Promise.all(addedLanguages(pack.manifest).map(async (code) => {
+    const file = await getJson<LanguageFile>(chapterId, v, languageFilePath(code));
+    if (file) added[code] = file;
+  }));
+  return { pack, content, glossary, study, mindmap, qa, audio, chosen: progress?.language, added };
 }
 
 /** The chapter in the language it is read in. */
-function inChosenLanguage(files: Files, fallback: ChapterLanguage | undefined): ChapterData {
-  const english = readsEnglish(files.content, files.chosen, fallback);
-  const { content, glossary, study, mindmap, qa } = english ? inEnglish(files) : files;
+function inChosenLanguage(files: Files, appLanguage: string): ChapterData {
+  const own = files.content.targetLanguage;
+  const languages = availableLanguages(files.content, Object.keys(files.added));
+  const wanted = wantedLanguage(files.chosen, appLanguage, own);
+  const language = readingLanguage(languages, wanted, own);
+  const { content, glossary, study, mindmap, qa } = inLanguage(files, language, files.added[language]);
   const lang = content.targetLanguage;
   const answers = cleanQa(qa, lang);
   return {
     pack: files.pack, content, glossary, study: cleanStudy(study, lang), mindmap: cleanMindmap(mindmap, lang), qa: answers,
-    // The recorded clips are in the class language; English is read by the phone's voice.
-    audio: english ? undefined : files.audio,
+    // The recorded clips are in the class language; other languages are read by the phone's voice.
+    audio: language === own ? files.audio : undefined,
     terms: new Map(glossary.terms.map((x) => [x.id, x])),
     index: buildIndex(content, answers),
     classCode: files.pack.classCode,
-    language: english ? "en" : "class",
-    classLanguage: files.content.targetLanguage,
+    language,
+    classLanguage: own,
+    languages,
+    missing: wanted === language ? undefined : wanted,
     hasEnglish: hasEnglish(files.content),
   };
 }
@@ -84,11 +96,11 @@ export function ChapterRoute({ route }: { route: Route }) {
   const app = useApp();
   const size = useSizeClass();
   const [files, setFiles] = useState<Files | null | undefined>(undefined);
-  const fallback = app.profile.prefs.chapterLanguage;
-  const data = useMemo(() => files && inChosenLanguage(files, fallback), [files, fallback]);
+  const appLanguage = app.profile.uiLang;
+  const data = useMemo(() => files && inChosenLanguage(files, appLanguage), [files, appLanguage]);
   const audio = useAudio();
   const [chosenLevel, setLevel] = useState<ReadingLevel>(route.level ?? app.profile.prefs.level);
-  // Where there is English, "source" is the English chapter language, not a level of the class language.
+  // Where there is English, "source" is English as a language of the chapter, not a level of another language.
   const level: ReadingLevel = chosenLevel === "source" && data?.hasEnglish ? "standard" : chosenLevel;
   const [term, setTerm] = useState<{ id: string; trigger: HTMLElement | null } | null>(null);
   const [pending, setPending] = useState<{ text: string; nonce: number } | null>(null);
@@ -160,7 +172,15 @@ export function ChapterRoute({ route }: { route: Route }) {
     return () => window.clearTimeout(id);
   }, [data?.pack.version, chapterId, highlight, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setLanguage = useCallback((next: ChapterLanguage) => {
+  // Say once that the chapter is not in the app's language, so other words on screen are not a surprise. Not for English:
+  // a chapter of a class taught in another language has always opened in that language there, without a word.
+  const missing = data?.missing === "en" ? undefined : data?.missing;
+  useEffect(() => {
+    if (missing) app.say(t("language.missing", { name: languageName(missing) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapterId, missing]);
+
+  const setLanguage = useCallback((next: string) => {
     // The paragraph on screen stays where it is, although the text around it changes length.
     const here = [...document.querySelectorAll<HTMLElement>(".paras .para")].find((el) => el.offsetParent && el.getBoundingClientRect().bottom > 160);
     const top = here?.getBoundingClientRect().top ?? 0;
@@ -321,7 +341,7 @@ export function ChapterRoute({ route }: { route: Route }) {
           <button type="button" className="icon-btn ghost" onClick={goBack} aria-label={t("common.back")}>
             <Icon name="back" />
           </button>
-          <h1>{route.tool ? toolTitle(route.tool) : data.pack.manifest.title}</h1>
+          <h1>{route.tool ? toolTitle(route.tool) : data.missing ? data.pack.manifest.title : data.content.title.target}</h1>
           {!app.online && <span className="net off" role="status">{t("net.offline")}</span>}
           {route.tool && <Dock small />}
         </header>

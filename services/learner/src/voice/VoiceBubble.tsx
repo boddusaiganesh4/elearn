@@ -4,7 +4,8 @@ import { useAudio } from "../audio/AudioProvider";
 import { buildAskRequest } from "../api/tutor";
 import { askIntent } from "../api/intent";
 import { db, getFileBytes, getJson, readyPack, updateProfile, updateProgress } from "../db/db";
-import { hasEnglish, inEnglish } from "../lib/chapterLanguage";
+import { getLang, subjectName, t } from "../i18n";
+import { addedLanguages, availableLanguages, inLanguage, languageFilePath, readingLanguage, type LanguageFile } from "../lib/chapterLanguage";
 import { cleanQa } from "../lib/cleanIds";
 import { packFor } from "../lib/library";
 import { darkInFront } from "../lib/systemBars";
@@ -18,24 +19,31 @@ import { buildIndex, stripMarkers, type SearchIndex } from "../tutor/search";
 import { themeOf } from "../lib/look";
 import { chaptersOf } from "./chapters";
 import type { Host, VoiceChapter, VoiceSubject } from "./host";
-import { hasLesson, loadListening } from "./lesson";
+import { hasLesson, hasLessonIn, loadListening } from "./lesson";
 import { createScene, type Scene } from "./scene";
 
 interface TutorText {
+  /** The language of the answers, and the class language of the chapter. */
+  lang: string;
+  classLanguage: string;
   index: SearchIndex;
   ideas: string[];
 }
 
-/** The saved questions and answers, in English. A chapter whose English was not checked has none: they would be in another language. */
-async function tutorText(chapterId: string): Promise<TutorText | null> {
+/** The saved questions and answers, in the app language or English. A chapter that has neither gives none. */
+async function tutorText(chapterId: string, appLanguage: string): Promise<TutorText | null> {
   const pack = await readyPack(chapterId);
   if (!pack) return null;
   const json = <T,>(path: string) => getJson<T>(chapterId, pack.version, path);
   const [content, glossary, study, mindmap, qa] = await Promise.all([json<Content>("content.json"), json<Glossary>("glossary.json"), json<Study>("study.json"), json<Mindmap>("mindmap.json"), json<Qa>("qa.json")]);
   if (!content || !glossary || !study || !mindmap || !qa) return null;
-  const english = content.targetLanguage === "en" ? { content, qa } : hasEnglish(content) ? inEnglish({ content, glossary, study, mindmap, qa }) : { content, qa: { items: [] } };
-  const answers = cleanQa(english.qa, "en");
-  return { index: buildIndex(english.content, answers), ideas: answers.items.flatMap((i) => i.questions.slice(0, 1)).slice(0, 2) };
+  const added = addedLanguages(pack.manifest);
+  const code = readingLanguage(availableLanguages(content, added), appLanguage, content.targetLanguage);
+  const file = added.includes(code) ? await json<LanguageFile>(languageFilePath(code)) : undefined;
+  const read = inLanguage({ content, glossary, study, mindmap, qa }, code, file);
+  const usable = code === appLanguage || code === "en";
+  const answers = cleanQa(usable ? read.qa : { items: [] }, code);
+  return { lang: code, classLanguage: content.targetLanguage, index: buildIndex(read.content, answers), ideas: answers.items.flatMap((i) => i.questions.slice(0, 1)).slice(0, 2) };
 }
 
 /** Answers are read aloud, so marks meant for the eye are taken out. */
@@ -70,8 +78,8 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
     const context = (s: VoiceSubject, c: VoiceChapter) => ({ classCode: s.id, chapterId: c.id, chapterVersion: packOf(s, c)?.version ?? chapterOf(s, c)?.version ?? 1 });
     const texts = new Map<string, Promise<TutorText | null>>();
     const textOf = (c: VoiceChapter) => {
-      const key = `${c.id}@${latest(c.id)?.version}`;
-      const found = texts.get(key) ?? tutorText(c.id);
+      const key = `${c.id}@${latest(c.id)?.version}@${getLang()}`;
+      const found = texts.get(key) ?? tutorText(c.id, getLang());
       texts.set(key, found);
       return found;
     };
@@ -80,8 +88,8 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
         [...state().classes]
           .sort((a, b) => b.index.grade - a.index.grade || (a.index.section ?? "").localeCompare(b.index.section ?? "") || a.index.subject.localeCompare(b.index.subject))
           .map(({ classCode, name, index }) => ({
-            id: classCode, name: index.subject, book: index.textbooks?.length === 1 ? index.textbooks[0].title : "", teacher: index.teacherName ?? "",
-            group: index.section?.trim() ? `Class ${index.grade} – ${index.section.trim()}` : name, look: themeOf(index.subject).look, art: themeOf(index.subject).art, chapters: chaptersOf(index, state().packs),
+            id: classCode, name: subjectName(index.subject), also: subjectName(index.subject) === index.subject ? undefined : [index.subject], book: index.textbooks?.length === 1 ? index.textbooks[0].title : "", teacher: index.teacherName ?? "",
+            group: index.section?.trim() ? t("class.title_section", { grade: index.grade, section: index.section.trim() }) : name, look: themeOf(index.subject).look, art: themeOf(index.subject).art, chapters: chaptersOf(index, state().packs),
           })),
       student: () => state().profile.account?.name ?? "",
       voiceHome: () => state().profile.account?.home === "voice",
@@ -92,17 +100,19 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
       speed: () => state().profile.prefs.speed,
       setSpeed: (speed) => void updateProfile({ prefs: { speed } }),
       missing: (s, c) => {
-        const pack = packOf(s, c);
-        // The copy on the phone may be from before the lesson was made.
-        if (!pack || (chapterOf(s, c)?.audioLesson && !hasLesson(pack.manifest))) return "chapter";
+        const pack = packOf(s, c), listed = chapterOf(s, c);
+        // The copy on the phone may be from before the lesson was made, or before it was made in this language.
+        const spoken = listed?.languages?.some((x) => x.language === getLang() && x.audioLesson);
+        const behind = !!pack && !!listed && listed.version > pack.version && !!spoken && !hasLessonIn(pack.manifest, getLang()) && navigator.onLine;
+        if (!pack || (listed?.audioLesson && !hasLesson(pack.manifest)) || behind) return "chapter";
         // Without the internet the phone's own voice reads the chapter instead.
         return hasLesson(pack.manifest) && !pack.audioReady && navigator.onLine ? "lesson" : "";
       },
       edition: (c) => {
         const pack = latest(c.id);
-        return `${pack?.version}${pack?.audioReady ? "a" : ""}${state().profile.prefs.level}`;
+        return `${pack?.version}${pack?.audioReady ? "a" : ""}${state().profile.prefs.level}${getLang()}`;
       },
-      load: (c) => loadListening(c.id, state().profile.prefs.level),
+      load: (c) => loadListening(c.id, state().profile.prefs.level, getLang()),
       clip: getFileBytes,
       download: async (s, c, onProgress) => {
         const chapter = chapterOf(s, c);
@@ -139,13 +149,13 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
       ideas: async (c) => (await textOf(c))?.ideas ?? [],
       ask: async (s, c, question, before) => {
         const text = await textOf(c);
-        if (!text) return { text: "I cannot open this chapter.", unanswered: true };
+        if (!text) return { text: t("v.no_open"), unanswered: true };
         const { level } = state().profile.prefs;
-        const request = buildAskRequest({ ...context(s, c), question, mode: "new_to_this", level, turns: before, english: true });
+        const request = buildAskRequest({ ...context(s, c), question, mode: "new_to_this", level, turns: before, answerLanguage: text.lang === text.classLanguage ? undefined : text.lang });
         const r = await answerQuestion({ question, index: text.index, online: navigator.onLine, request });
-        if (r.kind === "stored") return { text: spoken(r.item.answer), saved: true };
-        if (r.kind === "tutor") return { text: spoken(r.response.answer), unanswered: !r.response.grounded, next: r.response.followUps };
-        return { text: r.reason === "offline" ? "I cannot find that without the internet." : r.reason === "busy" ? "The tutor is busy now. Try again in a minute." : "The tutor is not working right now.", unanswered: true };
+        if (r.kind === "stored") return { text: spoken(r.item.answer), saved: true, lang: text.lang };
+        if (r.kind === "tutor") return { text: spoken(r.response.answer), unanswered: !r.response.grounded, next: r.response.followUps, lang: text.lang };
+        return { text: t(r.reason === "offline" ? "v.offline_none" : r.reason === "busy" ? "v.busy" : "v.tutor_broken"), unanswered: true };
       },
       intent: (s, text) => askIntent(s.id, text),
       sendToTeacher: (s, c, text) => sendQuestion(context(s, c), { text }),
@@ -174,8 +184,8 @@ export function VoiceBubble({ settled }: { /** Nothing else is waiting for an an
     };
   }, []);
 
-  // The classes, the downloads or the settings changed.
-  useEffect(() => scene.current?.refresh(), [app.classes, app.packs.map((p) => `${p.chapterId}@${p.version}${p.audioReady}`).join(), app.profile.prefs, app.online]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The classes, the downloads, the settings or the language changed.
+  useEffect(() => scene.current?.refresh(), [app.classes, app.packs.map((p) => `${p.chapterId}@${p.version}${p.audioReady}`).join(), app.profile.prefs, app.online, getLang()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Voice home comes up once each time the app starts, is unlocked or is signed in to: this component is made anew then.
   const welcomed = useRef(false);

@@ -4,7 +4,7 @@ import { DoneRow, LiveRow } from "../components/ChapterRow";
 import { Icon } from "../components/Icon";
 import { OverBar } from "../components/OverBar";
 import { Scene } from "../components/Scene";
-import { t } from "../i18n";
+import { t, subjectName } from "../i18n";
 import { art } from "../lib/look";
 import { booksOf, groupClasses, mainBook, packFor } from "../lib/library";
 import { useApp } from "../state/app";
@@ -42,11 +42,11 @@ export function SubjectPage({ classCode, bookId }: { classCode: string; bookId?:
   const nameOf = (title: string) => title || t("subject.other");
   return (
     <div className="scene-page subject-page">
-      <OverBar subject={index.subject} title={index.subject}>
+      <OverBar subject={index.subject} title={subjectName(index.subject)}>
         {onPhone && <button type="button" className="icon-btn ghost" onClick={message} aria-label={teacher ? t("subject.message_to", { name: teacher }) : t("subject.message")}><Icon name="ask" /></button>}
       </OverBar>
       <Scene subject={index.subject} share={`sub-${classCode}`} className="hero">
-        <h1>{index.subject}</h1>
+        <h1>{subjectName(index.subject)}</h1>
         <p>{groupName(group)}{teacher && <><br />{teacher}</>}</p>
       </Scene>
       <div className="page">

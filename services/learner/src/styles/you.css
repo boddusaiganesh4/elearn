@@ -117,7 +117,8 @@ html:is([data-text-size="2"], [data-text-size="3"]) .login-scene .sc-sky { min-h
 .login-brand { display: flex; align-items: center; gap: 8px; font-size: 1.12rem; }
 .login-brand .ai-badge { background: rgba(255, 255, 255, 0.92); color: #3b1fa8; }
 .login-brand > svg { box-sizing: border-box; padding: 3px; border-radius: 9px; background: #fff; }
-.lang-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 17px; background: rgba(4, 10, 40, 0.4); }
+/* Four languages do not fit in one row on a narrow phone with large text: they move to a second row. */
+.lang-seg { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 2px; padding: 3px; border-radius: 17px; background: rgba(4, 10, 40, 0.4); }
 .lang-seg button { min-height: 48px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: #fff; font: inherit; font-size: var(--sm); font-weight: 600; cursor: pointer; }
 .lang-seg button[aria-pressed="true"] { background: #fff; color: #0b1d5c; font-weight: 700; }
 .login-main { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px 20px 0; }

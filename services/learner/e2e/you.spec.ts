@@ -67,7 +67,6 @@ test("every setting works, and is still there after a restart", async ({ page })
   await on("Four choices on flashcards").click();
   await on("Small vibration").click(); // on by default
   await go(page, "settings/language");
-  await on("Chapter language").selectOption({ label: "Class language" });
   await on("Speed").selectOption({ label: "1.25×" });
 
   // A choice shows once it is stored. Reloading before then loses it, on a slow machine.
@@ -86,21 +85,21 @@ test("every setting works, and is still there after a restart", async ({ page })
   await expect(on("Focus reading")).toBeChecked();
   await expect(on("Dyslexia comfort")).toBeChecked();
   await expect(on("English help")).toHaveValue("2");
-  await expect(page.getByRole("region", { name: "Preview" }).locator("p")).toHaveAttribute("lang", "hi"); // the class reads in Hindi
+  await expect(page.getByRole("region", { name: "Preview" }).locator("p")).toHaveAttribute("lang", "en"); // the sample is in the app language
   await go(page, "settings/study");
   await pressed("New cards a day", "20");
   await expect(on("Shorter gaps between reviews")).toBeChecked();
   await expect(on("Four choices on flashcards")).toBeChecked();
   await expect(on("Small vibration")).not.toBeChecked();
   await go(page, "settings/language");
-  await expect(on("Chapter language")).toHaveValue("class");
+  await expect(on("App language")).toHaveValue("en");
   await expect(on("Speed")).toHaveValue("1.25");
   // The list says what is set.
   await go(page, "settings");
   for (const [row, value] of [["Appearance", "Dark"], ["Reading", "Large text"], ["Study and practice", "20 new cards a day"], ["Language and audio", "1.25× speed"], ["Storage", "No chapters yet"], ["Privacy and data", "Your progress stays on this phone"]]) await expect(button(page, new RegExp(`^${row}`))).toContainText(value);
   // The app language last: the names above are English.
   await go(page, "settings/language");
-  await on("App language").selectOption({ label: "हिन्दी" });
+  await on("App language").selectOption("hi");
   await expect(html(page)).toHaveAttribute("lang", "hi");
   await page.reload();
   await expect(html(page)).toHaveAttribute("lang", "hi");
@@ -312,4 +311,24 @@ test("two settings changed one right after the other are both kept", async ({ pa
   await page.reload();
   await expect(page.getByLabel("Dyslexia comfort")).toBeChecked();
   await expect(page.getByLabel("Focus reading")).toBeChecked();
+});
+
+test("the app language changes every screen at once, the voice screens too, and is remembered", async ({ page }) => {
+  await withChapter(page);
+  await go(page, "settings/language");
+  await page.getByLabel("App language").selectOption("te");
+  await expect(html(page)).toHaveAttribute("lang", "te");
+  await page.reload();
+  await expect(page.getByLabel("యాప్ భాష")).toHaveValue("te");
+  await go(page, "");
+  await button(page, "విను: గొంతుతో సబ్జెక్టులు తెరువు").click();
+  const voice = page.getByRole("dialog", { name: "గొంతు" });
+  await expect(voice).toContainText("సబ్జెక్ట్ ఎంచుకోండి");
+  await expect(voice.getByRole("heading")).toHaveText("సైన్స్");
+  await page.keyboard.press("Escape");
+  await expect(voice).toBeHidden();
+  await go(page, "settings/language");
+  await page.getByLabel("యాప్ భాష").selectOption("en");
+  await expect(html(page)).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("App language")).toHaveValue("en");
 });

@@ -47,7 +47,7 @@ export default defineConfig({
           { src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
         ],
       },
-      injectManifest: { globPatterns: ["**/*.{js,css,html,woff2,svg,png,webmanifest}"], maximumFileSizeToCacheInBytes: 3_000_000 },
+      injectManifest: { globPatterns: ["**/*.{js,css,html,json,woff2,svg,png,webmanifest}"], maximumFileSizeToCacheInBytes: 3_000_000 },
     }),
   ],
   resolve: { alias: { "@": path.resolve(here, "src"), "@brand": path.join(root, "contracts", "brand.json"), "@design": path.join(root, "design") } },

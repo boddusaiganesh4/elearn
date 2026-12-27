@@ -1,8 +1,8 @@
 /** The bell and what it opens: the teacher's unread replies, and the subjects and chapters added since. */
 import { useState, type CSSProperties } from "react";
 import type { ClassRow, ReplyRow } from "../db/db";
-import { t } from "../i18n";
-import { chapterPlace, type Published } from "../lib/library";
+import { t, subjectName } from "../i18n";
+import { chapterPlace, type Published, titleOf } from "../lib/library";
 import { chapterArt } from "../lib/look";
 import { useApp } from "../state/app";
 import { go } from "../state/hooks";
@@ -20,7 +20,7 @@ export function NewChapterRow({ p, onOpen, share }: { p: Published; onOpen: () =
   return (
     <button type="button" className="item" onClick={onOpen}>
       <Thumb subject={p.row.index.subject} name={drawingOf(p)} share={share ? `ch-${p.chapter.chapterId}` : undefined} />
-      <span className="grow"><b>{p.chapter.title}</b><small>{p.row.index.teacherName ? t("today.new_from", { name: p.row.index.teacherName }) : t("today.new_chapter")}</small></span>
+      <span className="grow"><b>{titleOf(p.chapter)}</b><small>{p.row.index.teacherName ? t("today.new_from", { name: p.row.index.teacherName }) : t("today.new_chapter")}</small></span>
       <span className="badge new">{t("chapter.new")}</span>
     </button>
   );
@@ -43,7 +43,7 @@ function NewSubjectRow({ row, onOpen }: { row: ClassRow; onOpen: () => void }) {
   return (
     <button type="button" className="item" onClick={onOpen}>
       <Thumb subject={subject} />
-      <span className="grow"><b>{subject}</b><small>{teacherName ? t("notes.subject_from", { name: teacherName }) : t("notes.subject")}</small></span>
+      <span className="grow"><b>{subjectName(subject)}</b><small>{teacherName ? t("notes.subject_from", { name: teacherName }) : t("notes.subject")}</small></span>
       <span className="badge new">{t("chapter.new")}</span>
     </button>
   );
