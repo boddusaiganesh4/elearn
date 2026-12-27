@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { voiceBack, voiceOpened } from "../voice/back";
+import { SOUND } from "../voice/sounds";
 import type { PackRow } from "../db/db";
 import { chaptersOf } from "../voice/chapters";
 import { findPlace, parseCommand, type Where } from "../voice/commands";
@@ -174,5 +175,29 @@ describe("the phone's Back button on the voice screens", () => {
     voiceOpened(() => voiceOpened(null));
     expect(voiceBack()).toBe(true);
     expect(voiceBack()).toBe(false);
+  });
+});
+
+describe("the small sounds of the voice screens", () => {
+  it("let go of the phone's audio when the last one is over", () => {
+    let rests = 0;
+    const note = { frequency: {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (to: unknown) => to, start() {}, stop() {} };
+    vi.stubGlobal("AudioContext", class {
+      currentTime = 0;
+      destination = {};
+      resume = async () => undefined;
+      suspend = async () => void rests++;
+      createOscillator = () => note;
+      createGain = () => note;
+    });
+    vi.useFakeTimers();
+    SOUND.tune(); // about 1.4 seconds
+    SOUND.tick(); // a short one in the middle of it does not cut it off
+    vi.advanceTimersByTime(1000);
+    expect(rests).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(rests).toBe(1);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 });

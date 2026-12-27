@@ -1,10 +1,18 @@
 /** The small sounds of the voice screens. They are made on the phone, so nothing is downloaded. */
 let context: AudioContext | undefined;
+/** When the last note ends, and the timer that lets the phone's audio go after it. */
+let until = 0;
+let rest: ReturnType<typeof setTimeout> | undefined;
 
 function chime(notes: number[], { gap = 0.085, vol = 0.13, type = "sine" as OscillatorType, len = 0.34 } = {}): void {
   try {
     const ac = (context ??= new AudioContext());
-    if (ac.state === "suspended") void ac.resume();
+    // Asked every time: a context told to rest a moment ago may still call itself running.
+    void ac.resume();
+    // One left running counts as sound playing on Android, and a held volume button would then only turn the sound up.
+    until = Math.max(until, Date.now() + ((notes.length - 1) * gap + len + 0.2) * 1000);
+    clearTimeout(rest);
+    rest = setTimeout(() => void ac.suspend(), until - Date.now());
     notes.forEach((f, i) => {
       const o = ac.createOscillator();
       const g = ac.createGain();
