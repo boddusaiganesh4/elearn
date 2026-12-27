@@ -6,7 +6,7 @@ import { OverBar, useScenePlace } from "../components/OverBar";
 import { GoogleLogo, MicrosoftLogo } from "../components/ProviderLogos";
 import { AccountError, exchangeOAuthCode, forgotPassword, passwordMinLength, resetPassword, type Provider } from "../api/account";
 import { NetworkError } from "../api/http";
-import { t, LANGS, LANG_NAMES } from "../i18n";
+import { t } from "../i18n";
 import { parseAnswer, startProviderSignIn } from "../lib/oauth";
 import { useApp } from "../state/app";
 import { go, navigate } from "../state/hooks";
@@ -34,7 +34,10 @@ function messageOf(e: unknown): string {
 /** Light icons in the phone's status bar while the scene is under it. */
 const StatusIcons = () => (useScenePlace(), null);
 
-/** Every page before the app itself: the scene with the app's name and the app language, then the page. */
+/**
+ * Every page before the app itself: the scene with the app's name, then the page. The language is the one set in the app's
+ * Settings (or the phone's setting for this app); it is not chosen here.
+ */
 function Entry({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
   const app = useApp();
   return (
@@ -43,13 +46,6 @@ function Entry({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
         <Scene name="book"><StatusIcons /></Scene>
         <div className="login-top">
           <span className="login-brand"><BrandMark size={32} /><strong>{brand.name}</strong><em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>
-          <div className="lang-seg" role="group" aria-label={t("join.language")}>
-            {LANGS.map((l) => (
-              <button key={l} type="button" lang={l} aria-pressed={app.profile.uiLang === l} onClick={() => void app.patchProfile({ uiLang: l })}>
-                {LANG_NAMES[l]}
-              </button>
-            ))}
-          </div>
           <span className={app.online ? "sr-only" : "net off"} role="status">{app.online ? "" : t("net.offline")}</span>
         </div>
       </div>

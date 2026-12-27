@@ -254,7 +254,7 @@ input.switch[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* High contrast has no tint to mark what is selected, so the selected control is filled. */
 html[data-contrast="high"] :is(.card, .tile, .dialog, .seg, .btn, .opt, .chip, .badge, .topbar, .chapter-bar) { border: 2px solid var(--border); }
-html[data-contrast="high"] :is(.seg-btn[aria-pressed="true"], .chip[aria-pressed="true"], .nav-link[aria-current="page"], .lang-seg button[aria-pressed="true"], .footbar [aria-current="page"] .ic) { background: var(--text); color: var(--bg); border-color: var(--text); }
+html[data-contrast="high"] :is(.seg-btn[aria-pressed="true"], .chip[aria-pressed="true"], .nav-link[aria-current="page"], .footbar [aria-current="page"] .ic) { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-contrast="high"] .footbar { filter: drop-shadow(0 -2px 0 var(--border)); }
 /* On a phone a panel is the whole page, so only wider screens frame it. */
 @media (min-width: 600px) { html[data-contrast="high"] .panel { border: 2px solid var(--border); } }

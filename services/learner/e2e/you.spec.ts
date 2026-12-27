@@ -331,4 +331,11 @@ test("the app language changes every screen at once, the voice screens too, and 
   await page.getByLabel("యాప్ భాష").selectOption("en");
   await expect(html(page)).toHaveAttribute("lang", "en");
   await expect(page.getByLabel("App language")).toHaveValue("en");
+  // The sign-in page has no language buttons of its own: it speaks the language chosen in Settings.
+  await page.getByLabel("App language").selectOption("te");
+  await go(page, "settings/account");
+  await button(page, "సైన్ అవుట్").click();
+  await sheet(page).getByRole("button", { name: "సైన్ అవుట్" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("మళ్ళీ స్వాగతం");
+  await expect(button(page, /^(English|हिन्दी|తెలుగు|ಕನ್ನಡ)$/)).toHaveCount(0);
 });
