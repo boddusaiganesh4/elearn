@@ -106,13 +106,21 @@ async function withCounts(rows: (typeof classes.$inferSelect)[]): Promise<ClassV
     else if (w.status === "draft_ready" || w.status === "in_review") c.review += w.n;
     else if (w.status === "failed") c.failed += w.n;
   }
-  // Students of one grade and section, counted once however many of its subjects they are in.
-  const roster = await db.select({ classCode: classMembers.classCode, userId: classMembers.userId }).from(classMembers)
-    .where(and(inArray(classMembers.classCode, codes), eq(classMembers.role, "student")));
+  // People of one grade and section, counted once however many of its subjects they are in.
+  const roster = await db.select({ classCode: classMembers.classCode, userId: classMembers.userId, role: classMembers.role }).from(classMembers)
+    .where(inArray(classMembers.classCode, codes));
   const keys = new Map(rows.map((r) => [r.classCode, sectionKey(r)]));
-  const sections = new Map<string, Set<string>>();
-  for (const m of roster) sections.set(keys.get(m.classCode)!, (sections.get(keys.get(m.classCode)!) ?? new Set()).add(m.userId));
-  for (const r of rows) byClass.get(r.classCode)!.sectionStudents = sections.get(keys.get(r.classCode)!)?.size ?? 0;
+  const sections = new Map<string, { students: Set<string>; staff: Set<string> }>();
+  for (const m of roster) {
+    const key = keys.get(m.classCode)!;
+    const people = sections.get(key) ?? { students: new Set<string>(), staff: new Set<string>() };
+    people[m.role === "student" ? "students" : "staff"].add(m.userId);
+    sections.set(key, people);
+  }
+  for (const r of rows) {
+    const people = sections.get(keys.get(r.classCode)!);
+    Object.assign(byClass.get(r.classCode)!, { sectionStudents: people?.students.size ?? 0, sectionStaff: people?.staff.size ?? 0 });
+  }
   // What a class will hold: every line of its textbooks, plus the added chapters that are on no textbook's list.
   const books = await db.select({ classCode: textbooks.classCode, id: textbooks.id, lines: textbooks.chapters }).from(textbooks).where(inArray(textbooks.classCode, codes));
   const placed = await db.select({ classCode: chapters.classCode, textbookId: chapters.textbookId }).from(chapters).where(inArray(chapters.classCode, codes));

@@ -7,8 +7,7 @@ import { Scene, Thumb } from "../components/Scene";
 import { db } from "../db/db";
 import { getLang, t, subjectName } from "../i18n";
 import { termRecognition } from "../lib/ladder";
-import { chapterPlace, published } from "../lib/library";
-import { chapterArt } from "../lib/look";
+import { coverIn, published } from "../lib/library";
 import { chapterSteps } from "../lib/path";
 import { itemId, recall, type SrsOptions } from "../lib/srs";
 import { quizTrend, week, type Day } from "../lib/stats";
@@ -110,7 +109,7 @@ export function Progress() {
     return (
       <li key={id} className="card pcard">
         <button type="button" onClick={() => go(chapterPath(id))}>
-          <Thumb subject={subject} name={chapterArt(subject, at?.chapter.title ?? s.title, at ? chapterPlace(at.row.index, id).number - 1 : 0)} share={`ch-${id}`} />
+          <Thumb subject={subject} cover={coverIn(app.classes, id)} share={`ch-${id}`} />
           <span className="grow"><b lang={s.lang}>{s.title}</b><small>{about.replace(/^, /, "")}</small></span>
           <Ring n={done} total={total} size={56} width={6} text={`${done}/${total}`} label={t("book.steps", { n: done, total })} />
         </button>

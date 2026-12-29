@@ -40,7 +40,7 @@ export async function uploadPack(classCode: string, zip: ArrayBuffer, renumber =
   return res.json();
 }
 
-export type Assignment = { version: number; changelog?: string; textbookId?: string; number?: number; announce?: boolean };
+export type Assignment = { version: number; changelog?: string; textbookId?: string; number?: number; announce?: boolean; cover?: string };
 
 export async function assignChapter(classCode: string, chapterId: string, assignment: Assignment): Promise<void> {
   await ensureOk(

@@ -48,27 +48,10 @@
 .chapter-page .source-older { padding-left: 0; margin-bottom: 4px; }
 .chapter-page .ch-replace { margin-top: 4px; }
 
-.chapter-page .ch-outline { list-style: none; margin: 0; padding: 0; }
-.chapter-page .ch-outline button { display: grid; grid-template-columns: 2.6rem 3.9rem minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 2px 4px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-weight: 400; font-size: 0.875rem; }
-.chapter-page .ch-outline button:hover { background: var(--subtle); }
-.chapter-page .ch-outline button[aria-current="true"] { background: var(--primary-container); color: var(--on-primary-container); }
-.chapter-page .ch-outline-id, .chapter-page .ch-outline-kind { color: var(--text-2); white-space: nowrap; overflow: hidden; }
-.chapter-page .ch-outline [aria-current="true"] span { color: inherit; }
-.chapter-page .ch-outline-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .chapter-page .panel-sources { container: sources / inline-size; }
 @container sources (max-width: 280px) {
-  .chapter-page .ch-outline button { grid-template-columns: 2.4rem minmax(0, 1fr) auto; }
-  .chapter-page .ch-outline-kind { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); }
 }
-.chapter-page .ch-shield { color: var(--success); }
-.chapter-page .ch-shield.open { color: var(--warn-text); }
-.chapter-page .ch-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.chapter-page .ch-filters label { display: inline-flex; position: relative; margin: 0; font-weight: 400; }
-.chapter-page .ch-filters input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.chapter-page .ch-filters span { display: inline-flex; align-items: center; min-height: 32px; padding: 2px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 0.875rem; cursor: pointer; }
-.chapter-page .ch-filters input:checked + span { background: var(--primary-container); border-color: var(--primary-container); color: var(--on-primary-container); font-weight: 600; }
-.chapter-page .ch-filters input:focus-visible + span { outline: 3px solid var(--primary); outline-offset: 2px; }
 
 /* ---------- middle: review and edit ---------- */
 .chapter-page .ch-review-head { margin-bottom: 12px; }

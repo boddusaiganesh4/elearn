@@ -4,14 +4,14 @@ import brand from "@brand";
 import { ChapterMenu } from "../components/ChapterMenu";
 import { ChapterNow } from "../components/ChapterNow";
 import { BrandMark, Icon } from "../components/Icon";
-import { Bell, drawingOf, NewChapterRow, ReplyItem } from "../components/Notifications";
+import { Bell, coverOf, NewChapterRow, ReplyItem } from "../components/Notifications";
 import { OverBar } from "../components/OverBar";
 import { Scene } from "../components/Scene";
 import { Tone } from "../components/Rows";
 import { readyFirst, SubjectCard } from "../components/SubjectCard";
 import { db, type DayRow, type ProgressRow } from "../db/db";
 import { getLang, t, subjectName } from "../i18n";
-import { chapterPlace, groupClasses, newFromTeacher, published, studying, type Published } from "../lib/library";
+import { coverIn, chapterPlace, groupClasses, newFromTeacher, published, studying, type Published } from "../lib/library";
 import { calendarWeek } from "../lib/stats";
 import { useApp } from "../state/app";
 import { useChapterItem } from "../state/chapterItem";
@@ -43,7 +43,7 @@ function ChapterScene({ at }: { at: Published }) {
   const { title } = item;
   const { subject } = at.row.index;
   return (
-    <Scene subject={subject} name={drawingOf(at)} share={`ch-${chapterId}`} className="hero" sea={
+    <Scene subject={subject} cover={coverOf(at)} share={`ch-${chapterId}`} className="hero" sea={
       <>
         <div className="sea-head">
           <h2 className="sc-title">
@@ -141,7 +141,7 @@ export function Home() {
       <Icon name="ask" />
     </button>
   );
-  const bar = (subject?: string, chapterId?: string) => <OverBar subject={subject} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{chapterId && chat(chapterId)}<Bell /></OverBar>;
+  const bar = (subject?: string, chapterId?: string) => <OverBar subject={subject} cover={chapterId ? coverIn(app.classes, chapterId) : undefined} brand={<span className="brand"><BrandMark />{brand.name}<em className="ai-badge" aria-hidden="true">{brand.badge}</em></span>}>{chapterId && chat(chapterId)}<Bell /></OverBar>;
   if (!app.classRow || !stored) {
     return (
       <div className="scene-page home">

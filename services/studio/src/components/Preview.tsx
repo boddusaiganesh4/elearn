@@ -16,7 +16,7 @@ import "./preview.css";
 type Mode = "reader" | "screen" | "low" | "print";
 type Level = "source" | "standard" | "simple";
 type Device = "phone" | "wide";
-type Section = "lesson" | "guide" | "glossary" | "quiz" | "cards" | "ask";
+export type Section = "lesson" | "guide" | "glossary" | "quiz" | "cards" | "ask";
 
 export function Lesson({ draft, mode, level }: { draft: Draft; mode: Mode; level: Level }) {
   const target = draft.content.targetLanguage;
@@ -126,14 +126,22 @@ export function Guide({ draft, top = 3 }: { draft: Draft; top?: 2 | 3 }) {
   );
 }
 
-/** Preview as student, built from the approved text (what the teacher approved is what ships). */
-export function Preview({ draft }: { draft: Draft }) {
+/**
+ * Preview as student, built from the approved text (what the teacher approved is what ships).
+ * `title` puts the chapter's header on the screen, in its cover's colours (flow.css). `compact` is the small phone beside
+ * the editor: no switches, and it follows `follow`, the part the teacher is working on.
+ */
+export function Preview({ draft, title, compact = false, follow, onSection }: { draft: Draft; title?: string; compact?: boolean; follow?: Section; onSection?: (s: Section) => void }) {
   const [mode, setMode] = useState<Mode>("reader");
   const [level, setLevel] = useState<Level>("standard");
   // One switch for the whole preview: the lesson and glossary terms in English (the stored original). The other parts only exist in the class language.
   const [english, setEnglish] = useState(false);
   const [device, setDevice] = useState<Device>("phone");
-  const [section, setSection] = useState<Section>("lesson");
+  const [picked, setPicked] = useState<{ section: Section; follow?: Section }>({ section: follow ?? "lesson", follow });
+  // Moving to another part in the editor moves the phone there; until then a tap on the phone's own menu stays.
+  if (picked.follow !== follow) setPicked({ section: follow ?? picked.section, follow });
+  const section = picked.section;
+  const setSection = (s: Section) => { setPicked({ section: s, follow }); onSection?.(s); };
   const en = useMemo(() => withEnglish(draft), [draft]);
   // In English, every part except the lesson reads from the English view of the draft; the lesson shows the English originals.
   const shown = english && en.available ? en.view : draft;
@@ -144,7 +152,7 @@ export function Preview({ draft }: { draft: Draft }) {
   return (
     <div className="pv">
       <h2 className="sr-only">{t("previewTitle")}</h2>
-      <div className="pv-controls">
+      {!compact && <div className="pv-controls">
         <Segmented label={t("previewMode")} value={mode} onChange={setMode}
           options={[["reader", t("previewReader")], ["screen", t("previewScreenReader")], ["low", t("previewLowBandwidth")]]} />
         <Segmented label={t("previewDevice")} value={device} onChange={setDevice}
@@ -154,10 +162,11 @@ export function Preview({ draft }: { draft: Draft }) {
           <Segmented label={t("previewLevel")} value={level} onChange={setLevel}
             options={[["source", t("levelSource")], ["standard", t("levelStandard")], ["simple", t("levelSimple")]]} />
         )}
-      </div>
-      <p className="pv-note">{t("previewApprox")}</p>
+      </div>}
+      {!compact && <p className="pv-note">{t("previewApprox")}</p>}
 
       <div className={`pv-frame ${device}`}>
+        {title && <div className="pv-head"><b lang={draft.content.targetLanguage}>{draft.content.title.target || title}</b></div>}
         <div className="pv-nav" role="group" aria-label={t("previewSections")}>
           {([["lesson", t("previewLesson")], ["guide", t("tileSummary")], ["glossary", t("tileGlossary")], ["quiz", t("tileQuiz")], ["cards", t("tileFlashcards")], ["ask", t("previewAsk")]] as [Section, string][]).map(([s, label]) => (
             <button type="button" key={s} aria-pressed={section === s} onClick={() => setSection(s)}>{label}</button>

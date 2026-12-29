@@ -108,7 +108,7 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   return (
     <div className="page class-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: name }]} />
-      <header className={`page-head class-head tone-${classTone(group.grade)}`}>
+      <header className={`page-head class-head tone-${classTone(group.subjects[0])}`}>
         <span className="class-head-icon" aria-hidden="true"><Icon name={GROUP_ICON} size={30} /></span>
         <div>
           <h1>{name}</h1>

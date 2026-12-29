@@ -89,3 +89,13 @@ a change to its screens does not, because the mockup's own script draws them.
 **What is made up:** Simple English and the English words, flashcards, quiz, mind map and tutor answers (the published chapter has them only in Hindi); the English recordings, made with a Windows voice; the equation and worked example (the chapter has none), the weekly progress numbers and quiz graph, the teacher replies and the class question. The tutor picks from the chapter's prepared answers; no AI is called. Voice, share and file picking only show a message.
 
 **Only for show:** sign-in accepts anything, and Google and Microsoft are not connected. Changing the password and saving or loading a copy only show a message.
+
+## A chapter from new to published (`review.html`)
+
+A second mockup, for the teacher's website, in the order a teacher does it: add the chapter, upload the file, watch the draft being made, check it (arranged like the student app, in all four languages), approve, build, try it as a student and publish. Double-click `review.html`. The small black control at the bottom jumps between steps and is not part of the design. Nothing in the real studio uses the mockup.
+
+Every step has the same frame: a header in the subject's colour with the seven steps on one line, and one bar at the bottom with going back on the left and the next action on the right. The drawings are original: the app's own, plus new ones in `js/covers.js`. The animations are switched off for people who ask their device for less motion.
+
+**Chapter covers** (`js/covers.js`): each subject has its own set of six drawings in three colours, none of which names a topic. When a chapter is uploaded one is picked at random, choosing drawings the subject has not used first, and it stays with the chapter. The website and the phone screens in the preview (Home, Subject page, chapter page) show the same one. On the class page, the subject tabs show each set, and "Try it: upload a chapter" shows more picks. The student app and the real studio do not do this yet.
+
+Its chapter text and page layouts are in `book/review-data.js` (made from the chapter draft on this computer), so like the page pictures it is not in the repository. A link can open a step directly, for example `review.html#draft`, or `review.html#te/quiz` for the checking screen.

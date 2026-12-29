@@ -2,7 +2,6 @@
 import { t, type Key } from "@/i18n";
 import type { IconName } from "@/components/icons";
 import { sectionKey } from "@/lib/sections";
-import { classTone } from "@/lib/web/classTheme";
 import type { ClassView } from "@/lib/types";
 
 export type ClassGroup = {
@@ -40,17 +39,7 @@ export const subjectClassName = (grade: number, section: string, subject: string
 /** Subjects offered when a class is made. Any other name can be typed. */
 export const COMMON_SUBJECTS = ["Science", "Mathematics", "English", "Hindi", "Social Science"];
 
-type Tone = ReturnType<typeof classTone>;
-const TONES: [RegExp, Tone][] = [
-  [/math|algebra|geometry/i, "blue"],
-  [/social|histor|civic|geograph|politic|econom|bio/i, "teal"],
-  [/science|physic|chemi|environment|evs/i, "green"],
-  [/english|literature/i, "orange"],
-  [/hindi|telugu|tamil|kannada|marathi|sanskrit|language/i, "purple"],
-];
-
-/** Each subject keeps one colour in every class. Its name is always written beside it. */
-export const subjectTone = (subject: string): Tone => TONES.find(([re]) => re.test(subject))?.[1] ?? "blue";
+export { subjectTone } from "@/lib/web/classTheme";
 
 export const GROUP_ICON: IconName = "cap";
 

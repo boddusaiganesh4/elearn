@@ -2,8 +2,7 @@
 import { useState, type CSSProperties } from "react";
 import type { ClassRow, ReplyRow } from "../db/db";
 import { t, subjectName } from "../i18n";
-import { chapterPlace, type Published, titleOf } from "../lib/library";
-import { chapterArt } from "../lib/look";
+import { coverIn, type Published, titleOf } from "../lib/library";
 import { useApp } from "../state/app";
 import { go } from "../state/hooks";
 import { useNewThings } from "../state/notices";
@@ -14,12 +13,12 @@ import { closeSheet, Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Thumb } from "./Scene";
 
-export const drawingOf = (p: Published) => chapterArt(p.row.index.subject, p.chapter.title, chapterPlace(p.row.index, p.chapter.chapterId).number - 1);
+export const coverOf = (p: Published) => coverIn([p.row], p.chapter.chapterId);
 
 export function NewChapterRow({ p, onOpen, share }: { p: Published; onOpen: () => void; /** The drawing travels to the chapter's page. */ share?: boolean }) {
   return (
     <button type="button" className="item" onClick={onOpen}>
-      <Thumb subject={p.row.index.subject} name={drawingOf(p)} share={share ? `ch-${p.chapter.chapterId}` : undefined} />
+      <Thumb subject={p.row.index.subject} cover={coverOf(p)} share={share ? `ch-${p.chapter.chapterId}` : undefined} />
       <span className="grow"><b>{titleOf(p.chapter)}</b><small>{p.row.index.teacherName ? t("today.new_from", { name: p.row.index.teacherName }) : t("today.new_chapter")}</small></span>
       <span className="badge new">{t("chapter.new")}</span>
     </button>

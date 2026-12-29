@@ -16,7 +16,7 @@ import { rateItem } from "../../state/reviews";
 import { nodeClue } from "../../lib/srs";
 import { back, cameFrom, chapterPath, navigate } from "../../state/router";
 import { Dock } from "../Footer";
-import { subjectOf } from "../../lib/library";
+import { coverIn, subjectOf } from "../../lib/library";
 import { lookStyle } from "../../lib/look";
 import { Row, Toggle } from "../Rows";
 
@@ -378,7 +378,7 @@ export default function MapPage({ branch }: { branch?: string }) {
   const shut = () => closeSheet(() => setSheet(null));
 
   return (
-    <section className="map-page look" style={lookStyle(subjectOf(app.classes, chapterId))} aria-labelledby="map-h">
+    <section className="map-page look" style={lookStyle(subjectOf(app.classes, chapterId), coverIn(app.classes, chapterId))} aria-labelledby="map-h">
       <header className="reader-bar">
         <button type="button" className="icon-btn ghost" onClick={() => (inBranch ? back(upFrom(open)) : closeTool())} aria-label={t(inBranch ? "common.back" : "mm.exit")}>
           <Icon name="back" />

@@ -78,6 +78,13 @@
       "when": 1798183755896,
       "tag": "0010_student_app_home",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798526226201,
+      "tag": "0011_chapter_cover",
+      "breakpoints": true
     }
   ]
 }

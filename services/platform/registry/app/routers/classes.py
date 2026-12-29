@@ -52,6 +52,7 @@ class AssignBody(BaseModel):
     textbook_id: str | None = Field(default=None, alias="textbookId", max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     number: int | None = Field(default=None, ge=1)
     announce: bool = False
+    cover: str | None = Field(default=None, max_length=48, pattern=r"^[a-z]+/[a-z]+/[0-9]$")
 
 
 def _storage(request: Request) -> Storage:
@@ -192,7 +193,7 @@ def assign_chapter(class_code: str, chapter_id: str, body: AssignBody, request: 
             entry["changelog"] = changelog
         # The chapter stays where it was in its textbook unless the caller says otherwise.
         earlier = next((c for c in doc["chapters"] if c["chapterId"] == chapter_id), {})
-        for key, value in (("textbookId", body.textbook_id), ("number", body.number)):
+        for key, value in (("textbookId", body.textbook_id), ("number", body.number), ("cover", body.cover)):
             if value is not None or key in earlier:
                 entry[key] = value if value is not None else earlier[key]
         if body.announce:

@@ -188,6 +188,8 @@ export interface ClassChapter {
   announce?: boolean;
   /** The published pack has an audio lesson, so the voice screens can play it. */
   audioLesson?: boolean;
+  /** The cover the teacher's website shows for this chapter ("science/atom/1", design/covers.ts). */
+  cover?: string;
   /** The languages besides English, with the chapter's title in each (set by the registry). `title` is English. */
   languages?: { language: string; title: string; audioLesson?: boolean }[];
   chapterId: string;

@@ -2,6 +2,7 @@
 import type { ClassRow, PackRow, ProgressRow } from "../db/db";
 import { getLang } from "../i18n";
 import type { ClassChapter, ClassIndex, Textbook } from "./types";
+import { coverFor, type Cover } from "@design/covers";
 
 /** A chapter's title in a language: the app's, unless another is asked for. The English one when it has no other. */
 export const titleOf = (chapter: ClassChapter, language: string = getLang()): string =>
@@ -114,6 +115,12 @@ export function newFromTeacher(rows: ClassRow[], opened: Set<string>): Published
 /** The downloaded copy that serves a class's chapter. A pack of another class with the same id is not it. */
 export const subjectOf = (rows: ClassRow[], chapterId?: string): string =>
   rows.find((c) => c.index.chapters.some((x) => x.chapterId === chapterId))?.index.subject ?? "";
+
+/** The cover of a chapter, wherever it is shown. A file brought in from elsewhere is in no class: its id decides. */
+export function coverIn(rows: ClassRow[], chapterId: string, classCode?: string): Cover {
+  const row = rows.find((c) => (!classCode || c.classCode === classCode) && c.index.chapters.some((x) => x.chapterId === chapterId));
+  return coverFor(row?.index.chapters.find((x) => x.chapterId === chapterId)?.cover, row?.index.subject ?? "", chapterId);
+}
 
 export const packFor = (packs: PackRow[], classCode: string, chapterId: string): PackRow | undefined =>
   packs.find((p) => p.chapterId === chapterId && (p.imported || p.classCode === classCode));

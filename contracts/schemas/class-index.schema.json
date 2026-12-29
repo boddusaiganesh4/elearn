@@ -46,6 +46,7 @@
           "textbookId": { "$ref": "common.schema.json#/$defs/ChapterId" },
           "number": { "type": "integer", "minimum": 1, "description": "The chapter's number in its textbook." },
           "announce": { "type": "boolean", "description": "The teacher asked for this publication to be shown to students as new." },
+          "cover": { "type": "string", "maxLength": 48, "pattern": "^[a-z]+/[a-z]+/[0-9]$", "description": "The chapter's cover as set/drawing/shade, the one the teacher's website shows (design/covers.ts). Left out for chapters published before covers." },
           "audioLesson": { "type": "boolean", "description": "Set by the registry when the pack has an audio lesson (media/lesson.json). The voice screens play these chapters and show the others as coming soon." },
           "languages": {
             "type": "array",

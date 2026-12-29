@@ -15,8 +15,8 @@ import { deleteDownload, eraseEverything, eraseProgress, storageUsed, updateProf
 import { getLang, t, LANGS, LANG_NAMES, LANG_ENGLISH_NAMES, type Lang } from "../i18n";
 import { biometricState, isNativeApp, type BiometricState } from "../lib/biometric";
 import { formatBytes } from "../lib/crypto";
-import { chapterPlace, groupClasses, published, packTitle } from "../lib/library";
-import { chapterArt, lookStyle } from "../lib/look";
+import { coverIn, groupClasses, published, packTitle } from "../lib/library";
+import { lookStyle } from "../lib/look";
 import { saveFile } from "../lib/saveFile";
 import { DEFAULT_NEW_PER_DAY } from "../lib/srs";
 import { isDark, THEMES } from "../lib/theme";
@@ -228,20 +228,20 @@ function Storage() {
   const rows = chapters.map(({ pack, bytes }) => {
     const id = pack.chapterId;
     const at = places.find((p) => p.chapter.chapterId === id);
-    return { id, bytes, title: packTitle(app.classes, pack), lang: getLang(), subject: at?.row.index.subject ?? "", place: at ? chapterPlace(at.row.index, id).number - 1 : 0 };
+    return { id, bytes, title: packTitle(app.classes, pack), lang: getLang(), subject: at?.row.index.subject ?? "", cover: coverIn(app.classes, id) };
   });
   const least = Math.max(...rows.map((c) => c.bytes)) / 10;
   return (
     <>
       <section className="card storage">
         <p><b>{t("settings.used", { size })}</b> <small className="muted">{countOf(rows.length, "settings.count_one", "settings.count")}</small></p>
-        {rows.length > 0 && <div className="split" aria-hidden="true">{rows.map((c) => <i key={c.id} className="look" style={{ ...lookStyle(c.subject), flexGrow: Math.max(c.bytes, least, 1) }} />)}</div>}
+        {rows.length > 0 && <div className="split" aria-hidden="true">{rows.map((c) => <i key={c.id} className="look" style={{ ...lookStyle(c.subject, c.cover), flexGrow: Math.max(c.bytes, least, 1) }} />)}</div>}
       </section>
       {rows.length === 0 ? <p className="muted">{t("settings.no_chapters")}</p> : (
         <Group title={t("settings.group.chapters")}>
           {rows.map((c) => (
             <div key={c.id} className="item">
-              <Thumb subject={c.subject} name={chapterArt(c.subject, c.title, c.place)} />
+              <Thumb subject={c.subject} cover={c.cover} />
               <span className="grow"><b lang={c.lang}>{c.title}</b><small>{t("settings.offline_size", { size: formatBytes(c.bytes) })}</small></span>
               <button type="button" className="icon-btn ghost" onClick={() => setRemove(c.id)} aria-label={t("settings.delete", { title: c.title })}><Icon name="trash" /></button>
             </div>

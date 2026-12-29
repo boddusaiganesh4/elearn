@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useAudio } from "../audio/AudioProvider";
 import { t } from "../i18n";
-import { subjectOf } from "../lib/library";
+import { coverIn, subjectOf } from "../lib/library";
 import { lookStyle } from "../lib/look";
 import { overScene } from "../lib/systemBars";
 import { useApp } from "../state/app";
@@ -44,7 +44,7 @@ export function PracticeFrame({ title, heading: Heading = "h2", chapterId, room 
     return () => overScene(false);
   }, [phone]);
   return (
-    <div className="practice look" data-room={room} style={lookStyle(subjectOf(classes, chapterId))}>
+    <div className="practice look" data-room={room} style={lookStyle(subjectOf(classes, chapterId), chapterId ? coverIn(classes, chapterId) : undefined)}>
       <div className="practice-top">
         <button type="button" className="icon-btn ghost" onClick={onClose} aria-label={closeLabel ?? t("study.back")}>
           <Icon name={total ? "close" : "back"} />

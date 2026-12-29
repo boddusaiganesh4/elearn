@@ -146,3 +146,11 @@ def test_one_pack_published_to_a_second_class_takes_its_next_version(loaded: Tes
     # The chapter keeps its place in the textbook when a later assignment leaves it out.
     kept = loaded.put(f"/v1/classes/{CODE}/chapters/{CHAPTER}", json={"version": 1}, headers=ADMIN).json()["chapters"][0]
     assert (kept["textbookId"], kept["number"]) == ("science-10", 1)
+
+
+def test_the_cover_is_in_the_class_index_and_stays_when_left_out(loaded: TestClient) -> None:
+    url = f"/v1/classes/{CODE}/chapters/{CHAPTER}"
+    given = loaded.put(url, json={"version": 1, "cover": "science/atom/1"}, headers=ADMIN).json()["chapters"][0]
+    assert given["cover"] == "science/atom/1"
+    assert loaded.put(url, json={"version": 1}, headers=ADMIN).json()["chapters"][0]["cover"] == "science/atom/1"
+    assert loaded.put(url, json={"version": 1, "cover": "<svg>"}, headers=ADMIN).status_code == 422

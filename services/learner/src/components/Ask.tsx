@@ -12,8 +12,7 @@ import { useLive } from "../state/hooks";
 import { sendQuestion } from "../state/questions";
 import { answerQuestion, type AnswerResult } from "../tutor/answer";
 import { stripMarkers } from "../tutor/search";
-import { chapterPlace, published } from "../lib/library";
-import { chapterArt } from "../lib/look";
+import { coverIn, published } from "../lib/library";
 import { knownSilent } from "../lib/tts";
 import { Avatar } from "./Avatar";
 import { closeSheet, Dialog } from "./Dialog";
@@ -310,7 +309,7 @@ export function Ask() {
 
         {empty && (
           <div className="ask-hello">
-            <Thumb big subject={subject} name={chapterArt(subject, at?.chapter.title ?? data.pack.manifest.title, at ? chapterPlace(at.row.index, chapterId).number - 1 : 0)} />
+            <Thumb big subject={subject} cover={coverIn(app.classes, chapterId)} />
             <p className="big">{t("ask.empty_title")}</p>
             <p className="muted">{t("ask.empty")}</p>
           </div>

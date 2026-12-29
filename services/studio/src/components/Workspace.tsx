@@ -1,82 +1,61 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Breadcrumb } from "@/components/ui";
 import { classCrumbs } from "@/lib/web/groups";
 import { t, type Key } from "@/i18n";
 import { PageProblem } from "@/components/Blank";
 import { CopyNotice } from "@/components/CopyNotice";
-import { ErrorAlert, Field, Loading, StatusChip, statusLabel, fmtTime, DictateNote } from "@/components/common";
+import { ErrorAlert, Loading, statusLabel, fmtTime, DictateNote } from "@/components/common";
 import { type ReviewView, AudioScript, FlashcardEditor, GlossaryEditor, MindmapEditor, QaEditor, QuizEditor, SummaryEditor, TablesEditor, TextEditor } from "@/components/editors";
 import { FigureBase } from "@/components/FigureImage";
 import { JumpContext } from "@/components/ParagraphPicker";
 import { Preview } from "@/components/Preview";
 import { BookProvider, pageBase } from "@/components/PageViewer";
 import { PagesEditor } from "@/components/tabs/Pages";
-import { EnglishEditor } from "@/components/tabs/English";
-import { LanguageBar, LanguageEditor } from "@/components/tabs/Languages";
 import { LessonEditor, type LessonProgress } from "@/components/tabs/Lesson";
 import { applyEnglishRules, englishState } from "@/lib/english";
-import { applyTranslationRules, CHAPTER_LANGUAGES, ownName, translationState } from "@/lib/translations";
+import { applyTranslationRules, CHAPTER_LANGUAGES, inLanguage, ownName, translationState } from "@/lib/translations";
 import { applyLessonRules, lessonApproved } from "@/lib/lesson";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
-import { JobProgress, SourcesStep } from "@/components/Steps";
+import { SourcesStep } from "@/components/Steps";
 import { PipelineView } from "@/components/PipelineView";
-import { SourceList } from "@/components/SourceList";
 import { SourceViewer } from "@/components/SourceViewer";
 import { ReviewTable } from "@/components/ReviewTable";
-import { type CheckItem, ChapterSteps, Outline, OutputState, PublishChecklist } from "@/components/ChapterParts";
-import { Delivery, PublishStep, type PublishBody } from "@/components/PublishStep";
+import { PublishStep, type PublishBody } from "@/components/PublishStep";
+import { ApproveStep, type LanguageCard } from "@/components/flow/ApproveStep";
+import { BuildStep } from "@/components/flow/BuildStep";
+import { Art, coverFrom, subjectCover } from "@/components/flow/Cover";
+import { ActionBar, BackButton, FlowHero, Journey } from "@/components/flow/Frame";
+import { LiveStep } from "@/components/flow/LiveStep";
+import { PreviewStep } from "@/components/flow/PreviewStep";
+import { ReviewStep, type ReviewSection } from "@/components/flow/ReviewStep";
 import type { PublishResult } from "@/lib/service/publish";
 import { Icon, type IconName } from "@/components/icons";
+import { languageName } from "@/lib/languages";
 import { api, ApiProblem, chapterPath, get, messageOf, post } from "@/lib/web/api";
-import { filterFlags, flagCountByParagraph, flagRows, openBlockers, type FlagFilter } from "@/lib/web/flags";
+import { canView, hasDraftText, stepsDone, VIEWS, viewOf, type View } from "@/lib/web/flow";
+import { withEnglish } from "@/lib/web/english";
+import { flagRows, openBlockers } from "@/lib/web/flags";
 import { flagSentence, stepQueue, triageQueue, verifySentence } from "@/lib/web/review";
 import { outlineProblems } from "@/lib/web/outline";
 import { tabHolder } from "@/lib/web/session";
 import { setQuery, useUrlParam } from "@/lib/web/urlState";
-import { gridColumns, Splitter, usePaneLayout } from "@/components/Panes";
 import { useSizeClass } from "@/lib/web/sizeClass";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import type { Baselines, ChapterProject, ClassView, Draft, PageMode, SourceView } from "@/lib/types";
-import { shortId } from "@/lib/web/labels";
 
-const TABS = ["pages", "text", "glossary", "mindmap", "summary", "quiz", "flashcards", "qa", "tables", "english", "audio", "lesson", "preview"] as const;
+/** The sections of the checking screen. The last four are older names that links may still carry. */
+const TABS = ["overview", "preview", "text", "mindmap", "flashcards", "quiz", "summary", "glossary", "lesson", "qa", "pages", "english", "audio", "tables"] as const;
 type Tab = (typeof TABS)[number];
-const PANELS = ["sources", "review", "outputs"] as const;
-type Panel = (typeof PANELS)[number];
+const OLD_NAMES: Partial<Record<Tab, ReviewSection>> = { english: "text", audio: "lesson", tables: "summary" };
 type SaveState = "saved" | "saving" | "unsaved" | "blocked" | "conflict" | { error: string };
 type LockState = { mine: boolean; expiresAt?: string; holderName?: string };
 const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.problem.expiresAt as string | undefined, holderName: e.problem.holderName as string | undefined });
 
-const TILES: [Tab, Key][] = [
-  ["pages", "tabPages"], ["text", "tileText"], ["glossary", "tileGlossary"], ["mindmap", "tileMindmap"], ["summary", "tileSummary"], ["quiz", "tileQuiz"],
-  ["flashcards", "tileFlashcards"], ["qa", "tileQa"], ["tables", "tileTables"], ["english", "tileEnglish"], ["audio", "tileAudio"], ["lesson", "tileLesson"],
-];
-const TAB_LABEL: Record<Tab, Key> = {
-  pages: "tabPages", text: "tabText", glossary: "tileGlossary", mindmap: "tileMindmap", summary: "tileSummary", quiz: "tileQuiz",
-  flashcards: "tileFlashcards", qa: "tabQa", tables: "tileTables", english: "tileEnglish", audio: "tileAudio", lesson: "tileLesson", preview: "tabPreview",
-};
-
-const TAB_ICON: Record<Tab, IconName> = {
-  pages: "file", text: "classes", glossary: "glossary", mindmap: "nodes", summary: "file", quiz: "help",
-  flashcards: "bolt", qa: "chat", tables: "grid", english: "translate", audio: "headphones", lesson: "chat", preview: "eye",
-};
-
-const STEP_ORDER = ["stepSources", "stepDraft", "stepReview", "stepApprove", "stepBuild", "stepPreview", "stepPublish"] as const;
-
-function currentStep(status: ChapterProject["status"]): number {
-  switch (status) {
-    case "created": case "sources_added": case "failed": return 0;
-    case "drafting": return 1;
-    case "draft_ready": case "in_review": return 2;
-    case "approved": return 4;
-    case "building": return 4;
-    case "built": return 6;
-    default: return 7; // published: every step is done
-  }
-}
+const STEP_PARAM = ["", ...VIEWS] as const;
 
 /** Which other languages a build would carry: only the approved ones. */
 function languageNotes(draft: Draft): string[] {
@@ -97,27 +76,28 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const [cls, setCls] = useState<ClassView | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [panel, setPanel] = useUrlParam<Panel>("panel", PANELS, "review");
-  const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "text");
+  const [askedStep] = useUrlParam<(typeof STEP_PARAM)[number]>("step", STEP_PARAM, "");
+  const query = useSearchParams();
+  // A link to a sentence or a part of the chapter (from Insights, say) means the review screen.
+  const deep = query.has("tab") || query.has("sentence") || query.has("paragraph") || query.has("panel");
+  const [tab, setTab] = useUrlParam<Tab>("tab", TABS, "overview");
   // "class" shows the chapter as it is written; another code shows that language beside the English.
-  const [asked_, setLanguage] = useUrlParam<string>("lang", ["class", ...CHAPTER_LANGUAGES], "class");
+  const [askedLang, setLanguage] = useUrlParam<string>("lang", ["class", "en", ...CHAPTER_LANGUAGES], "class");
   const [translating, setTranslating] = useState<string | null>(null);
   const size = useSizeClass();
   const wide = size !== "compact" && size !== "medium";
-  const panes = usePaneLayout();
-  const wsRef = useRef<HTMLDivElement>(null);
+  // Beside the section by default where there is room for it.
+  const [phoneOn, setPhoneOn] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1281px)").matches);
+  const [just, setJust] = useState(false);
   const [level, setLevel] = useState<"standard" | "simple">("standard");
   const [baselines, setBaselines] = useState<Baselines | null>(null);
   const [compare, setCompare] = useState<ReviewView["compare"]>("ai");
   const [lensOn, setLensOn] = useState(false);
   const [changedOnly, setChangedOnly] = useState(false);
-  const [filter, setFilter] = useState<FlagFilter>("open");
   const [target, setTarget] = useState<string | undefined>();
   const [save, setSave] = useState<SaveState>("saved");
   const [lock, setLock] = useState<LockState>({ mine: false });
   const [editing, setEditing] = useState(false);
-  const [showSources, setShowSources] = useState(false);
-  const [edited, setEdited] = useState<Set<Tab>>(new Set());
   const [busy, setBusy] = useState(false);
   const [remaking, setRemaking] = useState<number | null>(null);
   const [writingEnglish, setWritingEnglish] = useState(false);
@@ -137,8 +117,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const saving = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holder = useRef("");
-  const tabRef = useRef<Tab>("text");
-  tabRef.current = tab;
 
   const status = chapter?.status;
   if (status === "drafting" && !watching) setWatching(true);
@@ -147,7 +125,16 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   const reviewable = status === "draft_ready" || status === "in_review";
   const canEdit = (reviewable || editing) && !isReviewer;
   const readOnly = !canEdit || !lock.mine || remaking !== null || writingEnglish || lessonAt !== null || approvingLesson || translating !== null;
-  const language = draft?.translations?.[asked_] && asked_ !== draft.content.targetLanguage ? asked_ : "class";
+  const written = draft?.content.targetLanguage ?? "";
+  const language = (tab === "english" || askedLang === "en") && written !== "en" ? "en" : askedLang !== written && draft?.translations?.[askedLang] ? askedLang : "class";
+  // A link to a sentence or a paragraph means the reading section.
+  const section: ReviewSection = tab === "overview" && (query.has("sentence") || query.has("paragraph")) ? "text" : OLD_NAMES[tab] ?? (tab as ReviewSection);
+  const view: View = processing ? "draft" : chapter ? viewOf(askedStep || (deep ? "review" : ""), chapter) : "sources";
+  const hasDraft = !!draft && !processing && !!chapter && hasDraftText(chapter);
+  /** Opens a step; "" is wherever the chapter is. */
+  const goStep = (step: View | "") => { setQuery({ step: step || null, tab: null, lang: null, panel: null, sentence: null, paragraph: null }, { push: true }); };
+  // In braces: newer browsers give back a promise from scrollTo, which React would then call as the effect's clean-up.
+  useEffect(() => { window.scrollTo?.(0, 0); }, [view]);
 
   // ---------------------------------------------------------------- loading
   const loadChapter = useCallback(async () => {
@@ -206,7 +193,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get("sentence");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- jump to ?sentence= once the draft has loaded
-    if (s && draft) { setTarget(s); setTab("text"); setTimeout(() => document.getElementById(`sent-${s}`)?.scrollIntoView({ block: "center" }), 50); }
+    if (s && draft) { setTarget(s); setTimeout(() => document.getElementById(`sent-${s}`)?.scrollIntoView({ block: "center" }), 50); }
   }, [draft === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- lock lease
@@ -264,7 +251,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     draftRef.current = next;
     setDraft(next);
     dirty.current++;
-    setEdited((s) => new Set(s).add(tabRef.current));
     setSave("unsaved");
     schedule();
   }
@@ -287,7 +273,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       revRef.current = r.data.revision;
       setDraft(r.data);
       setSave("saved");
-      setEdited((s) => new Set(s).add("pages"));
       void loadChapter();
     } finally { setRemaking(null); }
   }
@@ -304,7 +289,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       revRef.current = r.data.revision;
       setDraft(r.data);
       setSave("saved");
-      setEdited((s) => new Set(s).add("english"));
       void loadChapter();
     } finally { setWritingEnglish(false); }
   }
@@ -335,7 +319,6 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     revRef.current = r.data.revision;
     setDraft(r.data);
     setSave("saved");
-    setEdited((s) => new Set(s).add("lesson"));
     return r.data;
   }
 
@@ -375,11 +358,12 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     setError(null);
     try { await fn(); } catch (e) { setError(e); } finally { setBusy(false); }
   }
-  const generate = (confirmRegenerate: boolean, languages: string[] = []) => post(`${base}/draft/generate`, { ...(confirmRegenerate ? { confirmRegenerate: true } : {}), ...(languages.length ? { languages } : {}) }).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; setShowSources(false); await loadChapter(); });
+  const generate = (confirmRegenerate: boolean, languages: string[] = []) => post(`${base}/draft/generate`, { ...(confirmRegenerate ? { confirmRegenerate: true } : {}), ...(languages.length ? { languages } : {}) }).then(async () => { draftRef.current = null; setDraft(null); revRef.current = 0; await loadChapter(); });
   const approve = () => run(async () => {
     await flush();
     await post(`${base}/approve`, {});
     await loadChapter(); await loadDraft(); setEditing(false);
+    goStep("build");
   });
   const stopAutosave = async () => {
     clearTimeout(timer.current);
@@ -392,14 +376,12 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     setDraft(null);
     setSave("saved");
     setEditing(false);
-    setShowSources(false);
-    setEdited(new Set());
     setLock({ mine: false });
-    setQuery({ tab: null, panel: null, sentence: null, paragraph: null });
+    setQuery({ step: null, tab: null, lang: null, panel: null, sentence: null, paragraph: null });
     await loadChapter();
   };
-  const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); });
-  const publish = (body: PublishBody) => run(async () => { setPublished(await post<PublishResult>(`${base}/publish`, body)); await loadChapter(); });
+  const build = () => run(async () => { await post(`${base}/build`); await loadChapter(); goStep("build"); });
+  const publish = (body: PublishBody) => run(async () => { setPublished(await post<PublishResult>(`${base}/publish`, body)); setJust(true); await loadChapter(); goStep(""); });
 
   // ---------------------------------------------------------------- review keys (plan 5.2): J/K next and previous item, V verified, E edit, F flag
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -423,15 +405,13 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   const rows = draft ? flagRows(draft) : [];
   const blockers = openBlockers(rows);
-  const counts = flagCountByParagraph(rows);
-  const step = processing ? 1 : currentStep(chapter.status);
   const lang = cls?.language ?? draft?.content.targetLanguage ?? "hi";
   const saveText = save === "saved" ? t("saved") : save === "saving" ? t("saving") : save === "unsaved" ? t("unsaved") : save === "conflict" ? t("conflictMsg") : save === "blocked" ? "Not saved yet: fix the mind map items first." : t("saveFailed", { msg: save.error });
 
   const queue = draft ? triageQueue(draft) : [];
   const currentSentence = target && draft?.content.paragraphs.some((p) => p.sentences.some((x) => x.id === target)) ? target : undefined;
   keysRef.current = (e: KeyboardEvent) => {
-    if (tab !== "text" || !draft || processing || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (view !== "review" || section !== "text" || language !== "class" || !draft || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
     const el = e.target as HTMLElement | null;
     if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
     const k = e.key.toLowerCase();
@@ -449,7 +429,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
 
   function jump(pid: string, sid?: string, focus = false) {
     // Opening a sentence is a place the teacher can come back to: push it so Back returns to the list.
-    setQuery({ tab: null, panel: null, sentence: sid ?? null, paragraph: sid ? null : pid }, { push: true });
+    setQuery({ step: "review", tab: "text", lang: null, panel: null, sentence: sid ?? null, paragraph: sid ? null : pid }, { push: true });
     setTarget(sid ?? pid);
     setTimeout(() => {
       const el = document.getElementById(sid ? `sent-${sid}` : `para-${pid}`);
@@ -466,345 +446,249 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     });
   }
 
-  const tileState = (tile: Tab): { text: string; cls: string } => {
-    if (tile === "audio") return { text: t("statusBuiltLater"), cls: "" };
-    if (tile === "lesson") return !draft?.lesson ? { text: t("statusOptional"), cls: "" } : lessonApproved(draft) ? { text: t("statusLessonApproved"), cls: "ok" } : { text: t("statusNeedsReview"), cls: "warn" };
-    if (tile === "english") return draft && englishState(draft).checked ? { text: t("statusChecked"), cls: "ok" } : { text: t("statusNeedsReview"), cls: "warn" };
-    if (edited.has(tile)) return { text: t("statusEdited"), cls: "sel" };
-    const needs = tile === "pages" ? !!draft?.flags.some((f) => f.kind === "page_check" && !f.resolved) : tile === "text" ? blockers > 0 : tile === "glossary" ? !!draft?.glossary.terms.some((x) => x.status === "proposed") : tile === "mindmap" ? !!draft && outlineProblems(draft.mindmap.nodes).length > 0 : false;
-    return needs ? { text: t("statusNeedsReview"), cls: "warn" } : { text: t("statusGenerated"), cls: "ok" };
-  };
-
-  // A chapter made from pasted text, or before pages were kept, has no Pages tab.
+  // A chapter made from pasted text, or before pages were kept, has no Book pages section.
   const paged = !!draft?.content.pages;
   // A chapter whose class language is English has nothing to add.
   const bilingual = !!draft && draft.content.targetLanguage !== "en";
-  const offered = (id: Tab) => (id === "pages" ? paged : id === "english" ? bilingual : true);
-  const tabs = TABS.filter(offered);
-  // While the sources are folded to their pill, the editor is wide enough to lay the text out as a table.
-  const folded = wide && panes.layout.collapsed[0];
 
-  // centre content
-  let centre: React.ReactNode;
-  const sourceStep = step === 0 || showSources;
-  if (processing) {
-    centre = (
-      <PipelineView basePath={base} job={chapter.job} running={chapter.status === "drafting"} source={sources.find((s) => s.latest)}
-        language={lang} onOpen={() => setWatching(false)} />
-    );
-  } else if (sourceStep) {
-    centre = (
-      <SourcesStep basePath={base} count={chapter.sourceIds.length} language={lang}
-        canAdd={["created", "sources_added", "failed"].includes(chapter.status)}
-        canGenerate={["sources_added", "failed"].includes(chapter.status)} regenerate={showSources && (reviewable)}
-        restarted={chapter.status === "sources_added" && chapter.draftRevision > 0} sources={sources} onView={openViewer}
-        onChanged={() => void loadChapter()} onGenerate={generate} />
-    );
-  } else if (!draft) {
-    centre = <Loading />;
-  } else {
-    const common = { draft, update, readOnly };
-    const own = draft.content.targetLanguage;
-    const languageProps = { ...common, readOnly: !canEdit || !lock.mine, busy: translating, basePath: base, onMake: makeLanguage, onApprove: approveLanguage };
-    centre = (
-      <FigureBase.Provider value={`${base}/figures/${draft.draftId}`}>
-      <BookProvider base={pageBase(base, draft)} pages={draft.content.pages}>
-      <JumpContext.Provider value={(pid, sid) => jump(pid, sid)}>
-        {language !== "class" ? <LanguageEditor key={language} {...languageProps} code={language} onRemove={removeLanguage} /> : <>
-        {tab === "pages" && paged && <PagesEditor {...common} busyPage={remaking} onRewrite={rewritePage} onResolve={resolve} />}
-        {tab === "text" && folded && (
-          <ReviewTable {...common} level={level} onLevel={setLevel} compare={compare} onCompare={setCompare} changedOnly={changedOnly} onChangedOnly={setChangedOnly}
-            lensOn={lensOn} onLens={setLensOn} baselines={baselines} target={target} language={lang} notes={rows} onResolve={resolve}
-            canEdit={canEdit} canStartEdit={!isReviewer} onStartEdit={(sid) => { setEditing(true); setTarget(sid); setTimeout(() => document.getElementById(`s-${sid}`)?.focus(), 150); }} />
-        )}
-        {tab === "text" && !folded && (
-          <>
-            <div className="row" role="group" aria-label={t("panelReview")}>
-              <button className={level === "standard" ? "chip sel" : "chip"} aria-pressed={level === "standard"} style={{ minHeight: 32 }} onClick={() => setLevel("standard")}>{t("levelStandard")}</button>
-              <button className={level === "simple" ? "chip sel" : "chip"} aria-pressed={level === "simple"} style={{ minHeight: 32 }} onClick={() => setLevel("simple")}>{t("levelSimple")}</button>
-            </div>
-            <div className="row review-tools">
-              <label style={{ fontWeight: 400 }}>{t("compareWith")}{" "}
-                <select value={compare} onChange={(e) => setCompare(e.target.value as ReviewView["compare"])} style={{ width: "auto" }}>
-                  <option value="ai">{t("compareAi")}</option>
-                  {baselines?.published && <option value="published">{t("comparePublished")}</option>}
-                  <option value="off">{t("compareOff")}</option>
-                </select>
-              </label>
-              <label style={{ fontWeight: 400 }}><input type="checkbox" checked={changedOnly} disabled={compare === "off"} onChange={(e) => setChangedOnly(e.target.checked)} /> {t("changedOnly")}</label>
-              <button aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
-            </div>
-            <p className="hint keys-hint">{t("reviewKeys")}</p>
-            {canEdit && <DictateNote />}
-            <TextEditor {...common} level={level} target={target} compact={!canEdit}
-              review={{ baseline: compare === "off" ? undefined : baselines?.[compare], compare, lens: lensOn, changedOnly: changedOnly && compare !== "off" }} />
-          </>
-        )}
-        {tab === "glossary" && <GlossaryEditor {...common} />}
-        {tab === "mindmap" && <MindmapEditor {...common} basePath={base} />}
-        {tab === "summary" && <SummaryEditor {...common} />}
-        {tab === "quiz" && <QuizEditor {...common} />}
-        {tab === "flashcards" && <FlashcardEditor {...common} />}
-        {tab === "qa" && <QaEditor {...common} />}
-        {tab === "tables" && <TablesEditor {...common} />}
-        {tab === "english" && bilingual && <EnglishEditor {...common} busy={writingEnglish} onMake={writeEnglish} />}
-        {tab === "audio" && <AudioScript draft={draft} />}
-        {tab === "lesson" && <LessonEditor {...common} basePath={base} progress={lessonAt} onMake={() => writeLesson()} onWrite={writeLesson} onApprove={approveLesson} />}
-        {tab === "lesson" && draft.lesson && (CHAPTER_LANGUAGES as readonly string[]).includes(own) && <LanguageEditor key={own} {...languageProps} code={own} />}
-        {tab === "preview" && <Preview draft={draft} />}
-        </>}
-      </JumpContext.Provider>
-      </BookProvider>
-      </FigureBase.Provider>
-    );
-  }
-
-  const hasDraft = !!draft && !sourceStep && !processing;
   const st = chapter.status;
   const after = (states: ChapterProject["status"][]) => states.includes(st);
   const mapProblems = draft ? outlineProblems(draft.mindmap.nodes).length : 0;
-  const checklist: CheckItem[] = [
-    { key: "source", ok: chapter.sourceIds.length > 0, label: t("checkSource") },
-    { key: "draft", ok: !!draft && !processing, working: chapter.status === "drafting", label: t("checkDraft") },
-    { key: "flags", ok: !!draft && blockers === 0, label: t("checkFlags"), detail: draft ? t("checkLeft", { n: blockers }) : undefined },
-    { key: "map", ok: !!draft && mapProblems === 0, label: t("checkMap"), detail: mapProblems ? t("checkLeft", { n: mapProblems }) : undefined },
-    { key: "approved", ok: after(["approved", "building", "built", "published"]), label: t("checkApproved") },
-    { key: "built", ok: after(["built", "published"]), label: t("checkBuilt") },
-    { key: "published", ok: st === "published", label: t("checkPublished") },
-  ];
-  const rail = (i: number, name: "panelSources" | "panelOutputs") => (
-    <button className="pane-rail" aria-expanded="false" onClick={() => panes.toggle(i)} aria-label={t("paneShow", { name: t(name) })}>
-      <span className="pane-rail-label">{t(name)}</span>
-    </button>
-  );
-  const openFlags = filterFlags(rows, "open").length;
+  const approved = after(["approved", "building", "built", "published"]) || (st === "failed" && chapter.job?.kind === "build");
+  const own = draft?.content.targetLanguage ?? lang;
+  const subject = cls?.subject ?? "";
+  const cover = coverFrom(chapter.cover);
+  const shownCover = cover ?? subjectCover(subject);
+  const number = chapter.textbook?.number;
+  const file = [...sources].reverse().find((x) => x.filename && x.kind && x.kind !== "txt");
+  const version = published?.version ?? chapter.publishedVersion ?? 0;
+
+  const pill = st === "created" ? t("flPillNew") : st === "sources_added" ? t("flPillFile") : st === "drafting" ? t("statusDrafting")
+    : st === "failed" ? t("failedTitle") : st === "building" ? t("flBuilding") : st === "published" ? t("flPillLive", { v: version })
+    : st === "built" ? t("flPillBuilt") : st === "approved" ? t("flPillApproved")
+    : chapter.publishedVersion ? t("flPillEditing", { next: chapter.publishedVersion + 1, v: chapter.publishedVersion }) : t("flPillReview");
+
   const locked = isReviewer ? t("reviewerReadOnly") : lock.mine ? "" : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : "";
-  const wideHead = folded && hasDraft;
-  const sentences = draft?.content.paragraphs.flatMap((x) => x.sentences) ?? [];
-  const verified = sentences.length ? Math.round((sentences.filter((x) => x.status === "verified").length / sentences.length) * 100) : 0;
-  const reload = save === "conflict" && <button className="small" onClick={() => { dirty.current = 0; void loadDraft(); setSave("saved"); }}>{t("reload")}</button>;
-  const editAgain = !canEdit && !isReviewer && <button className="ch-edit-again" onClick={() => setEditing(true)}><Icon name="pen" size={18} /> {t("editAgain")}</button>;
-  const readOnlyChip = !canEdit && <span className="chip ok">{t("readOnlyState", { status: statusLabel(chapter.status) })}</span>;
-  const savedChip = <span className={save === "saved" ? "chip ok ch-saved" : "chip warn ch-saved"}>{save === "saved" ? "✓" : "…"} {saveText}</span>;
-  const lockText = <>{canEdit && lock.mine && <span className="muted">{t("lockMine")}</span>}{locked && <span className="muted">{locked}</span>}</>;
-  const outputsTitle: Key = reviewable ? "reviewApprove" : st === "approved" || st === "building" ? "buildPackage" : st === "built" ? "stepPublish" : st === "published" ? "publishedTitle" : "workflow";
-  const openOutput = (id: string) => { setTab(id as Tab); setPanel("review"); };
-  const canReplace = ["created", "sources_added", "failed"].includes(chapter.status) || reviewable;
+  const statusLine = (
+    <>
+      <span className={save === "saved" ? "chip ok ch-saved" : "chip warn ch-saved"}>{save === "saved" ? "✓" : "…"} {saveText}</span>
+      {save === "conflict" && <button type="button" className="small" onClick={() => { dirty.current = 0; void loadDraft(); setSave("saved"); }}>{t("reload")}</button>}
+      {!canEdit && <span className="chip ok">{t("readOnlyState", { status: statusLabel(chapter.status) })}</span>}
+      {canEdit && lock.mine && <span className="muted">{t("lockMine")}</span>}
+      {locked && <span className="muted">{locked}</span>}
+    </>
+  );
 
-  return (
-    <div className="page chapter-page">
-      <SourceViewer basePath={base} source={viewing} open={viewOpen} onClose={() => setViewOpen(false)} />
-      <Breadcrumb items={[...classCrumbs(cls, classCode), { label: chapter.title }]} />
-      <header className="ch-head">
-        <div>
-          <h1>{chapter.title}</h1>
-          {cls && <p>{cls.name.toLowerCase().includes(cls.subject.toLowerCase()) ? cls.name : `${cls.name} • ${cls.subject}`}</p>}
-        </div>
-        <div className="ch-actions">
-          {chapter.status === "drafting" ? <span className="chip sel">{t("statusDrafting")}</span> : <StatusChip status={chapter.status} />}
-          {!isReviewer && canRestart(chapter) && (
-            <div className="ch-restart">
-              <RestartChapter classCode={classCode} chapter={chapter} before={stopAutosave} onRestarted={restarted} />
-              <small>{t("teachersOnly")}</small>
-            </div>
-          )}
-        </div>
-      </header>
-      <ChapterSteps steps={STEP_ORDER} current={step} percent={chapter.status === "drafting" ? chapter.job?.percent ?? 0 : undefined} />
-      <ErrorAlert error={error} />
-      {chapter.status === "failed" && chapter.error && <div className="alert" role="alert"><strong>{t("failedTitle")}:</strong> {chapter.error.title}. {chapter.error.detail}</div>}
+  const failedNote = st === "failed" && chapter.error && <div className="alert fl-alert" role="alert"><strong>{t("failedTitle")}:</strong> {chapter.error.title}. {chapter.error.detail}</div>;
+  const toReview = () => goStep("review");
 
-      <div className="ws-tabs" role="tablist" aria-label="Panels">
-        {(["sources", "review", "outputs"] as Panel[]).map((p) => (
-          <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}>{t(p === "sources" ? "tabSources" : p === "review" ? "tabReview" : "tabOutputs")}</button>
-        ))}
-      </div>
-
-      <div className="ws" data-active={panel} data-wide={wide} ref={wsRef} style={wide ? { gridTemplateColumns: gridColumns(panes.layout) } : undefined}>
-        {wide && panes.layout.collapsed[0] ? rail(0, "panelSources") : (
-        <aside className="panel panel-sources" aria-labelledby="ps-h">
-          <div className="panel-head">
-            <h2 id="ps-h" className="panel-title">{t("panelSources")}</h2>
-            {wide && <button className="small ghost pane-hide" aria-expanded="true" onClick={() => panes.toggle(0)} aria-label={t("paneHide", { name: t("panelSources") })}>⟨</button>}
-          </div>
-          <section className="ch-card" aria-labelledby="src-h">
-            <h3 id="src-h">{t("sourceCard")}</h3>
-            <p className="muted">{chapter.sourceIds.length ? t("sourceStatus", { n: chapter.sourceIds.length }) : t("sourceNone")}</p>
-            {chapter.sourceIds.length > 0 && sources.length > 0 && <SourceList sources={sources} onView={openViewer} />}
-            {chapter.sourceIds.length > 0 && (
-              <button className="small ch-replace" disabled={!canReplace} onClick={() => setShowSources(!showSources)}><Icon name="upload" size={16} /> {t("replaceSource")}</button>
-            )}
-            {chapter.sourceIds.length > 0 && !canReplace && <p className="hint">{t("replaceDisabled")}</p>}
-          </section>
-          {hasDraft && draft && (
+  /** The detailed editor of a section, behind "More tools". */
+  function tools(d: Draft, which: ReviewSection) {
+    const common = { draft: d, update, readOnly };
+    switch (which) {
+      case "preview": return <Preview draft={language === "en" ? (withEnglish(d).available ? withEnglish(d).view : d) : language !== "class" ? inLanguage(d, language) : d} />;
+      case "text": return (
+        <>
+          {wide ? (
+            <ReviewTable {...common} level={level} onLevel={setLevel} compare={compare} onCompare={setCompare} changedOnly={changedOnly} onChangedOnly={setChangedOnly}
+              lensOn={lensOn} onLens={setLensOn} baselines={baselines} target={target} language={lang} notes={rows} onResolve={resolve}
+              canEdit={canEdit} canStartEdit={!isReviewer} onStartEdit={(sid) => { setEditing(true); setTarget(sid); setTimeout(() => document.getElementById(`s-${sid}`)?.focus(), 150); }} />
+          ) : (
             <>
-              <section className="ch-card" aria-labelledby="out-h">
-                <h3 id="out-h">{t("outline")}</h3>
-                <p className="muted">{t("outlineHelp")}</p>
-                <Outline paragraphs={draft.content.paragraphs} counts={counts} target={target} onJump={(id) => jump(id)} />
-              </section>
-              <section className="ch-card" aria-labelledby="flag-h">
-                <div className="ch-card-head">
-                  <div>
-                    <h3 id="flag-h">{t("flagReview")}</h3>
-                    <p className="muted">{t("flagsFound", { n: rows.length })} • {openFlags ? t("flagsOpenN", { n: openFlags }) : t("flagsAllResolved")}</p>
-                  </div>
-                  <span className={openFlags ? "ch-shield open" : "ch-shield"}><Icon name={openFlags ? "alert" : "shield"} size={28} /></span>
-                </div>
-                <div role="radiogroup" aria-label={t("flagsTitle")} className="ch-filters">
-                  {(["all", "open", "resolved"] as FlagFilter[]).map((f) => (
-                    <label key={f}>
-                      <input type="radio" name="flt" checked={filter === f} onChange={() => setFilter(f)} />
-                      <span>{f === "all" ? t("filterAllN", { n: rows.length }) : f === "open" ? t("filterOpenN", { n: openFlags }) : t("filterResolved")}</span>
-                    </label>
-                  ))}
-                </div>
-                {filter === "open" ? (queue.length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
-                  <>
-                    <p className="hint" role="status">{t("triageCount", { n: queue.length })}</p>
-                    <ol className="triage">
-                      {queue.map((q) => (
-                        <li className="card" key={q.key} aria-current={target === q.key || target === q.sentenceId ? "true" : undefined}>
-                          <p style={{ margin: 0 }}>
-                            <strong>{shortId(q.sentenceId ?? q.paragraphId)}</strong>{" "}
-                            {q.kinds.map((k) => <span key={k} className={`chip ${q.blocking ? "bad" : ""}`}>{k.replaceAll("_", " ")}</span>)}
-                            {q.blocking && <span className="chip bad">{t("blocking")}</span>}
-                          </p>
-                          <p style={{ margin: "4px 0" }}>{shortId(q.messages.join(" · "))}</p>
-                          <div className="row">
-                            <button className="small" onClick={() => jump(q.paragraphId, q.sentenceId, true)}>{t("jump")}</button>
-                            {q.flagIds.length > 0 && <button className="small" disabled={readOnly} onClick={() => q.flagIds.forEach((id) => resolve(id, true))}>{t("resolve")}</button>}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                )) : filterFlags(rows, filter).length === 0 ? <p className="muted">{t("flagsEmpty")}</p> : (
-                  <ul style={{ listStyle: "none", padding: 0 }}>
-                    {filterFlags(rows, filter).map((r) => (
-                      <li className="card" key={r.id} style={{ padding: 12 }}>
-                        <p style={{ margin: 0 }}><span className={`chip ${r.blocking && !r.resolved ? "bad" : ""}`}>{r.kind.replaceAll("_", " ")}</span> {r.blocking && !r.resolved && <span className="chip bad">{t("blocking")}</span>} {r.resolved && <span className="chip ok">✓ {t("filterResolved")}</span>}</p>
-                        <p style={{ margin: "4px 0" }}>{shortId(r.message)}</p>
-                        <div className="row">
-                          {r.paragraphId && <button className="small" onClick={() => jump(r.paragraphId!, r.sentenceId)}>{t("jump")}</button>}
-                          <button className="small" disabled={readOnly} onClick={() => resolve(r.id, !r.resolved)}>{r.resolved ? t("reopen") : t("resolve")}</button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <div className="row" role="group" aria-label={t("panelReview")}>
+                <button type="button" className={level === "standard" ? "chip sel" : "chip"} aria-pressed={level === "standard"} style={{ minHeight: 32 }} onClick={() => setLevel("standard")}>{t("levelStandard")}</button>
+                <button type="button" className={level === "simple" ? "chip sel" : "chip"} aria-pressed={level === "simple"} style={{ minHeight: 32 }} onClick={() => setLevel("simple")}>{t("levelSimple")}</button>
+              </div>
+              <div className="row review-tools">
+                <label style={{ fontWeight: 400 }}>{t("compareWith")}{" "}
+                  <select value={compare} onChange={(e) => setCompare(e.target.value as ReviewView["compare"])} style={{ width: "auto" }}>
+                    <option value="ai">{t("compareAi")}</option>
+                    {baselines?.published && <option value="published">{t("comparePublished")}</option>}
+                    <option value="off">{t("compareOff")}</option>
+                  </select>
+                </label>
+                <label style={{ fontWeight: 400 }}><input type="checkbox" checked={changedOnly} disabled={compare === "off"} onChange={(e) => setChangedOnly(e.target.checked)} /> {t("changedOnly")}</label>
+                <button type="button" aria-pressed={lensOn} onClick={() => setLensOn(!lensOn)}>{t("confidenceLens")}</button>
+              </div>
+              <p className="hint keys-hint">{t("reviewKeys")}</p>
+              {canEdit && <DictateNote />}
+              <TextEditor {...common} level={level} target={target} compact={!canEdit}
+                review={{ baseline: compare === "off" ? undefined : baselines?.[compare], compare, lens: lensOn, changedOnly: changedOnly && compare !== "off" }} />
             </>
           )}
-        </aside>
-        )}
-        {wide && <Splitter label={t("paneResize", { a: t("panelSources"), b: t("panelReview") })} layout={panes.layout} gap={0} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
+          <details className="rv-audio">
+            <summary>{t("tileAudio")}</summary>
+            <AudioScript draft={d} />
+          </details>
+        </>
+      );
+      case "pages": return paged && <PagesEditor {...common} busyPage={remaking} onRewrite={rewritePage} onResolve={resolve} />;
+      case "glossary": return <GlossaryEditor {...common} />;
+      case "mindmap": return <MindmapEditor {...common} basePath={base} />;
+      case "summary": return <><SummaryEditor {...common} /><TablesEditor {...common} /></>;
+      case "quiz": return <QuizEditor {...common} />;
+      case "flashcards": return <FlashcardEditor {...common} />;
+      case "qa": return <QaEditor {...common} />;
+      case "lesson": return <LessonEditor {...common} basePath={base} progress={lessonAt} onMake={() => writeLesson()} onWrite={writeLesson} onApprove={approveLesson} />;
+      default: return null;
+    }
+  }
 
-        <section className="panel panel-review" aria-labelledby="pr-h">
-          <header className="ch-review-head">
-            {wideHead ? (
-              <div className="ch-wide-head">
-                <div>
-                  <div className="ch-wide-title">
-                    <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
-                    <div className="ch-save" role="status" aria-live="polite">{readOnlyChip}{savedChip}{reload}{lockText}</div>
-                  </div>
-                  <p>{t("reviewCounts", { paragraphs: draft!.content.paragraphs.length, items: sentences.length, pct: verified })}</p>
-                </div>
-                {editAgain}
-              </div>
-            ) : (
-              <>
-                <h2 id="pr-h" className="panel-title">{t("panelReview")}</h2>
-                {hasDraft && (
-                  <div className="ch-state">
-                    <div className="ch-save" role="status" aria-live="polite">{savedChip}{reload}{readOnlyChip}{lockText}</div>
-                    {editAgain}
-                  </div>
-                )}
-              </>
-            )}
-            {hasDraft && draft && (
-              <LanguageBar draft={draft} current={language} english={tab === "english"} readOnly={!canEdit || !lock.mine} busy={translating}
-                onPick={(code) => { setLanguage(code); if (code === "class" && tab === "english") setTab("text"); }}
-                onEnglish={() => { setLanguage("class"); setTab("english"); }}
-                onAdd={(code) => { void run(async () => { await makeLanguage(code); setLanguage(code); }); }} />
-            )}
-            {hasDraft && language === "class" && (
-              <nav className={wideHead ? "ch-tabs wide" : "ch-tabs"} aria-label={t("panelOutputs")}>
-                {tabs.map((id) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{wideHead && <Icon name={TAB_ICON[id]} size={17} />}{t(TAB_LABEL[id])}</button>)}
-              </nav>
-            )}
-          </header>
-          <div className={wideHead && tab === "text" ? "ch-review-body table" : "ch-review-body"} role="region" aria-label={t("panelReview")} tabIndex={0}>
-            {centre}
-          </div>
-        </section>
-        {wide && <Splitter label={t("paneResize", { a: t("panelReview"), b: t("panelOutputs") })} layout={panes.layout} gap={1} container={wsRef} onResize={panes.resize} onShare={panes.setShare} />}
+  /** The pages that read or change the draft need it, and its page pictures and figures. */
+  const withDraft = (node: (d: Draft) => ReactNode) => !draft ? <div className="fl-flow"><Loading /></div> : (
+    <FigureBase.Provider value={`${base}/figures/${draft.draftId}`}>
+      <BookProvider base={pageBase(base, draft)} pages={draft.content.pages}>
+        <JumpContext.Provider value={(pid, sid) => jump(pid, sid)}>{node(draft)}</JumpContext.Provider>
+      </BookProvider>
+    </FigureBase.Provider>
+  );
 
-        {wide && panes.layout.collapsed[2] ? rail(2, "panelOutputs") : (
-        <aside className="panel panel-outputs" aria-labelledby="po-h">
-          <div className="panel-head">
-            <h2 id="po-h" className="panel-title">{t(outputsTitle)}</h2>
-            {wide && <button className="small ghost pane-hide" aria-expanded="true" onClick={() => panes.toggle(2)} aria-label={t("paneHide", { name: t("panelOutputs") })}>⟩</button>}
-          </div>
-          <section className="ch-card ch-action" aria-label={t("workflow")}>
-            {(reviewable || chapter.status === "approved" || chapter.status === "building" || chapter.status === "built" || chapter.status === "published") ? (
-              <div className="stack">
-                {reviewable && !isReviewer && (
-                  <div>
-                    <p className="muted">{t("approveHelp")}</p>
-                    {blockers > 0 && <p className="notice" role="status">{t("approveBlocked", { n: blockers })}</p>}
-                    <p>{t("approveAs", { name: me?.name ?? "" })}</p>
-                    <button className="primary ch-main" disabled={busy || blockers > 0 || readOnly} onClick={() => void approve()}><Icon name="check" size={18} /> {t("approveButton")}</button>
-                  </div>
-                )}
-                {chapter.status === "approved" && (
-                  <div>
-                    <h3 role="status">{t("approvedTitle", { name: draft?.review.approvedBy ?? "" })}</h3>
-                    {!isReviewer && (
-                      <>
-                        <p className="muted">{t("buildHelp")}</p>
-                        {bilingual && <p className="muted" role="note">{t(englishState(draft).checked ? "enIncluded" : "enNotIncluded")}</p>}
-                        {draft && <p className="muted" role="note">{t(!draft.lesson ? "lsNoneInBuild" : lessonApproved(draft) ? "lsIncluded" : "lsNotIncluded")}</p>}
-                        {draft && languageNotes(draft).map((note) => <p key={note} className="muted" role="note">{note}</p>)}
-                        <button className="primary ch-main" disabled={busy} onClick={() => void build()}><Icon name="tools" size={18} /> {t("buildButton")}</button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {chapter.status === "building" && <JobProgress job={chapter.job} title={t("buildingTitle")} help={t("buildHelp")} />}
-                {chapter.status === "built" && !isReviewer && (
-                  <div>
-                    <h3>{t("builtTitle")}</h3>
-                    <p className="muted">{t("publishHelp")}</p>
-                    <PublishStep base={base} className={cls?.name ?? classCode} busy={busy} onPublish={(body) => void publish(body)} />
-                  </div>
-                )}
-                {chapter.status === "published" && (
-                  <div role="status">
-                    <h3>✓ {t("publishedTitle")}</h3>
-                    <p>{t("publishedVersion", { v: published?.version ?? chapter.publishedVersion ?? 1 })}</p>
-                    {published && published.also.length > 0 && <p>{t("publishedAlso", { names: published.also.map((c) => c.name).join(", ") })}</p>}
-                    {published?.failed.map((c) => <p key={c.classCode} className="notice bad">{t("publishFailedFor", { name: c.name, detail: c.detail })}</p>)}
-                    {chapter.delivery && <Delivery {...chapter.delivery} />}
-                    <button onClick={() => setEditing(true)}>{t("editAgain")}</button>
-                    {!isReviewer && <PublishStep key={published?.also.length ?? 0} base={base} className={cls?.name ?? classCode} again busy={busy} onPublish={(body) => void publish(body)} />}
-                  </div>
-                )}
-              </div>
-            ) : <p className="muted">{t("approveHelp")}</p>}
-          </section>
-
-          <PublishChecklist items={checklist} />
-
-          {hasDraft && (
-            <OutputState active={tab} onOpen={openOutput}
-              outputs={[...TILES.filter(([id]) => offered(id)).map(([id, label]) => ({ id, label: t(label), state: tileState(id) })), { id: "preview", label: t("tilePreview") }]} />
-          )}
-        </aside>
-        )}
+  let page: ReactNode;
+  if (view === "draft") {
+    page = (
+      <div className="fl-night">
+        <PipelineView basePath={base} job={chapter.job} running={chapter.status === "drafting"} source={sources.find((s) => s.latest)}
+          language={lang} onOpen={() => { setWatching(false); goStep(""); }} />
       </div>
+    );
+  } else if (view === "sources") {
+    page = (
+      <>
+        {failedNote}
+        <SourcesStep basePath={base} count={chapter.sourceIds.length} language={lang}
+          canAdd={!isReviewer && ["created", "sources_added", "failed"].includes(chapter.status)}
+          canGenerate={!isReviewer && ["sources_added", "failed"].includes(chapter.status)} regenerate={reviewable && !isReviewer}
+          restarted={chapter.status === "sources_added" && chapter.draftRevision > 0} sources={sources} onView={openViewer}
+          onChanged={() => void loadChapter()} onGenerate={async (confirm, languages) => { await generate(confirm, languages); goStep(""); }}
+          cover={cover} subject={subject} title={chapter.title} number={number}
+          back={hasDraftText(chapter) ? <BackButton onClick={toReview}>{t("flBackReview")}</BackButton> : <Link className="btn fl-quiet" href={`/classes/${classCode}`}><Icon name="arrow" size={16} className="fl-flip" />{t("flBackToClass")}</Link>}
+          next={hasDraftText(chapter) ? <button type="button" className="primary fl-big" onClick={toReview}>{t("flSeeDraft")} <Icon name="arrow" size={18} /></button> : undefined} />
+      </>
+    );
+  } else if (view === "review") {
+    page = (
+      <>
+        {withDraft((d) => (
+          <ReviewStep draft={d} label={t("panelReview")}
+            code={language === "class" ? d.content.targetLanguage : language}
+            onCode={(code) => { setQuery({ lang: code === d.content.targetLanguage ? null : code, tab: tab === "english" ? "text" : tab === "overview" ? null : tab }); }}
+            section={section} onSection={(next) => setTab(next)}
+            readOnly={readOnly} canManage={canEdit && lock.mine} approved={approved} status={statusLine} update={update} onResolve={resolve}
+            level={level} onLevel={setLevel} target={target} onTarget={setTarget}
+            basePath={base} busyPage={remaking} onRewrite={rewritePage}
+            translating={translating} writingEnglish={writingEnglish} onMake={makeLanguage} onApproveLanguage={approveLanguage} onRemoveLanguage={removeLanguage}
+            onWriteEnglish={writeEnglish} onApproveLesson={approveLesson}
+            phone={view === "review" && wide && phoneOn && hasDraft} cover={shownCover} title={chapter.title}
+            className={[cls?.name, cls?.subject].filter((x, i, all) => x && (i === 0 || !all[0]?.toLowerCase().includes(x.toLowerCase()))).join(" · ")}
+            tools={(which) => tools(d, which)} />
+        ))}
+        <ActionBar
+          back={queue.length > 0 && <button type="button" className="fl-soft" onClick={() => { const next = stepQueue(queue, target, 1); if (next) jump(next.paragraphId, next.sentenceId, true); }}><Icon name="arrow" size={16} />{t("flNextNote")}</button>}
+          next={reviewable && !isReviewer ? <button type="button" className={`primary fl-big${blockers ? "" : " fl-shine"}`} onClick={() => goStep("approve")}>{t("flNextApprove")} <Icon name="arrow" size={18} /></button>
+            : !canEdit && !isReviewer ? <button type="button" className="primary fl-big" onClick={() => setEditing(true)}><Icon name="pen" size={18} />{t("editAgain")}</button> : undefined}>
+          {reviewable ? (blockers > 0 ? (blockers === 1 ? t("flFixOne") : t("flFixN", { n: blockers })) : t("flAllFixed")) : null}
+        </ActionBar>
+      </>
+    );
+  } else if (view === "approve") {
+    page = withDraft((d) => {
+      const sample = d.content.paragraphs.find((p) => p.kind === "text")?.sentences[0] ?? d.content.paragraphs[0]?.sentences[0];
+      const read = (code: string) => () => setQuery({ step: "review", lang: code === "class" ? null : code, tab: "text", sentence: null, paragraph: null }, { push: true });
+      const cards: LanguageCard[] = [
+        { code: own, name: ownName(own), note: t("lgClass"), sample: sample?.standard ?? "", approved, onRead: read("class") },
+        ...(bilingual ? [{ code: "en", name: "English", note: t("flAlwaysWritten"), sample: sample?.source ?? "", approved: englishState(d).checked, blocked: englishState(d).checked ? undefined : t("flNotChecked"), onRead: read("en") }] : []),
+        ...CHAPTER_LANGUAGES.filter((c) => c !== own && d.translations?.[c]).map((c) => {
+          const state = translationState(d, c);
+          const toMake = state.missing.size + state.stale.size;
+          return {
+            code: c, name: ownName(c), note: languageName(c), sample: inLanguage(d, c).content.paragraphs.flatMap((p) => p.sentences).find((s) => s.id === sample?.id)?.standard ?? "",
+            approved: state.checked, blocked: toMake ? t("lgToMake", { n: toMake }) : undefined, onRead: read(c),
+            onApprove: !isReviewer && canEdit && lock.mine ? () => void run(() => approveLanguage(c)) : undefined,
+          };
+        }),
+      ];
+      const ticks: [string, boolean][] = [
+        [t("checkSource"), chapter.sourceIds.length > 0], [t("checkDraft"), true], [t("checkFlags"), blockers === 0], [t("checkMap"), mapProblems === 0],
+        ...(d.lesson ? [[t("statusLessonApproved"), lessonApproved(d)] as [string, boolean]] : []),
+      ];
+      return (
+        <ApproveStep cover={shownCover} open={blockers} queue={queue} ticks={ticks} languages={cards}
+          approvedBy={approved ? d.review.approvedBy ?? "" : undefined} name={me?.name ?? ""} canApprove={!isReviewer && !readOnly && reviewable} busy={busy || translating !== null}
+          onFix={(pid, sid) => jump(pid, sid, true)} onApprove={() => void approve()} onNext={() => goStep("build")}
+          back={<BackButton onClick={toReview}>{t("flBackReview")}</BackButton>} />
+      );
+    });
+  } else if (view === "build") {
+    const notes = !draft ? [] : [
+      ...(bilingual ? [t(englishState(draft).checked ? "enIncluded" : "enNotIncluded")] : []),
+      t(!draft.lesson ? "lsNoneInBuild" : lessonApproved(draft) ? "lsIncluded" : "lsNotIncluded"),
+      ...languageNotes(draft),
+    ];
+    page = (
+      <>
+        {failedNote}
+        <BuildStep cover={shownCover} built={after(["built", "published"])} building={st === "building"} failed={st === "failed"} job={chapter.job}
+          approvedBy={draft?.review.approvedBy} notes={notes} canBuild={!isReviewer && (st === "approved" || st === "failed")} busy={busy}
+          onBuild={() => void build()} onPreview={() => goStep("preview")}
+          back={<BackButton onClick={() => goStep("approve")}>{t("flBackApprove")}</BackButton>} />
+      </>
+    );
+  } else if (view === "preview") {
+    page = withDraft((d) => (
+      <PreviewStep draft={d} cover={shownCover} chapterTitle={chapter.title}
+        languages={[own, ...CHAPTER_LANGUAGES.filter((c) => c !== own && d.translations?.[c] && translationState(d, c).checked)]}
+        onNext={st === "built" && !isReviewer ? () => goStep("publish") : undefined}
+        back={<BackButton onClick={toReview}>{t("flWrong")}</BackButton>} />
+    ));
+  } else if (view === "publish") {
+    page = isReviewer ? <div className="fl-flow"><p className="notice">{t("reviewerReadOnly")}</p></div> : (
+      <PublishStep base={base} className={cls?.name ?? classCode} busy={busy} cover={shownCover} onPublish={(body) => void publish(body)}
+        back={<BackButton onClick={() => goStep("preview")}>{t("flBackPreview")}</BackButton>}
+        aside={
+          <aside className="fl-arrives">
+            <div className="top">
+              <Art name={shownCover.art} className="fl-float" />
+              <small>{[subject, number ? t("flChapterN", { n: number }) : ""].filter(Boolean).join(" · ")}</small>
+              <h2>{chapter.title}</h2>
+              {draft && <p>{[own, ...CHAPTER_LANGUAGES.filter((c) => c !== own && draft.translations?.[c] && translationState(draft, c).checked)].filter((c) => c !== "en").map((c) => <span key={c} lang={c}>{c === own ? draft.content.title.target : inLanguage(draft, c).content.title.target}</span>)}</p>}
+            </div>
+            {draft && (
+              <ul>
+                {([["classes", "tileText", draft.content.paragraphs.length], ["nodes", "tileMindmap", draft.mindmap.nodes.length], ["bolt", "tileFlashcards", draft.study.flashcards.length],
+                  ["help", "tileQuiz", draft.study.quiz.length], ["glossary", "tileGlossary", draft.glossary.terms.length], ["chat", "tileQa", draft.qa.items.length]] as [IconName, Key, number][])
+                  .map(([icon, key, n]) => <li key={key}><Icon name={icon} size={16} />{t(key)}<b>{n}</b></li>)}
+              </ul>
+            )}
+          </aside>
+        } />
+    );
+  } else {
+    page = (
+      <LiveStep cover={shownCover} title={chapter.title} version={version} className={cls?.name ?? classCode} delivery={chapter.delivery} published={published} just={just}
+        seeHref={`/classes/${classCode}/chapters/${chapterId}/published`} classHref={`/classes/${classCode}`}
+        onEditAgain={isReviewer ? undefined : () => { setEditing(true); goStep("review"); }}
+        more={isReviewer ? undefined : <PublishStep key={published?.also.length ?? 0} base={base} className={cls?.name ?? classCode} again busy={busy} cover={shownCover} onPublish={(body) => void publish(body)} />}
+        back={<BackButton onClick={toReview}>{t("flSeeText")}</BackButton>} />
+    );
+  }
+
+  return (
+    <div className={`fl fl-on-${view} chapter-page`}>
+      <SourceViewer basePath={base} source={viewing} open={viewOpen} onClose={() => setViewOpen(false)} />
+      <FlowHero cover={cover} fallback={subjectCover(subject)} crumbs={<Breadcrumb items={[...classCrumbs(cls, classCode), { label: chapter.title }]} />}
+        title={chapter.title} pill={pill} ok={st === "published"}
+        sub={cls ? (cls.name.toLowerCase().includes(cls.subject.toLowerCase()) ? cls.name : `${cls.name} • ${cls.subject}`) : undefined}
+        actions={
+          <>
+            {file && <button type="button" className="fl-glass-btn" onClick={() => openViewer(file)}><Icon name="pdf" size={16} /><span>{file.filename}</span></button>}
+            {!isReviewer && canRestart(chapter) && <RestartChapter classCode={classCode} chapter={chapter} className="fl-glass-btn" before={stopAutosave} onRestarted={restarted} />}
+            {view === "review" && wide && hasDraft && <button type="button" className="fl-glass-btn" aria-pressed={phoneOn} onClick={() => setPhoneOn(!phoneOn)}><Icon name="eye" size={16} />{t(phoneOn ? "flHidePhone" : "flShowPhone")}</button>}
+          </>
+        }>
+        <Journey view={view} done={stepsDone(chapter)} busy={st === "drafting" || st === "building"} canOpen={(v) => !processing && canView(v, chapter)} onOpen={(v) => goStep(v)} />
+      </FlowHero>
+      {error !== null && <div className="fl-alert"><ErrorAlert error={error} /></div>}
+      <div className="fl-page">{page}</div>
     </div>
   );
 }

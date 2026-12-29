@@ -104,7 +104,7 @@ export default function Dashboard() {
                 const total = c.counts?.chapters ?? 0;
                 const pct = total ? Math.round((done / total) * 100) : 0;
                 return (
-                  <li key={c.classCode} className={`tone-${classTone(c.grade)}${total > 0 && done === total ? " full" : ""}`} style={{ "--i": n } as CSSProperties}>
+                  <li key={c.classCode} className={`tone-${classTone(c)}${total > 0 && done === total ? " full" : ""}`} style={{ "--i": n } as CSSProperties}>
                     <div className="bars-head">
                       <Link href={`/classes/${c.classCode}`}>{c.name}</Link>
                       {total > 0 && done === total && <span className="tag tag-approved">{t("completed")}</span>}

@@ -66,6 +66,8 @@ export const chapters = pgTable(
     textbookNumber: integer("textbook_number"),
     /** A copy published from another class: that class's code. Copies have no draft; they are changed at the original. */
     linkedFrom: text("linked_from"),
+    /** The chapter's cover ("science/atom/1", design/covers.ts), picked at random when its first file is uploaded. */
+    cover: text("cover"),
     /** For "Chapter n" on the class board. Chapters older than this column share the upgrade time. */
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

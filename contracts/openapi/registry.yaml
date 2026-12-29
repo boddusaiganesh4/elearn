@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Registry API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Owner: AI-3 (platform). Port 8103. Stores published packs and serves them as immutable static files.
     Public reads need no auth, except files of a restricted pack (below). Writes need Authorization Bearer REGISTRY_ADMIN_TOKEN.
@@ -134,6 +134,7 @@ paths:
                   description: Kept from the chapter's earlier entry when left out.
                 number: { type: integer, minimum: 1, description: Kept from the earlier entry when left out. }
                 announce: { type: boolean, description: False when left out. }
+                cover: { type: string, maxLength: 48, pattern: '^[a-z]+/[a-z]+/[0-9]$', description: Kept from the earlier entry when left out. }
       responses:
         '200':
           description: Updated index

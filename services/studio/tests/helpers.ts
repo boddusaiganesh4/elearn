@@ -235,6 +235,8 @@ export async function startRegistryDouble() {
     chapters: [] as { chapterId: string; version: number }[],
     auth: [] as string[],
     deleted: [] as string[],
+    /** The bodies of the assign calls, newest last. */
+    assigned: [] as { version: number; cover?: string }[],
     down: false,
   };
   const server = await listen((req, body, res) => {
@@ -247,7 +249,9 @@ export async function startRegistryDouble() {
       return send(res, 200, { classCode: cls[1], chapters: [] });
     }
     if (cls && req.method === "PUT" && cls[2]) {
-      const version = JSON.parse(body.toString()).version as number;
+      const assignment = JSON.parse(body.toString()) as { version: number; cover?: string };
+      state.assigned.push(assignment);
+      const version = assignment.version;
       state.chapters = [{ chapterId: cls[2], version }];
       return send(res, 200, { classCode: cls[1], chapters: state.chapters });
     }

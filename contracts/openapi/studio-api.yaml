@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ALP Studio API
-  version: 2.23.0
+  version: 2.24.0
   description: |
     Owner: AI-2 (studio). Port 8102. Teacher backend plus the public learner-events inbox.
     People sign in with an email address and a password (POST /v1/auth/login), or in the studio with Google or Microsoft
@@ -2207,6 +2207,7 @@ components:
         classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
         chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
         title: { type: string }
+        cover: { type: string, description: 'Cover as set/drawing/shade (design/covers.ts). Absent until the chapter has a file.' }
         number:
           type: integer
           minimum: 1

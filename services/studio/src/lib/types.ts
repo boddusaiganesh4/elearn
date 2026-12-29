@@ -57,6 +57,8 @@ export type ChapterProject = {
   textbook?: { id: string; number: number };
   /** Set on a copy published from another class. It is changed at the original, not here. */
   linkedFrom?: { classCode: string; name?: string };
+  /** Cover name (design/covers.ts); absent until the chapter has a file. */
+  cover?: string;
   /** For a published chapter: how many of the class's students have this version on their device. */
   delivery?: { have: number; students: number };
 };
@@ -94,6 +96,8 @@ export type ClassCounts = {
   students: number; staff: number; chapters: number; published: number; drafting: number; review: number; failed: number;
   /** Distinct students across the listed classes of the same grade and section. */
   sectionStudents?: number;
+  /** Distinct teachers and reviewers across those classes. */
+  sectionStaff?: number;
   /** Every chapter of the class's textbooks, plus added chapters that are on no textbook's list. */
   planned?: number;
 };

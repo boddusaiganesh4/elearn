@@ -332,8 +332,13 @@ describe("teacher journey", () => {
     const other = await newClass();
     expect((await new Chapter(other).create()).status).toBe(201);
 
+    // No cover until there is a file; then one from the subject's set, which the chapter keeps.
+    expect(created.body.cover).toBeUndefined();
     const uploaded = await c.upload();
     expect(uploaded.body).toMatchObject({ status: "sources_added", sourceIds: ["src-1"] });
+    const cover = uploaded.body.cover as string;
+    expect(cover).toMatch(/^science\/[a-z]+\/[0-2]$/);
+    expect((await c.get()).body.cover).toBe(cover);
 
     const started = await c.generate();
     expect(started.body.status).toBe("drafting");
@@ -390,7 +395,9 @@ describe("teacher journey", () => {
     expect(published.body).toMatchObject({ chapterId: CH, version: 1, manifestUrl: `/class-packs/${code}/${CH}/1/manifest.json` });
     expect(reg.state.stored).toBeGreaterThan(0);
     expect(reg.state.packPaths.at(-1)).toBe(`/v1/classes/${code}/packs`); // layout v2: the pack belongs to this class
-    expect((await c.get()).body).toMatchObject({ status: "published", publishedVersion: 1 });
+    expect((await c.get()).body).toMatchObject({ status: "published", publishedVersion: 1, cover });
+    // Students are shown the same cover the teacher sees.
+    expect(reg.state.assigned.at(-1)).toMatchObject({ version: 1, cover });
     const after = (await c.baselines()).body;
     expect(after.ai.revision).toBe(1);
     expect(after.published.revision).toBe((await c.get()).body.draftRevision);

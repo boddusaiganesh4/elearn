@@ -85,7 +85,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .stat-cards li, .dash-columns > .card, .class-tile { animation: rise 420ms var(--ease-enter, ease-out) both; }
+  .stat-cards li, .dash-columns > .card, .class-tile { animation: rise 420ms var(--ease-enter, ease-out) backwards; } /* not "both": a transform left behind traps a card's fixed menu */
   .stat-cards li:nth-child(2), .dash-columns > .card:nth-child(2), .class-grid > li:nth-child(2) .class-tile { animation-delay: 70ms; }
   .stat-cards li:nth-child(3), .dash-columns > .card:nth-child(3), .class-grid > li:nth-child(3) .class-tile { animation-delay: 140ms; }
   .stat-cards li:nth-child(4), .class-grid > li:nth-child(n+4) .class-tile { animation-delay: 210ms; }

@@ -70,7 +70,7 @@ function Resources() {
           {data.classes.length === 0 ? <Blank icon="classes" title={t("classesEmpty")} /> : (
             <ul className="res-list">
               {cards.visible.map((c) => (
-                <li key={c.classCode} className={`tone-${classTone(c.grade)}`}>
+                <li key={c.classCode} className={`tone-${classTone(c)}`}>
                   <span className="res-tile" aria-hidden="true">{c.grade}</span>
                   <span className="res-text">
                     <strong>{c.name}</strong>

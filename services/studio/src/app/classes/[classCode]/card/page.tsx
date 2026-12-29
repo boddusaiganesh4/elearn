@@ -37,7 +37,7 @@ function ClassCard({ classCode }: { classCode: string }) {
         <Breadcrumb items={[...classCrumbs(cls, classCode), { label: t("cardLink") }]} />
       </div>
       <div className="cc-layout">
-        <article className={`class-card tone-${classTone(cls.grade)}`} aria-labelledby="cc-h">
+        <article className={`class-card tone-${classTone(cls)}`} aria-labelledby="cc-h">
           <header>
             <h1 id="cc-h">{cls.name}</h1>
             <p>{cls.subject} · {t("gradeN", { n: cls.grade })}</p>

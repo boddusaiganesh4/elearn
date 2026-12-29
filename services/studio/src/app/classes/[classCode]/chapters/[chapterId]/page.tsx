@@ -4,6 +4,7 @@ import { Suspense, use } from "react";
 import { Loading } from "@/components/common";
 import { Workspace } from "@/components/Workspace";
 import "../../../chapter.css";
+import "../../../flow.css";
 
 export default function ChapterPage({ params }: { params: Promise<{ classCode: string; chapterId: string }> }) {
   const { classCode, chapterId } = use(params);

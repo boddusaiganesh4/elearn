@@ -104,7 +104,7 @@ export default function Analytics() {
                 {paged.visible.map(({ c, i }) => {
                   const score = quizScore(i);
                   return (
-                    <tr key={c.classCode} className={`tone-${classTone(c.grade)}`}>
+                    <tr key={c.classCode} className={`tone-${classTone(c)}`}>
                       <th scope="row"><span className="swatch" aria-hidden="true" />{c.name}</th>
                       <td className="num" data-label={t("statActiveLearners")}>{i?.activeLearners ?? "–"}</td>
                       <td className="num" data-label={t("quizCorrectAvg")}>{score === null ? <span className="muted">{t("notEnough")}</span> : `${score}%`}</td>

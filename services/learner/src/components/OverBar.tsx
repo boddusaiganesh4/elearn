@@ -4,7 +4,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { t } from "../i18n";
-import { lookStyle } from "../lib/look";
+import { lookStyle, type Cover } from "../lib/look";
 import { overScene } from "../lib/systemBars";
 import { useApp } from "../state/app";
 import { goBack } from "../state/router";
@@ -35,11 +35,11 @@ export function useScenePlace(): Place {
   return place;
 }
 
-export function OverBar({ subject = "", title, brand, main, children }: { /** Of the scene under it: the bar takes its colour. */ subject?: string; title?: string; /** Home: the app's name instead of a way back. */ brand?: ReactNode; /** One of the main pages: no way back in the bar. */ main?: boolean; children?: ReactNode }) {
+export function OverBar({ subject = "", cover, title, brand, main, children }: { /** Of the scene under it: the bar takes its colour. */ subject?: string; cover?: Cover; title?: string; /** Home: the app's name instead of a way back. */ brand?: ReactNode; /** One of the main pages: no way back in the bar. */ main?: boolean; children?: ReactNode }) {
   const app = useApp();
   const place = useScenePlace();
   return (
-    <div className={`over look${brand || main ? " home-bar" : ""}`} style={lookStyle(subject)} data-place={place}>
+    <div className={`over look${brand || main ? " home-bar" : ""}`} style={lookStyle(subject, cover)} data-place={place}>
       <div className="over-bar">
         {brand ?? (
           <>

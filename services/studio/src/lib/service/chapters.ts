@@ -9,6 +9,7 @@ import { uploadSource } from "@/lib/clients/pipeline";
 import { asUnavailable, UpstreamError } from "@/lib/upstream";
 import { assertChapterId, assertClassCode, getClassRow } from "@/lib/service/classes";
 import { delivery } from "@/lib/service/downloads";
+import { fallbackCover, pickCover } from "../../../../../design/covers";
 import { listTextbooks } from "@/lib/service/textbooks";
 import type { ChapterProject, ChapterStatus } from "@/lib/types";
 
@@ -38,13 +39,29 @@ export async function activeLock(classCode: string, chapterId: string) {
   return lock;
 }
 
+/** The cover to show and publish: the saved one, or for a chapter older than covers, one worked out from its id. */
+export function coverOfRow(row: ChapterRow, subject: string): string | null {
+  return row.cover ?? (row.sourceIds.length || row.publishedVersion ? fallbackCover(subject, row.chapterId) : null);
+}
+
+/** A cover for a chapter getting its first file, unlike the ones the class's other chapters have. */
+async function newCover(row: ChapterRow): Promise<string> {
+  const cls = await getClassRow(row.classCode);
+  const others = await db.select().from(chapters).where(eq(chapters.classCode, row.classCode)).orderBy(asc(chapters.createdAt), asc(chapters.chapterId));
+  const taken = others.filter((o) => o.chapterId !== row.chapterId).flatMap((o) => coverOfRow(o, cls.subject) ?? []);
+  return pickCover(cls.subject, taken);
+}
+
 export async function toProject(row: ChapterRow): Promise<ChapterProject> {
   const lock = await activeLock(row.classCode, row.chapterId);
   const [source] = row.linkedFrom ? await db.select({ name: classes.name }).from(classes).where(eq(classes.classCode, row.linkedFrom)) : [];
+  const [cls] = await db.select({ subject: classes.subject }).from(classes).where(eq(classes.classCode, row.classCode));
+  const cover = coverOfRow(row, cls?.subject ?? "");
   return {
     classCode: row.classCode,
     chapterId: row.chapterId,
     title: row.title,
+    ...(cover ? { cover } : {}),
     status: row.status as ChapterStatus,
     sourceIds: row.sourceIds,
     draftRevision: row.draftRevision,
@@ -198,6 +215,7 @@ export async function addSource(classCode: string, chapterId: string, req: Reque
   }
   const updated = await setChapter(classCode, chapterId, {
     sourceIds: [...row.sourceIds, sourceId],
+    ...(row.cover ? {} : { cover: await newCover(row) }),
     status: "sources_added",
     error: null,
   });

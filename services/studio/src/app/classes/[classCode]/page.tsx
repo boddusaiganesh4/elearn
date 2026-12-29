@@ -9,21 +9,23 @@ import { canRestart, RestartChapter } from "@/components/RestartChapter";
 import { canDelete, DeleteChapter } from "@/components/DeleteChapter";
 import { DeleteClass } from "@/components/DeleteClass";
 import { Delivery } from "@/components/PublishStep";
-import { TextbookView } from "@/components/TextbookView";
+import { Textbooks } from "@/components/Textbooks";
+import { allCovers, Art, coverFrom, coverVars, groupOf, SETS, subjectCover, Swatch } from "@/components/flow/Cover";
 import { PageProblem } from "@/components/Blank";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
-import { Avatar, Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
+import { Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
 import { chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { Icon } from "@/components/icons";
 import { clearPending, pendingTitle, readPending } from "@/lib/web/pendingLesson";
-import { classTone, subjectIcon } from "@/lib/web/classTheme";
+import { subjectIcon } from "@/lib/web/classTheme";
 import { sectionKey } from "@/lib/sections";
-import { classCrumbs, groupHref, subjectTone } from "@/lib/web/groups";
+import { classCrumbs, groupHref } from "@/lib/web/groups";
 import type { ChapterProject, ChapterStatus, ClassView, SourceView, Textbook } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
 import "../class.css";
+import "../flow.css";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
@@ -153,34 +155,60 @@ function ShareCard({ cls, group }: { cls: ClassView; group?: string }) {
   );
 }
 
-type Place = { id: string; number: number };
+/** A chapter that has been added, wearing its cover. One without a file yet has none. */
+function ShelfCard({ classCode, c, onRestarted, onDeleted }: { classCode: string; c: ChapterProject; onRestarted?: () => Promise<void>; onDeleted?: (title: string) => Promise<void> }) {
+  const cover = coverFrom(c.cover);
+  const number = c.textbook?.number ?? c.number;
+  const href = `/classes/${classCode}/chapters/${c.chapterId}`;
+  const job = c.job;
+  return (
+    <li className={`fl-book${cover ? "" : " empty"}`} style={cover ? coverVars(cover) : undefined}>
+      <Link className="fl-book-art" href={href} tabIndex={-1} aria-hidden="true">{cover ? <Art name={cover.art} /> : <Icon name="upload" size={34} />}</Link>
+      {number ? <small>{t("flChapterN", { n: number })}</small> : null}
+      <Link className="fl-book-title" href={href}><b>{c.title}</b></Link>
+      <p className="fl-book-state"><StatusChip status={c.status} />{c.publishedVersion ? <span className="chip">{t("versionN", { v: c.publishedVersion })}</span> : null}</p>
+      {job?.status === "running" && <p className="fine">{t("jobRunning", { stage: job.stage ? t(`stage_${job.stage}` as Key) : "", pct: job.percent ?? 0 })}</p>}
+      {job?.status === "paused_quota" && <p className="fine chip warn">{t("jobPaused", { when: fmtWhen(job.resumesAt) })}</p>}
+      {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
+      {c.delivery && <Delivery {...c.delivery} />}
+      {c.linkedFrom && <p className="fine"><Link href={`/classes/${c.linkedFrom.classCode}/chapters/${c.chapterId}`}>{t("copyFrom", { name: c.linkedFrom.name ?? t("copyOther") })}</Link></p>}
+      <div className="fl-book-more">
+        {c.publishedVersion && !c.linkedFrom ? <Link href={`${href}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
+        {c.sourceIds.length > 0 && <Link href={`${href}?view=source`}><Icon name="pdf" size={14} />{t("viewSource")}<span className="sr-only"> {c.title}</span></Link>}
+        {onRestarted && canRestart(c) && <RestartChapter classCode={classCode} chapter={c} className="small" onRestarted={onRestarted} />}
+        {onDeleted && canDelete(c) && <DeleteChapter classCode={classCode} chapter={c} className="small" onDeleted={onDeleted} />}
+      </div>
+      <Link className="btn fl-soft fl-book-open" href={href}>{cover ? t("openWord") : t("flAddFile")}<span className="sr-only"> {c.title}</span></Link>
+    </li>
+  );
+}
 
-function AddChapterDialog({ classCode, books, chapters, preset, onClose, onAdded }: { classCode: string; books: Textbook[]; chapters: ChapterProject[]; preset?: Place; onClose: () => void; onAdded: (title: string) => void }) {
+function AddChapterDialog({ classCode, subject, books, chapters, onClose, onAdded }: { classCode: string; subject: string; books: Textbook[]; chapters: ChapterProject[]; onClose: () => void; onAdded: (chapterId: string) => void }) {
   // Textbook chapters nobody has added yet.
   const open = books.flatMap((b) => b.chapters.filter((line) => !chapters.some((c) => c.textbook?.id === b.id && c.textbook.number === line.number))
     .map((line) => ({ key: `${b.id}/${line.number}`, place: { id: b.id, number: line.number }, title: line.title, book: b.title })));
-  const start = open.find((o) => preset && o.place.id === preset.id && o.place.number === preset.number);
-  const [placeKey, setPlaceKey] = useState(start?.key ?? "");
-  const [form, setForm] = useState({ title: start?.title ?? "", chapterId: start ? slugify(start.title) : "", restricted: false });
+  const [placeKey, setPlaceKey] = useState("");
+  const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [fileWaiting, setFileWaiting] = useState(false);
+  const group = groupOf(subject);
+  const fan = [0, 1, 2].map((i) => coverFrom(`${group}/${SETS[group].art[i]}/${i}`) ?? coverFrom(allCovers(group)[i])!);
 
   // A lesson started on the home page fills in the title; its file is offered on the chapter's upload step.
   useEffect(() => {
-    if (preset) return;
     void readPending().then((p) => {
       const title = p ? pendingTitle(p) : "";
       if (!p || !title) return;
       setFileWaiting(!!p.file);
       setForm((f) => (f.title ? f : { ...f, title, chapterId: slugify(title) }));
     });
-  }, [preset]);
+  }, []);
 
   function choose(key: string) {
     setPlaceKey(key);
     const o = open.find((x) => x.key === key);
-    if (o) setForm((f) => ({ ...f, title: o.title, chapterId: slugify(o.title) }));
+    setForm((f) => ({ ...f, title: o?.title ?? "", chapterId: o ? slugify(o.title) : "" }));
   }
 
   async function add(e: React.FormEvent) {
@@ -195,7 +223,7 @@ function AddChapterDialog({ classCode, books, chapters, preset, onClose, onAdded
         ...(placeKey ? { textbook: open.find((o) => o.key === placeKey)?.place } : {}),
       });
       if (!fileWaiting) void clearPending();
-      onAdded(form.title);
+      onAdded(form.chapterId);
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -203,35 +231,42 @@ function AddChapterDialog({ classCode, books, chapters, preset, onClose, onAdded
   }
 
   return (
-    <Modal open size="md" busy={busy} onClose={onClose} title={t("addChapter")} description={t("addChapterHelp")}
+    <Modal open size="lg" busy={busy} onClose={onClose} title={t("addChapter")} description={t("addChapterHelp")}
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>{t("cancel")}</button>
           <button type="submit" form="add-chapter" className="primary" disabled={busy || !form.title.trim() || !form.chapterId}>{busy ? t("working") : t("addChapter")}</button>
         </>
       }>
-      <form id="add-chapter" className="stack" onSubmit={(e) => void add(e)}>
-        {error ? <p className="notice bad" role="alert">{messageOf(error)}</p> : null}
-        {open.length > 0 && (
-          <Field id="tp" label={t("chapterOfTextbook")} hint={t("chapterOfTextbookHelp")}>
-            <select id="tp" value={placeKey} onChange={(e) => choose(e.target.value)}>
-              {open.map((o) => <option key={o.key} value={o.key}>{t("chapterOption", { n: o.place.number, title: o.title, book: o.book })}</option>)}
-              <option value="">{t("chapterOwn")}</option>
-            </select>
+      <div className="fl-add">
+        <aside style={coverVars(subjectCover(subject))}>
+          <div className="fl-cover-fan" aria-hidden="true">{fan.map((c) => <Swatch key={c.id} cover={c} />)}</div>
+          <p>{t("flCoverLater", { subject })}</p>
+          <ol><li>{t("flStepFile")}</li><li>{t("flStepDraft")}</li><li>{t("flStepCheck")}</li><li>{t("flStepShare")}</li></ol>
+        </aside>
+        <form id="add-chapter" className="stack" onSubmit={(e) => void add(e)}>
+          {error ? <p className="notice bad" role="alert">{messageOf(error)}</p> : null}
+          {open.length > 0 && (
+            <Field id="tp" label={t("chapterOfTextbook")} hint={t("chapterOfTextbookHelp")}>
+              <select id="tp" value={placeKey} onChange={(e) => choose(e.target.value)}>
+                <option value="">{t("chapterOwn")}</option>
+                {open.map((o) => <option key={o.key} value={o.key}>{t("chapterOption", { n: o.place.number, title: o.title, book: o.book })}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field id="tt" label={t("chapterTitle")}>
+            <input id="tt" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value, chapterId: slugify(e.target.value) })} />
           </Field>
-        )}
-        <Field id="tt" label={t("chapterTitle")}>
-          <input id="tt" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value, chapterId: slugify(e.target.value) })} />
-        </Field>
-        <Field id="ti" label={t("chapterId")}>
-          <input id="ti" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.chapterId} onChange={(e) => setForm({ ...form, chapterId: e.target.value })} />
-        </Field>
-        <fieldset className="field" style={{ border: 0, padding: 0 }}>
-          <legend><strong>{t("licence")}</strong></legend>
-          <label className="check"><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
-          <label className="check"><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
-        </fieldset>
-      </form>
+          <Field id="ti" label={t("chapterId")}>
+            <input id="ti" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.chapterId} onChange={(e) => setForm({ ...form, chapterId: e.target.value })} />
+          </Field>
+          <fieldset className="field" style={{ border: 0, padding: 0 }}>
+            <legend><strong>{t("licence")}</strong></legend>
+            <label className="check"><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
+            <label className="check"><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
+          </fieldset>
+        </form>
+      </div>
     </Modal>
   );
 }
@@ -252,17 +287,14 @@ function ClassHome({ classCode }: { classCode: string }) {
   const [quota, setQuota] = useState<Quota | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
-  const [place, setPlace] = useState<Place>();
+  const [shelving, setShelving] = useState(false);
   const [books, setBooks] = useState<Textbook[]>([]);
   const [all, setAll] = useState<ClassView[]>([]);
-  /** What the teacher picked; until then a class with a textbook shows its list and one without shows the board. */
-  const [picked, setView] = useState<"board" | "textbook" | null>(null);
-  const view = picked ?? (books.length ? "textbook" : "board");
-  const showView = (v: "board" | "textbook") => { setView(v); setQuery({ view: v }); };
+  const [view, setView] = useState<"shelf" | "board">("shelf");
+  const showView = (v: "shelf" | "board") => { setView(v); setQuery({ view: v === "board" ? v : null }); };
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("view");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
-    if (asked === "textbook" || asked === "board") setView(asked);
+    if (new URLSearchParams(window.location.search).get("view") === "board") setView("board");
   }, []);
 
   const load = useCallback(async () => {
@@ -287,9 +319,9 @@ function ClassHome({ classCode }: { classCode: string }) {
   const chapterDeleted = async (title: string) => { toast(t("chapterDeleted", { title })); await load(); };
 
   if (!cls) return error ? <PageProblem error={error} /> : <div className="page"><Loading /></div>;
-  const published = chapters?.filter((c) => c.publishedVersion).length ?? 0;
-  // Every chapter of its textbooks, plus the chapters that are on no textbook's list.
-  const total = books.reduce((n, b) => n + b.chapters.length, 0) + (chapters ?? []).filter((c) => !books.some((b) => b.id === c.textbook?.id)).length;
+  // Only the chapters that have been added: a textbook's list is used to place them, never to fill the page.
+  const added = [...(chapters ?? [])].sort((x, y) => (x.textbook?.number ?? x.number ?? Infinity) - (y.textbook?.number ?? y.number ?? Infinity));
+  const published = added.filter((c) => c.publishedVersion).length;
   // A subject of a grade and section is shown inside that class, with the other subjects one click away.
   const section = cls.section?.trim();
   const group = section ? t("classGroupName", { n: cls.grade, section }) : undefined;
@@ -297,79 +329,81 @@ function ClassHome({ classCode }: { classCode: string }) {
   const groupPage = section ? groupHref({ key: sectionKey(cls), section }) : "/";
   const crumbs = classCrumbs(cls, classCode);
   // A chapter sits in exactly one column and moves along with its stage: its file shows under Sources only until drafting starts.
-  const inColumn = (s: Stage) => (chapters ?? []).filter((c) => stageOf(c) === s);
+  const inColumn = (s: Stage) => added.filter((c) => stageOf(c) === s);
+  const cover = subjectCover(cls.subject);
+  const drawings = SETS[groupOf(cls.subject)].art;
+  const addButton = canChange && <button type="button" className="primary fl-big fl-shine" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> {t("addChapter")}</button>;
   return (
-    <div className="page class-page">
-      <Breadcrumb items={[...crumbs.slice(0, -1), { label: crumbs[crumbs.length - 1].label }]} />
-      {siblings.length > 1 && (
-        <nav className="subj-switch" aria-label={t("subjectsOfName", { name: group! })}>
-          {siblings.map((c) => (
-            <Link key={c.classCode} className={`tone-${subjectTone(c.subject)}`} href={`/classes/${c.classCode}`} aria-current={c.classCode === classCode ? "page" : undefined}>
-              <Icon name={subjectIcon(c.subject)} size={16} />{c.subject}
-            </Link>
-          ))}
-        </nav>
-      )}
-      <header className={`page-head class-head tone-${section ? subjectTone(cls.subject) : classTone(cls.grade)}`}>
-        <span className="class-head-icon" aria-hidden="true"><Icon name={subjectIcon(cls.subject)} size={30} /></span>
-        <div>
-          <h1>{section ? cls.subject : cls.name}</h1>
-          <p className="row fine">
-            {group ? <Link className="chip" href={groupPage}>{group}</Link> : <><span className="chip">{cls.subject}</span><span className="chip">{t("gradeN", { n: cls.grade })}</span></>}
-            <span className="chip">{languageName(cls.language)}</span>
-            {cls.teacherName && <span className="chip">{t("instructorN", { name: cls.teacherName })}</span>}
-            <span className="class-active">{t("activeClass")}</span>
-          </p>
-        </div>
+    <div className="fl fl-shelf-page">
+      <header className="fl-hero fl-class-hero" style={coverVars(cover)}>
+        <Art name={drawings[0]} className="fl-hero-art a1" />
+        <Art name={drawings[2]} className="fl-hero-art a2" />
+        <Breadcrumb items={[...crumbs.slice(0, -1), { label: crumbs[crumbs.length - 1].label }]} />
+        {siblings.length > 1 && (
+          <nav className="fl-subjects" aria-label={t("subjectsOfName", { name: group! })}>
+            {siblings.map((c) => (
+              <Link key={c.classCode} href={`/classes/${c.classCode}`} aria-current={c.classCode === classCode ? "page" : undefined}>
+                <Icon name={subjectIcon(c.subject)} size={15} />{c.subject}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <h1>{section ? cls.subject : cls.name}</h1>
+        <p className="fl-sub">
+          {group ? <Link href={groupPage}>{group}</Link> : <>{cls.subject} · {t("gradeN", { n: cls.grade })}</>}
+          {" · "}{languageName(cls.language)}{cls.teacherName ? ` · ${t("instructorN", { name: cls.teacherName })}` : ""}{" · "}{t("activeClass")}
+        </p>
+        <ul className="fl-stats">
+          <li><Link href={`/classes/${classCode}/members`}><Icon name="people" size={18} /><b>{students?.length ?? "–"}</b>{t(students?.length === 1 ? "flStudentWord" : "flStudentsWord")}</Link></li>
+          <li><Link href={`/classes/${classCode}/insights`}><Icon name="trend" size={18} /><b>{waiting ?? "–"}</b>{t(waiting === 1 ? "flQuestionWord" : "flQuestionsWord")}</Link></li>
+          <li><Link href="/commons"><Icon name="glossary" size={18} />{t("commonsTile")}</Link></li>
+        </ul>
       </header>
-      <ErrorAlert error={error} />
 
-      <ul className="nav-cards">
-        <li><Link className="tile" href={`/classes/${classCode}/members`}>
-          <span className="tile-top">
-            <span className="stat-icon" aria-hidden="true"><Icon name="people" size={22} /></span><span className="stat-n">{students?.length ?? "–"}</span>
-            <span className="faces" aria-hidden="true">{students?.slice(0, 3).map((name, i) => <Avatar key={i} name={name} size={32} />)}</span>
-          </span><strong>{t("membersTitle")}</strong><span className="muted">{section ? t("membersTileDescSubject") : t("membersTileDesc")}</span>
-        </Link></li>
-        <li><Link className="tile" href={`/classes/${classCode}/insights`}>
-          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="trend" size={22} /></span><span className="stat-n">{waiting ?? "–"}</span></span><strong>{t("insightsTile")}</strong><span className="muted">{t("insightsTileDesc")}</span>
-        </Link></li>
-        <li><Link className="tile" href="/commons">
-          <span className="tile-top"><span className="stat-icon" aria-hidden="true"><Icon name="glossary" size={22} /></span></span><strong>{t("commonsTile")}</strong><span className="muted">{t("commonsTileDesc")}</span>
-        </Link></li>
-      </ul>
-
-      <section aria-labelledby="ch-h" className="chapters-section">
-        <div className="chapters-head">
-          <h2 id="ch-h">{t("chapters")} {chapters && chapters.length > 0 && <span className="chip">{t("publishedOf", { n: published, total })}</span>}</h2>
-          <div className="chapters-tools">
-            <div className="view-toggle seg" role="group" aria-label={t("chaptersView")}>
-              <button type="button" aria-pressed={view === "textbook"} onClick={() => showView("textbook")}>{t("viewTextbook")}</button>
-              <button type="button" aria-pressed={view === "board"} onClick={() => showView("board")}>{t("viewBoard")}</button>
+      <div className="fl-flow fl-wide">
+        <ErrorAlert error={error} />
+        <section aria-labelledby="ch-h" className="chapters-section">
+          <div className="chapters-head">
+            <h2 id="ch-h">{t("chapters")} {added.length > 0 && <span className="chip">{t("publishedOf", { n: published, total: added.length })}</span>}</h2>
+            <div className="chapters-tools">
+              {added.length > 0 && (
+                <div className="view-toggle seg" role="group" aria-label={t("chaptersView")}>
+                  <button type="button" aria-pressed={view === "shelf"} onClick={() => showView("shelf")}>{t("viewCovers")}</button>
+                  <button type="button" aria-pressed={view === "board"} onClick={() => showView("board")}>{t("viewBoard")}</button>
+                </div>
+              )}
+              {canChange && <button type="button" onClick={() => setShelving(true)}><Icon name="glossary" size={17} />{t("flTextbooks")}</button>}
+              {addButton}
             </div>
-            {canChange && <button type="button" className="primary" onClick={() => { setPlace(undefined); setAdding(true); }}><Icon name="plus" size={18} /> {t("addChapter")}</button>}
           </div>
-        </div>
-        {chapters === null ? <Loading /> : view === "textbook" ? (
-          <TextbookView classCode={classCode} books={books} chapters={chapters} canChange={canChange} onBooksChanged={load}
-            onAddChapter={(p) => { setPlace(p); setAdding(true); }} />
-        ) : chapters.length === 0 ? <div className="card empty-state"><p>{t("chaptersEmpty")}</p></div> : (
-          <>
-            {quota?.paused && <p className="notice" role="note">{t("boardQuotaPaused", { when: fmtWhen(quota.resumesAt) })}</p>}
+          {quota?.paused && <p className="notice" role="note">{t("boardQuotaPaused", { when: fmtWhen(quota.resumesAt) })}</p>}
+          {chapters === null ? <Loading /> : added.length === 0 ? (
+            <div className="fl-nothing">
+              <Art name={drawings[0]} className="fl-float" />
+              <p>{t("chaptersEmpty")}</p>
+              {addButton}
+            </div>
+          ) : view === "shelf" ? (
+            <ol className="fl-shelf">
+              {added.map((c) => <ShelfCard key={c.chapterId} classCode={classCode} c={c} onRestarted={canChange ? load : undefined} onDeleted={canChange ? chapterDeleted : undefined} />)}
+            </ol>
+          ) : (
             <div className="board">
               {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} subject={cls.subject} books={books} stage={s} list={inColumn(s)} onRestarted={canChange ? load : undefined} onDeleted={canChange ? chapterDeleted : undefined} />)}
             </div>
-          </>
-        )}
-      </section>
+          )}
+        </section>
 
-      <ShareCard cls={cls} group={group} />
+        <ShareCard cls={cls} group={group} />
 
-      {canChange && <DeleteClass cls={cls} subject={section ? cls.subject : undefined} chapterCount={chapters?.length ?? 0} onDeleted={() => router.push(siblings.length > 1 ? groupPage : "/")} />}
+        {canChange && <DeleteClass cls={cls} subject={section ? cls.subject : undefined} chapterCount={added.length} onDeleted={() => router.push(siblings.length > 1 ? groupPage : "/")} />}
+      </div>
 
       {adding && canChange && (
-        <AddChapterDialog classCode={classCode} books={books} chapters={chapters ?? []} preset={place} onClose={() => setAdding(false)} onAdded={(title) => { setAdding(false); toast(t("chapterAdded", { title })); void load(); }} />
+        <AddChapterDialog classCode={classCode} subject={cls.subject} books={books} chapters={added} onClose={() => setAdding(false)}
+          onAdded={(chapterId) => router.push(`/classes/${classCode}/chapters/${chapterId}`)} />
       )}
+      {shelving && canChange && <Textbooks classCode={classCode} books={books} chapters={added} onBooksChanged={load} onClose={() => setShelving(false)} />}
     </div>
   );
 }

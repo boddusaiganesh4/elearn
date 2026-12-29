@@ -8,7 +8,7 @@ import { downloadArtifact } from "@/lib/clients/pipeline";
 import { assignChapter, registryVersion, uploadPack } from "@/lib/clients/registry";
 import { UpstreamError } from "@/lib/upstream";
 import { assertClassCode, getClassRow } from "@/lib/service/classes";
-import { getChapterRow, refuseCopy, setChapter, type ChapterRow } from "@/lib/service/chapters";
+import { coverOfRow, getChapterRow, refuseCopy, setChapter, type ChapterRow } from "@/lib/service/chapters";
 import { addTextbook, listTextbooks, saveTextbook, textbookId } from "@/lib/service/textbooks";
 import type { PublishTargets, Textbook } from "@/lib/types";
 
@@ -105,7 +105,7 @@ async function bookIn(target: string, source: Textbook): Promise<string> {
   return same.id;
 }
 
-type Extra = { changelog?: string; announce?: boolean };
+type Extra = { changelog?: string; announce?: boolean; cover?: string };
 
 async function copyTo(target: ClassRow, row: ChapterRow, zip: ArrayBuffer, book: Textbook | undefined, extra: Extra): Promise<number> {
   const textbook = book && row.textbookNumber ? { textbookId: await bookIn(target.classCode, book), number: row.textbookNumber } : {};
@@ -113,6 +113,7 @@ async function copyTo(target: ClassRow, row: ChapterRow, zip: ArrayBuffer, book:
   await assignChapter(target.classCode, row.chapterId, { version: info.version, ...extra, ...textbook });
   const copy = {
     title: row.title,
+    cover: extra.cover ?? null,
     status: "published",
     publishedVersion: info.version,
     license: row.license,
@@ -138,7 +139,9 @@ export async function publish(classCode: string, chapterId: string, body: unknow
   if (!(row.status === "built" || again) || row.job?.kind !== "build") throw fail.conflict(`Only a built chapter can be published, and this chapter is ${row.status}.`);
   const b = (body ?? {}) as { changelog?: unknown; alsoTo?: unknown; announce?: unknown };
   const changelog = typeof b.changelog === "string" ? b.changelog.trim() || undefined : undefined;
-  const extra: Extra = { ...(changelog ? { changelog } : {}), ...(b.announce === true ? { announce: true } : {}) };
+  const cover = coverOfRow(row, (await getClassRow(classCode)).subject);
+  // The cover travels with the chapter, so every class it goes to shows the same one.
+  const extra: Extra = { ...(changelog ? { changelog } : {}), ...(b.announce === true ? { announce: true } : {}), ...(cover ? { cover } : {}) };
   const targets = await checkTargets(row, b.alsoTo, actor);
   const book = row.textbookId ? (await listTextbooks(classCode)).find((t) => t.id === row.textbookId) : undefined;
 

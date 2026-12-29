@@ -2,6 +2,13 @@
 
 All changes are additive within `1.x` (Ref 03 section 7). Consumers ignore unknown fields.
 
+## Chapter covers, Registry API 1.6.0 and Studio API 2.24.0 (2026-12-29) (class-index.schema.json; registry.yaml, studio-api.yaml)
+
+Additive. The new field is optional. Release order: contracts, registry, studio, learner app.
+
+- Class index chapters and the registry's assign body gain `cover` ("science/atom/1": set, drawing, shade). The studio picks it at random from the subject's set when a chapter gets its first file, and sends the same one to every class the chapter goes to. A learner app works one out from the chapter id when it is absent.
+- Studio `ChapterProject` gains `cover`.
+
 ## More languages for a chapter, Registry API 1.5.0, Pipeline API 1.10.0, Studio API 2.23.0 and Tutor Gateway API 1.4.0 (2026-12-27) (new lang.schema.json; draft, lesson and class-index schemas; registry.yaml, pipeline.yaml, studio-api.yaml)
 
 Additive. Every new field is optional. Release order: contracts, registry, studio and pipeline, tutor gateway, learner app.
