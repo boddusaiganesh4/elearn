@@ -1,4 +1,4 @@
-import nodemailer, { type Transporter } from "nodemailer";
+import nodemailer, { type SendMailOptions, type Transporter } from "nodemailer";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
@@ -7,7 +7,7 @@ import { log } from "@/lib/log";
  * → App passwords): SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_USER=the Gmail address, SMTP_PASS=the 16-letter App Password.
  * Without SMTP settings, local mode prints the message to the studio console instead; production mode sends nothing.
  */
-export type Mail = { to: string; subject: string; text: string; html?: string };
+export type Mail = { to: string; subject: string; text: string; html?: string; attachments?: SendMailOptions["attachments"] };
 
 /** Made-up addresses (RFC 2606 and local names). Sending to them only bounces and harms the sender's standing. */
 export const madeUpAddress = (to: string) => /@(?:[^@]*\.)?(?:example|test|invalid|localhost|local)$|@(?:[^@]*\.)?example\.(?:com|net|org)$/i.test(to);
@@ -51,7 +51,7 @@ export async function sendMail(mail: Mail): Promise<"sent" | "printed" | "skippe
   if (madeUpAddress(mail.to)) return "skipped";
   try {
     const s = env().smtp;
-    await transporter().sendMail({ from: s.from || s.user, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
+    await transporter().sendMail({ from: s.from || s.user, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, attachments: mail.attachments });
     return "sent";
   } catch (e) {
     log("error", "email could not be sent", undefined, { subject: mail.subject, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });

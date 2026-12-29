@@ -2,6 +2,7 @@ import { desc, eq, and, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { inquiries, users } from "@/db/schema";
 import { CLIENT_HEADER, newId } from "@/lib/auth/core";
+import { inquiryEmail } from "@/lib/emails";
 import { env } from "@/lib/env";
 import { ApiError, fail } from "@/lib/http-errors";
 import { sendMail } from "@/lib/mail";
@@ -42,7 +43,7 @@ export async function submitInquiry(req: Request, body: unknown): Promise<void> 
   await db.insert(inquiries).values({ id: newId(), name, email, school: school || null, topic: topic!, message });
   // The message is saved either way; the email is only a nudge.
   const to = env().adminEmail || (await db.select({ email: users.email }).from(users).where(and(eq(users.role, "admin"), isNull(users.disabledAt))).limit(1))[0]?.email;
-  if (to) void sendMail({ to, subject: `eLearn contact form: ${topic}`, text: `${name} <${email}>${school ? `, ${school}` : ""}\n\n${message}\n\nAll messages: ${env().origin}/admin/messages` });
+  if (to) void sendMail(inquiryEmail(to, { name, email, school, topic: topic!, message, url: `${env().origin}/admin/messages` }));
 }
 
 export async function listInquiries(): Promise<InquiryView[]> {

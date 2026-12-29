@@ -1,29 +1,49 @@
+import { BRAND } from "@/lib/brand";
+import { EMAIL_LOGO } from "@/lib/email-logo";
 import type { Mail } from "@/lib/mail";
 
 /**
- * The account emails. Each has an HTML part that reads well in any mail app (tables and inline styles, no pictures to
- * load) and a plain text part that says the same.
+ * The emails eLearn sends. All share one layout: an HTML part that reads well in any mail app (tables and inline styles,
+ * the logo carried inside the message, nothing loaded from the web) and a plain text part that says the same.
  */
 type Letter = {
   subject: string;
   /** The grey line a mail app shows beside the subject. */
   preview: string;
+  /** The small label above the title, such as "Security notice". */
+  label: string;
   title: string;
-  name: string;
+  /** Who is greeted. Left out for a message that greets nobody. */
+  name?: string;
   before: string[];
+  /** Facts set out in a box, one per line. */
+  details?: [label: string, value: string][];
+  /** Words someone else wrote, kept as they wrote them. */
+  quote?: string;
   button?: { label: string; url: string };
   /** Under the button, such as how long the link works. */
   hint?: string;
   steps?: { title: string; items: string[] };
   after?: string[];
+  /** What to do if this was not expected, set apart so it is not missed. */
+  warning?: string;
+  /** Why this address got the message, if not because an account uses it. */
+  reason?: string;
 };
 
 export type Audience = "student" | "staff";
 
-const BLUE = "#1f4fd8";
-const INK = "#1b2233";
-const SOFT = "#5a6478";
+const BLUE = "#2449e0";
+const INK = "#171c2b";
+const SOFT = "#586178";
+const LINE = "#e3e7f0";
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** Narrow screens, and mail apps that follow the reader's dark mode. Everything else is styled inline. */
+const STYLE = `
+@media (max-width:620px){.wrap{padding:12px 8px !important}.pad{padding-left:22px !important;padding-right:22px !important}.btn{width:100% !important}.btn a{display:block !important}}
+@media (prefers-color-scheme:dark){.bg{background:#0f1218 !important}.card{background:#191d27 !important;border-color:#2b3140 !important}.ink{color:#eef1f8 !important}.soft{color:#a9b2c4 !important}.box{background:#212736 !important;border-color:#2f3749 !important}.rule{border-color:#2b3140 !important}.link{color:#9db8ff !important}.warn{background:#35290c !important;color:#ffe3a3 !important}}
+`;
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -34,52 +54,74 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<":
 const greeting = (name: string) => (name && !/[/\\@:<>]|\w\.\w/.test(name) ? `Hello ${name},` : "Hello,");
 
 function render(to: string, l: Letter): Mail {
-  const hello = greeting(l.name);
-  const footer = `This email was sent to ${to} because an eLearn account uses this address.`;
+  const hello = l.name === undefined ? null : greeting(l.name);
+  const reason = l.reason ?? `This email was sent to ${to} because an ${BRAND.name} account uses this address.`;
   const text = [
     l.title,
-    hello,
+    ...(hello ? [hello] : []),
     ...l.before,
+    ...(l.details ? [l.details.map(([k, v]) => `${k}: ${v}`).join("\n")] : []),
+    ...(l.quote ? [l.quote] : []),
     ...(l.button ? [`${l.button.label}:\n${l.button.url}`] : []),
     ...(l.hint ? [l.hint] : []),
-    ...(l.steps ? [`${l.steps.title}:\n${l.steps.items.map((s) => `- ${s}`).join("\n")}`] : []),
+    ...(l.steps ? [`${l.steps.title}:\n${l.steps.items.map((s, i) => `${i + 1}. ${s}`).join("\n")}`] : []),
     ...(l.after ?? []),
-    `--\neLearn. ${footer}`,
+    ...(l.warning ? [l.warning] : []),
+    `--\n${BRAND.name}, ${BRAND.tagline}\n${reason}`,
   ].join("\n\n") + "\n";
 
-  const p = (s: string, style = "") => `<p style="margin:0 0 14px;${style}">${escape(s)}</p>`;
+  const p = (s: string) => `<p class="ink" style="margin:0 0 14px;">${escape(s)}</p>`;
+  const small = (s: string) => `<p class="soft" style="margin:0 0 10px;font-size:14px;color:${SOFT};">${escape(s)}</p>`;
+  const details = l.details
+    ? `<table role="presentation" class="box" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:#f6f8fd;border:1px solid ${LINE};border-radius:12px;border-collapse:separate;"><tr><td style="padding:14px 18px 4px;">${l.details
+        .map(([k, v]) => `<p class="soft" style="margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${SOFT};">${escape(k)}</p><p class="ink" style="margin:0 0 10px;font-weight:600;word-break:break-word;">${escape(v)}</p>`)
+        .join("")}</td></tr></table>`
+    : "";
+  const quote = l.quote
+    ? `<p class="box ink" style="margin:0 0 20px;padding:14px 18px;background:#f6f8fd;border-left:4px solid ${BLUE};border-radius:8px;white-space:pre-wrap;word-break:break-word;">${escape(l.quote)}</p>`
+    : "";
   const button = l.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 14px;"><tr><td style="border-radius:10px;background:${BLUE};">
-<a href="${escape(l.button.url)}" style="display:inline-block;padding:13px 26px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;border-radius:10px;">${escape(l.button.label)}</a>
+    ? `<table role="presentation" class="btn" cellpadding="0" cellspacing="0" style="margin:6px 0 12px;"><tr><td align="center" bgcolor="${BLUE}" style="border-radius:12px;background:${BLUE};">
+<a href="${escape(l.button.url)}" style="display:inline-block;padding:14px 30px;font:600 16px/1.25 ${FONT};color:#ffffff;text-decoration:none;border-radius:12px;">${escape(l.button.label)}</a>
 </td></tr></table>`
     : "";
-  const fallback = l.button
-    ? `<p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #e6e9f0;font-size:13px;color:${SOFT};">If the button does not work, copy this address into your browser:<br><a href="${escape(l.button.url)}" style="color:${BLUE};word-break:break-all;">${escape(l.button.url)}</a></p>`
-    : "";
   const steps = l.steps
-    ? `<div style="margin:6px 0 16px;padding:14px 18px;background:#f4f7ff;border-radius:12px;">
-<p style="margin:0 0 6px;font-weight:600;">${escape(l.steps.title)}</p>
-<ul style="margin:0;padding-left:20px;">${l.steps.items.map((s) => `<li style="margin:0 0 4px;">${escape(s)}</li>`).join("")}</ul>
-</div>`
+    ? `<p class="ink" style="margin:22px 0 10px;font-weight:700;">${escape(l.steps.title)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;">${l.steps.items
+        .map((s, i) => `<tr><td width="38" valign="top" style="padding:0 0 10px;"><div class="box link" style="width:26px;height:26px;border-radius:13px;background:#e9eefd;color:${BLUE};font-size:13px;font-weight:700;line-height:26px;text-align:center;">${i + 1}</div></td><td class="ink" valign="top" style="padding:1px 0 10px;font-size:15px;">${escape(s)}</td></tr>`)
+        .join("")}</table>`
+    : "";
+  const warning = l.warning
+    ? `<p class="warn" style="margin:14px 0 6px;padding:12px 16px;background:#fff4d6;color:#6b4400;border-radius:10px;font-size:14px;">${escape(l.warning)}</p>`
+    : "";
+  const fallback = l.button
+    ? `<p class="soft rule" style="margin:22px 0 0;padding-top:16px;border-top:1px solid ${LINE};font-size:12px;color:${SOFT};">If the button does not work, copy this address into your browser:<br><a class="link" href="${escape(l.button.url)}" style="color:${BLUE};word-break:break-all;">${escape(l.button.url)}</a></p>`
     : "";
 
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escape(l.subject)}</title></head>
-<body style="margin:0;padding:0;background:#f2f4f8;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(l.preview)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f4f8;"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e6ee;border-radius:16px;overflow:hidden;">
-<tr><td style="background:${BLUE};padding:18px 28px;font:700 20px/1.2 ${FONT};color:#ffffff;">eLearn</td></tr>
-<tr><td style="padding:28px;font:16px/1.55 ${FONT};color:${INK};text-align:left;">
-<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escape(l.title)}</h1>
-${p(hello)}${l.before.map((s) => p(s)).join("")}${button}${l.hint ? p(l.hint, `font-size:13px;color:${SOFT};`) : ""}${steps}${(l.after ?? []).map((s) => p(s, `font-size:14px;color:${SOFT};`)).join("")}${fallback}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escape(l.subject)}</title><style>${STYLE}</style></head>
+<body class="bg" style="margin:0;padding:0;background:#eef1f8;">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;">${escape(l.preview)}${"&#8199;&#847;".repeat(60)}</div>
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f8;"><tr><td class="wrap" align="center" style="padding:32px 12px;">
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-radius:18px;border-collapse:separate;overflow:hidden;text-align:left;">
+<tr><td height="6" bgcolor="${BLUE}" style="height:6px;font-size:0;line-height:6px;background:${BLUE};background-image:linear-gradient(90deg,#2449e0,#6a55ee,#ad66f2);">&nbsp;</td></tr>
+<tr><td class="pad rule" style="padding:22px 36px 18px;border-bottom:1px solid ${LINE};font-family:${FONT};">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:12px;"><img src="cid:elearn-logo" width="44" height="44" alt="" style="display:block;border:0;"></td><td>
+<div class="ink" style="font-size:20px;font-weight:700;line-height:1.2;color:${INK};">${escape(BRAND.name)} <span style="display:inline-block;padding:1px 7px;border-radius:6px;background:${BLUE};color:#ffffff;font-size:11px;vertical-align:middle;">${escape(BRAND.badge)}</span></div>
+<div class="soft" style="font-size:12px;line-height:1.4;color:${SOFT};">${escape(BRAND.tagline)}</div></td></tr></table>
+</td></tr>
+<tr><td class="pad ink" style="padding:28px 36px 30px;font:16px/1.6 ${FONT};color:${INK};">
+<p class="link" style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${BLUE};">${escape(l.label)}</p>
+<h1 class="ink" style="margin:0 0 18px;font-size:25px;line-height:1.3;color:${INK};">${escape(l.title)}</h1>
+${hello ? p(hello) : ""}${l.before.map(p).join("")}${details}${quote}${button}${l.hint ? small(l.hint) : ""}${steps}${(l.after ?? []).map(small).join("")}${warning}${fallback}
 </td></tr>
 </table>
-<p style="max-width:520px;margin:14px auto 0;font:12px/1.5 ${FONT};color:${SOFT};">${escape(footer)}</p>
+<p class="soft" style="max-width:520px;margin:18px auto 0;font:12px/1.6 ${FONT};color:${SOFT};text-align:center;"><strong>${escape(BRAND.name)}</strong> · ${escape(BRAND.tagline)}<br>${escape(reason)}</p>
 </td></tr></table>
 </body></html>
 `;
-  return { to, subject: l.subject, text, html };
+  const logo = { filename: "elearn-logo.png", content: EMAIL_LOGO, cid: "elearn-logo", contentType: "image/png", contentDisposition: "inline" as const };
+  return { to, subject: l.subject, text, html, attachments: [logo] };
 }
 
 /** Someone else made the account: a school admin or a teacher. */
@@ -88,12 +130,14 @@ export function inviteEmail(to: string, a: { name: string; url: string; days: nu
   return render(to, {
     subject: a.className ? `You have been added to ${a.className} on eLearn` : "Welcome to eLearn: choose your password",
     preview: "Choose your password to start using eLearn.",
+    label: "New account",
     title: "Welcome to eLearn",
     name: a.name,
     before: [
       a.className ? `You have been added to ${a.className}.` : student ? "Your school made an eLearn account for you." : "Your school made a staff account for you on eLearn.",
-      `Your sign-in email is ${to}. Choose a password to start.`,
+      "Choose a password to start using it.",
     ],
+    details: [["Sign-in email", to], ...(a.className ? [["Class", a.className] as [string, string]] : [])],
     button: { label: "Choose your password", url: a.url },
     hint: `This link works once, for ${a.days} days.`,
     steps: {
@@ -114,12 +158,14 @@ export function signupEmail(to: string, a: { name: string; url: string; role: st
   return render(to, {
     subject: "Welcome to eLearn: your account is waiting for approval",
     preview: "Your school admin approves new accounts before they can see classes.",
+    label: "Account approval",
     title: "Your eLearn account is ready",
     name: a.name,
     before: [
       `Thank you for signing up as a ${a.role}.`,
       "One step is left: your school admin has to approve the account before you can see any class.",
     ],
+    details: [["Sign-in email", to], ["Status", "Waiting for your school admin"]],
     button: { label: "Open eLearn", url: a.url },
     steps: { title: "What happens next", items: ["Your school admin approves your account.", "You sign in and open your classes.", "You add chapters and add your students."] },
     after: [
@@ -134,9 +180,11 @@ export function resetEmail(to: string, a: { name: string; url: string; minutes: 
   return render(to, {
     subject: "Reset your eLearn password",
     preview: `Your link to choose a new password. It works for ${a.minutes} minutes.`,
+    label: "Password reset",
     title: "Choose a new password",
     name: a.name,
     before: [forgot ? "Someone asked to reset the password for this email address." : "Your school admin sent you a link to choose a new password."],
+    details: [["Account", to]],
     button: { label: "Choose a new password", url: a.url },
     hint: `This link works once, for ${a.minutes} minutes.`,
     after: [forgot ? "Was it not you? Ignore this email and your password stays the same." : "Your current password keeps working until you use the link."],
@@ -148,14 +196,32 @@ export function passwordChangedEmail(to: string, a: { name: string; url: string;
   return render(to, {
     subject: "Your eLearn password was changed",
     preview: a.byAdmin ? "Your school admin gave your account a temporary password." : "If this was you, there is nothing to do.",
+    label: "Security notice",
     title: "Your password was changed",
     name: a.name,
+    details: [["Account", to]],
     before: a.byAdmin
       ? ["Your school admin gave your account a temporary password. Ask them for it. You will choose your own when you sign in."]
       : ["The password for your eLearn account was just changed. Other devices were signed out."],
     button: { label: "Go to sign in", url: a.url },
-    after: a.byAdmin
-      ? ["If you did not ask for this, talk to your school admin."]
-      : ["If this was you, there is nothing to do.", "If it was not you, choose “Forgot password” on the sign-in page now, and tell your school admin."],
+    after: a.byAdmin ? [] : ["If this was you, there is nothing to do."],
+    warning: a.byAdmin
+      ? "If you did not ask for this, talk to your school admin."
+      : "If it was not you, choose “Forgot password” on the sign-in page now, and tell your school admin.",
+  });
+}
+
+/** Tells the school admin that someone wrote through the contact page. */
+export function inquiryEmail(to: string, a: { name: string; email: string; school: string; topic: string; message: string; url: string }): Mail {
+  return render(to, {
+    subject: `eLearn contact form: ${a.topic}`,
+    preview: `${a.name} wrote through the contact page.`,
+    label: "Contact form",
+    title: "You have a new message",
+    before: ["Someone wrote to your school through the contact page."],
+    details: [["From", a.name], ["Email", a.email], ...(a.school ? [["School", a.school] as [string, string]] : []), ["Topic", a.topic.charAt(0).toUpperCase() + a.topic.slice(1)]],
+    quote: a.message,
+    button: { label: "Open all messages", url: a.url },
+    reason: `This email was sent to ${to} because it is the school admin's address for eLearn.`,
   });
 }
