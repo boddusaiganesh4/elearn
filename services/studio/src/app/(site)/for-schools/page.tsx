@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "For schools — eLearn AI" };
 export default function ForSchools() {
   return (
     <>
-      <PageHero title="eLearn AI for your school">One studio for your staff, a light app for your students, and your data on a server you control.</PageHero>
+      <PageHero title="eLearn AI for your school" cover="social/monument/0">One studio for your staff, a light app for your students, and your data on a server you control.</PageHero>
       <div className="site-body">
         <section className="block" aria-labelledby="roles">
           <h2 id="roles">Who does what</h2>

@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Modal } from "@/components/ui";
 import { attentionCount, attentionItems, useOverview } from "@/lib/web/overview";
 import { languageName } from "@/lib/languages";
+import { setPref, useMedia, usePref } from "@/lib/web/frame";
 
 /** "⌘" on Apple devices, "Ctrl" elsewhere. */
 export function useModKey(): string {
@@ -57,9 +58,9 @@ export function GlobalSearch({ admin }: { admin: boolean }) {
 
   const all = useMemo<Hit[]>(() => {
     const pages: [string, string, IconName][] = [
-      [t("navDashboard"), "/dashboard", "home"], [t("navClasses"), "/", "classes"], [t("navCommons"), "/commons", "glossary"],
-      [t("navAnalytics"), "/analytics", "analytics"], [t("navResources"), "/resources", "resources"], [t("navSettings"), "/settings", "settings"],
-      ...(admin ? [[t("navAdmin"), "/admin", "accounts"] as [string, string, IconName]] : []),
+      [t("navDashboard"), "/dashboard", "navHome"], [t("navClasses"), "/", "navClasses"], [t("navMessages"), "/messages", "chat"], [t("navAnalytics"), "/analytics", "navInsights"],
+      [t("navCommons"), "/commons", "navWords"], [t("navResources"), "/resources", "navPrint"], [t("navSettings"), "/settings", "navGear"],
+      ...(admin ? [[t("navAdmin"), "/admin", "navPeople"], [t("navSiteMessages"), "/admin/messages", "mail"]] as [string, string, IconName][] : []),
     ];
     const names = new Map((data?.classes ?? []).map((c) => [c.classCode, c.name]));
     return [
@@ -92,9 +93,9 @@ export function GlobalSearch({ admin }: { admin: boolean }) {
 
   return (
     <>
-      <button type="button" className="search-trigger" onClick={show} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+      <button type="button" className="search-trigger" title={t("searchAcross")} onClick={show} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
         <Icon name="search" size={18} />
-        <span className="search-trigger-text">{t("searchAcross")}</span>
+        <span className="search-trigger-text">{t("searchJump")}</span>
         <kbd aria-hidden="true">{mod}K</kbd>
       </button>
       <dialog ref={dialog} className="modal modal-md palette" aria-label={t("searchAcross")}
@@ -178,18 +179,31 @@ export function Notifications() {
   );
 }
 
+// ---------------------------------------------------------------- light and dark
+
+/** Flips between light and dark. Until it is first pressed the studio follows the device. */
+export function ThemeToggle() {
+  const chosen = usePref("theme");
+  const device = useMedia("(prefers-color-scheme: dark)");
+  const dark = chosen ? chosen === "dark" : device;
+  const label = t(dark ? "themeToLight" : "themeToDark");
+  return (
+    <button type="button" className="round-btn" aria-label={label} title={label} onClick={() => setPref("theme", dark ? "light" : "dark")}>
+      <Icon name={dark ? "sun" : "moon"} size={20} />
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------- help
 
-/** The same help from the top bar (a round button) and from the foot of the sidebar (a labelled one). */
-export function Help({ side = false }: { side?: boolean }) {
+/** How the studio works, and its keys. Opened from the side bar. */
+export function Help() {
   const [open, setOpen] = useState(false);
   const mod = useModKey();
   const keys: [string, string][] = [[`${mod}K`, t("searchAcross")], [`${mod}F`, t("helpFindClass")], ["J / K", t("helpNextItem")], ["E", t("helpEdit")], ["V", t("helpVerified")], ["F", t("helpFlag")]];
   return (
     <>
-      {side
-        ? <button type="button" aria-haspopup="dialog" title={t("helpSupport")} onClick={() => setOpen(true)}><Icon name="help" size={22} /><span>{t("helpSupport")}</span></button>
-        : <button type="button" className="round-btn" aria-label={t("help")} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="help" size={22} /></button>}
+      <button type="button" className="sb-item" aria-haspopup="dialog" title={t("helpSupport")} onClick={() => setOpen(true)}><Icon name="navHelp" /><span>{t("help")}</span></button>
       {open && (
         <Modal open size="md" title={t("help")} onClose={() => setOpen(false)}
           footer={<><Link className="btn" href="/resources" onClick={() => setOpen(false)}>{t("navResources")}</Link><button type="button" className="primary" onClick={() => setOpen(false)}>{t("done")}</button></>}>

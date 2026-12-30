@@ -5,11 +5,13 @@ import { Suspense, useCallback, useEffect, useState, type CSSProperties } from "
 import { t } from "@/i18n";
 import { Blank } from "@/components/Blank";
 import { ErrorAlert, Loading } from "@/components/common";
+import { Art, coverFrom, coverVars, subjectCover } from "@/components/flow/Cover";
 import { Icon, type IconName } from "@/components/icons";
 import { Breadcrumb, Modal, Pagination, ScrollArea, Tabs, ToastProvider, fullDate, usePaged, useToast } from "@/components/ui";
 import { api, chapterPath, del, get, messageOf, post, put } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { useMe } from "@/lib/web/me";
+import { useOverview } from "@/lib/web/overview";
 import { useUrlParam } from "@/lib/web/urlState";
 import type { Commons, CommonsCandidate, CommonsChapter, CommonsTerm } from "@/lib/types";
 import "./commons.css";
@@ -104,7 +106,7 @@ function Stats({ data }: { data: Commons }) {
 
 function TermCard({ term, onSave, onAdd, onDetails }: { term: CommonsTerm; onSave: () => void; onAdd: () => void; onDetails: () => void }) {
   return (
-    <li className="com-term">
+    <li className="com-term" style={coverVars(subjectCover(term.subject))}>
       <div className="com-word">
         <h3 lang={term.language}>{term.localized}</h3>
         <p lang="en">{term.en}</p>
@@ -259,6 +261,9 @@ function ChapterGlossaries({ chapters }: { chapters: CommonsChapter[] }) {
   const needle = search.trim().toLowerCase();
   const found = chapters.filter((c) => !needle || `${c.title} ${c.className}`.toLowerCase().includes(needle));
   const paged = usePaged(found, CHAPTERS_PER_PAGE, needle);
+  const overview = useOverview().data;
+  const coverOf = (c: CommonsChapter) => coverFrom(overview?.chapters.find((x) => x.classCode === c.classCode && x.chapterId === c.chapterId)?.cover)
+    ?? subjectCover(overview?.classes.find((x) => x.classCode === c.classCode)?.subject ?? "");
   return (
     <section className="com-panel com-side" aria-labelledby="own-h">
       <div className="com-side-head">
@@ -280,7 +285,7 @@ function ChapterGlossaries({ chapters }: { chapters: CommonsChapter[] }) {
               const pct = c.terms ? Math.round((c.locked / c.terms) * 100) : 0;
               return (
                 <li key={`${c.classCode}/${c.chapterId}`}>
-                  <span className="com-book" aria-hidden="true"><Icon name="glossary" size={20} /></span>
+                  <span className="a-cover" style={coverVars(coverOf(c))} aria-hidden="true"><Art name={coverOf(c).art} /></span>
                   <span className="com-ch">
                     <strong>{c.title}</strong>
                     <small>{c.className}</small>
@@ -351,10 +356,10 @@ function CommonsView() {
   return (
     <div className="page commons-page">
       <Breadcrumb items={[{ label: t("navCommons") }]} />
-      <header className="page-head">
+      <header className="a-head">
         <div>
-          <h1>{t("commonsTitle")}</h1>
-          <p className="muted">{t("comSubtitle")}</p>
+          <h1>{t("navCommons")}</h1>
+          <p>{t("comSubtitle")}</p>
         </div>
       </header>
       <ErrorAlert error={error} />

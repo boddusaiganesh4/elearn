@@ -8,7 +8,7 @@ export default async function Contact({ searchParams }: { searchParams: Promise<
   const { topic } = await searchParams;
   return (
     <>
-      <PageHero title="Talk to us about your school">Ask about rolling eLearn AI out, data and privacy, or anything that is not working.</PageHero>
+      <PageHero title="Talk to us about your school" cover="language/lamp/1">Ask about rolling eLearn AI out, data and privacy, or anything that is not working.</PageHero>
       <div className="site-body contact">
         <ContactForm topic={topic} />
         <div>

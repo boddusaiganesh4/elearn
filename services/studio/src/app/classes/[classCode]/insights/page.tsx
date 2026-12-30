@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Blank } from "@/components/Blank";
 import { Icon, type IconName } from "@/components/icons";
+import { QaForm, splitQuote } from "@/components/QuestionBits";
 import { QuestionPage } from "@/components/QuestionPage";
 import { Breadcrumb, MenuButton, Modal, Pagination, ScrollArea, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
 import { plainText } from "@/lib/web/markers";
@@ -11,7 +12,7 @@ import { t } from "@/i18n";
 import { ErrorAlert, Field, Loading, fmtWhen } from "@/components/common";
 import { chapterPath, get, post } from "@/lib/web/api";
 import type { ChapterProject, ClassView, Insights } from "@/lib/types";
-import { classCrumbs } from "@/lib/web/groups";
+import { classCrumbs, countText } from "@/lib/web/groups";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { useUrlParam } from "@/lib/web/urlState";
 import { shortId } from "@/lib/web/labels";
@@ -129,23 +130,23 @@ function Summary({ data, days, high }: { data: Insights; days: Period; high: num
   return (
     <ul className="ins-stats" aria-label={t("summary")}>
       <li>
-        <p className="ins-stat-title"><b>{data.activeLearners}</b> {t("insStatActive")}</p>
+        <p className="ins-stat-title"><b>{data.activeLearners}</b> {t(data.activeLearners === 1 ? "insStatActive1" : "insStatActive")}</p>
         {data.activeLearners > 0 && data.daily && data.daily.length > 1 ? <Spark values={data.daily} /> : <span />}
         <p className="ins-stat-sub">{share === null ? t("insActiveSub", { n: days }) : t("insActiveShare", { pct: share, n: days })}</p>
         {delta !== 0 && <p className={`ins-delta${delta > 0 ? " up" : ""}`}>{t("insDelta", { d: `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, n: days })}</p>}
       </li>
       <li>
-        <p className="ins-stat-title"><b>{waiting}</b> {t("insStatWaiting")}</p>
+        <p className="ins-stat-title"><b>{waiting}</b> {t(waiting === 1 ? "insStatWaiting1" : "insStatWaiting")}</p>
         {waiting > 0 ? <span className="ins-badge red"><Icon name="alert" size={15} />{t("insBadgeAlert")}</span> : <span />}
         <p className="ins-stat-sub">{t("insStatAsked", { total: asked, done: asked - waiting })}</p>
       </li>
       <li>
-        <p className="ins-stat-title"><b>{data.flaggedSentences.length}</b> {t("statConfusing")}</p>
+        <p className="ins-stat-title"><b>{data.flaggedSentences.length}</b> {t(data.flaggedSentences.length === 1 ? "insStatConfusing1" : "statConfusing")}</p>
         {data.flaggedSentences.length > 0 ? <span className="ins-badge amber">{t("insBadgeLook")}</span> : <span />}
         <p className="ins-stat-sub">{data.flaggedSentences.length ? t("insStatFlagged", { n: chapters }) : t("insStatFlaggedNone")}</p>
       </li>
       <li>
-        <p className="ins-stat-title"><b>{data.needHelp.length}</b> {t("insStatGroups")}</p>
+        <p className="ins-stat-title"><b>{data.needHelp.length}</b> {t(data.needHelp.length === 1 ? "insStatGroups1" : "insStatGroups")}</p>
         {high > 0 ? <span className="ins-badge red">{t("insBadgeUrgent")}</span> : <span />}
         <p className="ins-stat-sub">{data.needHelp.length ? t("insStatGroupsSub") : t("insStatGroupsNone")}</p>
       </li>
@@ -469,12 +470,6 @@ function ConfusingTab({ classCode, data, title, lang }: { classCode: string; dat
 
 // ---------------------------------------------------------------- what did they ask
 
-/** A follow-up from the learner app carries the message it answers as its first line: ↩ “…”. */
-function splitQuote(text: string): { quoted?: string; body: string } {
-  const m = /^↩ “(.*)”\n([\s\S]+)$/.exec(text);
-  return m ? { quoted: m[1], body: m[2] } : { body: text };
-}
-
 /** One question with its reply tools: a card in the list, or the conversation in the chat view (`where` set). */
 function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Question; onDone: () => void; where?: string }) {
   const chat = where !== undefined;
@@ -489,9 +484,8 @@ function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Q
   const [qaOpen, setQaOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const replyRef = useRef<HTMLTextAreaElement>(null);
-  const [alt, setAlt] = useState("");
+  /** The reply just sent, offered as the answer before the list has been read again. */
   const [answer, setAnswer] = useState("");
-  const altRef = useRef<HTMLInputElement>(null);
 
   async function suggest() {
     setBusy(true); setError(null); setMsg("");
@@ -509,19 +503,8 @@ function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Q
       setMsg(t("replySent")); setAnswer(text); setText(""); setFromAi(false); if (chat) setOpen(false); onDone();
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
-  async function addQa(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError(null);
-    try {
-      await post(`${chapterPath(classCode, q.chapterId!)}/draft/quick-edit`, { kind: "qa_add", questions: [body, alt], answer, paragraphIds: cites });
-      setMsg(t("insQaAdded")); setQaOpen(false); setAlt("");
-    } catch (err) { setError(err); } finally { setBusy(false); }
-  }
-
   function openQa() {
     setQaOpen(!qaOpen);
-    setAnswer((a) => a || text || q.replyText || "");
-    setTimeout(() => altRef.current?.focus(), 0);
   }
 
   const replyForm = (
@@ -539,17 +522,10 @@ function QuestionCard({ classCode, q, onDone, where }: { classCode: string; q: Q
       </div>
     </form>
   );
-  const qaForm = teacher && qaOpen && (
-    <form className="ins-qa" onSubmit={addQa} aria-label={t("insAddQa")}>
-      <p className="hint">{t("insQaHelp")}</p>
-      <Field id={`alt-${q.eventId}`} label={t("insQaAlt")}><input ref={altRef} id={`alt-${q.eventId}`} required maxLength={500} lang="und" value={alt} onChange={(e) => setAlt(e.target.value)} /></Field>
-      <Field id={`ans-${q.eventId}`} label={t("insQaAnswer")}><textarea id={`ans-${q.eventId}`} required maxLength={1000} lang="und" value={answer} onChange={(e) => setAnswer(e.target.value)} /></Field>
-      <Field id={`cit-${q.eventId}`} label={t("insQaCites")}>
-        <input id={`cit-${q.eventId}`} required value={cites.join(", ")} onChange={(e) => setCites(e.target.value.split(/[\s,]+/).filter(Boolean))} placeholder="p002, p003" />
-      </Field>
-      <button className="primary small" disabled={busy || !alt.trim() || !answer.trim() || !cites.length}>{t("insQaSave")}</button>
-      <p className="hint">{t("insEditHint")}</p>
-    </form>
+  const qaForm = teacher && qaOpen && q.chapterId && (
+    <QaForm classCode={classCode} chapterId={q.chapterId} id={q.eventId} question={body}
+      initialAnswer={text || answer || q.replyText || ""} initialCites={cites}
+      onSaved={() => { setMsg(t("insQaAdded")); setQaOpen(false); }} />
   );
   const quote = quoted && <span className="ins-quoted">{t("insAnswering")} <span lang="und">{quoted}</span></span>;
 
@@ -810,8 +786,8 @@ function InsightsView({ classCode }: { classCode: string }) {
           </span>
           {tool("download", t("insExport"), () => { if (data) { downloadReport(data, className, days, title); toast(t("insExported")); } })}
           {tool("settings", t("navSettings"), () => setSettings(true))}
-          <MenuButton className="" label={t("insAlerts", { n: alerts.length })} items={alerts.length ? alerts : [{ label: t("insAlertsNone"), disabled: true, onSelect: () => undefined }]}>
-            <Icon name="bell" size={18} />{t("insAlerts", { n: alerts.length })}
+          <MenuButton className="" label={countText(alerts.length, "insAlerts1", "insAlerts")} items={alerts.length ? alerts : [{ label: t("insAlertsNone"), disabled: true, onSelect: () => undefined }]}>
+            <Icon name="bell" size={18} />{countText(alerts.length, "insAlerts1", "insAlerts")}
           </MenuButton>
         </div>
       </header>
@@ -820,7 +796,7 @@ function InsightsView({ classCode }: { classCode: string }) {
         <>
           <div className="ins-floor" role="note">
             <Icon name="lock" size={18} />
-            <p><strong>{t("insPrivacy")}</strong> · {t("insFloor", { n: data.minGroup })}{data.hiddenBelowFloor > 0 && <> {t("insHidden", { n: data.hiddenBelowFloor })}</>}</p>
+            <p><strong>{t("insPrivacy")}</strong> · {t("insFloor", { n: data.minGroup })}{data.hiddenBelowFloor > 0 && <> {countText(data.hiddenBelowFloor, "insHidden1", "insHidden")}</>}</p>
           </div>
           {quiet && (
             <section className="card ins-quiet" aria-labelledby="quiet-h">

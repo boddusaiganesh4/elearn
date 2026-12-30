@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Delete your account — eLearn AI" }
 export default function DeleteAccount() {
   return (
     <>
-      <PageHero title="Delete your account">You can remove your eLearn AI account and your sign-in whenever you like. It cannot be undone.</PageHero>
+      <PageHero title="Delete your account" cover="social/scroll/0">You can remove your eLearn AI account and your sign-in whenever you like. It cannot be undone.</PageHero>
       <div className="site-body">
         <section className="block" aria-labelledby="how-h">
           <h2 id="how-h">How to delete it yourself</h2>
@@ -19,7 +19,7 @@ export default function DeleteAccount() {
           <p>You can also do this on the web: <Link href="/login">sign in</Link>, open Settings and choose Delete my account.</p>
         </section>
 
-        <section className="block" aria-labelledby="gone-h">
+        <section className="block panel" aria-labelledby="gone-h">
           <h2 id="gone-h">What is deleted</h2>
           <ul>
             <li>Your account, name and email address.</li>
@@ -29,7 +29,7 @@ export default function DeleteAccount() {
           </ul>
         </section>
 
-        <section className="block" aria-labelledby="kept-h">
+        <section className="block panel" aria-labelledby="kept-h">
           <h2 id="kept-h">What stays, and why</h2>
           <ul>
             <li><strong>Anonymous class history.</strong> What learners asked and did in a class is stored under a random code made on the phone, not under your account. After you delete your account it no longer points to anyone. It stays so the class totals still make sense for the teacher.</li>

@@ -1,0 +1,132 @@
+/* Messages: the chats on the left, one chat in the middle, the part of the book beside it. */
+.msg-page { display: flex; flex-direction: column; height: calc(100dvh - var(--topbar-h)); min-height: 0; }
+.msg { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
+.msg > section, .msg > aside { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.msg button.msg-icon { width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; flex: none; border-color: transparent; background: transparent; border-radius: 12px; }
+.msg button.msg-back, .msg button.msg-info, .msg button.msg-close { display: none; }
+
+/* ---------- the chats ---------- */
+.msg-list { background: var(--surface); border-right: 1px solid var(--border); }
+.msg-list-head { display: grid; gap: 10px; padding: 16px 14px 10px; border-bottom: 1px solid var(--border); }
+.msg-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.msg-title h1 { margin: 0; font-size: 1.35rem; }
+.msg .msg-title button { min-height: 36px; gap: 6px; border-radius: 12px; font-size: .84rem; }
+.msg-search { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border-radius: 12px; background: var(--subtle); color: var(--text-2); }
+.msg-search:focus-within { outline: 2px solid var(--primary); }
+.msg-search input { min-width: 0; min-height: 40px; border: 0; background: transparent; padding: 0; outline: 0; }
+.msg-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.msg .msg-filters button { min-height: 32px; gap: 5px; padding: 3px 12px; border-radius: 999px; font-size: .8rem; }
+.msg .msg-filters button[aria-pressed="true"] { background: var(--primary-container); border-color: transparent; color: var(--on-primary-container); font-weight: 600; }
+.msg-filters em { font-style: normal; font-weight: 700; }
+.msg-filters select { width: 100%; min-height: 36px; padding-block: 4px; border-color: var(--border); border-radius: 10px; font-size: .84rem; }
+.msg-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 24px; }
+.msg-scroll ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.msg button.msg-row { width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; gap: 12px; padding: 10px; border-color: transparent; border-radius: 16px; background: transparent; text-align: left; font-weight: 400; transition: background-color .18s ease; }
+.msg button.msg-row:hover { background: var(--subtle); }
+.msg button.msg-row[aria-current="true"] { background: var(--primary-container); color: var(--on-primary-container); }
+.msg-face { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 14px; background: var(--tone); color: #fff; font-weight: 700; font-size: .85rem; }
+.msg-row-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.msg-row-top, .msg-row-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.msg-row-top b, .msg-snip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-row-top b { font-size: .9rem; }
+.msg-row time { flex: none; font-size: .72rem; color: var(--text-2); }
+.msg-snip { font-size: .83rem; color: var(--text-2); }
+.msg-row.waiting .msg-snip { color: var(--text); font-weight: 600; }
+.msg-row small { font-size: .72rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-row em { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-style: normal; font-size: .7rem; font-weight: 700; text-align: center; }
+.msg button.msg-same { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 10px; margin-bottom: 6px; padding: 10px 12px; border-color: transparent; border-radius: 16px; background: var(--warn-bg); color: var(--warn-text); text-align: left; }
+.msg-same span { flex: 1; min-width: 0; display: grid; }
+.msg-same b { font-size: .86rem; line-height: 1.35; }
+.msg-same small { font-size: .76rem; font-weight: 400; }
+.msg-none { margin: 0; padding: 28px 12px; text-align: center; color: var(--text-2); }
+
+/* ---------- one chat ---------- */
+.msg-thread { background: var(--bg); }
+.msg-thread > header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.msg-thread > header > div { flex: 1; min-width: 0; }
+.msg-thread h2 { margin: 0; font-size: 1.02rem; line-height: 1.3; }
+.msg-thread header p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; color: var(--text-2); }
+.msg-turns { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px clamp(14px, 4%, 48px); }
+.msg-turns > :first-child { margin-top: auto; }
+.msg-turn { display: flex; flex-direction: column; gap: 8px; }
+.msg-day { margin: 8px 0 2px; text-align: center; }
+.msg-day span { padding: 3px 12px; border-radius: 999px; background: var(--subtle); color: var(--text-2); font-size: .72rem; }
+.msg-bubble { display: grid; gap: 4px; max-width: min(520px, 85%); padding: 10px 14px; border-radius: 18px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+.msg-bubble.theirs { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
+.msg-bubble.mine { align-self: flex-end; background: var(--primary-container); color: var(--on-primary-container); border-bottom-right-radius: 6px; }
+.msg-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-bubble small { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: .7rem; opacity: .75; }
+.msg-bubble .msg-quote { display: grid; gap: 2px; margin-bottom: 2px; padding: 6px 10px; border-left: 4px solid var(--success); border-radius: 10px; background: color-mix(in srgb, var(--success) 10%, var(--surface)); color: var(--text); white-space: normal; }
+.msg-quote b { display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--success); }
+.msg-quote span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .8rem; }
+
+.msg-compose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 18px 14px; border-top: 1px solid var(--border); background: var(--surface); }
+.msg-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg .msg-quick button { flex: none; min-height: 34px; gap: 6px; border-radius: 999px; font-size: .82rem; white-space: nowrap; }
+.msg .msg-quick button.msg-ai-btn { border-color: transparent; background: var(--primary-container); color: var(--on-primary-container); }
+.msg-compose > p { margin: 0; justify-self: start; }
+.msg-compose > p.chip { white-space: normal; }
+.msg-target { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; color: var(--text-2); }
+.msg-again { font-size: .76rem; color: var(--text-2); }
+.msg-line { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
+.msg-line textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding: 10px 16px; border-color: transparent; border-radius: 22px; background: var(--subtle); resize: none; }
+.msg .msg-line button.msg-send { width: 44px; height: 44px; min-height: 44px; flex: none; justify-content: center; padding: 0; border-radius: 50%; }
+.msg-viewonly { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px; border-top: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+
+/* ---------- beside the chat ---------- */
+.msg-aside { gap: 10px; overflow-y: auto; padding: 12px 16px 16px; border-left: 1px solid var(--border); background: var(--surface); }
+.msg-aside > * { flex: none; }
+.msg-aside-top { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.msg-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--subtle); }
+.msg .msg-seg button { min-height: 30px; padding: 2px 12px; border-color: transparent; border-radius: 999px; background: transparent; font-size: .8rem; }
+.msg .msg-seg button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .14); font-weight: 600; }
+.msg-aside h3 { margin: 6px 0 0; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.msg-part { margin: 0; padding: 10px 12px; border-left: 4px solid var(--success); border-radius: 10px; background: color-mix(in srgb, var(--success) 8%, var(--surface)); font-size: .86rem; }
+.msg-also { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.msg .msg-also button { width: 100%; justify-content: flex-start; border-radius: 12px; text-align: left; font-size: .83rem; font-weight: 400; }
+.msg-note { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 0; font-size: .76rem; color: var(--text-2); }
+.msg-note svg { flex: none; margin-top: 2px; }
+.msg-phone { display: flex; flex-direction: column; width: min(260px, 100%); height: 500px; margin: 0 auto; overflow: hidden; border: 9px solid #15171c; border-radius: 36px; background: #eef1ea; color: #1b1d22; font-size: .8rem; }
+.msg-phone-top { display: grid; padding: 12px 14px 8px; background: #0b7d63; color: #fff; line-height: 1.3; }
+.msg-phone-top small { font-size: .7rem; opacity: .85; }
+.msg-phone-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.msg-phone-body div { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.msg-phone-body p { align-self: flex-start; max-width: 86%; margin: 0; padding: 6px 10px; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+.msg-phone-body p.me { align-self: flex-end; background: #d8f3e3; }
+.msg-phone-body > p.unsent { border: 1.5px dashed #0b7d63; background: transparent; }
+.msg-phone-body small { display: block; text-align: right; font-size: .6rem; opacity: .65; }
+
+.msg-empty { grid-column: 2 / -1; display: grid; place-content: center; padding: 24px; }
+
+/* ---------- one answer for several questions ---------- */
+.msg-many { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.msg-many fieldset { display: grid; align-content: start; gap: 4px; max-height: 340px; overflow-y: auto; margin: 0; padding: 0; border: 0; }
+.msg-many legend { margin-bottom: 8px; font-size: .84rem; color: var(--text-2); }
+.msg-many fieldset label { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px; border-radius: 12px; cursor: pointer; font-weight: 400; }
+.msg-many fieldset label:hover { background: var(--subtle); }
+.msg-many input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin-top: 3px; }
+.msg-many fieldset span { display: grid; min-width: 0; }
+.msg-many fieldset b { font-weight: 500; overflow-wrap: anywhere; }
+.msg-many small { font-size: .74rem; color: var(--text-2); }
+.msg-many-write { display: grid; align-content: start; justify-items: start; gap: 8px; }
+.msg-many-write textarea { width: 100%; }
+
+/* ---------- smaller windows ---------- */
+@media (max-width: 1279px) {
+  .msg { grid-template-columns: 300px minmax(0, 1fr); }
+  .msg > .msg-aside { display: none; }
+  .msg button.msg-info, .msg button.msg-close { display: inline-flex; }
+  .msg.with-aside > .msg-aside { display: flex; position: fixed; top: var(--topbar-h); right: 0; bottom: 0; z-index: 46; width: min(320px, 100vw); box-shadow: -20px 0 50px rgb(0 0 0 / .2); }
+}
+@media (max-width: 799px) {
+  .msg-page > .breadcrumb { display: none; }
+  .msg { grid-template-columns: minmax(0, 1fr); }
+  .msg > .msg-thread, .msg > .msg-empty, .msg.in-chat > .msg-list { display: none; }
+  .msg.in-chat > .msg-thread { display: flex; }
+  .msg button.msg-back { display: inline-flex; }
+  .msg-thread > header { padding-inline: 8px; }
+  .msg-compose { padding-inline: 10px; }
+  .msg-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .msg-many { grid-template-columns: minmax(0, 1fr); }
+  .msg-many fieldset { max-height: 200px; }
+}

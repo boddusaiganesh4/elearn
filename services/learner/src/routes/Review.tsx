@@ -123,6 +123,8 @@ export function Review() {
     const tomorrow = dueBetween([...rows.values()], keys, now, now + 86_400_000);
     const done = history.current;
     const missed = [...new Set(queue.slice(0, done.length).filter((_, n) => done[n]?.ease === "again").map((x) => promptOf(x, sets)))];
+    // With nothing ever practised there is no progress bar to fill and nothing that could be "more" due.
+    const never = !queue.length && !rows.size;
     return (
       <div className="pad review">
         <PracticeFrame
@@ -130,7 +132,7 @@ export function Review() {
           heading="h1"
           chapterId={queue[0]?.chapterId}
           at={1}
-          total={1}
+          total={never ? undefined : 1}
           count={t("practice.done")}
           onClose={exit}
           closeLabel={t("review.exit")}
@@ -138,7 +140,7 @@ export function Review() {
         >
           <Score n={done.length} total={queue.length} title={<h2 className="score-title" tabIndex={-1} ref={heading}>{queue.length ? t("review.done") : t("review.empty")}</h2>}>
             {queue.length > 0 && <p className="sr-only" role="status">{t("review.tally", { n: done.length, again: done.filter((x) => x.ease === "again").length })}</p>}
-            <p>{tomorrow ? t("review.next_count", { n: tomorrow }) : t("review.next_none")}</p>
+            {!never && <p>{tomorrow ? t("review.next_count", { n: tomorrow }) : t("review.next_none")}</p>}
             {!sets.length && <p>{t("review.no_chapters")}</p>}
             {sets.length > 0 && !queue.length && !rows.size && <p>{t("review.no_opened")}</p>}
           </Score>

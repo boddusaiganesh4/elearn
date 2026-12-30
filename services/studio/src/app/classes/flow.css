@@ -312,6 +312,7 @@
 .fl .rv-matrix td button { width: 100%; min-height: 32px; justify-content: center; border-color: transparent; background: transparent; font-size: 0.82rem; white-space: nowrap; }
 .fl .rv-matrix td button.ok { color: var(--success); }
 .fl .rv-matrix td button.warn { background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
+.fl .rv-matrix td button.none { color: var(--text-2); }
 .rv-sub { margin: 22px 0 4px; }
 .rv-fixes { margin: 0 0 14px; padding: 0; list-style: none; }
 .rv-fixes li { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
@@ -658,3 +659,5 @@
   .fl-add { grid-template-columns: minmax(0, 1fr); }
   .fl-add aside { display: none; }
 }
+
+.publish-email { display: flex; gap: 6px; align-items: center; margin: 4px 0 0; font-size: .84rem; }

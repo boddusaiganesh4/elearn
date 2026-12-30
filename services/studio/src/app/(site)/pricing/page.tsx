@@ -13,7 +13,7 @@ const PLANS = [
 export default function Pricing() {
   return (
     <>
-      <PageHero title="Free to use">There are no paid plans today. eLearn AI has no subscription and no per-student fee.</PageHero>
+      <PageHero title="Free to use" cover="maths/solids/0">There are no paid plans today. eLearn AI has no subscription and no per-student fee.</PageHero>
       <div className="site-body">
         <ul className="tiles3">
           {PLANS.map((p) => (

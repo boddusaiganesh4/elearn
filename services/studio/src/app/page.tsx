@@ -9,18 +9,17 @@ import { Breadcrumb, Pagination, ToastProvider } from "@/components/ui";
 import { GroupCard } from "@/components/GroupCard";
 import { Icon } from "@/components/icons";
 import { NewClassDialog } from "@/components/NewClassDialog";
-import { StatCards } from "@/components/StatCards";
 import { useModKey } from "@/components/TopbarTools";
 import { useOverview } from "@/lib/web/overview";
 import { get } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { PendingNotice } from "@/components/PendingLesson";
 import type { ClassView } from "@/lib/types";
-import { subjectIcon } from "@/lib/web/classTheme";
-import { groupClasses, groupName, subjectTone } from "@/lib/web/groups";
+import { countText, groupClasses, groupName, subjectTone } from "@/lib/web/groups";
 import { useMe } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
 import "./classes/class.css";
+import "./classes.css";
 
 const PAGE_SIZES = [6, 12, 24, 48] as const;
 /** By grade (the default) the classes sit under grade headings; the other orders are one list. */
@@ -104,22 +103,14 @@ function Classes() {
   return (
     <div className="page">
       <Breadcrumb items={[{ label: t("navClasses") }]} />
-      <header className="page-head hero">
+      <header className="a-head a-in">
         <div>
           <h1>{t("classesTitle")}</h1>
-          <p className="muted">{list && list.length > 0 ? t("classesGroupedSummary") : ""}</p>
+          <p>{list && list.length > 0
+            ? [t("classesN", { n: groups.length }), t("studentsAll", { n: overview?.students ?? 0 }), overview?.collaborators ? countText(overview.collaborators, "colleagueOne", "colleaguesN") : "", t("liveOf", { n: published, total: chapters })].filter(Boolean).join(" · ")
+            : ""}</p>
         </div>
-        <div className="hero-side">
-          {list && list.length > 0 && (
-            <StatCards label={t("summary")} stats={[
-              { icon: "classes", value: groups.length, label: t("statClasses") },
-              { icon: "people", value: overview?.students ?? "–", label: t("studentsTitle") },
-              { icon: "people", value: overview?.collaborators ?? "–", label: t("statCollaborators") },
-              { ring: chapters ? published / chapters : 0, value: `${published} / ${chapters}`, label: t("statUnits") },
-            ]} />
-          )}
-          {canCreate && newButton}
-        </div>
+        <div className="a-actions">{canCreate && newButton}</div>
       </header>
       <PendingNotice text="pendingAfterSignIn" />
       <ErrorAlert error={error} />
@@ -127,33 +118,11 @@ function Classes() {
       {list === null ? (error ? <button type="button" onClick={() => void load()}>{t("tryAgain")}</button> : <Loading />) : list.length === 0 ? (
         <section className="card empty-state">
           <h2>{t("classesEmptyTitle")}</h2>
-          <p className="muted">{t("classesEmpty")}</p>
+          <p className="muted">{t(me?.approved === false ? "classesEmptyUnverified" : "classesEmpty")}</p>
           {canCreate && newButton}
         </section>
       ) : (
         <>
-          {mine.length > 1 && (
-            <section className="card my-subjects" aria-labelledby="mine-h">
-              <h2 id="mine-h">{t("yourSubjects")}</h2>
-              <p className="muted">{t("yourSubjectsHelp")}</p>
-              <ul>
-                {mine.map((c) => {
-                  const g = groupOf(c.classCode);
-                  const n = waiting.get(c.classCode) ?? 0;
-                  return (
-                    <li key={c.classCode}>
-                      <Link className={`tone-${subjectTone(c.subject)}`} href={`/classes/${c.classCode}`}>
-                        <span className="subject-icon" aria-hidden="true"><Icon name={subjectIcon(c.subject)} size={20} /></span>
-                        <span><strong>{c.subject}</strong><small>{g ? groupName(g) : c.name}</small></span>
-                        {n > 0 && <span className="badge-count">{n}<span className="sr-only"> {t("yourSubjectsWaiting")}</span></span>}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
           <div className="list-toolbar classes-toolbar" role="search">
             <div className="search">
               <label htmlFor="cq" className="sr-only">{t("findClass")}</label>
@@ -194,6 +163,23 @@ function Classes() {
             </div>
           </div>
 
+          {mine.length > 0 && (
+            <ul className="cl-pills" aria-label={t("yourSubjects")}>
+              {mine.map((c) => {
+                const g = groupOf(c.classCode);
+                const n = waiting.get(c.classCode) ?? 0;
+                return (
+                  <li key={c.classCode}>
+                    <Link className={`tone-${subjectTone(c.subject)}`} href={`/classes/${c.classCode}`}>
+                      <i aria-hidden="true" />{c.subject} · {g ? groupName(g) : c.name}
+                      {n > 0 && <span className="a-count"><span aria-hidden="true">{n}</span><span className="sr-only"> {countText(n, "questionsWaitingOne", "questionsWaitingMany")}</span></span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
           {shown.length === 0 ? (
             <section className="card empty-state">
               <h2>{t("noMatchesTitle")}</h2>
@@ -203,12 +189,13 @@ function Classes() {
           ) : parts.map((part, i) => (
             <section key={part.n ?? "all"} aria-labelledby={part.n === null ? undefined : `grade-${part.n}`} aria-label={part.n === null ? t("navClasses") : undefined}>
               {part.n !== null && <h2 id={`grade-${part.n}`} className="grade-head">{t("gradeN", { n: part.n })}</h2>}
-              <ul className={`class-grid ${view === "list" ? "as-list" : ""}`}>
-                {part.list.map((g) => <GroupCard key={g.key} g={g} waiting={waiting} />)}
+              <ul className={`cl-cards${view === "list" ? " as-list" : ""}`}>
+                {part.list.map((g, n) => <GroupCard key={g.key} g={g} waiting={waiting} at={n} />)}
                 {canCreate && i === parts.length - 1 && page === pages && (
-                  <li className="add-tile">
+                  <li className="cc-add">
                     <button type="button" onClick={() => setCreating(true)}>
-                      <strong><Icon name="plus" />{t("addClassTile")}</strong>
+                      <Icon name="plus" size={30} />
+                      <strong>{t("addClassTile")}</strong>
                       <span>{t("addClassTileHelp")}</span>
                     </button>
                   </li>
@@ -222,7 +209,9 @@ function Classes() {
         </>
       )}
 
-      {creating && <NewClassDialog groups={groups} onClose={() => setCreating(false)} onMade={() => void load()} />}
+      {(creating || (params.get("new") === "1" && canCreate && list !== null)) && (
+        <NewClassDialog groups={groups} onClose={() => { setCreating(false); setQuery({ new: null }); }} onMade={() => void load()} />
+      )}
     </div>
   );
 }

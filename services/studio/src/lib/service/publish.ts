@@ -7,6 +7,7 @@ import { log } from "@/lib/log";
 import { downloadArtifact } from "@/lib/clients/pipeline";
 import { assignChapter, registryVersion, uploadPack } from "@/lib/clients/registry";
 import { UpstreamError } from "@/lib/upstream";
+import { emailChapter } from "@/lib/service/announce";
 import { assertClassCode, getClassRow } from "@/lib/service/classes";
 import { coverOfRow, getChapterRow, refuseCopy, setChapter, type ChapterRow } from "@/lib/service/chapters";
 import { addTextbook, listTextbooks, saveTextbook, textbookId } from "@/lib/service/textbooks";
@@ -19,6 +20,8 @@ export type PublishResult = {
   /** The other classes it reached, and those it did not. The class it was built in has it either way. */
   also: { classCode: string; name: string; version: number }[];
   failed: { classCode: string; name: string; detail: string }[];
+  /** How many students are being emailed about it. 0 when the server has no mail settings. */
+  emailed: number;
 };
 
 /** Registry says the version is stale: refresh publishedVersion and ask the teacher to rebuild. */
@@ -69,6 +72,9 @@ export async function publishTargets(classCode: string, chapterId: string, actor
     const blocked = await blockedBy(row, o);
     return { classCode: o.classCode, name: o.name, students: students(o.classCode), linked: copies.has(o.classCode), ...(blocked ? { blocked } : {}) };
   }));
+  // The classes a teacher most likely means come first: those of the same subject, then the rest; ones that cannot take it last.
+  const rank = new Map(others.map((o) => [o.classCode, o.subject === cls.subject ? 0 : 1]));
+  targets.sort((a, b) => Number(!!a.blocked) - Number(!!b.blocked) || rank.get(a.classCode)! - rank.get(b.classCode)!);
   return { students: students(classCode), targets };
 }
 
@@ -167,15 +173,29 @@ export async function publish(classCode: string, chapterId: string, body: unknow
   }
   await setChapter(classCode, chapterId, { status: "published", publishedVersion: version, error: null, ...(again ? {} : { publishedRevision: row.draftRevision }) });
 
-  const result: PublishResult = { chapterId, version, manifestUrl, also: [], failed: [] };
+  const result: PublishResult = { chapterId, version, manifestUrl, also: [], failed: [], emailed: 0 };
+  // The classes whose students now have something new, to be told by email. Sending the same pack on tells only the new ones.
+  const news = again ? [] : [{ classCode, updated: row.publishedVersion !== null }];
   for (const target of targets) {
     const named = { classCode: target.classCode, name: target.name };
     try {
-      result.also.push({ ...named, version: await copyTo(target, row, zip, book, extra) });
+      const [had] = await db.select({ v: chapters.publishedVersion }).from(chapters)
+        .where(and(eq(chapters.classCode, target.classCode), eq(chapters.chapterId, row.chapterId)));
+      const theirs = await copyTo(target, row, zip, book, extra);
+      result.also.push({ ...named, version: theirs });
+      if (had?.v !== theirs) news.push({ classCode: target.classCode, updated: !!had?.v });
     } catch (e) {
       log("warn", "publishing to another class failed", undefined, { classCode: target.classCode, chapterId, error: problemOf(e) });
       result.failed.push({ ...named, detail: problemOf(e) });
     }
+  }
+  try {
+    result.emailed = await emailChapter({
+      to: news, chapterId, title: row.title, cover: cover ?? undefined, note: changelog, teacher: actor.via === "session" ? actor.name : undefined,
+    });
+  } catch (e) {
+    // The chapter is published either way; only the message about it is missing.
+    log("error", "new-chapter emails could not be prepared", undefined, { classCode, chapterId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
   }
   return result;
 }

@@ -3,6 +3,9 @@ import { db } from "@/db";
 import { audit, chapters, classMembers, events, inquiries, replies, users } from "@/db/schema";
 import type { Actor } from "@/lib/auth/core";
 import { listClasses } from "@/lib/service/classes";
+import { coverOfRow } from "@/lib/service/chapters";
+import { delivery } from "@/lib/service/downloads";
+import { topFlagged } from "@/lib/service/events";
 import type { ChapterStatus, Overview } from "@/lib/types";
 
 const ACTIVITY_LIMIT = 20;
@@ -22,7 +25,7 @@ export async function overview(actor: Actor): Promise<Overview> {
     ...(unverified?.n ? { pendingAccounts: unverified.n } : {}),
     ...(unread?.n ? { newMessages: unread.n } : {}),
   };
-  if (!codes.length) return { classes: list, students: 0, newStudents: 0, collaborators: 0, chapters: [], waitingQuestions: [], activity: [], ...pendingAccounts };
+  if (!codes.length) return { classes: list, students: 0, newStudents: 0, collaborators: 0, chapters: [], reach: [], flagged: [], waitingQuestions: [], activity: [], ...pendingAccounts };
 
   const [students] = await db.select({ n: countDistinct(classMembers.userId) }).from(classMembers)
     .where(and(inArray(classMembers.classCode, codes), eq(classMembers.role, "student")));
@@ -33,10 +36,7 @@ export async function overview(actor: Actor): Promise<Overview> {
   const [staff] = await db.select({ n: countDistinct(classMembers.userId) }).from(classMembers)
     .where(and(inArray(classMembers.classCode, codes), ne(classMembers.role, "student"), ne(classMembers.userId, actor.userId)));
 
-  const work = await db.select({
-    classCode: chapters.classCode, chapterId: chapters.chapterId, title: chapters.title,
-    status: chapters.status, publishedVersion: chapters.publishedVersion, updatedAt: chapters.updatedAt,
-  }).from(chapters).where(inArray(chapters.classCode, codes)).orderBy(desc(chapters.updatedAt));
+  const work = await db.select().from(chapters).where(inArray(chapters.classCode, codes)).orderBy(desc(chapters.updatedAt));
 
   const waiting = await db.select({ classCode: events.classCode, n: count() }).from(events)
     .leftJoin(replies, eq(replies.eventId, events.eventId))
@@ -49,16 +49,30 @@ export async function overview(actor: Actor): Promise<Overview> {
   const recent = teaches.length ? await db.select().from(audit).where(inArray(audit.classCode, teaches))
     .orderBy(desc(audit.at)).limit(ACTIVITY_LIMIT * 4) : [];
 
+  const subjects = new Map(list.map((c) => [c.classCode, c.subject]));
+  // The latest published chapter of each class, and how many of its students have it.
+  const reach: Overview["reach"] = [];
+  for (const code of codes) {
+    const latest = work.find((c) => c.classCode === code && c.publishedVersion);
+    if (latest) reach.push({ classCode: code, chapterId: latest.chapterId, ...(await delivery(code, latest.chapterId, latest.publishedVersion!)) });
+  }
+  const flagged = await topFlagged(teaches);
+
   return {
     ...pendingAccounts,
+    reach,
+    flagged,
     classes: list,
     students: students.n,
     newStudents,
     collaborators: staff.n,
-    chapters: work.map((c) => ({
-      classCode: c.classCode, chapterId: c.chapterId, title: c.title, status: c.status as ChapterStatus,
-      ...(c.publishedVersion ? { publishedVersion: c.publishedVersion } : {}), updatedAt: c.updatedAt.toISOString(),
-    })),
+    chapters: work.map((c) => {
+      const cover = coverOfRow(c, subjects.get(c.classCode) ?? "");
+      return {
+        classCode: c.classCode, chapterId: c.chapterId, title: c.title, status: c.status as ChapterStatus,
+        ...(c.publishedVersion ? { publishedVersion: c.publishedVersion } : {}), updatedAt: c.updatedAt.toISOString(), ...(cover ? { cover } : {}),
+      };
+    }),
     waitingQuestions: waiting.map((w) => ({ classCode: w.classCode, count: w.n })),
     activity: recent.filter((a) => !QUIET_ACTIONS.includes(a.action)).slice(0, ACTIVITY_LIMIT).map((a) => ({
       at: a.at.toISOString(), userName: a.userName, action: a.action, detail: a.detail,

@@ -45,11 +45,11 @@ export default function Messages() {
 
   return (
     <div className="page messages-page">
-      <Breadcrumb items={[{ href: "/admin", label: t("navAdmin") }, { label: t("messagesTitle") }]} />
-      <header className="page-head">
+      <Breadcrumb items={[{ href: "/admin", label: t("navAdmin") }, { label: t("navSiteMessages") }]} />
+      <header className="a-head">
         <div>
-          <h1>{t("messagesTitle")}</h1>
-          <p className="muted">{t("messagesHelp")}</p>
+          <h1>{t("navSiteMessages")}</h1>
+          <p>{t("messagesHelp")}</p>
         </div>
       </header>
       <ErrorAlert error={error} />

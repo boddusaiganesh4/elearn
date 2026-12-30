@@ -8,6 +8,8 @@ import "./globals.css";
 import "./pipeline.css";
 import "./auth.css";
 import "./dashboard.css";
+import "./frame.css";
+import "./parts.css";
 import { BRAND } from "@/lib/brand";
 import { Shell } from "@/components/Shell";
 

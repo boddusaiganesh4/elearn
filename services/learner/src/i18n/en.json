@@ -615,7 +615,7 @@
  "teacher.doubt": "I still have a doubt",
  "teacher.marked": "You marked a sentence for your teacher: {what}",
  "teacher.part": "{title} · part {n}",
- "teacher.empty_title": "Say hello to your question",
+ "teacher.empty_title": "Start with your question",
  "teacher.empty": "Write what you did not understand. Your teacher will reply here.",
  "teacher.start_understand": "I did not understand this part",
  "teacher.start_example": "Can you give an example?",

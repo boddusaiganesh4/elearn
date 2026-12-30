@@ -5,7 +5,13 @@
 
 /* ------------------------------------------------------------------ settings */
 .settings-page { max-width: 1120px; }
-.settings-page .set-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 20px 24px; margin-bottom: 8px; }
+.settings-page .set-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.settings-page .set-nav { display: grid; gap: 2px; padding: 8px; }
+html .app .settings-page .set-nav button { justify-content: flex-start; gap: 10px; min-height: 40px; border-color: transparent; border-radius: 12px; background: transparent; text-align: left; font-weight: 500; }
+html .app .settings-page .set-nav button:hover { background: var(--subtle); }
+html .app .settings-page .set-nav button[aria-current="page"] { background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; }
+.settings-page .set-shown { min-width: 0; }
+.settings-page .set-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 24px; }
 .settings-page .set-who { flex: 1 1 260px; min-width: 0; }
 .settings-page .set-who h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 1.35rem; }
 .settings-page .set-who p { margin: 0; overflow-wrap: anywhere; }
@@ -15,11 +21,19 @@
 .settings-page .set-classes a:hover { border-color: var(--primary); color: var(--primary); }
 .settings-page .set-note { flex: 0 1 260px; display: grid; justify-items: start; gap: 6px; }
 .settings-page .set-note p { margin: 0; }
-.settings-page .set-row { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 8px 32px; align-items: start; padding: 24px 0; }
-.settings-page .set-row + .set-row { border-top: 1px solid var(--border); }
-.settings-page .set-intro h2 { font-size: 1.1rem; margin: 0 0 6px; }
-.settings-page .set-intro p { margin: 0; }
 .settings-page .set-body { margin: 0; padding: 24px; }
+.settings-page .set-body > h2 { margin: 0; font-size: 1.2rem; }
+.settings-page .set-body h3 { margin-bottom: 0; font-size: 1rem; }
+.settings-page .set-body > .a-seg { display: flex; width: fit-content; }
+.settings-page .set-looks { display: flex; flex-wrap: wrap; gap: 12px; }
+html .app .settings-page .set-looks button { flex-direction: column; gap: 8px; padding: 10px 10px 8px; border-radius: 16px; }
+html .app .settings-page .set-looks button[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.set-look { display: grid; grid-template-columns: 24px 1fr; grid-template-rows: 1fr 1fr; gap: 5px; width: 118px; height: 76px; padding: 7px; border-radius: 10px; }
+.set-look i { border-radius: 5px; }
+.set-look i:first-child { grid-row: span 2; }
+.set-look.light { background: #eef1f6; } .set-look.light i { background: #fff; }
+.set-look.dark { background: #16181d; } .set-look.dark i { background: #2b2f38; }
+.set-look.auto { background: linear-gradient(115deg, #eef1f6 50%, #16181d 50%); } .set-look.auto i { background: rgb(128 138 158 / .45); }
 .settings-page .set-body > * + * { margin-top: 12px; }
 .settings-page .set-body form { max-width: 440px; }
 .settings-page .set-body form > .sr-only + * { margin-top: 0; }
@@ -30,30 +44,15 @@
 .settings-page .set-list li + li { border-top: 1px solid var(--border); }
 .settings-page .set-mark { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; flex: none; }
 .settings-page .set-text { display: flex; flex-direction: column; flex: 1 1 180px; min-width: 0; }
-@media (max-width: 839.98px) { .settings-page .set-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 839.98px) {
+  .settings-page .set-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-page .set-nav { display: flex; overflow-x: auto; scrollbar-width: none; }
+  html .app .settings-page .set-nav button { flex: none; }
+}
 
 /* ------------------------------------------------------------------ shared rows (resources) */
-.resources-page .res-list { list-style: none; margin: 0; padding: 0; }
-.resources-page .res-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
-.resources-page .res-list li + li { border-top: 1px solid var(--border); }
-.resources-page .res-tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; flex: none; background: var(--tone); color: #fff; font-weight: 700; }
-.resources-page .plain-tile { background: color-mix(in srgb, var(--primary) 9%, var(--surface)); color: var(--primary); }
-.resources-page .res-text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------------ resources */
-.resources-page .res-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px; }
-.resources-page .res-start > div { flex: 1 1 360px; }
-.resources-page .res-start p { margin: 0; }
-.resources-page .res-steps { margin: 8px 0 16px; padding-left: 20px; display: grid; gap: 6px; max-width: 70ch; }
-.resources-page .res-qr { margin: 0 auto; display: grid; justify-items: center; gap: 6px; }
-.resources-page .res-qr img { border-radius: 10px; border: 1px solid var(--border); max-width: 100%; height: auto; }
-.resources-page .res-flow { list-style: none; margin: 8px 0 16px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
-.resources-page .res-flow li { display: flex; flex-direction: column; gap: 10px; margin: 0; }
-.resources-page .res-num { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-weight: 700; }
-.resources-page .res-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
-.resources-page .res-cols > section { margin: 0; min-width: 0; }
-.resources-page .res-admin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.resources-page .res-admin p { margin: 0; }
 
 /* ------------------------------------------------------------------ members */
 .members-page .mem-join { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 20px; }
@@ -157,21 +156,6 @@
   .handout-page .ho-sheet h2, .handout-page .ho-sheet h3, .handout-page .ho-sheet h4 { break-after: avoid; }
   .handout-page a { color: inherit; text-decoration: none; }
   @page { margin: 16mm; }
-}
-
-/* ------------------------------------------------------------------ analytics */
-.analytics-page .card h2 { margin-bottom: 14px; }
-.analytics-page .bar-rows li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
-.analytics-page .bar-rows .bar-name { grid-area: 1 / 1; white-space: normal; overflow-wrap: anywhere; }
-.analytics-page .bar-rows .bar-value { grid-area: 1 / 2; align-self: end; color: var(--text-2); }
-.analytics-page .bar-rows .meter { grid-area: 2 / 1 / 3 / 3; height: 8px; }
-.analytics-page .an-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.analytics-page .an-table td { white-space: nowrap; }
-/* Phones: the class name on its own line, then its figures with their names, then the button. */
-@media (max-width: 719.98px) {
-  .analytics-page .an-table tr { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 0; }
-  .analytics-page .an-table td { display: flex; justify-content: space-between; gap: 12px; white-space: normal; }
-  .analytics-page .an-table td[data-label]::before { min-width: 0; }
 }
 
 /* how one student's app opens */

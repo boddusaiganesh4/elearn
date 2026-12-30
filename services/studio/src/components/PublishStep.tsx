@@ -14,8 +14,8 @@ export type PublishBody = { changelog: string; alsoTo: string[]; announce: boole
  * Publishing: who gets it, the change note and whether students see it as new.
  * `again` is the same pack sent to more classes after it was published.
  */
-export function PublishStep({ base, className, again, busy, cover, onPublish, aside, back }: {
-  base: string; className: string; again?: boolean; busy: boolean; cover: Cover; onPublish: (body: PublishBody) => void;
+export function PublishStep({ base, className, again, first, busy, cover, onPublish, aside, back }: {
+  base: string; className: string; again?: boolean; /** Never published: there is no change to describe yet. */ first?: boolean; busy: boolean; cover: Cover; onPublish: (body: PublishBody) => void;
   /** The chapter as it will arrive, beside the choices. */
   aside?: ReactNode;
   back?: ReactNode;
@@ -76,12 +76,14 @@ export function PublishStep({ base, className, again, busy, cover, onPublish, as
       <span>{t("publishAnnounce")}</span>
     </label>
   );
+  const emails = <p className="muted publish-email"><Icon name="chat" size={15} /> {t("publishEmails")}</p>;
 
   if (again) {
     return (
       <div className="fl-card publish-step again" style={coverVars(cover)}>
         {choices}
         {tell}
+        {emails}
         <div className="row">{button}</div>
       </div>
     );
@@ -92,10 +94,11 @@ export function PublishStep({ base, className, again, busy, cover, onPublish, as
         <div className="fl-stack">
           <section className="fl-card">{choices}</section>
           <section className="fl-card">
-            <h3>{t("flTellStudents")}</h3>
+            <h3>{t(first ? "publishTell" : "flTellStudents")}</h3>
             {tell}
-            <label className="fl-field" htmlFor="cl">{t("changelog")}
-              <textarea id="cl" value={changelog} placeholder={t("flChangeExample")} onChange={(e) => setChangelog(e.target.value)} />
+            {emails}
+            <label className="fl-field" htmlFor="cl">{t(first ? "publishNote" : "changelog")}
+              <textarea id="cl" value={changelog} placeholder={t(first ? "publishNoteExample" : "flChangeExample")} onChange={(e) => setChangelog(e.target.value)} />
             </label>
           </section>
         </div>

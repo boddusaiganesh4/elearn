@@ -50,13 +50,15 @@ export function Overview({ sections, languages, issues, approved, onOpen, onGoto
           <tbody>
             {sections.map((s) => (
               <tr key={s.id}>
-                <th scope="row">{s.name}<small>{t(s.unit, { n: s.count })}</small></th>
+                <th scope="row">{s.name}<small>{t(s.count === 1 ? (`${s.unit}One` as Key) : s.unit, { n: s.count })}</small></th>
                 {languages.map((code) => {
                   const n = count(code, s.id);
+                  // Nothing in it and nothing to check: it was not made (the audio lesson is optional), not "ready".
+                  const state = n ? t("rvToCheckN", { n }) : s.count ? t("rvReady") : t("rvNotMade");
                   return (
                     <td key={code}>
-                      <button type="button" className={n ? "warn" : "ok"} aria-label={`${s.name}, ${languageLabel(code)}: ${n ? t("rvToCheckN", { n }) : t("rvReady")}`} onClick={() => onOpen(code, s.id)}>
-                        {n ? t("rvToCheckN", { n }) : t("rvReady")}
+                      <button type="button" className={n ? "warn" : s.count ? "ok" : "none"} aria-label={`${s.name}, ${languageLabel(code)}: ${state}`} onClick={() => onOpen(code, s.id)}>
+                        {state}
                       </button>
                     </td>
                   );

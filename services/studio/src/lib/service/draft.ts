@@ -84,7 +84,7 @@ export function parseIfMatch(header: string | null): number {
 
 // ---------------------------------------------------------------- lock
 
-export async function acquireLock(classCode: string, chapterId: string, holder: unknown, actor?: Actor): Promise<LockView> {
+export async function acquireLock(classCode: string, chapterId: string, holder: unknown, actor?: Actor, takeOver = false): Promise<LockView> {
   const row = await getChapterRow(classCode, chapterId);
   if (typeof holder !== "string" || !holder.trim() || holder.length > 100) {
     throw fail.validation("holder must be a short id for this browser tab.", [{ path: "/holder", message: "is required" }]);
@@ -97,7 +97,8 @@ export async function acquireLock(classCode: string, chapterId: string, holder: 
     .onConflictDoUpdate({
       target: [locks.classCode, locks.chapterId],
       set: { holder, ...who, expiresAt: new Date(now.getTime() + LEASE_MS) },
-      setWhere: or(eq(locks.holder, holder), lte(locks.expiresAt, now)),
+      // A person may move their own lock to the window they are in now; nobody can take someone else's before it ends.
+      setWhere: or(eq(locks.holder, holder), lte(locks.expiresAt, now), ...(takeOver && who.userId ? [eq(locks.userId, who.userId)] : [])),
     })
     .returning();
   if (!lock) {
@@ -105,7 +106,7 @@ export async function acquireLock(classCode: string, chapterId: string, holder: 
     const by = current?.userName ? `${current.userName} has` : "Another editor has";
     throw fail.locked(
       `${by} this chapter open until ${current?.expiresAt.toISOString() ?? "later"}. You can take over after that.`,
-      { holder: current?.holder, expiresAt: current?.expiresAt.toISOString(), ...(current?.userName ? { holderName: current.userName } : {}) },
+      { holder: current?.holder, expiresAt: current?.expiresAt.toISOString(), ...(current?.userName ? { holderName: current.userName } : {}), ...(who.userId && current?.userId === who.userId ? { yours: true } : {}) },
     );
   }
   if (row.status === "draft_ready") await db.update(chapters).set({ status: "in_review", updatedAt: now }).where(and(eq(chapters.classCode, classCode), eq(chapters.chapterId, chapterId), eq(chapters.status, "draft_ready")));

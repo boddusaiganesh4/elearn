@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
+import { Art, subjectCover } from "@/components/flow/Cover";
+import { useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { t } from "@/i18n";
@@ -13,15 +16,16 @@ import { HomeChip, HomePicker, StudentProfile } from "@/components/HomePicker";
 import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, usePaged, useToast } from "@/components/ui";
 import { LANGUAGES } from "@/lib/languages";
 import { ApiProblem, get, messageOf, post } from "@/lib/web/api";
-import { classTone, subjectIcon } from "@/lib/web/classTheme";
-import { COMMON_SUBJECTS, countText, GROUP_ICON, groupClasses, groupName, subjectClassName, subjectTone, type ClassGroup } from "@/lib/web/groups";
+import { classTone } from "@/lib/web/classTheme";
+import { COMMON_SUBJECTS, countText, groupClasses, groupName, subjectClassName, subjectTone, type ClassGroup } from "@/lib/web/groups";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { useOverview } from "@/lib/web/overview";
 import { addStudent, copyStudents, downloadClassList, membersOf, mergeStudents, removeStudent, type ClassStudent, type Member, type Missed } from "@/lib/web/roster";
 import type { AppHome } from "@/lib/types";
-import { useUrlParam } from "@/lib/web/urlState";
+import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import type { ChapterProject, ClassView, Textbook } from "@/lib/types";
 import "../../classes/class.css";
+import "../../classes.css";
 import "../../pages.css";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
@@ -49,6 +53,9 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   const [error, setError] = useState<unknown>(null);
   const [tab, setTab] = useUrlParam("tab", TABS, "subjects");
   const [adding, setAdding] = useState<"subject" | "student" | null>(null);
+  // "Add students" in the side bar arrives as ?add=1.
+  const askedToAdd = useSearchParams().get("add") === "1";
+  const closeAdd = () => { setAdding(null); setQuery({ add: null }); };
   const [made, setMade] = useState<{ name: string; email: string; password: string; invited?: boolean } | null>(null);
   const [removing, setRemoving] = useState<ClassStudent | null>(null);
   const [profile, setProfile] = useState<ClassStudent | null>(null);
@@ -108,15 +115,14 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
   return (
     <div className="page class-page">
       <Breadcrumb items={[{ href: "/", label: t("navClasses") }, { label: name }]} />
-      <header className={`page-head class-head tone-${classTone(group.subjects[0])}`}>
-        <span className="class-head-icon" aria-hidden="true"><Icon name={GROUP_ICON} size={30} /></span>
-        <div>
-          <h1>{name}</h1>
-          <p className="row fine">
-            <span className="chip">{countText(students.length, "studentsOne", "studentsMany")}</span>
-            <span className="chip">{countText(group.subjects.length, "subjectsOne", "subjectsMany")}</span>
-          </p>
-        </div>
+      <header className={`a-hero a-in tone-${classTone(group.subjects[0])}`}>
+        <Art name="book" className="a-float" />
+        <h1>{name}</h1>
+        <p>{t("gradeN", { n: group.grade })} · {countText(group.subjects.length, "subjectsOne", "subjectsMany")}</p>
+        <ul className="a-hero-stats">
+          <li><button type="button" onClick={() => setTab("students")}><Icon name="people" size={18} /><b>{students.length}</b>{t(students.length === 1 ? "flStudentWord" : "flStudentsWord")}</button></li>
+          {canCreate && mine.length > 0 && <li><button type="button" onClick={() => setAdding("student")}><Icon name="plus" size={18} />{t("newAddStudents")}</button></li>}
+        </ul>
       </header>
       <ErrorAlert error={error} />
 
@@ -127,35 +133,34 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
       <div role="tabpanel" id="grp-panel" aria-labelledby={`grp-tab-${tab}`}>
         {tab === "subjects" ? (
           <section aria-labelledby="sub-h">
-            <div className="chapters-head">
-              <h2 id="sub-h">{t("classSubjects")}</h2>
-              {canCreate && <button type="button" className="primary" onClick={() => setAdding("subject")}><Icon name="plus" size={18} /> {t("addSubject")}</button>}
-            </div>
-            <ul className="subject-rows">
-              {subjectPages.visible.map((c) => {
+            <h2 id="sub-h" className="sr-only">{t("classSubjects")}</h2>
+            <ul className="sj-rows">
+              {subjectPages.visible.map((c, n) => {
                 const d = details.get(c.classCode);
                 const published = d?.chapters.filter((x) => x.publishedVersion).length ?? 0;
                 // Every chapter of its textbooks, plus the chapters that are on no textbook's list.
                 const total = (d?.books.reduce((n, b) => n + b.chapters.length, 0) ?? 0)
                   + (d?.chapters.filter((x) => !x.textbook || !d.books.some((b) => b.id === x.textbook?.id)).length ?? 0);
                 const who = c.teacherName ? (c.teacherName === me?.name ? t("nameYou", { name: c.teacherName }) : c.teacherName) : "";
+                const cover = subjectCover(c.subject);
                 return (
-                  <li key={c.classCode} className={`subject-row tone-${subjectTone(c.subject)}`}>
-                    <span className="subject-icon big" aria-hidden="true"><Icon name={subjectIcon(c.subject)} size={26} /></span>
-                    <div className="subject-who">
+                  <li key={c.classCode} className={`sj-row a-in tone-${subjectTone(c.subject)}`} style={{ "--i": Math.min(n + 1, 8) } as CSSProperties}>
+                    <span className="a-cover" aria-hidden="true"><Art name={cover.art} /></span>
+                    <div>
                       <h3><Link href={`/classes/${c.classCode}`}>{c.subject}</Link></h3>
-                      <p className="muted">{[who, d?.books.map((b) => b.title).join(", ")].filter(Boolean).join(" · ")}</p>
+                      <p>{[who, d?.books.map((b) => b.title).join(", ")].filter(Boolean).join(" · ")}</p>
                     </div>
-                    <div className="subject-progress">
-                      <span className="meter" aria-hidden="true"><span style={{ width: `${total ? (published / total) * 100 : 0}%` }} /></span>
+                    <div className="sj-progress">
+                      <span className="sj-bar" aria-hidden="true"><span style={{ width: `${total ? (published / total) * 100 : 0}%` }} /></span>
                       <small>{total ? t("publishedOfChapters", { n: published, total }) : t("noChaptersYet")}</small>
                     </div>
-                    <p className="subject-waiting"><Waiting questions={waiting.get(c.classCode) ?? 0} review={c.counts?.review ?? 0} failed={c.counts?.failed ?? 0} /></p>
-                    <Link className="btn" href={`/classes/${c.classCode}`}>{t("openWord")}<span className="sr-only">: {c.subject}</span><Icon name="arrow" size={17} /></Link>
+                    <p className="sj-flag"><Waiting questions={waiting.get(c.classCode) ?? 0} review={c.counts?.review ?? 0} failed={c.counts?.failed ?? 0} /></p>
+                    <span className="sj-go" aria-hidden="true"><Icon name="arrow" size={18} /></span>
                   </li>
                 );
               })}
             </ul>
+            {canCreate && <button type="button" className="sj-add" onClick={() => setAdding("subject")}><Icon name="plus" size={18} /> {t("addSubject")}</button>}
             <Pagination label={t("pagination")} page={subjectPages.page} pageSize={subjectsPerPage} total={group.subjects.length}
               sizes={SUBJECT_PAGE_SIZES} onPage={subjectPages.setPage} onPageSize={setSubjectsPerPage} />
           </section>
@@ -176,10 +181,10 @@ function ClassGroupHome({ groupKey }: { groupKey: string }) {
             void refresh();
           }} />
       )}
-      {adding === "student" && (
-        <AddStudentDialog name={name} classCodes={mine} onClose={() => setAdding(null)}
+      {(adding === "student" || (askedToAdd && canCreate && mine.length > 0)) && (
+        <AddStudentDialog name={name} classCodes={mine} onClose={closeAdd}
           onAdded={(r) => {
-            setAdding(null);
+            closeAdd();
             if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword, invited: r.invited });
             if (!r.temporaryPassword || r.missed.length) report(r.member.name, mine.length, r.missed);
             void refresh();

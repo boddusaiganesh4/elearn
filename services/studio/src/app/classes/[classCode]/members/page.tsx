@@ -226,13 +226,14 @@ function Members({ classCode }: { classCode: string }) {
         </>
       )}
 
-      {adding && (
+      {(adding || (params.get("add") === "1" && canManage)) && (
         <AddMemberDialog
           classCode={classCode}
           only={cls.section ? t("addMemberSubjectOnly", { subject: cls.subject, name: t("classGroupName", { n: cls.grade, section: cls.section }) }) : undefined}
-          onClose={() => setAdding(false)}
+          onClose={() => { setAdding(false); setQuery({ add: null }); }}
           onAdded={(r) => {
             setAdding(false);
+            setQuery({ add: null });
             setTab(r.member.role === "student" ? "students" : "staff");
             void load();
             if (r.temporaryPassword) setMade({ name: r.member.name, email: r.member.email, password: r.temporaryPassword, invited: r.invited });

@@ -10,7 +10,7 @@ import {
 } from "@/lib/auth/core";
 import { log } from "@/lib/log";
 import { madeUpAddress, mailConfigured, sendMail } from "@/lib/mail";
-import { inviteEmail, passwordChangedEmail, resetEmail } from "@/lib/emails";
+import { approvedEmail, inviteEmail, passwordChangedEmail, resetEmail } from "@/lib/emails";
 import type { FieldError } from "@/lib/schemas";
 import type { AppHome } from "@/lib/types";
 
@@ -173,6 +173,12 @@ function invite(u: Account, className?: string): boolean {
     })));
   }
   return real;
+}
+
+function tellApproved(u: Account) {
+  if ((mailConfigured() && !madeUpAddress(u.email)) || !env().production) {
+    inBackground("account approved", async () => sendMail(approvedEmail(u.email, { name: u.name, url: signInLink(u.role), role: u.role })));
+  }
 }
 
 const tellPasswordChanged = (u: Account, byAdmin = false) =>
@@ -414,7 +420,9 @@ export async function updateUser(actor: Actor, id: string, body: unknown): Promi
   if (set.disabledAt || (set.role && set.role !== u.role)) await db.delete(sessions).where(eq(sessions.userId, id));
   if (set.role === "student") await db.update(classMembers).set({ role: "student" }).where(eq(classMembers.userId, id));
   if (set.role && set.role !== "student" && u.role === "student") await db.delete(classMembers).where(and(eq(classMembers.userId, id), eq(classMembers.role, "student")));
-  return toUserView(await userRow(id));
+  const now = await userRow(id);
+  if (!u.approved && now.approved && !now.disabledAt) tellApproved(now);
+  return toUserView(now);
 }
 
 /**

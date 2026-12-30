@@ -17,6 +17,9 @@ import { nextDetail } from "./ChapterNow";
 import { Dialog } from "./Dialog";
 import { Row, Tone } from "./Rows";
 import { ChapterScene } from "./ChapterScene";
+import { InstallNotes } from "./InstallNotes";
+import { published, type Published } from "../lib/library";
+import { useChapterItem } from "../state/chapterItem";
 import { t } from "../i18n";
 import { useApp } from "../state/app";
 import { useChapter } from "../state/chapter";
@@ -56,6 +59,18 @@ function Tile({ id, icon, tone, title, desc, wide, onOpen, refs }: { id: string;
 
 const SAMPLES = [["dialogue", "listen", 5], ["atlas", "mindmap", 4], ["commons", "terms", 2]] as const;
 
+/** A newer version from the teacher, offered on the chapter's own page too: the email about it leads here. */
+function NewVersion({ row, chapter }: Published) {
+  const item = useChapterItem(row, chapter);
+  if (!item.update) return null;
+  return (
+    <>
+      <InstallNotes item={item} />
+      <button type="button" className="btn on-sea" disabled={!!item.prog || !item.app.online} onClick={item.install}>{t("install.update")}</button>
+    </>
+  );
+}
+
 /** A chapter's start page: what to do next, the four steps, and every other way to learn. */
 export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => void }) {
   const { data, tab, setTab, tool, openTool, closeTool, setLanguage } = useChapter();
@@ -78,6 +93,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
     }
   }, [tool]);
   const chapterId = data.pack.chapterId;
+  const listed = published(app.classes).find((p) => p.row.classCode === data.classCode && p.chapter.chapterId === chapterId);
   const progress = useLive(() => db.progress.get(chapterId), [chapterId], undefined);
   const answers = useLive(() => db.answers.where("chapterId").equals(chapterId).toArray(), [chapterId], []);
 
@@ -120,6 +136,7 @@ export function Learn({ onAbout, onTips }: { onAbout: () => void; onTips: () => 
             <span>{t(resume || going ? "learn.continue" : next ? "learn.start" : "learn.daily")}{!resume && next && <small>{nextDetail(path)}</small>}</span>
             <Icon name="arrow" />
           </button>
+          {listed && <NewVersion {...listed} />}
         </>
       } />
       <div className="page">

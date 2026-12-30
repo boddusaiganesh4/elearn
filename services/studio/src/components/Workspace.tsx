@@ -52,8 +52,9 @@ const TABS = ["overview", "preview", "text", "mindmap", "flashcards", "quiz", "s
 type Tab = (typeof TABS)[number];
 const OLD_NAMES: Partial<Record<Tab, ReviewSection>> = { english: "text", audio: "lesson", tables: "summary" };
 type SaveState = "saved" | "saving" | "unsaved" | "blocked" | "conflict" | { error: string };
-type LockState = { mine: boolean; expiresAt?: string; holderName?: string };
-const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.problem.expiresAt as string | undefined, holderName: e.problem.holderName as string | undefined });
+/** `yours`: the same person holds it, in another window or on another computer. */
+type LockState = { mine: boolean; expiresAt?: string; holderName?: string; yours?: boolean };
+const lockedBy = (e: ApiProblem): LockState => ({ mine: false, expiresAt: e.problem.expiresAt as string | undefined, holderName: e.problem.holderName as string | undefined, yours: e.problem.yours === true });
 
 const STEP_PARAM = ["", ...VIEWS] as const;
 
@@ -197,9 +198,9 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
   }, [draft === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- lock lease
-  const acquire = useCallback(async () => {
+  const acquire = useCallback(async (takeOver?: boolean) => {
     try {
-      const l = await post<{ expiresAt: string }>(`${base}/lock`, { holder: holder.current });
+      const l = await post<{ expiresAt: string }>(`${base}/lock`, { holder: holder.current, ...(takeOver === true ? { takeOver: true } : {}) });
       setLock({ mine: true, expiresAt: l.expiresAt });
     } catch (e) {
       if (e instanceof ApiProblem && e.code === "locked") setLock(lockedBy(e));
@@ -468,7 +469,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     : st === "built" ? t("flPillBuilt") : st === "approved" ? t("flPillApproved")
     : chapter.publishedVersion ? t("flPillEditing", { next: chapter.publishedVersion + 1, v: chapter.publishedVersion }) : t("flPillReview");
 
-  const locked = isReviewer ? t("reviewerReadOnly") : lock.mine ? "" : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : "";
+  const locked = isReviewer ? t("reviewerReadOnly") : lock.mine ? "" : lock.yours ? t("lockYours") : lock.expiresAt ? (lock.holderName ? t("lockHolder", { name: lock.holderName, time: fmtTime(lock.expiresAt) }) : t("lockOther", { time: fmtTime(lock.expiresAt) })) : canEdit ? t("lockNone") : "";
   const statusLine = (
     <>
       <span className={save === "saved" ? "chip ok ch-saved" : "chip warn ch-saved"}>{save === "saved" ? "✓" : "…"} {saveText}</span>
@@ -476,6 +477,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
       {!canEdit && <span className="chip ok">{t("readOnlyState", { status: statusLabel(chapter.status) })}</span>}
       {canEdit && lock.mine && <span className="muted">{t("lockMine")}</span>}
       {locked && <span className="muted">{locked}</span>}
+      {!isReviewer && !lock.mine && lock.yours && <button type="button" className="small" onClick={() => { void acquire(true).then(() => loadDraft()); }}>{t("lockUseHere")}</button>}
     </>
   );
 
@@ -642,7 +644,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     ));
   } else if (view === "publish") {
     page = isReviewer ? <div className="fl-flow"><p className="notice">{t("reviewerReadOnly")}</p></div> : (
-      <PublishStep base={base} className={cls?.name ?? classCode} busy={busy} cover={shownCover} onPublish={(body) => void publish(body)}
+      <PublishStep base={base} className={cls?.name ?? classCode} first={!chapter.publishedVersion} busy={busy} cover={shownCover} onPublish={(body) => void publish(body)}
         back={<BackButton onClick={() => goStep("preview")}>{t("flBackPreview")}</BackButton>}
         aside={
           <aside className="fl-arrives">

@@ -261,7 +261,7 @@
     if (toEnd) toBottom();
     if (focus) document.getElementById(focus)?.focus();
     grow();
-    const badge = document.getElementById('side-waiting');
+    const badge = document.getElementById('side-messages') || document.getElementById('side-waiting');
     if (badge) { badge.textContent = waitingCount(); badge.hidden = !waitingCount(); }
   }
   function toBottom() {

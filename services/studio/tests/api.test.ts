@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chapters, classes, commonsSaves, commonsTerms, drafts, events, locks, replies } from "@/db/schema";
@@ -35,9 +35,18 @@ import * as commonsTermRoute from "@/app/v1/commons/terms/[id]/route";
 import * as commonsSaveRoute from "@/app/v1/commons/terms/[id]/save/route";
 import * as commonsVerifiedRoute from "@/app/v1/commons/terms/[id]/verified/route";
 import * as metricsRoute from "@/app/v1/metrics/route";
+import * as userRoute from "@/app/v1/users/[id]/route";
 import { resetRate, purgeOldEvents } from "@/lib/service/events";
 import { pollAll } from "@/lib/service/flow";
 import type { Draft } from "@/lib/types";
+
+// Outgoing mail is captured instead of sent.
+const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string }[] }));
+vi.mock("@/lib/mail", async (original) => ({
+  ...(await original<typeof import("@/lib/mail")>()),
+  mailConfigured: () => true,
+  sendMail: async (m: { to: string; subject: string; text: string }) => { mail.sent.push(m); return "sent"; },
+}));
 
 let pipe: PipelineDouble;
 let reg: RegistryDouble;
@@ -695,6 +704,93 @@ describe("publish", () => {
     const before = reg.state.stored;
     expect((await c.publish()).status).toBe(503);
     expect(reg.state.stored).toBe(before);
+  });
+});
+
+// ------------------------------------------------------------------ telling students by email
+
+describe("new chapter email", () => {
+  async function student(email: string, classCode: string, name = "Asha") {
+    const id = `u-${email}`;
+    await db.execute(sql`INSERT INTO studio_users (id, name, email, role) VALUES (${id}, ${name}, ${email}, 'student') ON CONFLICT (email) DO NOTHING`);
+    await db.execute(sql`INSERT INTO studio_class_members (class_code, user_id, role)
+      SELECT ${classCode}, id, 'student' FROM studio_users WHERE email = ${email}`);
+  }
+  const to = () => mail.sent.map((m) => m.to).sort();
+  const settled = () => new Promise((done) => setTimeout(done, 100));
+
+  it("tells each student of the class once, and says so to the teacher", async () => {
+    const c = new Chapter(await newClass());
+    await student("asha@school.in", c.code);
+    await student("ravi@school.in", c.code, "Ravi");
+    await student("made-up@school.example", c.code); // would only bounce
+    await c.toBuilt();
+    mail.sent.length = 0;
+
+    const r = await c.publish({ changelog: "Try the leaf activity." });
+    expect(r.status).toBe(201);
+    expect(r.body.emailed).toBe(2);
+    await vi.waitFor(() => expect(to()).toEqual(["asha@school.in", "ravi@school.in"]));
+    const first = mail.sent.find((m) => m.to === "asha@school.in")!;
+    expect(first.subject).toBe("New chapter: How plants make food (Science)");
+    expect(first.text).toContain("Hello Asha,");
+    expect(first.text).toContain("Try the leaf activity.");
+    expect(first.text).toContain("/#/chapter/how-plants-make-food");
+  });
+
+  it("sending it on to another class tells only that class, and a student in both only once", async () => {
+    const c = new Chapter(await newClass());
+    const other = await newClass();
+    await student("asha@school.in", c.code);
+    await student("asha@school.in", other);
+    await student("meena@school.in", other, "Meena");
+    await c.toBuilt();
+    mail.sent.length = 0;
+
+    const both = await c.publish({ alsoTo: [other] });
+    expect(both.body.emailed).toBe(2);
+    await vi.waitFor(() => expect(to()).toEqual(["asha@school.in", "meena@school.in"]));
+
+    mail.sent.length = 0;
+    const again = await c.publish({ alsoTo: [other] }); // nothing changed for anyone
+    expect(again.status).toBe(201);
+    expect(again.body.emailed).toBe(0);
+    await settled();
+    expect(to()).toEqual([]);
+  });
+
+  it("a new version is announced as an update", async () => {
+    const c = new Chapter(await newClass());
+    await student("asha@school.in", c.code);
+    await c.toBuilt();
+    expect((await c.publish()).status).toBe(201);
+    await c.lock();
+    const { body } = await c.draft();
+    const d = structuredClone(body) as Draft;
+    d.content.paragraphs[1].sentences[0].standard = "नया अनुवाद।";
+    expect((await c.save(d, body.revision)).status).toBe(200);
+    expect((await c.approve()).status).toBe(200);
+    expect((await c.build()).status).toBe(202);
+    await c.get();
+    mail.sent.length = 0;
+    expect((await c.publish()).status).toBe(201);
+    await vi.waitFor(() => expect(mail.sent.map((m) => m.subject)).toEqual(["Updated chapter: How plants make food (Science)"]));
+  });
+});
+
+describe("account approved email", () => {
+  it("is sent once, when the school admin verifies someone who signed up", async () => {
+    const email = "meena.signed.up@school.in";
+    await db.execute(sql`DELETE FROM studio_users WHERE email = ${email}`);
+    await db.execute(sql`INSERT INTO studio_users (id, name, email, role, approved) VALUES ('u-signed-up', 'Meena', ${email}, 'teacher', false)`);
+    const approve = async () => read(await userRoute.PATCH(request("PATCH", "/v1/users/u-signed-up", { approved: true }), ctx({ id: "u-signed-up" }) as never));
+    mail.sent.length = 0;
+    expect((await approve()).status).toBe(200);
+    await vi.waitFor(() => expect(mail.sent.map((m) => [m.to, m.subject])).toEqual([[email, "Your eLearn account is approved"]]));
+    mail.sent.length = 0;
+    expect((await approve()).status).toBe(200);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(mail.sent).toEqual([]);
   });
 });
 

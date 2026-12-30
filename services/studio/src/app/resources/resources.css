@@ -1,0 +1,27 @@
+/* Print and share: the class card as it prints, what students have now, and the way a chapter reaches them. */
+.resources-page .res-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.resources-page .res-side { display: grid; gap: 18px; min-width: 0; }
+.resources-page .a-card-head select { width: auto; max-width: 240px; }
+
+/* the sheet keeps paper colours in light and dark */
+.res-paper { overflow: hidden; border: 1px solid #d9dce4; border-radius: 18px; background: #fff; color: #1b1d22; box-shadow: 0 16px 34px rgb(20 30 60 / .14); }
+.res-paper-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: linear-gradient(135deg, var(--cv-sky), var(--cv-sea)); color: #fff; }
+.res-paper-top .fl-art { width: 54px; height: 54px; }
+.res-paper-top div { display: grid; }
+.res-paper-top b { font-size: 1.2rem; line-height: 1.3; }
+.res-paper-top small { opacity: .9; }
+.res-paper-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 18px 20px; }
+.res-paper-mid figure { display: grid; justify-items: center; gap: 4px; margin: 0 auto; }
+.res-paper-mid img { border-radius: 8px; }
+.res-paper-mid figcaption { font-size: .72rem; color: #5a5f6e; }
+.res-paper-mid ol { flex: 1 1 220px; display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: .86rem; }
+.res-paper-code { margin: 0; padding: 12px 20px; border-top: 1px dashed #d9dce4; font-size: .86rem; color: #5a5f6e; }
+.res-paper-code b { margin-left: 8px; color: #1b1d22; font-size: 1.25rem; letter-spacing: .2em; }
+.res-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+.res-flow { list-style: none; display: grid; gap: 10px; margin: 12px 0 0; padding: 0; }
+.res-flow li { display: flex; align-items: center; gap: 12px; }
+.res-flow span { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; font-size: .86rem; }
+.resources-page .res-admin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 1000px) { .resources-page .res-cols { grid-template-columns: minmax(0, 1fr); } }

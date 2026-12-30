@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { use, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, use, useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { t, type Key } from "@/i18n";
 import { canRestart, RestartChapter } from "@/components/RestartChapter";
@@ -13,7 +13,7 @@ import { Textbooks } from "@/components/Textbooks";
 import { allCovers, Art, coverFrom, coverVars, groupOf, SETS, subjectCover, Swatch } from "@/components/flow/Cover";
 import { PageProblem } from "@/components/Blank";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
-import { Breadcrumb, Modal, ToastProvider, useToast } from "@/components/ui";
+import { Breadcrumb, Modal, relativeTime, Tabs, ToastProvider, useToast } from "@/components/ui";
 import { chapterPath, get, messageOf, post } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { Icon } from "@/components/icons";
@@ -21,11 +21,12 @@ import { clearPending, pendingTitle, readPending } from "@/lib/web/pendingLesson
 import { subjectIcon } from "@/lib/web/classTheme";
 import { sectionKey } from "@/lib/sections";
 import { classCrumbs, groupHref } from "@/lib/web/groups";
-import type { ChapterProject, ChapterStatus, ClassView, SourceView, Textbook } from "@/lib/types";
+import type { ChapterProject, ChapterStatus, ClassView, Insights, SourceView, Textbook } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
-import { setQuery } from "@/lib/web/urlState";
+import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import "../class.css";
 import "../flow.css";
+import "../../classes.css";
 
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
@@ -132,7 +133,7 @@ function ShareCard({ cls, group }: { cls: ClassView; group?: string }) {
         <dl className="share-list">
           <div>
             <dt>{t("classCode")}</dt>
-            <dd><code className="share-code" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode}</code>
+            <dd><code className="sj-code" aria-label={cls.classCode.split("").join(" ")}>{cls.classCode.split("").map((x, k) => <b key={k}>{x}</b>)}</code>
               <button type="button" className="small" onClick={() => copy(cls.classCode)}>{t("copy")}<span className="sr-only"> {t("classCode")}</span></button></dd>
           </div>
           <div>
@@ -273,8 +274,11 @@ function AddChapterDialog({ classCode, subject, books, chapters, onClose, onAdde
 
 export default function ClassPage({ params }: { params: Promise<{ classCode: string }> }) {
   const { classCode } = use(params);
-  return <ToastProvider><ClassHome classCode={classCode} /></ToastProvider>;
+  // "Add a chapter" in the side bar arrives as ?add=1, which needs a Suspense boundary to read.
+  return <Suspense fallback={<div className="page"><Loading /></div>}><ToastProvider><ClassHome classCode={classCode} /></ToastProvider></Suspense>;
 }
+
+const SUBJECT_TABS = ["chapters", "questions", "invite"] as const;
 
 function ClassHome({ classCode }: { classCode: string }) {
   const toast = useToast();
@@ -283,10 +287,12 @@ function ClassHome({ classCode }: { classCode: string }) {
   const [cls, setCls] = useState<ClassView | null>(null);
   const [chapters, setChapters] = useState<ChapterProject[] | null>(null);
   const [students, setStudents] = useState<string[] | null>(null);
-  const [waiting, setWaiting] = useState<number | null>(null);
+  const [questions, setQuestions] = useState<Insights["escalatedQuestions"] | null>(null);
+  const [tab, setTab] = useUrlParam("tab", SUBJECT_TABS, "chapters");
   const [quota, setQuota] = useState<Quota | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
+  const askedToAdd = useSearchParams().get("add") === "1";
   const [shelving, setShelving] = useState(false);
   const [books, setBooks] = useState<Textbook[]>([]);
   const [all, setAll] = useState<ClassView[]>([]);
@@ -313,7 +319,7 @@ function ClassHome({ classCode }: { classCode: string }) {
   }, [classCode]);
 
   useEffect(() => {
-    get<{ escalatedQuestions: { replied?: boolean }[] }>(`/v1/classes/${classCode}/insights`).then((i) => setWaiting(i.escalatedQuestions.filter((q) => !q.replied).length)).catch(() => setWaiting(null));
+    get<Insights>(`/v1/classes/${classCode}/insights`).then((i) => setQuestions(i.escalatedQuestions.filter((q) => !q.replied))).catch(() => setQuestions(null));
   }, [classCode]);
 
   const chapterDeleted = async (title: string) => { toast(t("chapterDeleted", { title })); await load(); };
@@ -355,13 +361,38 @@ function ClassHome({ classCode }: { classCode: string }) {
         </p>
         <ul className="fl-stats">
           <li><Link href={`/classes/${classCode}/members`}><Icon name="people" size={18} /><b>{students?.length ?? "–"}</b>{t(students?.length === 1 ? "flStudentWord" : "flStudentsWord")}</Link></li>
-          <li><Link href={`/classes/${classCode}/insights`}><Icon name="trend" size={18} /><b>{waiting ?? "–"}</b>{t(waiting === 1 ? "flQuestionWord" : "flQuestionsWord")}</Link></li>
+          <li><Link href={`/classes/${classCode}/insights`}><Icon name="trend" size={18} />{t("insightsTitle")}</Link></li>
+          <li><button type="button" onClick={() => setTab("invite")}><Icon name="card" size={18} />{t("codeShort")}<b>{cls.classCode}</b></button></li>
           <li><Link href="/commons"><Icon name="glossary" size={18} />{t("commonsTile")}</Link></li>
         </ul>
       </header>
 
       <div className="fl-flow fl-wide">
         <ErrorAlert error={error} />
+        <Tabs label={section ? cls.subject : cls.name} idBase="sj" value={tab} onChange={setTab} tabs={[
+          { id: "chapters" as const, label: t("chapters"), count: added.length },
+          { id: "questions" as const, label: t("questionsTab"), ...(questions?.length ? { count: questions.length } : {}) },
+          { id: "invite" as const, label: t("inviteTitle") },
+        ]} />
+        <div role="tabpanel" id="sj-panel" aria-labelledby={`sj-tab-${tab}`} className="sj-panel">
+        {tab === "questions" && (questions === null ? <Loading /> : questions.length === 0 ? (
+          <div className="a-card a-empty"><Art name="lotus" /><h3>{t("noQuestionsTitle")}</h3><p>{t("noQuestionsHelp")}</p></div>
+        ) : (
+          <ul className="sj-questions">
+            {questions.map((q) => (
+              <li key={q.eventId} className="a-card">
+                <span className="a-ic" aria-hidden="true"><Icon name="chat" size={22} /></span>
+                <div>
+                  <p lang={cls.language}>{q.questionText}</p>
+                  <small>{[added.find((c) => c.chapterId === q.chapterId)?.title, relativeTime(q.occurredAt)].filter(Boolean).join(" · ")}</small>
+                </div>
+                <Link className="btn a-soft" href={`/messages?class=${classCode}&question=${q.eventId}`}>{t("actReply")}<span className="sr-only">: {q.questionText}</span><Icon name="arrow" size={16} /></Link>
+              </li>
+            ))}
+          </ul>
+        ))}
+        {tab === "invite" && <ShareCard cls={cls} group={group} />}
+        {tab === "chapters" && (
         <section aria-labelledby="ch-h" className="chapters-section">
           <div className="chapters-head">
             <h2 id="ch-h">{t("chapters")} {added.length > 0 && <span className="chip">{t("publishedOf", { n: published, total: added.length })}</span>}</h2>
@@ -393,14 +424,14 @@ function ClassHome({ classCode }: { classCode: string }) {
             </div>
           )}
         </section>
-
-        <ShareCard cls={cls} group={group} />
+        )}
+        </div>
 
         {canChange && <DeleteClass cls={cls} subject={section ? cls.subject : undefined} chapterCount={added.length} onDeleted={() => router.push(siblings.length > 1 ? groupPage : "/")} />}
       </div>
 
-      {adding && canChange && (
-        <AddChapterDialog classCode={classCode} subject={cls.subject} books={books} chapters={added} onClose={() => setAdding(false)}
+      {(adding || askedToAdd) && canChange && (
+        <AddChapterDialog classCode={classCode} subject={cls.subject} books={books} chapters={added} onClose={() => { setAdding(false); setQuery({ add: null }); }}
           onAdded={(chapterId) => router.push(`/classes/${classCode}/chapters/${chapterId}`)} />
       )}
       {shelving && canChange && <Textbooks classCode={classCode} books={books} chapters={added} onBooksChanged={load} onClose={() => setShelving(false)} />}

@@ -1,36 +1,65 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Avatar, Breadcrumb, Modal } from "@/components/ui";
 import { t } from "@/i18n";
 import { ErrorAlert, Loading } from "@/components/common";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { PasswordForm } from "@/components/password";
 import { PROVIDER_NAMES, ProviderMark, useAuthConfig, type Provider } from "@/components/AuthParts";
 import { api, ApiProblem, del, messageOf, post, put } from "@/lib/web/api";
 import { useMe, type Me } from "@/lib/web/me";
+import { setPref, usePref } from "@/lib/web/frame";
 import { useOverview } from "@/lib/web/overview";
+import { setQuery } from "@/lib/web/urlState";
 import "../pages.css";
 
 const CLASSES_SHOWN = 4;
 
-export default function Settings() {
+const SECTIONS = ["profile", "password", "signin", "look", "delete"] as const;
+type Section = (typeof SECTIONS)[number];
+const SECTION_ICON: Record<Section, IconName> = { profile: "people", password: "lock", signin: "shield", look: "sun", delete: "trash" };
+const SECTION_NAME = { profile: "setProfile", password: "setPassword", signin: "connectedTitle", look: "setLook", delete: "deleteTitle" } as const;
+
+export default function SettingsPage() {
+  // The open section lives in the address, which needs a Suspense boundary.
+  return <Suspense fallback={<div className="page"><Loading /></div>}><Settings /></Suspense>;
+}
+
+function Settings() {
   const me = useMe();
+  const params = useSearchParams();
   if (!me) return <div className="page"><Loading /></div>;
+  const asked = params.get("section") as Section | null;
+  // Coming back from Google or Microsoft lands on the section that asked for it.
+  const section: Section = asked && SECTIONS.includes(asked) ? asked : params.has("linked") || params.has("error") ? "signin" : "profile";
   return (
     <div className="page settings-page">
       <Breadcrumb items={[{ label: t("navSettings") }]} />
-      <header className="page-head">
+      <header className="a-head">
         <div>
           <h1>{t("settingsTitle")}</h1>
-          <p className="muted">{t("settingsHelp")}</p>
+          <p>{t("settingsHelp")}</p>
         </div>
       </header>
-      <Profile me={me} />
-      <Password me={me} />
-      <ConnectedAccounts me={me} />
-      <DeleteAccount me={me} />
+      <div className="set-grid">
+        <nav className="set-nav a-card" aria-label={t("settingsTitle")}>
+          {SECTIONS.map((s) => (
+            <button key={s} type="button" aria-current={s === section ? "page" : undefined} onClick={() => setQuery({ section: s === "profile" ? null : s }, { push: true })}>
+              <Icon name={SECTION_ICON[s]} size={18} />{t(SECTION_NAME[s])}
+            </button>
+          ))}
+        </nav>
+        <div key={section} className="set-shown a-in">
+          {section === "profile" && <Profile me={me} />}
+          {section === "password" && <Password me={me} />}
+          {section === "signin" && <ConnectedAccounts me={me} />}
+          {section === "look" && <Look />}
+          {section === "delete" && <DeleteAccount me={me} />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -41,7 +70,7 @@ function Profile({ me }: { me: Me }) {
   const names = new Map(data?.classes.map((c) => [c.classCode, c.name]));
   const mine = me.classes.filter((c) => names.has(c.classCode));
   return (
-    <section className="card set-profile" aria-labelledby="acc-h">
+    <section className="a-card set-profile" aria-labelledby="acc-h">
       <Avatar name={me.name} size={72} />
       <div className="set-who">
         <h2 id="acc-h">{me.name}<span className={`role-badge role-${me.role}`}>{t(`role_${me.role}`)}</span></h2>
@@ -62,16 +91,40 @@ function Profile({ me }: { me: Me }) {
   );
 }
 
-/** One group of settings: what it is on the left, the controls on the right. */
+/** One group of settings: its name, a line about it and the controls. */
 function Row({ id, title, help, children }: { id: string; title: string; help: string; children: React.ReactNode }) {
   return (
-    <section className="set-row" aria-labelledby={id}>
-      <div className="set-intro">
-        <h2 id={id}>{title}</h2>
-        <p className="muted">{help}</p>
-      </div>
-      <div className="card set-body">{children}</div>
+    <section className="a-card set-body" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <p className="muted">{help}</p>
+      {children}
     </section>
+  );
+}
+
+/** Light or dark, and how much moves. Kept in this browser only. */
+function Look() {
+  const theme = usePref("theme");
+  const motion = usePref("motion");
+  return (
+    <Row id="look-h" title={t("setLook")} help={t("setLookHelp")}>
+      <h3 id="colours-h">{t("setColours")}</h3>
+      <div className="set-looks" role="group" aria-labelledby="colours-h">
+        {([["", "setAuto"], ["light", "setLight"], ["dark", "setDark"]] as const).map(([v, name]) => (
+          <button key={name} type="button" aria-pressed={theme === v} onClick={() => setPref("theme", v)}>
+            <span className={`set-look ${v || "auto"}`} aria-hidden="true"><i /><i /><i /></span>
+            {t(name)}
+          </button>
+        ))}
+      </div>
+      <h3 id="motion-h">{t("setMovement")}</h3>
+      <div className="a-seg" role="group" aria-labelledby="motion-h">
+        {([["", "setLively"], ["calm", "setCalm"]] as const).map(([v, name]) => (
+          <button key={name} type="button" aria-pressed={motion === v} onClick={() => setPref("motion", v)}>{t(name)}</button>
+        ))}
+      </div>
+      <p className="muted fine">{t("setCalmHelp")}</p>
+    </Row>
   );
 }
 

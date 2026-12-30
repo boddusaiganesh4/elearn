@@ -6,7 +6,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { t, type Key } from "@/i18n";
 import { ErrorAlert, Field } from "@/components/common";
 import { DownloadButton } from "@/components/people";
-import { Avatar, MenuButton, Modal, Pagination, Tabs, ToastProvider, fullDate, relativeTime, useToast } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { Avatar, Breadcrumb, MenuButton, Modal, Pagination, Tabs, ToastProvider, fullDate, relativeTime, useToast } from "@/components/ui";
 import { ApiProblem, api, del, get, messageOf, patch, post } from "@/lib/web/api";
 import { useMe, type ClassRole, type Role } from "@/lib/web/me";
 import { setQuery } from "@/lib/web/urlState";
@@ -32,6 +33,7 @@ const SORTS: Sort[] = ["name", "role", "last", "created"];
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localhost:5105";
 
+const VERIFY_SHOWN = 4;
 const statusOf = (p: Person): Status => (p.disabled ? "disabled" : !p.approved ? "waiting" : p.mustChangePassword ? "pending" : "active");
 const classRoleFor = (role: Role): ClassRole | null => (role === "admin" ? null : role);
 const signInUrl = (role: Role) => (role === "student" ? LEARNER_ORIGIN : `${window.location.origin}/login`);
@@ -249,6 +251,8 @@ function Accounts() {
     } catch (e) { toast(messageOf(e), "error"); }
   };
 
+  const toVerify = (people ?? []).filter((p) => statusOf(p) === "waiting");
+
   const rowActions = (p: Person) => {
     const self = p.id === me?.id;
     return [
@@ -274,12 +278,13 @@ function Accounts() {
 
   return (
     <div className="page admin">
-      <header className="page-head">
+      <Breadcrumb items={[{ label: t("navAdmin") }]} />
+      <header className="a-head">
         <div>
-          <h1>{t("adminTitle")}</h1>
-          <p className="muted">{t("adminSubtitle")}</p>
+          <h1>{t("navAdmin")}</h1>
+          <p>{t("adminSubtitle")}</p>
         </div>
-        <div className="row">
+        <div className="a-actions">
           <DownloadButton path="/v1/audit?format=csv&limit=5000" filename="activity.csv" />
           <Link className="btn" href="/admin/messages">{t("messagesLink")}</Link>
           <button type="button" onClick={() => setDialog({ kind: "import" })}>{t("importCsv")}</button>
@@ -297,6 +302,20 @@ function Accounts() {
         </section>
       ) : (
         <>
+          {toVerify.length > 0 && (
+            <ul className="a-verify" aria-label={t("stat_waiting")}>
+              {toVerify.slice(0, VERIFY_SHOWN).map((p) => (
+                <li key={p.id} className="a-card a-in">
+                  <Avatar name={p.name} />
+                  <div><b>{p.name}</b><small>{p.email}</small></div>
+                  <span className="chip">{t(`role_${p.role}`)}</span>
+                  <small>{t("signedUp", { when: relativeTime(p.createdAt) })}</small>
+                  <button type="button" className="primary" onClick={() => void verify(p)}><Icon name="tick" size={16} />{t("verifyAccount")}<span className="sr-only">: {p.name}</span></button>
+                </li>
+              ))}
+              {toVerify.length > VERIFY_SHOWN && <li><button type="button" onClick={() => setFilter({ tab: null, role: null, status: "waiting" })}>{t("showMore")} ({toVerify.length - VERIFY_SHOWN})</button></li>}
+            </ul>
+          )}
           <Tabs label={t("accountKinds")} idBase="people" value={tab} onChange={setTab}
             tabs={TABS.map((x) => ({ id: x, label: t(`tab_${x}`), count: tabCount(x) }))} />
 

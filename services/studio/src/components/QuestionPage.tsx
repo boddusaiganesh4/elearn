@@ -10,7 +10,7 @@ import "./pages-view.css";
 
 // One read of each published chapter per visit, however many questions point into it.
 const drafts = new Map<string, Promise<Draft | null>>();
-function published(base: string) {
+export function published(base: string) {
   let found = drafts.get(base);
   if (!found) {
     found = get<Draft>(`${base}/draft/published`).catch(() => { drafts.delete(base); return null; });

@@ -7,6 +7,7 @@ import { Art, coverVars, type Cover } from "@/components/flow/Cover";
 import { ActionBar } from "@/components/flow/Frame";
 import { Icon, type IconName } from "@/components/icons";
 import { t, type Key } from "@/i18n";
+import { countText } from "@/lib/web/groups";
 import type { PublishResult } from "@/lib/service/publish";
 
 const AFTER: [IconName, Key, Key][] = [["download", "flAfterPhone", "flAfterPhoneSub"], ["analytics", "flAfterSee", "flAfterSeeSub"], ["chat", "flAfterAsk", "flAfterAskSub"]];
@@ -51,6 +52,7 @@ export function LiveStep({ cover, title, version, className, delivery, published
           <p className="muted">
             {t("publishedVersion", { v: version })} {t("flPublishedTo", { name: [className, ...also.map((c) => c.name)].join(", ") })}
           </p>
+          {!!published?.emailed && <p className="muted">{countText(published.emailed, "flEmailedOne", "flEmailed")}</p>}
           {published?.failed.map((c) => <p key={c.classCode} className="notice bad">{t("publishFailedFor", { name: c.name, detail: c.detail })}</p>)}
           {delivery && (
             <div className="fl-reach">

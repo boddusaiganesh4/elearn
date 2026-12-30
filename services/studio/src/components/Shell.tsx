@@ -11,53 +11,15 @@ import type { Overview } from "@/lib/types";
 import { PasswordForm } from "@/components/password";
 import { AuthLayout } from "@/components/AuthLayout";
 import { clearAllUndo } from "@/lib/web/review";
-import { BrandMark, Icon, type IconName } from "@/components/icons";
+import { BrandMark, Icon } from "@/components/icons";
 import { isSitePath } from "@/content/nav";
-import { GlobalSearch, Help, Notifications } from "@/components/TopbarTools";
-import { Avatar } from "@/components/ui";
-import { groupClasses } from "@/lib/web/groups";
+import { GlobalSearch, Notifications, ThemeToggle } from "@/components/TopbarTools";
+import { SideBar, type Brand } from "@/components/SideBar";
+import { setPref, useLook, useMedia, usePref } from "@/lib/web/frame";
 
 const OPEN_PATHS = ["/login", "/register", "/reset"];
-
-type Brand = { name: string; badge: string; tagline: string };
-
-function NavLinks({ admin, classes, onGo }: { admin: boolean; classes?: number; onGo?: () => void }) {
-  const path = usePathname();
-  const items: [string, string, IconName, boolean][] = [
-    ["/dashboard", t("navDashboard"), "home", path.startsWith("/dashboard")],
-    ["/", t("navClasses"), "classes", path === "/" || path.startsWith("/classes") || path.startsWith("/class/")],
-    ["/commons", t("navCommons"), "glossary", path.startsWith("/commons")],
-    ["/analytics", t("navAnalytics"), "analytics", path.startsWith("/analytics")],
-    ["/resources", t("navResources"), "resources", path.startsWith("/resources")],
-    ...(admin ? [["/admin", t("navAdmin"), "accounts", path.startsWith("/admin")] as [string, string, IconName, boolean]] : []),
-    ["/settings", t("navSettings"), "settings", path.startsWith("/settings")],
-  ];
-  return (
-    <ul className="side-nav">
-      {items.map(([href, label, icon, current]) => (
-        <li key={href}>
-          <Link href={href} aria-current={current ? "page" : undefined} title={label} onClick={onGo}>
-            <Icon name={icon} size={22} />
-            <span>{label}</span>
-            {href === "/" && !!classes && <small className="side-count">{t("classesN", { n: classes })}</small>}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function BrandBlock({ brand, onGo }: { brand: Brand; onGo?: () => void }) {
-  return (
-    <div className="side-brand">
-      <Link href="/" className="brand" onClick={onGo}>
-        <BrandMark />
-        <span>{brand.name} <em className="ai-badge">{brand.badge}</em></span>
-      </Link>
-      <p>{brand.tagline}</p>
-    </div>
-  );
-}
+/** The chapter screens: the side bar stays folded there, to leave the width to the work. */
+const CHAPTER_SCREEN = /^\/classes\/[^/]+\/chapters\/[^/]+$/;
 
 /** Page frame: skip link, sidebar, top bar and the sign-in guard. It asks the API who is signed in before showing a page. */
 export function Shell({ brand, children }: { brand: Brand; children: React.ReactNode }) {
@@ -70,6 +32,14 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
   const open = OPEN_PATHS.includes(path);
   const site = isSitePath(path); // the public pages have their own frame and ask nothing about who is signed in
   const ready = !!me && !me.mustChangePassword && me.role !== "student";
+  useLook(!open && !site);
+  // Folded by choice on a wide window; folded by itself on a narrower one until opened; always folded on the chapter screens.
+  const narrow = useMedia("(max-width: 1119.98px)");
+  const chosen = usePref("sidebar");
+  const [opened, setOpened] = useState(false);
+  const chapterScreen = CHAPTER_SCREEN.test(path);
+  const mini = chapterScreen || (narrow ? !opened : chosen === "mini");
+  const fold = chapterScreen ? undefined : () => (narrow ? setOpened(!opened) : setPref("sidebar", chosen === "mini" ? "" : "mini"));
 
   useEffect(() => {
     if (open || site) return;
@@ -94,9 +64,6 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
     setOverview(null);
     router.replace("/login");
   }
-
-  // A grade and section counts once, however many subjects it has.
-  const classCount = overview ? groupClasses(overview.classes).length : undefined;
 
   const content = open ? children : !me ? <div className="page" role="status"><p>{t("loading")}</p><div className="skeleton" /></div> : me.mustChangePassword ? (
     <div className="page page-narrow">
@@ -125,18 +92,15 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
       <OverviewContext.Provider value={{ data: overview, reload }}>
         <a className="skip" href="#main">{t("skip")}</a>
         {open ? <AuthLayout brand={brand}>{content}</AuthLayout> : (
-          <div className="app">
+          <div className={`app${mini ? " folded" : ""}`}>
             <aside className="sidebar">
-              <BrandBlock brand={brand} />
-              <nav aria-label="Main"><NavLinks admin={admin} classes={classCount} /></nav>
-              <div className="side-foot"><Help side /></div>
+              <SideBar brand={brand} me={me} mini={mini} onFold={fold} onSignOut={() => void signOut()} />
             </aside>
             <dialog ref={drawer} className="drawer" aria-label={t("menu")} onClose={() => setDrawerOpen(false)} onClick={(e) => { if (e.target === drawer.current) setDrawerOpen(false); }}>
               {drawerOpen && (
                 <div className="drawer-body">
                   <button type="button" className="icon-btn drawer-close" aria-label={t("close")} onClick={() => setDrawerOpen(false)}><Icon name="close" /></button>
-                  <BrandBlock brand={brand} onGo={() => setDrawerOpen(false)} />
-                  <nav aria-label="Main"><NavLinks admin={admin} classes={classCount} onGo={() => setDrawerOpen(false)} /></nav>
+                  <SideBar brand={brand} me={me} mini={false} onGo={() => setDrawerOpen(false)} onSignOut={() => void signOut()} />
                 </div>
               )}
             </dialog>
@@ -147,21 +111,14 @@ export function Shell({ brand, children }: { brand: Brand; children: React.React
                 <div id="topbar-crumbs" className="crumb-slot">
                 {path === "/dashboard" && (
                   <nav className="breadcrumb" aria-label={t("breadcrumb")}>
-                    <ol><li><Link href="/dashboard">{t("navDashboard")}</Link></li><li aria-current="page">{t("overview")}</li></ol>
+                    <ol><li aria-current="page">{t("navDashboard")}</li></ol>
                   </nav>
                 )}
                 </div>
                 <div className="topbar-tools">
                   <GlobalSearch admin={admin} />
+                  <ThemeToggle />
                   <Notifications />
-                  <Help />
-                  {me && (
-                    <span className="whoami" title={`${me.email} · ${t("whoAccount", { role: t(`role_${me.role}`) })}`}>
-                      <Avatar name={me.name} size={40} />
-                      <span className="whoami-text"><span className="whoami-name">{me.name}</span><small>{t(`role_${me.role}`)}</small></span>
-                    </span>
-                  )}
-                  <button type="button" className="sign-out" onClick={() => void signOut()}><Icon name="signOut" size={18} /><span>{t("signOut")}</span></button>
                 </div>
               </header>
               <main id="main" tabIndex={-1}>{content}</main>

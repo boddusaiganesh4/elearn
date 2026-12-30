@@ -1994,7 +1994,7 @@ components:
         kind: { type: string, enum: [pdf, png, jpg, txt] }
     Overview:
       type: object
-      required: [classes, students, newStudents, collaborators, chapters, waitingQuestions, activity]
+      required: [classes, students, newStudents, collaborators, chapters, reach, flagged, waitingQuestions, activity]
       properties:
         classes: { type: array, items: { $ref: '#/components/schemas/Class' } }
         students: { type: integer, minimum: 0, description: Distinct students across those classes. }
@@ -2015,6 +2015,30 @@ components:
               status: { type: string }
               publishedVersion: { $ref: '../schemas/common.schema.json#/$defs/Version' }
               updatedAt: { $ref: '../schemas/common.schema.json#/$defs/Timestamp' }
+              cover: { type: string, description: The chapter's cover, once it has a file. }
+        reach:
+          type: array
+          description: For each class with something published, how many students have its latest published chapter.
+          items:
+            type: object
+            required: [classCode, chapterId, have, students]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              have: { type: integer, minimum: 0 }
+              students: { type: integer, minimum: 0 }
+        flagged:
+          type: array
+          description: Sentences enough students marked as confusing in the last two weeks, in classes the person teaches. Never who.
+          items:
+            type: object
+            required: [classCode, chapterId, sentenceId, learners]
+            properties:
+              classCode: { $ref: '../schemas/common.schema.json#/$defs/ClassCode' }
+              chapterId: { $ref: '../schemas/common.schema.json#/$defs/ChapterId' }
+              sentenceId: { type: string }
+              learners: { type: integer, minimum: 1 }
+              text: { type: string }
         waitingQuestions:
           type: array
           items:

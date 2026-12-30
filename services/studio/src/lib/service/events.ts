@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { errorsFor } from "@/lib/schemas";
 import { getClassRow } from "@/lib/service/classes";
 import { latestDraft } from "@/lib/service/draft";
-import type { Draft, Insights } from "@/lib/types";
+import type { Draft, Insights, Overview } from "@/lib/types";
 
 export const MAX_BODY_BYTES = 256 * 1024;
 
@@ -132,6 +132,24 @@ function draftCache(classCode: string) {
 function sentenceText(d: Draft | null, sentenceId: string): string | undefined {
   for (const p of d?.content.paragraphs ?? []) for (const s of p.sentences) if (s.id === sentenceId) return s.standard;
   return undefined;
+}
+
+/** The sentences most students marked as confusing lately, across these classes. The same floor as the insights page. */
+export async function topFlagged(classCodes: string[], limit = 2): Promise<Overview["flagged"]> {
+  if (!classCodes.length) return [];
+  const since = new Date(Date.now() - HELP_WINDOW_DAYS * DAY_MS).toISOString();
+  const found = await db.execute(sql`
+    select class_code, chapter_id, payload->>'sentenceId' as sentence_id, count(distinct learner_id)::int as learners
+    from studio_events
+    where class_code in (${sql.join(classCodes.map((c) => sql`${c}`), sql`, `)}) and type = 'sentence_flagged' and occurred_at >= ${since}
+    group by 1, 2, 3 having count(distinct learner_id) >= ${env().insightsMinGroup}
+    order by learners desc, 2, 3 limit ${limit}`);
+  const out: Overview["flagged"] = [];
+  for (const r of rows<{ class_code: string; chapter_id: string; sentence_id: string; learners: number }>(found)) {
+    const text = sentenceText(await textDraft(r.class_code, r.chapter_id).catch(() => null), r.sentence_id);
+    out.push({ classCode: r.class_code, chapterId: r.chapter_id, sentenceId: r.sentence_id, learners: r.learners, ...(text ? { text } : {}) });
+  }
+  return out;
 }
 
 export async function insights(classCode: string, days?: number): Promise<Insights> {

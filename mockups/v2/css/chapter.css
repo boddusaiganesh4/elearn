@@ -1,0 +1,5 @@
+/* The approved chapter screens, with design B's strip in place of A's side bar. Loaded after rail.css. */
+:root { --spring: linear(0,0.026,0.094,0.19,0.302,0.419,0.536,0.645,0.744,0.83,0.903,0.961,1.006,1.04,1.063,1.076,1.083,1.083,1.079,1.073,1.064,1.054,1.045,1.035,1.026,1.018,1.012,1.006,1.002,0.998,0.996,0.994,0.993,0.993,0.993,0.994,1); }
+#app:has(> .brail) { grid-template-columns: 68px minmax(0, 1fr); }
+#app > .brail { grid-row: 1 / span 9; }
+@media (max-width: 800px) { #app:has(> .brail) { grid-template-columns: minmax(0, 1fr); } #app > .brail { display: none; } }

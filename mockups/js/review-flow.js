@@ -89,6 +89,7 @@
 
   // ---------------------------------------------------------------- the frame every step shares
   function side() {
+    if (window.SIDE) return window.SIDE.html({ rail: true, base: 'studio.html', active: S.stage === 'messages' ? 'messages' : 'classes', badges: { messages: M.messages.waitingCount(), people: 3, inbox: 3 } });
     return `<nav class="side" aria-label="Main"><div class="logo">e</div>
       <span title="Dashboard">${icon('home')}</span><button class="side-btn${S.stage === 'messages' ? '' : ' on'}" data-act="stage" data-arg="add" title="Classes" aria-label="Classes">${icon('book')}</button>
       <button class="side-btn${S.stage === 'messages' ? ' on' : ''}" data-act="stage" data-arg="messages" title="Messages" aria-label="Messages">${icon('chat')}<em id="side-waiting" ${M.messages.waitingCount() ? '' : 'hidden'}>${M.messages.waitingCount()}</em></button><span title="Glossary Commons">${icon('doc')}</span>

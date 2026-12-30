@@ -15,7 +15,7 @@ const FAQ: [string, string][] = [
 export default function Guides() {
   return (
     <>
-      <PageHero title="Guides and help">How to get your first lesson to your students, and answers to common questions.</PageHero>
+      <PageHero title="Guides and help" cover="science/bulb/0">How to get your first lesson to your students, and answers to common questions.</PageHero>
       <div className="site-body">
         <section id="start" className="block" aria-labelledby="start-h">
           <h2 id="start-h">Getting started</h2>

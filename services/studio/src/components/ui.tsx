@@ -269,6 +269,23 @@ export function Tabs<T extends string>({ label, idBase, tabs, value, onChange }:
   label: string; idBase: string; tabs: readonly TabItem<T>[]; value: T; onChange: (v: T) => void;
 }) {
   const refs = useRef(new Map<T, HTMLButtonElement>());
+  const line = useRef<HTMLElement>(null);
+  // Measured after each render, and again when the row changes size.
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = refs.current.get(value);
+      const mark = line.current;
+      if (!on || !mark) return;
+      mark.style.width = `${on.offsetWidth}px`;
+      mark.style.translate = `${on.offsetLeft}px ${on.offsetTop + on.offsetHeight - 3}px`;
+    };
+    place();
+    const row = line.current?.parentElement;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(place);
+    watch.observe(row);
+    return () => watch.disconnect();
+  });
   const onKeyDown = (e: React.KeyboardEvent) => {
     const i = tabs.findIndex((x) => x.id === value);
     const n = tabs.length;
@@ -288,6 +305,7 @@ export function Tabs<T extends string>({ label, idBase, tabs, value, onChange }:
           {x.count !== undefined && <span className="chip small-chip">{x.count}</span>}
         </button>
       ))}
+      <i ref={line} className="tab-line" aria-hidden="true" />
     </div>
   );
 }
@@ -399,7 +417,7 @@ export function Breadcrumb({ items: path }: { items: { href?: string; label: str
   // On wide screens the trail sits in the top bar; on narrow ones, above the page.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const wide = window.matchMedia("(min-width: 900px)");
+    const wide = window.matchMedia("(min-width: 800px)");
     const place = () => setSlot(wide.matches ? document.getElementById("topbar-crumbs") : null);
     place();
     wide.addEventListener("change", place);

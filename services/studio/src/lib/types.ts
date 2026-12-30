@@ -109,6 +109,7 @@ export type OverviewChapter = {
   status: ChapterStatus;
   publishedVersion?: number;
   updatedAt: string;
+  cover?: string;
 };
 
 /** Everything the studio frame and dashboard need, in one call, limited to the classes the person teaches or reviews. */
@@ -125,6 +126,10 @@ export type Overview = {
   /** Distinct teachers and reviewers in those classes, not counting the person asking. */
   collaborators: number;
   chapters: OverviewChapter[];
+  /** For each class with something published: how many students have its latest published chapter. */
+  reach: { classCode: string; chapterId: string; have: number; students: number }[];
+  /** Sentences enough students marked as confusing lately. Never who marked them. */
+  flagged: { classCode: string; chapterId: string; sentenceId: string; learners: number; text?: string }[];
   /** Escalated questions with no reply yet, per class (only classes that have some). */
   waitingQuestions: { classCode: string; count: number }[];
   /** Newest first, only from classes the person may change. */
