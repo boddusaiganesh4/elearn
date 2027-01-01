@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { t, type Key } from "@/i18n";
 import { fmtTime } from "@/components/common";
 import { Icon, type IconName } from "@/components/icons";
-import { languageName } from "@/lib/languages";
 import { get } from "@/lib/web/api";
 import { cropStyle, pagesRead, stageIndex, STAGES, type Stage } from "@/lib/web/pipeline";
 import type { JobView, PageBlock, PageLayout, SourceView } from "@/lib/types";
@@ -31,13 +30,12 @@ const count = (blocks: PageBlock[], kind: PageBlock["kind"]) => blocks.filter((b
  * A draft being made, shown with the teacher's own pages: each page is read one after another, with the headings, text
  * and pictures the pipeline finds on it. The stage flow and the percentage are the job's own.
  */
-export function PipelineView({ basePath, job, running, source, language, onOpen }: {
+export function PipelineView({ basePath, job, running, source, onOpen }: {
   basePath: string;
   job?: JobView;
   /** False once the draft has arrived. */
   running: boolean;
   source?: SourceView;
-  language: string;
   onOpen: () => void;
 }) {
   const total = source?.kind === "txt" ? 0 : source?.pages ?? 0;
@@ -99,7 +97,6 @@ export function PipelineView({ basePath, job, running, source, language, onOpen 
   for (let i = 1; i <= stageIndex(stage); i++) log.push(t(`stage_${STAGES[i]}` as Key));
   if (!running) log.push(t("pipeLogDone"));
 
-  const lang = languageName(language);
   const headline = !running ? t("pipeReady") : queued ? t("pipeQueued") : t(`stage_${stage}` as Key);
   // While pages are still being turned for the first time the viewer shows reading, whatever the job has moved on to.
   const look: Stage | "done" = !readAll && total ? "extract" : running ? stage : "done";
@@ -132,7 +129,7 @@ export function PipelineView({ basePath, job, running, source, language, onOpen 
             return (
               <li key={s} className={state} aria-current={state === "active" ? "step" : undefined}>
                 <span className="pipe-node"><Icon name={state === "done" ? "tick" : STAGE_META[s].icon} size={20} /></span>
-                <span>{t(STAGE_META[s].label, { lang })}</span>
+                <span>{t(STAGE_META[s].label)}</span>
                 <span className="sr-only">: {state === "done" ? t("checkDone") : state === "active" ? t("pipeNow") : t("checkTodo")}</span>
               </li>
             );
@@ -174,7 +171,7 @@ export function PipelineView({ basePath, job, running, source, language, onOpen 
               <div className="pipe-card pipe-translate" aria-hidden="true">
                 <p lang="en">{excerpt}</p>
                 <Icon name="chevron" size={18} />
-                <p className="pipe-ghost"><span /><span /><small>{lang}</small></p>
+                <p className="pipe-ghost"><span /><span /><small>{t("pipeTranslate")}</small></p>
               </div>
             )}
             {(look === "generate" || look === "done") && (

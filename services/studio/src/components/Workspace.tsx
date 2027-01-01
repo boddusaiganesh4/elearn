@@ -550,7 +550,7 @@ export function Workspace({ classCode, chapterId }: { classCode: string; chapter
     page = (
       <div className="fl-night">
         <PipelineView basePath={base} job={chapter.job} running={chapter.status === "drafting"} source={sources.find((s) => s.latest)}
-          language={lang} onOpen={() => { setWatching(false); goStep(""); }} />
+          onOpen={() => { setWatching(false); goStep(""); }} />
       </div>
     );
   } else if (view === "sources") {

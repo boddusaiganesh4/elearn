@@ -66,7 +66,7 @@
   "classDeleted": "Deleted {name}",
   "pipeRead": "Read pages",
   "pipeNumber": "Number sentences",
-  "pipeTranslate": "Translate to {lang}",
+  "pipeTranslate": "Translate",
   "pipeVerify": "Check numbers and terms",
   "pipeBuild": "Build study tools",
   "pipeNow": "working now",
