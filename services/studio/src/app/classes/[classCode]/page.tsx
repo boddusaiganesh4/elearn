@@ -106,7 +106,7 @@ function AddChapterDialog({ classCode, subject, books, chapters, onClose, onAdde
   const open = books.flatMap((b) => b.chapters.filter((line) => !chapters.some((c) => c.textbook?.id === b.id && c.textbook.number === line.number))
     .map((line) => ({ key: `${b.id}/${line.number}`, place: { id: b.id, number: line.number }, title: line.title, book: b.title })));
   const [placeKey, setPlaceKey] = useState("");
-  const [form, setForm] = useState({ title: "", chapterId: "", restricted: false });
+  const [form, setForm] = useState({ title: "", chapterId: "" });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [fileWaiting, setFileWaiting] = useState(false);
@@ -137,7 +137,8 @@ function AddChapterDialog({ classCode, subject, books, chapters, onClose, onAdde
       await post(`/v1/classes/${classCode}/chapters`, {
         chapterId: form.chapterId,
         title: form.title,
-        license: form.restricted ? { name: "NCERT or other restricted material", redistributable: false } : { name: "Teacher-authored", redistributable: true },
+        // Textbook pages are not ours to pass on: only signed-in students of the class can download a chapter.
+        license: { name: "For this class only", redistributable: false },
         ...(placeKey ? { textbook: open.find((o) => o.key === placeKey)?.place } : {}),
       });
       if (!fileWaiting) void clearPending();
@@ -178,11 +179,6 @@ function AddChapterDialog({ classCode, subject, books, chapters, onClose, onAdde
           <Field id="ti" label={t("chapterId")}>
             <input id="ti" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.chapterId} onChange={(e) => setForm({ ...form, chapterId: e.target.value })} />
           </Field>
-          <fieldset className="field" style={{ border: 0, padding: 0 }}>
-            <legend><strong>{t("licence")}</strong></legend>
-            <label className="check"><input type="radio" name="lic" checked={!form.restricted} onChange={() => setForm({ ...form, restricted: false })} /> {t("licenceOwn")}</label>
-            <label className="check"><input type="radio" name="lic" checked={form.restricted} onChange={() => setForm({ ...form, restricted: true })} /> {t("licenceRestricted")}</label>
-          </fieldset>
         </form>
       </div>
     </Modal>
