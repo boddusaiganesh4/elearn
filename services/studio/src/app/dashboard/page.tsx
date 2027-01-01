@@ -7,7 +7,7 @@ import { Loading } from "@/components/common";
 import { Art, coverFrom, coverVars, subjectCover } from "@/components/flow/Cover";
 import { Icon, type IconName } from "@/components/icons";
 import { useNewThings } from "@/components/NewThings";
-import { fullDate, relativeTime } from "@/components/ui";
+import { fullDate, relativeTime, ScrollArea } from "@/components/ui";
 import { classTone } from "@/lib/web/classTheme";
 import { countText, groupClasses, groupHref, groupName, type ClassGroup } from "@/lib/web/groups";
 import { classRoleOf, useMe } from "@/lib/web/me";
@@ -45,6 +45,13 @@ const NEEDS: Record<AttentionKind, { action: Key; tone: string }> = {
 };
 const ITEM_ICON: Partial<Record<AttentionKind, IconName>> = { questions: "chat", accounts: "navPeople", messages: "mail", flagged: "flag" };
 
+/** What waits is read by kind: the same sort of job together, each row saying only what differs. */
+type NeedGroup = "questions" | "chapters" | "confusing" | "school";
+const GROUP_OF: Record<AttentionKind, NeedGroup> = {
+  questions: "questions", failed: "chapters", review: "chapters", approved: "chapters", built: "chapters", working: "chapters", flagged: "confusing", accounts: "school", messages: "school",
+};
+const GROUP_LABEL: Record<NeedGroup, Key> = { questions: "groupQuestions", chapters: "groupChapters", confusing: "groupConfusing", school: "groupSchool" };
+
 const FILTERS = {
   all: null,
   chapters: ["chapter_created", "source_uploaded", "draft_generated", "draft_saved", "chapter_restarted", "chapter_deleted", "textbook_saved", "textbook_deleted"],
@@ -53,7 +60,6 @@ const FILTERS = {
 } as const;
 type Filter = keyof typeof FILTERS;
 const FILTER_LABEL: Record<Filter, Key> = { all: "filterAllEvents", chapters: "filterChapterEvents", publishing: "filterPublishEvents", people: "filterPeopleEvents" };
-const FEED_SHOWN = 6;
 
 /** The seven steps of a chapter, and the one each status is waiting on. */
 const STEPS: Key[] = ["stepSources", "stepDraft", "stepReview", "stepApprove", "stepBuild", "stepPreview", "stepPublish"];
@@ -113,29 +119,7 @@ function Home({ name, data }: { name: string; data: Overview }) {
 
       <div className="hm-cols">
         <div className="hm-col">
-          <section className="a-card a-in" style={{ "--i": 1 } as CSSProperties} aria-labelledby="need-h">
-            <div className="a-card-head">
-              <h2 id="need-h">{t("needsYou")}</h2>
-              {waiting > 0 && <span className="a-count">{waiting}</span>}
-              {all.length > items.length && <button type="button" className="a-quiet a-end" onClick={() => keep([])}>{t("showPutOff")}</button>}
-            </div>
-            {items.length === 0 ? (
-              <div className="a-empty"><Art name="lotus" /><h3>{t("homeClear")}</h3><p>{t("homeClearHelp")}</p></div>
-            ) : (
-              <ul className="hm-needs">
-                {items.map((i, n) => (
-                  <li key={i.key} className={`hm-need a-in${leaving === i.key ? " gone" : ""}`} style={{ "--i": Math.min(n + 2, 8), "--tone": NEEDS[i.kind].tone } as CSSProperties}>
-                    <Lead item={i} subject={i.classCode ? subjects.get(i.classCode)?.subject : undefined} />
-                    <div><strong>{i.title}</strong><small>{i.detail}</small></div>
-                    <span className="hm-do">
-                      <Link className="btn a-soft" href={i.href}>{t(NEEDS[i.kind].action)}<span className="sr-only">: {i.title}</span><Icon name="arrow" size={16} /></Link>
-                      <button type="button" className="a-quiet" onClick={() => putOff(i)}>{t("putOff")}<span className="sr-only">: {i.title}</span></button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Needs items={items} subjects={subjects} leaving={leaving} waiting={waiting} putAway={all.length - items.length} onLater={putOff} onRestore={() => keep([])} />
           {resume && <Resume chapter={resume} name={subjects.get(resume.classCode)?.name ?? resume.classCode} subject={subjects.get(resume.classCode)?.subject ?? ""} />}
         </div>
 
@@ -146,6 +130,81 @@ function Home({ name, data }: { name: string; data: Overview }) {
       </div>
       {make.dialog}
     </div>
+  );
+}
+
+type Subjects = Map<string, Overview["classes"][number]>;
+
+/** Everything waiting for the person, grouped by kind, in a card that scrolls. */
+function Needs({ items, subjects, leaving, waiting, putAway, onLater, onRestore }: {
+  items: Attention[]; subjects: Subjects; leaving: string; waiting: number; putAway: number; onLater: (i: Attention) => void; onRestore: () => void;
+}) {
+  const [only, setOnly] = useState<NeedGroup | "all">("all");
+  const groups = [...new Set(items.map((i) => GROUP_OF[i.kind]))];
+  // The chosen kind may just have been emptied by "Later": then everything shows again.
+  const pick = only !== "all" && groups.includes(only) ? only : "all";
+  const inGroup = (g: NeedGroup) => items.filter((i) => GROUP_OF[i.kind] === g);
+
+  return (
+    <section className="a-card hm-inbox a-in" style={{ "--i": 1 } as CSSProperties} aria-labelledby="need-h">
+      <div className="a-card-head">
+        <h2 id="need-h">{t("needsYou")}</h2>
+        {waiting > 0 && <span className="a-count">{waiting}</span>}
+        {putAway > 0 && <button type="button" className="a-quiet a-end" onClick={onRestore}>{t("showPutOff")}</button>}
+      </div>
+      {items.length === 0 ? (
+        <div className="a-empty"><Art name="lotus" /><h3>{t("homeClear")}</h3><p>{t("homeClearHelp")}</p></div>
+      ) : (
+        <>
+          {groups.length > 1 && (
+            <div className="hm-filters" role="group" aria-label={t("needFilter")}>
+              {(["all", ...groups] as const).map((g) => (
+                <button key={g} type="button" aria-pressed={pick === g} onClick={() => setOnly(g)}>
+                  {t(g === "all" ? "filterEverything" : GROUP_LABEL[g])}<b>{g === "all" ? items.length : inGroup(g).length}</b>
+                </button>
+              ))}
+            </div>
+          )}
+          <ScrollArea label={t("needsYou")} max={520} resetKey={pick}>
+            {groups.filter((g) => pick === "all" || g === pick).map((g) => (
+              <div key={g} className="hm-group">
+                <h3>{t(GROUP_LABEL[g])}</h3>
+                <ul>
+                  {inGroup(g).map((i) => <NeedRow key={i.key} item={i} subject={i.classCode ? subjects.get(i.classCode) : undefined} leaving={leaving === i.key} onLater={() => onLater(i)} />)}
+                </ul>
+              </div>
+            ))}
+          </ScrollArea>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** One thing to do. The whole row opens it; "Later" puts it away until the tab is closed. */
+function NeedRow({ item, subject, leaving, onLater }: { item: Attention; subject?: Overview["classes"][number]; leaving: boolean; onLater: () => void }) {
+  const group = GROUP_OF[item.kind];
+  const head = group === "questions" ? item.detail : group === "chapters" ? item.name ?? item.title : item.quote ? `“${item.quote}”` : item.title;
+  return (
+    <li className={`hm-row${group === "confusing" ? " quoted" : ""}${leaving ? " gone" : ""}`} style={{ "--tone": NEEDS[item.kind].tone } as CSSProperties}>
+      <Lead item={item} subject={subject?.subject} />
+      <div className="hm-what">
+        <Link className="hm-open" href={item.href}>
+          <span className="sr-only">{t(NEEDS[item.kind].action)}: </span>
+          <span className="hm-head" lang={item.quote ? subject?.language : undefined}>{head}</span>
+        </Link>
+        <p className="hm-why">
+          {group === "questions" && <><span className="hm-pill">{countText(item.count ?? 0, "questionCountOne", "questionCountN")}</span>{t("waitingForReply")}</>}
+          {group === "chapters" && <>{item.state && <span className="hm-pill">{t(item.state)}</span>}{item.detail}</>}
+          {group === "confusing" && <><span className="hm-pill">{t("studentsN", { n: item.count ?? 0 })}</span>{item.where}</>}
+          {group === "school" && item.detail}
+        </p>
+      </div>
+      <span className="hm-act">
+        <button type="button" className="hm-later" onClick={onLater} title={t("putOff")}><Icon name="clock" size={18} /><span className="sr-only">{t("putOff")}: {item.title}</span></button>
+        <span className="hm-go" aria-hidden="true"><span>{t(NEEDS[item.kind].action)}</span><Icon name="arrow" size={15} /></span>
+      </span>
+    </li>
   );
 }
 
@@ -198,6 +257,7 @@ function Classes({ data, onCreate }: { data: Overview; onCreate?: () => void }) 
       ) : (
         <>
           <p className="hm-sum">{students} · {t("liveOf", { n: published, total: chapters })}</p>
+          <ScrollArea label={t("yourClasses")} max={330}>
           <ul className="hm-classes">
             {groups.map((g) => {
               const reach = reachOf(g);
@@ -212,7 +272,7 @@ function Classes({ data, onCreate }: { data: Overview; onCreate?: () => void }) 
                     <span className="hm-name">
                       <strong>{groupName(g)}</strong>
                       <small>{reach ? t("reachHave", { have: reach.have, n: reach.students }) : t("reachNone")}</small>
-                      <small>{t("liveOf", { n: done, total })}</small>
+                      {total > 0 && <small>{t("liveOf", { n: done, total })}</small>}
                     </span>
                     <span className="a-ring" style={{ "--p": pct } as CSSProperties} aria-hidden="true"><b>{pct}%</b></span>
                   </Link>
@@ -220,6 +280,7 @@ function Classes({ data, onCreate }: { data: Overview; onCreate?: () => void }) 
               );
             })}
           </ul>
+          </ScrollArea>
         </>
       )}
     </section>
@@ -228,12 +289,10 @@ function Classes({ data, onCreate }: { data: Overview; onCreate?: () => void }) 
 
 function Feed({ data }: { data: Overview }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [more, setMore] = useState(false);
   const names = new Map(data.classes.map((c) => [c.classCode, c.name]));
   const titles = new Map(data.chapters.map((c) => [`${c.classCode}/${c.chapterId}`, c.title]));
   const wanted: readonly string[] | null = FILTERS[filter];
   const found = data.activity.filter((a) => !wanted || wanted.includes(a.action));
-  const shown = more ? found : found.slice(0, FEED_SHOWN);
 
   return (
     <section className="a-card a-in" style={{ "--i": 4 } as CSSProperties} aria-labelledby="act-h">
@@ -244,8 +303,9 @@ function Feed({ data }: { data: Overview }) {
         </select>
       </div>
       {found.length === 0 ? <p className="muted">{t("activityNone")}</p> : (
+        <ScrollArea label={t("recentActivity")} max={420} resetKey={filter}>
         <ul className="hm-feed" key={filter}>
-          {shown.map((a, i) => (
+          {found.map((a, i) => (
             <li key={`${a.at}-${i}`}>
               <span aria-hidden="true"><Icon name={FEED_ICON[a.action] ?? "history"} size={15} /></span>
               <p>
@@ -258,8 +318,8 @@ function Feed({ data }: { data: Overview }) {
             </li>
           ))}
         </ul>
+        </ScrollArea>
       )}
-      {found.length > FEED_SHOWN && <button type="button" className="a-quiet hm-more" onClick={() => setMore(!more)}>{t(more ? "showLess" : "showMore")}</button>}
     </section>
   );
 }

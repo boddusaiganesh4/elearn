@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from app.llm.adapter import InvalidOutput
+from app.llm.adapter import InvalidOutput, QuotaExhausted
 from app.llm.fake import FakeProvider
 from app.llm.schemas import LessonPartOut
 from app.stages import lesson as stage
@@ -56,6 +56,38 @@ def accept(draft: dict) -> dict:
     return draft
 
 
+def test_a_new_draft_comes_with_the_whole_lesson_for_the_teacher_to_check(tmp_path):
+    with running(tmp_path / "d") as c:
+        draft = make_draft(c, languages=["te"])
+        lesson = draft["lesson"]
+        assert contract_errors("schemas/draft.schema.json", draft) == []
+        assert [t["kind"] for t in lesson["topics"]][0] == "intro" and all(t["lines"] for t in lesson["topics"])
+        assert "approvedBy" not in lesson and not stage.publishable(draft)  # nothing reaches students unread
+        assert draft["english"].get("checked") is not True
+        # in the class language and in every chosen language, each still to be approved
+        for code in ("hi", "te"):
+            strings = draft["translations"][code]["strings"]
+            assert all(strings.get(f"lesson/{ln['id']}/text") for ln in stage.every_line(lesson)), code
+            assert "checked" not in draft["translations"][code]
+
+
+def test_running_out_of_quota_in_the_lesson_keeps_what_is_written(tmp_path, monkeypatch):
+    real, written_parts = FakeProvider.generate_json, []
+
+    def two_parts_only(self, *, task, **kw):
+        if task == "lesson_topic":
+            written_parts.append(task)
+            if len(written_parts) > 2:
+                raise QuotaExhausted(self.retry_at_on_quota())
+        return real(self, task=task, **kw)
+
+    monkeypatch.setattr(FakeProvider, "generate_json", two_parts_only)
+    with running(tmp_path / "d") as c:
+        draft = make_draft(c)  # the draft still succeeds
+        topics = draft["lesson"]["topics"]
+        assert [bool(t["lines"]) for t in topics] == [True, True] + [False] * (len(topics) - 2)
+
+
 @pytest.fixture(scope="module")
 def written(tmp_path_factory) -> dict:
     with running(tmp_path_factory.mktemp("lesson")) as c:
@@ -65,6 +97,7 @@ def written(tmp_path_factory) -> dict:
 def test_the_lesson_needs_checked_english(tmp_path):
     with running(tmp_path / "d") as c:
         draft = make_draft(c)
+        del draft["lesson"]  # as a draft made before lessons came with the draft
         assert "Check the English first" in assert_problem(post(c, draft, "plan"), 422, "validation_failed")["detail"]
         checked(draft)
         r = post(c, draft, "plan")

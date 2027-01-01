@@ -55,6 +55,9 @@ default; `0` skips the English versions of the study material), `FAKE_QUOTA_AFTE
   -> verify (numbers/units/formulae, equations, locked terms, back-translation) -> generate (study, mind map, Q&A, leak
   check) -> English versions of the study material, glossary definitions and Q&A (two calls, stored as the draft's optional
   `english`, matched by id, never put into a pack). Each stage checkpoints; the LLM disk cache means a resumed job asks nothing twice.
+- The draft comes with the whole audio lesson (`write_whole_lesson`), written from the book's English, and with that
+  lesson in the class language and in each chosen language. All of it waits for the teacher's approval. A part that
+  cannot be written (quota, service away) is left empty for the teacher to make in the editor.
 - Build job: audio (one Opus file per sentence per level, checkpoint per sentence) -> embeddings -> package (approved draft
   objects written unchanged, manifest, zip) -> `tools/validate_pack.py --strict` must pass before `succeeded`.
 - A build is refused at `POST /v1/jobs` (422) unless the draft is approved, has a `version`, validates, and would produce a

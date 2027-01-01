@@ -236,9 +236,13 @@ def localize(provider: LlmProvider, draft: dict, language: str, data_dir: Path |
 
 def add_languages(provider: LlmProvider, draft: dict, languages: list[str], data_dir: Path | None = None,
                   tick: Callable[[float], None] = lambda f: None) -> dict:
-    """The languages the teacher chose when making the chapter. A language that cannot be made now is still listed, with
-    its lines missing, so the teacher sees it and can make it later: the draft itself never fails because of this."""
-    wanted = [c for c in dict.fromkeys(languages) if c not in ("en", draft["content"]["targetLanguage"])]
+    """The languages the teacher chose when making the chapter, and the class language's words of the audio lesson. A
+    language that cannot be made now is still listed, with its lines missing, so the teacher sees it and can make it later:
+    the draft itself never fails because of this."""
+    own = draft["content"]["targetLanguage"]
+    wanted = [c for c in dict.fromkeys(languages) if c not in ("en", own)]
+    if draft.get("lesson") and own != "en":
+        wanted.insert(0, own)
     for number, code in enumerate(wanted):
         try:
             draft, _ = localize(provider, draft, code, data_dir, lambda f, at=number: tick((at + f) / len(wanted)))

@@ -60,8 +60,10 @@ def test_every_line_is_made_once_and_only_changed_lines_again(tmp_path, lesson_d
 
 
 def test_the_class_language_only_needs_the_voice_lesson(tmp_path, lesson_draft):
+    draft = copy.deepcopy(lesson_draft)
+    draft.pop("translations", None)  # the draft came with it; start from none
     with running(tmp_path / "d") as c:
-        made = post(c, lesson_draft, "hi").json()["made"]
+        made = post(c, draft, "hi").json()["made"]
         assert made and {p.split("/")[0] for p in made} <= set(localize.LESSON_SECTIONS)
 
 
@@ -121,7 +123,8 @@ def test_the_pack_carries_only_the_languages_the_teacher_approved(tmp_path):
 
 def test_languages_chosen_when_the_chapter_is_made_are_in_the_first_draft(tmp_path):
     with running(tmp_path / "d") as c:
-        draft = make_draft(c, languages=["te", "hi", "te"])  # hi is the class language: nothing to add
-        assert list(draft["translations"]) == ["te"]
-        assert localize.todo(draft, "te") == []
+        draft = make_draft(c, languages=["te", "hi", "te"])  # hi is the class language: only the voice lesson is added for it
+        assert list(draft["translations"]) == ["hi", "te"]
+        assert localize.todo(draft, "te") == [] and localize.todo(draft, "hi") == []
+        assert {p.split("/")[0] for p in draft["translations"]["hi"]["strings"]} <= set(localize.LESSON_SECTIONS)
         assert contract_errors("schemas/draft.schema.json", draft) == []

@@ -14,14 +14,14 @@ import { allCovers, Art, coverFrom, coverVars, groupOf, SETS, subjectCover, Swat
 import { PageProblem } from "@/components/Blank";
 import { ErrorAlert, Field, Loading, StatusChip, fmtWhen } from "@/components/common";
 import { Breadcrumb, Modal, relativeTime, Tabs, ToastProvider, useToast } from "@/components/ui";
-import { chapterPath, get, messageOf, post } from "@/lib/web/api";
+import { get, messageOf, post } from "@/lib/web/api";
 import { languageName } from "@/lib/languages";
 import { Icon } from "@/components/icons";
 import { clearPending, pendingTitle, readPending } from "@/lib/web/pendingLesson";
 import { subjectIcon } from "@/lib/web/classTheme";
 import { sectionKey } from "@/lib/sections";
 import { classCrumbs, groupHref } from "@/lib/web/groups";
-import type { ChapterProject, ChapterStatus, ClassView, Insights, SourceView, Textbook } from "@/lib/types";
+import type { ChapterProject, ClassView, Insights, Textbook } from "@/lib/types";
 import { classRoleOf, useMe } from "@/lib/web/me";
 import { setQuery, useUrlParam } from "@/lib/web/urlState";
 import "../class.css";
@@ -32,90 +32,7 @@ const LEARNER_ORIGIN = process.env.NEXT_PUBLIC_LEARNER_ORIGIN ?? "http://localho
 
 type Quota = { paused: boolean; resumesAt?: string };
 
-/** The chapter pipeline board (plan 5.5): one column per stage, in the order a chapter moves through them. */
-const STAGES = ["sources", "drafting", "review", "approved", "built", "published"] as const;
-type Stage = (typeof STAGES)[number];
-const STAGE_LABEL: Record<Stage, Parameters<typeof t>[0]> = {
-  sources: "stageSources", drafting: "stageDrafting", review: "stageReview", approved: "stageApproved", built: "stageBuilt", published: "stagePublished",
-};
-function stageOf(c: ChapterProject): Stage {
-  const s: ChapterStatus = c.status;
-  if (s === "created" || s === "sources_added") return "sources";
-  if (s === "drafting") return "drafting";
-  if (s === "draft_ready" || s === "in_review") return "review";
-  if (s === "approved") return "approved";
-  if (s === "building" || s === "built") return "built";
-  if (s === "published") return "published";
-  return c.job?.kind === "build" ? "built" : c.draftRevision ? "review" : "drafting"; // failed: where it failed
-}
-
-type CardProps = { classCode: string; subject: string; books?: Textbook[]; c: ChapterProject; onRestarted?: () => Promise<void>; onDeleted?: (title: string) => Promise<void> };
-
-function ChapterCard({ classCode, subject, books, c, onRestarted, onDeleted }: CardProps) {
-  const job = c.job;
-  const book = books?.find((b) => b.id === c.textbook?.id);
-  return (
-    <li className="board-card">
-      <Link className="board-title" href={`/classes/${classCode}/chapters/${c.chapterId}`}><strong>{c.title}</strong></Link>
-      <p className="row fine">{!["approved", "built", "published"].includes(c.status) && <StatusChip status={c.status} />}{c.publishedVersion ? <span className="chip">{t("versionN", { v: c.publishedVersion })}</span> : null}</p>
-      {job?.status === "running" && <p className="fine">{t("jobRunning", { stage: job.stage ? t(`stage_${job.stage}` as Key) : "", pct: job.percent ?? 0 })}</p>}
-      {job?.status === "paused_quota" && <p className="fine chip warn">{t("jobPaused", { when: fmtWhen(job.resumesAt) })}</p>}
-      {c.lock?.holderName && <p className="fine muted">{t("boardEditing", { name: c.lock.holderName })}</p>}
-      {c.delivery && <Delivery {...c.delivery} />}
-      {c.linkedFrom && <p className="fine"><Link href={`/classes/${c.linkedFrom.classCode}/chapters/${c.chapterId}`}>{t("copyFrom", { name: c.linkedFrom.name ?? t("copyOther") })}</Link></p>}
-      {c.publishedVersion && !c.linkedFrom ? <Link className="fine" href={`/classes/${classCode}/chapters/${c.chapterId}/published`}>{t("seeNowLink")}<span className="sr-only"> {c.title}</span></Link> : null}
-      {onRestarted && canRestart(c) && <p><RestartChapter classCode={classCode} chapter={c} className="small" onRestarted={onRestarted} /></p>}
-      {onDeleted && canDelete(c) && <p><DeleteChapter classCode={classCode} chapter={c} className="small" onDeleted={onDeleted} /></p>}
-      {book && c.textbook ? <p className="fine muted">{t("textbookChapterN", { book: book.title, n: c.textbook.number })}</p>
-        : c.number ? <p className="fine muted">{t("chapterNumbered", { subject, n: c.number })}</p> : null}
-      {c.sourceIds.length > 0 && <p className="fine"><Link href={`/classes/${classCode}/chapters/${c.chapterId}?view=source`}><Icon name="pdf" size={14} /> {t("viewSource")}<span className="sr-only"> {c.title}</span></Link></p>}
-    </li>
-  );
-}
-
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
-const SOURCE_KIND: Record<NonNullable<SourceView["kind"]>, Key> = { pdf: "sourcePdf", txt: "sourceTxt", png: "sourceImage", jpg: "sourceImage" };
-
-/** In the Sources column: the file a chapter is drafted from (the latest one), whatever stage the chapter is at now. */
-function SourceCard({ classCode, c, onDeleted }: CardProps) {
-  const latest = c.sourceIds.at(-1);
-  const [file, setFile] = useState<SourceView | null>(null);
-  useEffect(() => {
-    if (!latest) return;
-    get<SourceView[]>(`${chapterPath(classCode, c.chapterId)}/sources`).then((list) => setFile(list.find((s) => s.latest) ?? null)).catch(() => setFile(null));
-  }, [classCode, c.chapterId, latest]);
-  const href = `/classes/${classCode}/chapters/${c.chapterId}`;
-  return (
-    <li className="board-card source-card">
-      <p className={`source-name${file?.kind === "pdf" ? " is-pdf" : ""}`}><Icon name={file?.kind === "pdf" ? "pdf" : "file"} size={22} /><strong title={c.title}>{c.title}</strong></p>
-      <p className="fine muted">{!latest ? t("sourceNoFile") : !file ? t("loading") : file.kind ? t(SOURCE_KIND[file.kind]) : t("sourceStored")}</p>
-      <p className="source-foot">
-        {file?.kind ? <span className="chip ok"><Icon name="tick" size={14} /> {t("sourceProcessed")}</span> : <StatusChip status={c.status} />}
-        <Link href={file?.kind && file.kind !== "txt" ? `${href}?view=source` : href}>{t("viewSource")}<span className="sr-only"> {c.title}</span></Link>
-      </p>
-      {onDeleted && canDelete(c) && <p><DeleteChapter classCode={classCode} chapter={c} className="small" onDeleted={onDeleted} /></p>}
-    </li>
-  );
-}
-
-/** A long column shows its first few chapters and a button for the rest, so the board stays one screen tall. */
-const COLUMN_LIMIT = 5;
-
-function BoardColumn({ classCode, subject, books, stage, list, onRestarted, onDeleted }: { classCode: string; subject: string; books: Textbook[]; stage: Stage; list: ChapterProject[]; onRestarted?: () => Promise<void>; onDeleted?: (title: string) => Promise<void> }) {
-  const Card = stage === "sources" ? SourceCard : ChapterCard;
-  const [all, setAll] = useState(false);
-  return (
-    <section className={`board-col ${list.length ? "" : "is-empty"}`} aria-labelledby={`st-${stage}`}>
-      <h3 id={`st-${stage}`}>{t(STAGE_LABEL[stage])} <span className="count">{list.length}</span></h3>
-      {list.length ? <ul className="plain board-list">{(all ? list : list.slice(0, COLUMN_LIMIT)).map((c) => <Card key={c.chapterId} classCode={classCode} subject={subject} books={books} c={c} onRestarted={onRestarted} onDeleted={onDeleted} />)}</ul> : <p className="fine muted">{t("boardEmpty")}</p>}
-      {list.length > COLUMN_LIMIT && (
-        <button type="button" className="small ghost board-more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? t("showFewer") : t("showAllN", { n: list.length })}<span className="sr-only"> {t(STAGE_LABEL[stage])}</span>
-        </button>
-      )}
-    </section>
-  );
-}
 
 function ShareCard({ cls, group }: { cls: ClassView; group?: string }) {
   const toast = useToast();
@@ -296,13 +213,6 @@ function ClassHome({ classCode }: { classCode: string }) {
   const [shelving, setShelving] = useState(false);
   const [books, setBooks] = useState<Textbook[]>([]);
   const [all, setAll] = useState<ClassView[]>([]);
-  const [view, setView] = useState<"shelf" | "board">("shelf");
-  const showView = (v: "shelf" | "board") => { setView(v); setQuery({ view: v === "board" ? v : null }); };
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the query once on mount
-    if (new URLSearchParams(window.location.search).get("view") === "board") setView("board");
-  }, []);
-
   const load = useCallback(async () => {
     try {
       setAll(await get<ClassView[]>("/v1/classes").catch(() => []));
@@ -334,8 +244,6 @@ function ClassHome({ classCode }: { classCode: string }) {
   const siblings = section ? all.filter((c) => sectionKey(c) === sectionKey(cls)).sort((a, b) => a.subject.localeCompare(b.subject)) : [];
   const groupPage = section ? groupHref({ key: sectionKey(cls), section }) : "/";
   const crumbs = classCrumbs(cls, classCode);
-  // A chapter sits in exactly one column and moves along with its stage: its file shows under Sources only until drafting starts.
-  const inColumn = (s: Stage) => added.filter((c) => stageOf(c) === s);
   const cover = subjectCover(cls.subject);
   const drawings = SETS[groupOf(cls.subject)].art;
   const addButton = canChange && <button type="button" className="primary fl-big fl-shine" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> {t("addChapter")}</button>;
@@ -397,12 +305,6 @@ function ClassHome({ classCode }: { classCode: string }) {
           <div className="chapters-head">
             <h2 id="ch-h">{t("chapters")} {added.length > 0 && <span className="chip">{t("publishedOf", { n: published, total: added.length })}</span>}</h2>
             <div className="chapters-tools">
-              {added.length > 0 && (
-                <div className="view-toggle seg" role="group" aria-label={t("chaptersView")}>
-                  <button type="button" aria-pressed={view === "shelf"} onClick={() => showView("shelf")}>{t("viewCovers")}</button>
-                  <button type="button" aria-pressed={view === "board"} onClick={() => showView("board")}>{t("viewBoard")}</button>
-                </div>
-              )}
               {canChange && <button type="button" onClick={() => setShelving(true)}><Icon name="glossary" size={17} />{t("flTextbooks")}</button>}
               {addButton}
             </div>
@@ -414,14 +316,10 @@ function ClassHome({ classCode }: { classCode: string }) {
               <p>{t("chaptersEmpty")}</p>
               {addButton}
             </div>
-          ) : view === "shelf" ? (
+          ) : (
             <ol className="fl-shelf">
               {added.map((c) => <ShelfCard key={c.chapterId} classCode={classCode} c={c} onRestarted={canChange ? load : undefined} onDeleted={canChange ? chapterDeleted : undefined} />)}
             </ol>
-          ) : (
-            <div className="board">
-              {STAGES.map((s) => <BoardColumn key={s} classCode={classCode} subject={cls.subject} books={books} stage={s} list={inColumn(s)} onRestarted={canChange ? load : undefined} onDeleted={canChange ? chapterDeleted : undefined} />)}
-            </div>
           )}
         </section>
         )}

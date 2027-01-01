@@ -1,8 +1,10 @@
 """The audio lesson (VOICE-LEARNING-PLAN.md): Priya Menon and Ravi talk the chapter through, in English, topic by topic.
 
-It is written from the English of the chapter after the teacher checked it, one step at a time: first the plan (the parts, all
+It is written from the English of the chapter, one step at a time: first the plan (the parts, all
 empty), then one part per call. Everything is checked in code (plan 7.1): a part that breaks a rule is written once more, and
-what is still wrong is marked for the teacher on the line it belongs to. The studio keeps the result in draft.lesson. The build
+what is still wrong is marked for the teacher on the line it belongs to. A new draft comes with the whole lesson written
+(write_whole_lesson), for the teacher to check; made again from the editor, it needs the English checked first. The studio keeps
+the result in draft.lesson. The build
 job records an approved lesson, one clip for each line, and the pack carries it as media/lesson.json.
 """
 import copy
@@ -17,7 +19,7 @@ from app.config import LESSON_SPEAKERS
 from app.jobs.context import JobFailure
 from app.jobs.store import read_json, write_json
 from app.llm import prompts
-from app.llm.adapter import InvalidOutput, LlmProvider
+from app.llm.adapter import InvalidOutput, LlmProvider, QuotaExhausted, UpstreamUnavailable
 from app.llm.schemas import LessonCheckOut, LessonLineOut, LessonPartOut, LessonPlanOut
 from app.stages.audio import wav_to_opus
 from app.stages.english import publishable as english_checked
@@ -113,9 +115,9 @@ def _topic(number: int, kind: str, title: str, ids: list[str], **extra) -> dict:
     return {"id": f"t{number:02d}", "kind": kind, "title": _cut(title, 80), "paragraphIds": ids, **extra, "lines": [], "again": []}
 
 
-def plan_lesson(provider: LlmProvider, draft: dict) -> dict:
+def plan_lesson(provider: LlmProvider, draft: dict, checked_only: bool = True) -> dict:
     """A new lesson: its parts with what each must teach, and no lines yet."""
-    if not ready(draft):
+    if checked_only and not ready(draft):
         raise NotReady("Check the English first. The audio lesson is written from the English of the chapter.")
     paragraphs = english_paragraphs(draft)
     teaching = [p["id"] for p in paragraphs if p["kind"] != "heading"]
@@ -290,9 +292,9 @@ def _second_look(provider: LlmProvider, topic: dict, paragraphs: list[dict], mis
             missing.append({"idea": _cut(idea, 300), "line": {"speaker": "teacher", "kind": "explain", "text": text, "paragraphIds": cites}})
 
 
-def write_topic(provider: LlmProvider, draft: dict, topic_id: str) -> dict:
+def write_topic(provider: LlmProvider, draft: dict, topic_id: str, checked_only: bool = True) -> dict:
     """The lesson with one part written. The other parts are not touched; any approval is gone."""
-    if not ready(draft):
+    if checked_only and not ready(draft):
         raise NotReady("Check the English first. The audio lesson is written from the English of the chapter.")
     lesson = copy.deepcopy(draft["lesson"])
     topics = lesson["topics"]
@@ -356,6 +358,29 @@ def write_topic(provider: LlmProvider, draft: dict, topic_id: str) -> dict:
     lesson.pop("approvedBy", None)
     lesson.pop("approvedAt", None)
     return lesson
+
+
+def write_whole_lesson(provider: LlmProvider, draft: dict, tick: Callable[[float], None] = lambda f: None) -> dict:
+    """The draft with its audio lesson written, so that one upload gives the teacher everything to check.
+
+    The draft never fails because of the lesson. A part the AI cannot write is left empty for the teacher to make in the
+    editor; when the quota runs out or the service is away, the parts after it are left empty too."""
+    if draft["content"]["targetLanguage"] != "en" and not draft.get("english"):
+        return draft  # there is no English to write it from yet
+    try:
+        made = {**draft, "lesson": plan_lesson(provider, draft, checked_only=False)}
+    except (NotReady, InvalidOutput, QuotaExhausted, UpstreamUnavailable):
+        return draft
+    ids = [t["id"] for t in made["lesson"]["topics"]]
+    for number, topic_id in enumerate(ids, start=1):
+        try:
+            made = {**made, "lesson": write_topic(provider, made, topic_id, checked_only=False)}
+        except (NotReady, InvalidOutput):
+            pass
+        except (QuotaExhausted, UpstreamUnavailable):
+            break
+        tick(number / len(ids))
+    return made
 
 
 # ---------------------------------------------------------------- recording and packing
