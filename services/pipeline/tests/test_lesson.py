@@ -331,23 +331,3 @@ def test_silent_and_cut_off_recordings_are_noticed():
     assert recording_problem(sound(0.5, 5000), 8) == "it is cut off"
     assert "longer" in recording_problem(sound(30, 5000), 8)
     assert "not a sound file" in recording_problem(b"no", 8)
-
-
-def test_a_ready_recording_is_used_while_the_words_are_unchanged(tmp_path):
-    """A prepared chapter comes with its clips, so its lesson needs no AI voice."""
-    folder = tmp_path / "prepared" / "sample" / "lesson"
-    folder.mkdir(parents=True)
-    name = stage.ready_name("teacher", "Hello. I am Priya Menon.")
-    (folder / f"{name}.opus").write_bytes(b"clip")
-    (folder / f"{name}.json").write_text('{"durationMs": 1200}', encoding="utf-8")
-
-    class NoVoice:
-        def tts(self, *_a, **_k):
-            raise AssertionError("a ready line must not be recorded")
-
-    cache = tmp_path / "audio-cache"
-    clip, ms, models = stage.record_line(NoVoice(), cache, "key", "teacher", "Hello.  I am Priya Menon.")
-    assert clip.read_bytes() == b"clip" and ms == 1200 and models == ["prepared-sample"]
-    for speaker, text, take in (("teacher", "Hello. I am Priya.", 1), ("student", "Hello. I am Priya Menon.", 1), ("teacher", "Hello. I am Priya Menon.", 2)):
-        with pytest.raises(AssertionError):
-            stage.record_line(NoVoice(), cache, "key", speaker, text, take)

@@ -594,7 +594,7 @@ components:
         classCode:
           type: string
           maxLength: 12
-          description: The class asking. Only used to pick a prepared test draft.
+          description: The class asking.
         languages:
           type: array
           description: >-

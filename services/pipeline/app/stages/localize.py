@@ -6,15 +6,12 @@ shows up as "out of date" and only those lines are made again. The class languag
 the voice lesson.
 
 The steps for one language: agree the key words, translate, check in code, have a second model review, fix only the lines
-with problems (two rounds at most), flag what is still doubtful. Lines already in the translation memory
-(DATA_DIR/memory/<code>.json, {english: translation}) are taken from there and cost nothing. The studio keeps the same
-view of the English in lib/languages-view.ts.
+with problems (two rounds at most), flag what is still doubtful. The studio keeps the same view of the English in
+lib/languages-view.ts.
 """
 import hashlib
-import json
 import unicodedata
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 from app.llm import prompts
 from app.llm.adapter import InvalidOutput, LlmProvider, QuotaExhausted, UpstreamUnavailable
@@ -132,15 +129,6 @@ def problems(english: str, text: str, language: str) -> list[str]:
 
 # ---------------------------------------------------------------- making a language
 
-def memory(data_dir: Path | None, language: str) -> dict[str, str]:
-    if not data_dir:
-        return {}
-    try:
-        return json.loads((data_dir / "memory" / f"{language}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
 def _locked(terms: dict[str, str], batch: list[tuple[str, str]]) -> str:
     text = " ".join(english for _, english in batch).lower()
     used = [{"en": en, "localized": localized} for en, localized in terms.items() if en.lower() in text]
@@ -168,7 +156,7 @@ def _review(provider: LlmProvider, language: str, batch: list[tuple[str, str]], 
     return {p.id: p.problem for p in out.problems if p.id in made and p.problem.strip()}
 
 
-def localize(provider: LlmProvider, draft: dict, language: str, data_dir: Path | None = None,
+def localize(provider: LlmProvider, draft: dict, language: str,
              tick: Callable[[float], None] = lambda f: None) -> tuple[dict, list[str]]:
     """Make what is missing or out of date. Returns (the draft with translations[language] changed, the paths made)."""
     class_language = draft["content"]["targetLanguage"]
@@ -181,13 +169,12 @@ def localize(provider: LlmProvider, draft: dict, language: str, data_dir: Path |
     strings, froms = dict(have.get("strings") or {}), dict(have.get("from") or {})
     flags = dict(have.get("flags") or {})
     wanted = todo(draft, language)
-    known = memory(data_dir, language)
-    made = {path: nfc(known[source[path]]) for path in wanted if known.get(source[path], "").strip()}
+    made: dict[str, str] = {}
     # The key words come first, so that every later line uses the same ones.
-    words = [p for p in wanted if p not in made and p.startswith("glossary/") and p.endswith("/localized")]
-    rest = [p for p in wanted if p not in made and p not in words]
-    terms = {english: {**strings, **made}[path] for path, english in source.items()
-             if path.startswith("glossary/") and path.endswith("/localized") and path in {**strings, **made}}
+    words = [p for p in wanted if p.startswith("glossary/") and p.endswith("/localized")]
+    rest = [p for p in wanted if p not in words]
+    terms = {english: strings[path] for path, english in source.items()
+             if path.startswith("glossary/") and path.endswith("/localized") and path in strings}
     asked: list[tuple[str, str]] = []
     batches = [words[i:i + BATCH] for i in range(0, len(words), BATCH)] + [rest[i:i + BATCH] for i in range(0, len(rest), BATCH)]
     for number, paths in enumerate(batches):
@@ -234,7 +221,7 @@ def localize(provider: LlmProvider, draft: dict, language: str, data_dir: Path |
     return draft, list(made)
 
 
-def add_languages(provider: LlmProvider, draft: dict, languages: list[str], data_dir: Path | None = None,
+def add_languages(provider: LlmProvider, draft: dict, languages: list[str],
                   tick: Callable[[float], None] = lambda f: None) -> dict:
     """The languages the teacher chose when making the chapter, and the class language's words of the audio lesson. A
     language that cannot be made now is still listed, with its lines missing, so the teacher sees it and can make it later:
@@ -245,7 +232,7 @@ def add_languages(provider: LlmProvider, draft: dict, languages: list[str], data
         wanted.insert(0, own)
     for number, code in enumerate(wanted):
         try:
-            draft, _ = localize(provider, draft, code, data_dir, lambda f, at=number: tick((at + f) / len(wanted)))
+            draft, _ = localize(provider, draft, code, lambda f, at=number: tick((at + f) / len(wanted)))
         except (NotReady, QuotaExhausted, UpstreamUnavailable):
             pass
         translations = dict(draft.get("translations") or {})

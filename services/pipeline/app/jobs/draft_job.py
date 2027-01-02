@@ -4,7 +4,6 @@ A file with pages (PDF or picture) is explained page by page (stage pages) and k
 has no pages and goes straight from extract to ids."""
 import shutil
 
-from app.jobs import prepared
 from app.jobs.context import JobContext, JobFailure
 from app.jobs.store import read_json, write_json
 from app.stages.assemble import assemble_content
@@ -28,10 +27,6 @@ def _humanise(chapter_id: str) -> str:
 
 
 def run_draft(ctx: JobContext) -> None:
-    folder = prepared.find(ctx)
-    if folder:
-        prepared.run_prepared_draft(ctx, folder)
-        return
     req, store, provider = ctx.request, ctx.store, ctx.provider
     language, chapter_id = req["targetLanguage"], req["chapterId"]
     meta = read_json(store.source_dir(req["sourceId"]) / "meta.json")
@@ -78,7 +73,7 @@ def run_draft(ctx: JobContext) -> None:
     if english:
         draft["english"] = english
     draft = write_whole_lesson(provider, draft, ctx.ticker("generate", 88, 95))
-    draft = add_languages(provider, draft, req.get("languages") or [], ctx.settings.data_dir, ctx.ticker("generate", 95, 99))
+    draft = add_languages(provider, draft, req.get("languages") or [], ctx.ticker("generate", 95, 99))
     draft = nfc_deep(draft)
     errors = errors_for("draft.schema.json", draft)
     if errors:

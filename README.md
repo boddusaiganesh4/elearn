@@ -166,8 +166,7 @@ Lesson recordings in Hindi, Telugu and Kannada can also be made on your own comp
 [Piper voices](https://huggingface.co/rhasspy/piper-voices): install the `voices` extra of `services/pipeline` and put the
 voice files in `data/voices`.
 
-**Prepared chapters.** The pipeline can replay a draft that was written beforehand for one exact file and class, with no AI
-call. The demonstration uses this. Such drafts are in `data/`, which is not in this repository.
+Every chapter goes through this pipeline: nothing is written beforehand.
 
 ## What leaves the phone
 
@@ -250,7 +249,7 @@ python tools/validate_contracts.py
 
 (On macOS and Linux use `.venv/bin/python`.)
 
-Passing on 2027-01-02: pipeline 140, registry 52, tutor gateway 112, evaluation 7, teacher website 195, student app 209.
+Passing on 2027-01-02: pipeline 136, registry 52, tutor gateway 112, evaluation 7, teacher website 195, student app 209.
 
 ## Before using it on a real server
 
@@ -264,7 +263,7 @@ Passing on 2027-01-02: pipeline 140, registry 52, tutor gateway 112, evaluation 
 
 ## What has not been done
 
-- A full run with real Gemini from upload to publish. The demonstration uses a prepared chapter and the test AI.
+- A full run with real Gemini from upload to publish.
 - Textbooks in languages other than English.
 - A native speaker's review of the Hindi, Telugu and Kannada text.
 - A test with real students, TalkBack, low-end phones, and iOS.

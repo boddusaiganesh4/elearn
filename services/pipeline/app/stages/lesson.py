@@ -398,30 +398,12 @@ def publishable(draft: dict) -> bool:
             and all(ln["text"].strip() and (ln.get("check") or {"accepted": True}).get("accepted") for ln in every_line(lesson)))
 
 
-def ready_name(speaker: str, text: str) -> str:
-    """The file name of a line that was recorded beforehand."""
-    return hashlib.sha256(f"{speaker}|{_t(text)}".encode()).hexdigest()
-
-
-def ready_made(data_dir: Path, speaker: str, text: str) -> tuple[Path, int, list[str]] | None:
-    """The clip of a line of a prepared chapter (app/jobs/prepared.py) whose words are unchanged. It costs nothing."""
-    name = ready_name(speaker, text)
-    for clip in sorted(data_dir.glob(f"prepared/*/lesson/{name}.opus")):
-        meta = read_json(clip.with_suffix(".json"))
-        if meta:
-            return clip, int(meta["durationMs"]), ["prepared-sample"]
-    return None
-
-
 def record_line(provider: LlmProvider, cache_dir: Path, key_prefix: str, speaker: str, text: str, take: int = 1,
                 language: str = "en") -> tuple[Path, int, list[str]]:
     """The clip of one line: from the cache, or recorded now and kept. The teacher hears the same clip students get.
 
     Without a Gemini key, the Indian languages are recorded with the offline voices (app/voices.py)."""
     text = _t(text)
-    ready = ready_made(cache_dir.parent, speaker, text) if take == 1 and language == "en" else None
-    if ready:
-        return ready
     offline = language != "en" and provider.name != "gemini" and voices.has(language)
     if language != "en":
         key_prefix = voices.voice_key(language) if offline else f"{key_prefix}|{language}"

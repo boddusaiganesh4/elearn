@@ -77,7 +77,7 @@ def make_language(draft_id: str, language: str, body: LanguageRequest, request: 
     if language not in LANGUAGE_NAMES:
         raise ProblemError("validation_failed", f"{language} is not a language of the app.")
     try:
-        draft, made = localize(request.app.state.provider, body.draft, language, request.app.state.settings.data_dir)
+        draft, made = localize(request.app.state.provider, body.draft, language)
     except LanguageNotReady as exc:
         raise ProblemError("validation_failed", str(exc)) from exc
     except (QuotaExhausted, UpstreamUnavailable, InvalidOutput) as exc:

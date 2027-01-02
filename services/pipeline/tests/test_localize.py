@@ -67,16 +67,6 @@ def test_the_class_language_only_needs_the_voice_lesson(tmp_path, lesson_draft):
         assert made and {p.split("/")[0] for p in made} <= set(localize.LESSON_SECTIONS)
 
 
-def test_lines_written_by_hand_are_used_before_any_model(tmp_path, lesson_draft):
-    data = tmp_path / "d"
-    title = lesson_draft["content"]["title"]["source"]
-    (data / "memory").mkdir(parents=True)
-    (data / "memory" / "te.json").write_text(json.dumps({title: "చేతితో రాసిన శీర్షిక"}, ensure_ascii=False), encoding="utf-8")
-    with running(data) as c:
-        draft = post(c, lesson_draft, "te").json()["draft"]
-        assert draft["translations"]["te"]["strings"]["title/title"] == "చేతితో రాసిన శీర్షిక"
-
-
 @pytest.mark.parametrize(("english", "text", "language", "found"), [
     ("Rub it 30 times.", "30 సార్లు రుద్దండి.", "te", False),
     ("Rub it 30 times.", "3 సార్లు రుద్దండి.", "te", True),

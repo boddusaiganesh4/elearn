@@ -1,6 +1,5 @@
 """Build job: audio -> embed -> package -> done. Never re-translates, re-numbers or re-orders approved text."""
 from app.config import lesson_voice
-from app.jobs import prepared
 from app.jobs.context import JobContext
 from app.jobs.store import read_json, write_json
 from app.llm.local import LocalModelMissing
@@ -31,12 +30,6 @@ def run_build(ctx: JobContext) -> None:
     provider.reset_models_used()
     warnings: list[str] = []
 
-    ready_made = draft["draftId"].startswith(prepared.DRAFT_PREFIX)
-    if ready_made:  # a test draft: show the stages, record only its lesson (whose clips are ready too), call no model
-        prepared.walk(ctx, "audio", 1, 69, 9)
-        prepared.walk(ctx, "embed", 70, 84, 3)
-        options = {"audio": False, "embeddings": False}
-        _remember_models(ctx, [prepared.MODEL_NAME])
     ctx.progress("audio", 1)
     cache_dir = ctx.settings.data_dir / "audio-cache"
     spoken_until = 35 if lesson.publishable(draft) else 69  # the audio lesson takes the second half of the stage
@@ -48,7 +41,7 @@ def run_build(ctx: JobContext) -> None:
             _remember_models(ctx, cached)
         except LocalModelMissing as exc:
             warnings.append(f"audio skipped: {exc}")
-    if (ready_made or options.get("audio", True)) and lesson.publishable(draft):
+    if options.get("audio", True) and lesson.publishable(draft):
         try:
             # English, then every language whose lesson words the teacher approved.
             spoken = [code for code in draft.get("translations") or {} if localize.publishable(draft, code)]
