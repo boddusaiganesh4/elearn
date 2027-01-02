@@ -1,196 +1,276 @@
-# eLearn: offline-first learning for vernacular-medium students
+# eLearn: every chapter, in the child's language, even offline
 
-A teacher uploads a textbook chapter. The pipeline translates and simplifies it into the learner's language, builds a mind map,
-flashcards, quiz, glossary and per-sentence audio, and the teacher reviews it. The approved chapter is published as a versioned,
-hash-checked **pack**. A learner signs in with an email address and password, installs the pack on a cheap phone and studies it offline: three reading
-levels, audio read-along, mind map, quiz, and a tutor that answers only from the chapter. The learner app is also packaged as a
-**Capacitor 8 Android app** (`services/learner/android`) with optional fingerprint sign-in.
+A teacher uploads a textbook chapter. eLearn turns it into a lesson in the student's own language: simpler text, audio, a
+recorded conversation, a mind map, flashcards and a quiz. **The teacher checks it before any student sees it.** The student
+downloads it once and studies it on a low-cost phone, with or without internet.
 
-What a student gets: their classes, subjects and textbooks; each chapter as a path (Read, Mind map, Flashcards, Quiz); the book page
-by page with the original pages; a chapter in English or the class language; a chat with the tutor and one with the teacher; and a
-Progress screen worked out on the phone. What a teacher adds in the studio: classes with sections, textbooks, publishing one chapter
-to several classes, a check of every page and of the English version, and student questions shown as a list or a chat.
+It is built as a hackathon demonstration. It is not a commercial product.
 
-Also in the studio: a viewer for the uploaded PDF, an English switch in the preview so a teacher can check a chapter drafted in a
-language they read less well, a printable handout of the published chapter with a QR code to it, **Glossary Commons**, redesigned
-**Class insights**, and **delete chapter / delete class** controls (which also remove layout v2 packs from the registry).
+- **Student app**: web app and Android app
+- **Teacher website**: upload, review, publish, answer questions
+- **AI pipeline**: turns a chapter into the lesson
+- **Server side**: publishes lessons and runs the tutor
 
-This is the only guide in the repository. Code comments that name a plan (such as `UI-OVERHAUL-PLAN.md`, "plan 6.12" or
-"UI §8.1") point to documents that are no longer in the folder; they are in Git history (commits `a421e4a` and `0d60e34`).
+## Why
 
-**No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
+Many children study in a language they are still learning. A textbook chapter in English can be hard to follow, a phone may
+have no data for much of the day, and a student who cannot see well cannot use a screen full of small text. eLearn tries to
+deal with all three: the chapter in the child's language, everything working offline after one download, and screens that can
+be used by voice.
+
+## How a chapter travels
+
+```
+Teacher uploads a PDF or text file (in English)
+        |
+AI reads the pages, translates, checks numbers and terms, builds the study tools and writes the audio lesson
+        |
+Teacher reviews, corrects and approves
+        |
+Published as a versioned "pack"; the class gets an email
+        |
+Student downloads it once and studies offline
+```
+
+## The student app
+
+### Signing in
+
+Students sign in with an email address and password that the school gives them. Google and Microsoft sign-in appear when the
+school sets them up. "Forgot password" sends a link by email. The Android app can also unlock with a fingerprint.
+
+### Finding a chapter
+
+Home shows what to continue and what is new. Subjects lists each class and its textbooks. A bell shows new chapters and
+unread replies from the teacher.
+
+### Studying a chapter
+
+Each chapter is a path: **Read, Mind map, Flashcards, Quiz**. A student can open any step at any time.
+
+| Part | What the student can do |
+|---|---|
+| **Read** | Choose a level: Simple, Standard or the English source. Switch language. Tap a word for its meaning. Look at the original textbook page. Focus on one paragraph at a time |
+| **Listen** | Hear the text read aloud, sentence by sentence |
+| **Audio lesson** | Hear two speakers, a teacher (Priya Menon) and a student (Ravi), talk through the chapter topic by topic, including common mistakes. The lesson stops to ask questions |
+| **Mind map** | See how the ideas of the chapter connect |
+| **Flashcards** | Go through the cards and repeat the ones not yet known |
+| **Quiz** | Get hints, try an easier question, and practise only the missed ones |
+
+### Practice and progress
+
+- **Daily practice** brings back flashcards and quiz questions, so they are remembered longer.
+- **Progress** shows minutes studied, words saved, quiz scores and what is likely remembered. It is worked out on the phone
+  and **never sent to anyone**.
+
+### Asking for help
+
+- **Tutor**: answers only from the chapter. It can explain simply, give hints, help with exam revision, or test the student.
+  Without internet it shows the saved answers and the closest parts of the chapter.
+- **Teacher**: a student can send a question. It is sent only after the student agrees. Replies appear in the app.
+- **Report a confusing sentence**: the teacher sees which sentence, not the student's name.
+
+### Voice
+
+A round bubble sits on every page.
+
+- Tap it to open subjects and chapters by voice and to play audio lessons.
+- On Android, **hold the volume-up button** to open it without finding it on the screen. A short press changes the volume as
+  usual.
+- Say things like "open subjects", "continue", "next topic", "explain again", "slower", "open tutor" or "help".
+- The voice screens speak the language chosen for the app. English commands work in every language.
+- For a student who is blind or has low vision, the school can set the account to start on **Voice home**: one big bubble,
+  everything spoken.
+
+The app uses the phone's own speech service to turn speech into text, and on some phones that needs internet. The buttons and
+typing always work.
+
+### Comfort and control
+
+Four app languages (English, Hindi, Telugu, Kannada), light and dark, high contrast, text size, line spacing and line length,
+wider letters for easier reading, calm mode with no movement. A student can save a copy of their work, erase everything on the
+phone, or delete their account.
+
+## The Android app
+
+The Android app is the same student app packaged with **Capacitor 8** (`app.elearn.learner`, minimum Android 7.0, SDK 24). It
+adds:
+
+- **Fingerprint unlock.** The sign-in token is kept in the Android Keystore; the password is never stored. The app locks when
+  opened and after 2 minutes in the background. Email and password always work as a fallback.
+- **Volume-up to open voice**, described above.
+- The phone's **Back** button closes panels and goes back a page.
+
+### Build it
+
+Needs Node 22, JDK 21 and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `services/learner/android/local.properties`).
+
+```bash
+cd services/learner
+npm run build
+CAP_DEV=1 npx cap sync android          # PowerShell: $env:CAP_DEV="1"; npx cap sync android
+cd android && ./gradlew assembleDebug   # APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+`CAP_DEV=1` lets the app talk plain HTTP to a computer while testing. For an app you will share, leave it out and build with
+`https://` addresses in the `VITE_*` settings.
+
+### Try it on a phone against your computer
+
+Turn on USB or wireless debugging, start the services (below), then:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:8102 tcp:8102
+adb reverse tcp:8103 tcp:8103
+adb reverse tcp:8104 tcp:8104
+```
+
+The three `adb reverse` lines let the phone reach the computer. Run them again after the phone reconnects. If they are missing
+or the services are stopped, the app says "You are offline" although the phone has internet. Downloaded chapters keep working.
+
+## The teacher website
+
+- **Home** shows what needs the teacher: drafts to review, chapters to finish, questions to answer.
+- **Classes and subjects**: classes with sections, textbooks with chapter numbers, students and staff.
+- **Add a chapter**: upload a PDF or a text file in English. The screen shows each step as it happens: reading pages,
+  numbering sentences, translating, checking numbers and terms, building the study tools.
+- **Review**: correct the text beside the original page, and edit the mind map, flashcards, quiz, glossary and saved answers.
+  An English switch helps a teacher check a language they read less well. Uncertain places are marked and must be looked at.
+- **Listen**: hear the audio lesson, change lines, then **Approve lesson**. A lesson that is not approved is left out of the
+  published chapter.
+- **Languages**: approve each extra language before students get it.
+- **Approve, build, preview, publish**: publish to one class or several. Students with an email address are told by email.
+- **Messages and insights**: answer student questions, and see which sentences confuse the class.
+- **Word bank** of glossary terms, a printable handout with a QR code, and deleting a chapter or a class.
+- **Admin**: add people one at a time or from a CSV file, and remove accounts. There is also a reviewer role that can read but
+  not publish.
+
+A changed chapter is published as a new version. Students then download only the sentences that changed.
+
+## The AI pipeline
+
+The pipeline reads the file, numbers every sentence, translates and simplifies, checks that numbers and terms match the
+source, writes the study tools, writes the audio lesson and its other languages, records the audio and packs it all. A pack
+lists every file with its hash, and the app checks each one.
+
+Three providers can be chosen with `LLM_PROVIDER`:
+
+| Provider | What it does |
+|---|---|
+| `fake` | No key and no internet. Placeholder text, for development and tests. The default |
+| `gemini` | Google Gemini for text and voices. Needs a key |
+| `local` | Models on your own computer. Needs the extra packages and model files |
+
+Lesson recordings in Hindi, Telugu and Kannada can also be made on your own computer with offline
+[Piper voices](https://huggingface.co/rhasspy/piper-voices): install the `voices` extra of `services/pipeline` and put the
+voice files in `data/voices`.
+
+**Prepared chapters.** The pipeline can replay a draft that was written beforehand for one exact file and class, with no AI
+call. The demonstration uses this. Such drafts are in `data/`, which is not in this repository.
+
+## What leaves the phone
+
+| Sent | Not sent |
+|---|---|
+| Sign-in details | Study progress, quiz answers and scores, time studied |
+| Questions to the teacher, after the student agrees | Your voice recording: the app keeps none (the phone's speech service may process it) |
+| A sentence the student marks as confusing | |
+| Questions typed to the online tutor (to Google when a Gemini key is set) | |
+
+The server also counts chapter downloads. With a free Gemini key, Google may use what is sent to improve its products, so do
+not send students' personal details.
 
 ## Layout
 
 | Folder | What | Port |
 |---|---|---|
-| `contracts/` | JSON Schemas, OpenAPI files, golden packs, brand. The single source of truth. | |
-| `tools/` | Pack and contract validators, stub servers, sample builders | |
-| `services/pipeline` | Python, FastAPI: PDF to draft, approved draft to pack (Gemini, local models or a fake provider) | 8101 |
-| `services/studio` | Teacher app: the studio API (`/v1/...`) and the teacher web UI in one Next.js process | 8102 |
-| `services/platform/registry` | Python, FastAPI: validates and serves packs and class indexes | 8103 |
-| `services/platform/tutor-gateway` | Python, FastAPI: grounded tutor answers, holds the Gemini key | 8104 |
-| `services/platform/eval` | chrF++, WER, tutor grounding and report scripts | |
-| `services/learner` | Vite + React PWA (IndexedDB, service worker) + Capacitor 8 Android app (`android/`) | 5105 |
-| `design/` | Design tokens and window size classes shared by the studio and the learner app | |
-| `scripts/` | `setup.mjs`, `dev.mjs` (backend, frontend, start, stop, status), `doctor.mjs`, `backup.mjs`, `e2e.py`, `gemini_models.py`, `gemini_smoke.py` | |
-| `deploy/` | Templates for running it on a server: Caddy (HTTPS), systemd units, a Windows Task Scheduler script | |
+| `contracts/` | JSON Schemas, OpenAPI files and sample packs: the agreed formats between the parts | |
+| `services/pipeline` | Python, FastAPI: file to draft, approved draft to pack | 8101 |
+| `services/studio` | Next.js: teacher website and its API, including sign-in and email | 8102 |
+| `services/platform/registry` | Python, FastAPI: checks and serves packs and class lists | 8103 |
+| `services/platform/tutor-gateway` | Python, FastAPI: tutor answers, holds the Gemini key | 8104 |
+| `services/platform/eval` | Scripts that measure translation and tutor quality | |
+| `services/learner` | Vite + React app (IndexedDB, service worker) and the Android project | 5105 |
+| `design/` | Colours, sizes and covers shared by the website and the app | |
+| `scripts/`, `tools/` | Setup, start and stop, backup, health check, validators | |
+| `deploy/` | Templates for a server: Caddy (HTTPS), systemd, Windows Task Scheduler | |
+
+No Docker and no database server: the website keeps its data in an embedded database in `data/studio`.
 
 ## Run it (Windows, macOS or Linux)
 
-Needs Python 3.11+, Node 20+ (22 recommended) and `ffmpeg` on PATH (Opus encoding).
+Needs Python 3.11 or newer, Node 20 or newer (22 recommended) and `ffmpeg` on PATH.
 
 ```bash
-node scripts/setup.mjs            # venv, dependencies, builds (a few minutes the first time; again after code changes)
+node scripts/setup.mjs     # first time, and again after code changes (takes a few minutes)
+npm start                  # all five services in the background
+npm run status             # what is running
+npm stop                   # stop them
+npm run doctor             # check tools, disk, settings and services
 ```
 
-Every day, one command (no key needed, a fake LLM is used until you add one):
+- Teacher website: <http://localhost:8102>
+- Student web app: <http://localhost:5105>
+- First sign-in on your own computer: `admin@elearn.local` / `elearn-admin`. Then add teachers and students at
+  <http://localhost:8102/admin>.
 
-```bash
-npm start                         # all five services in the background; logs in .run/logs/
-npm run status                    # what is up
-npm stop                          # stop what npm start started
-npm run doctor                    # check tools, disk, settings and every service
-```
+To watch the output, run `node scripts/dev.mjs all` instead (Ctrl+C stops it). Logs are in `.run/logs/`. After changing the
+website or app code, build that part again (`npm run build` in `services/studio` or `services/learner`).
 
-To see the output as it happens, use two terminals instead (Ctrl+C stops each):
+### Use real Gemini
 
-```bash
-node scripts/dev.mjs backend      # registry, tutor-gateway, pipeline (Python)
-node scripts/dev.mjs frontend     # studio, learner
-```
+1. Create a free key in Google AI Studio. Keys stay on the server.
+2. Put this in `.env` in the root folder (git ignores it):
 
-The studio and the learner app run from production builds. After changing their code, rebuild the one you changed
-(`npm run build` in `services/studio` or `services/learner`), or you will keep seeing the old version.
-
-Open the teacher studio at <http://localhost:8102> and the learner app at <http://localhost:5105>. Sign in to the studio as
-`admin@elearn.local` / `elearn-admin` (local mode only), then add teachers and students at <http://localhost:8102/admin>.
-`node scripts/dev.mjs all` runs all five in one terminal, and `node scripts/dev.mjs logs <service>` shows one service's log.
-
-## Android app (Capacitor)
-
-The learner app (`services/learner`) is packaged as a native Android APK with **Capacitor 8** (`app.elearn.learner`, Gradle 8.14,
-compileSdk 36, minSdk 24) — no separate codebase. Needs Node 22, JDK 21, and the Android SDK (`ANDROID_HOME` or `sdk.dir` in
-`services/learner/android/local.properties`).
-
-```bash
-cd services/learner
-npm run build && npx cap sync android       # rebuild web assets and sync into android/
-cd android && ./gradlew assembleDebug       # APK at app/build/outputs/apk/debug/app-debug.apk
-```
-
-- **Fingerprint sign-in** (Android app only; hidden in browser/PWA): stores the session token (never the password) in the Android
-  Keystore via `@capgo/capacitor-native-biometric`, blanks the IndexedDB copy, locks on launch and after 2 minutes in the background,
-  and always allows falling back to email and password.
-- **UI & navigation:** Android-style nested Settings, studio-matched Home and sign-in screens, and hardware Back button handling
-  via `@capacitor/app`.
-- **Local testing:** use `CAP_DEV=1 npx cap sync android` for plain HTTP (`10.0.2.2` on the emulator, or `adb reverse` on a USB
-  phone). Rebuild without `CAP_DEV=1` and with `https://` `VITE_*` URLs before sharing an APK. `https://localhost` is already
-  in `scripts/dev.mjs` and `deploy/elearn.env.example` `CORS_ORIGINS`.
-
-## Prove it works
-
-```bash
-.venv/Scripts/python scripts/e2e.py        # Windows;  .venv/bin/python scripts/e2e.py elsewhere
-```
-
-This drives the real services through the scenario of Ref 12 (class, upload, draft, edit, approve, build, publish, install, tutor,
-events, reply, v2 delta update, tamper test) and then through textbooks, publishing to two classes, the download count, page by page
-with restricted page pictures, and the English version: 68 checks. Per-service tests:
-
-```bash
-cd services/pipeline && ../../.venv/Scripts/python -m pytest -q          # also: services/platform/registry, tutor-gateway, eval
-cd services/studio  && npx vitest run && npx tsc --noEmit
-cd services/learner && npm test      # then stop the services and run: npx playwright test
-python tools/validate_contracts.py && python tools/validate_pack.py contracts/fixtures/golden-pack-v1 --strict
-```
-
-## Using real Gemini
-
-1. Create a free key in Google AI Studio. Do not link billing. Keys stay server-side.
-2. Put them in `.env` at the repo root (gitignored), then find the models that answer for them:
-
-   ```bash
-   # .env
+   ```
    LLM_PROVIDER=gemini
    GEMINI_API_KEYS=first-key,second-key
    ```
-   ```bash
-   .venv/Scripts/python scripts/gemini_models.py   # writes data/gemini-models.json, newest models first
-   ```
-3. Restart with `node scripts/dev.mjs stop` and `start`. For tests with the fake model, start with `LLM_PROVIDER=fake`.
+3. Run `.venv/Scripts/python scripts/gemini_models.py` to find the models your keys can use, then restart.
 
-When a model or key reaches a limit, the pipeline and the tutor move to the next one; a job pauses only when all of them are
-used up. Embeddings always use one model (`GEMINI_MODEL_EMBED`), because vectors from two models cannot be compared, so only
-the keys rotate there. Google counts limits per project, so two keys from one project share one limit. On the free tier Google
-may use what you send to improve its products: do not send students' personal data.
-Run the script again when a model is retired or a new one appears.
+When a key or model reaches its limit, the next one is used; a job pauses only when all are used up, and resumes later. A
+whole chapter takes roughly 1,200 to 1,500 requests (counted with the test AI), so check your daily limit.
 
-A draft also gets English versions of its study guide, quiz, flashcards, Q&A and glossary definitions for the studio's English
-switch. That is two extra calls per draft; put `ENGLISH_STUDY=0` in `.env` to skip them. The English stays in the draft and is never
-published to learners.
+### Email
 
-The pipeline caches every LLM answer per job, keeps finished audio clips by content hash (a rebuild spends no TTS quota and a
-learner's update downloads only the sentences you changed), pauses on quota (`paused_quota`) and resumes by itself.
+Publishing and password reset send email. For Gmail, turn on 2-Step Verification, create an App Password, and set
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` in `services/studio/.env`. Never commit
+that file. Without it, the website prints the email in its output.
 
-## Production notes
+## Tests
 
-- Sign-in. Teachers, reviewers, admins and students all sign in with an email address and a password (studio at `/login`,
-  learner app on its first screen). Locally the studio creates `admin@elearn.local` / `elearn-admin` on first start and prints it.
-  For a school set, in `services/studio/.env`: `STUDIO_MODE=production`, `STUDIO_ORIGIN` (the https address of the studio),
-  `LEARNER_ORIGIN`, and `ADMIN_EMAIL` + `ADMIN_PASSWORD` for the first admin (who must choose a new password at first sign-in).
-  Admins manage people at `/admin` (add one, or import a CSV; each person gets a temporary password and must change it at first
-  sign-in). Class teachers add students on the class's "Students and staff" page.
-- Password rules follow NIST SP 800-63B: at least `PASSWORD_MIN_LENGTH` (8) characters, up to 128, any characters, common
-  passwords refused, no forced complexity or expiry. Passwords are stored with scrypt; sessions are random tokens stored hashed
-  (web: HttpOnly cookie, `STUDIO_SESSION_HOURS`, default 12; learner app: `APP_SESSION_DAYS`, default 30). Failed sign-ins are
-  throttled (10 a minute per address). A password change or reset signs out other devices.
-- "Forgot password" emails a single-use link (valid `PASSWORD_RESET_MINUTES`, default 30). To send it through Gmail: turn on
-  2-Step Verification for the sending Google account, create an App Password at https://myaccount.google.com/apppasswords, and set
-  `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=<the address>`, `SMTP_PASS=<the 16-letter app password>` and
-  `MAIL_FROM` in `services/studio/.env` only (never commit it). Without SMTP, local mode prints the email in the studio's output;
-  an admin can always give someone a temporary password instead.
-- Anyone can delete their own account (studio Settings, or Settings in the learner app). Study activity is stored under a random
-  device id, not the account, so what remains is anonymous. Teachers can download their class list first.
-- Serve the studio over HTTPS and bind the pipeline to localhost. Packs are public by URL: never publish licensed text on a public registry.
-- The registry stores packs per class (`class-packs/{classCode}/{chapterId}/{version}`), so different classes can use the same
-  chapter id. Packs published before this layout stay readable under `/packs/...`. Clients follow `manifestUrl` from the class index.
-- Teachers (or admins) can delete chapters and classes (`DELETE /v1/classes/{classCode}` and
-  `DELETE /v1/classes/{classCode}/chapters/{chapterId}` on both studio and registry, contracts 2.14.0 / registry 1.2.0). Layout v2
-  packs are removed from the registry; layout v1 packs and copies already downloaded on learner devices stay.
-- For the Android app, keep `https://localhost` in `CORS_ORIGINS` on studio, registry and tutor-gateway. Keep keystores, APKs/AABs,
-  `.env*` files, `.idea/` and local sample PDFs out of git (enforced by `.gitignore`).
-- `npm run doctor` checks tools, disk, settings and every service (never prints a secret). `deploy/` has the Caddy, systemd and
-  Windows scheduler templates, including the nightly backup. `GET /v1/metrics` on each service is for local monitoring only: do not publish it.
-- `node scripts/backup.mjs` copies `data/` and keeps the newest 14 (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
-  server for the studio instead of the embedded one.
-- Static hosting for learners: `services/platform/registry/scripts/export_static.py` exports the read-only registry routes.
+```bash
+cd services/pipeline && ../../.venv/Scripts/python -m pytest -q   # also: services/platform/registry, tutor-gateway, eval
+cd services/studio  && npx vitest run && npx tsc --noEmit
+cd services/learner && npm test                                   # browser tests: stop services, then npx playwright test
+.venv/Scripts/python scripts/e2e.py                               # the whole flow across the real services
+python tools/validate_contracts.py
+```
 
-## Honest status
+(On macOS and Linux use `.venv/bin/python`.)
 
-Checked on Windows on 2026-12-23: contract and golden-pack validators; `ruff`; pipeline 94 tests, registry 48, tutor-gateway 69,
-eval 7, studio 142, learner 82 unit and 35 Playwright (including axe light and dark); all 68 checks of `scripts/e2e.py` against the
-real services. Every learner screen was also checked at 360 x 800, 412 x 915 and two tablet sizes, in light, dark and high contrast,
-at the largest text, in English and Hindi: nothing off the side, no text under 13 px, buttons 48 px or more (words underlined inside
-a sentence stay the size of the text). That check was a temporary script and is not part of the test suite.
+Passing on 2027-01-02: pipeline 140, registry 52, tutor gateway 112, evaluation 7, teacher website 195, student app 209.
 
-On a real phone (motorola edge 70 pro) the same day: sign-in, chapter download, the chapter screens, Progress, Settings, light and
-dark system bars, Back closing panels, swiping a card with vibration, reading aloud, the microphone permission prompt, and a question
-to the teacher sent after a lost connection, answered, and corrected.
+## Before using it on a real server
 
-**Not verified** (needs people, your key or your say): the five-student test (below); a native-speaker review of every
-Hindi string; real Gemini output, including a trial of the page explanations on a real chapter and the quality of Hindi and
-English drafts; speaking a question into the microphone; "Save progress file", "Save picture" and "Copy link"
-on the phone (Android's share sheet); TalkBack; Lighthouse; low-end Android devices; the GitHub Actions run; the `deploy/`
-templates on a real server; release signing and iOS.
+- Set `STUDIO_MODE=production`, `STUDIO_ORIGIN`, `LEARNER_ORIGIN`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in
+  `services/studio/.env`, and serve everything over HTTPS (`deploy/` has templates).
+- Passwords are stored hashed (scrypt), sessions expire, and repeated failed sign-ins are slowed down.
+- Chapters added on the teacher website can be downloaded only by signed-in students of that class. Packs marked as free to
+  share can be opened by anyone who has the address.
+- Keep keys, keystores, APK files, `.env` files and textbook PDFs out of git (`.gitignore` does this).
+- Back up `data/` with `node scripts/backup.mjs` while the services are stopped.
 
-**Five-student test:** without help, each student (1) starts a chapter and finds the meaning of a word, (2) finishes the
-flashcards, (3) does the quiz and practises what they got wrong, (4) finds a topic in the mind map, (5) sends a question to the
-teacher and finds the reply, and (6) opens the textbook page an explanation of a picture came from. Goal: at least four of five
-finish each task alone.
+## What has not been done
 
-**Before real students use it:**
+- A full run with real Gemini from upload to publish. The demonstration uses a prepared chapter and the test AI.
+- Textbooks in languages other than English.
+- A native speaker's review of the Hindi, Telugu and Kannada text.
+- A test with real students, TalkBack, low-end phones, and iOS.
+- A release-signed Android app and a deployment on a real server.
+- Deciding whether restricted books such as NCERT's may be uploaded and shown to students.
+- On a shared phone, signing out leaves progress and messages behind for the next person.
 
-- Decide whether teachers may upload, and students may see, pages of restricted books such as NCERT's.
-- Fix shared phones: signing out leaves progress, questions and teacher replies on the phone for the next student.
-- Deploy the tutor gateway and studio before shipping the app, because the app asks them for things older servers do not have.
+Code comments that name a plan (such as `UI-OVERHAUL-PLAN.md` or "plan 6.12") point to documents that are no longer in the
+folder; they are in the Git history.
