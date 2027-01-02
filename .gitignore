@@ -27,6 +27,7 @@ backups/
 *.iml
 .DS_Store
 Thumbs.db
+.claude/
 
 # Android / signing (keep keystores and builds out of git)
 .gradle/
