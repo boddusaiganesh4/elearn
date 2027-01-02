@@ -15,16 +15,16 @@ Also in the studio: a viewer for the uploaded PDF, an English switch in the prev
 language they read less well, a printable handout of the published chapter with a QR code to it, **Glossary Commons**, redesigned
 **Class insights**, and **delete chapter / delete class** controls (which also remove layout v2 packs from the registry).
 
-Android setup and status: [ANDROID-APP.md](ANDROID-APP.md). Voice learning: [VOICE-LEARNING-PLAN.md](VOICE-LEARNING-PLAN.md).
-The earlier plans are finished and no longer in the folder. Code comments such as "plan 6.12" or "UI §8.1" point to them;
-they are in Git history (commit `a421e4a`).
+This is the only guide in the repository. Code comments that name a plan (such as `UI-OVERHAUL-PLAN.md`, "plan 6.12" or
+"UI §8.1") point to documents that are no longer in the folder; they are in Git history (commits `a421e4a` and `0d60e34`).
+
 **No Docker anywhere.** No database server either: the studio keeps its data in an embedded database inside `data/studio`.
 
 ## Layout
 
 | Folder | What | Port |
 |---|---|---|
-| `contracts/` | JSON Schemas, OpenAPI files, golden packs, brand. The single source of truth. Changes are logged in `contracts/CHANGELOG.md`. | |
+| `contracts/` | JSON Schemas, OpenAPI files, golden packs, brand. The single source of truth. | |
 | `tools/` | Pack and contract validators, stub servers, sample builders | |
 | `services/pipeline` | Python, FastAPI: PDF to draft, approved draft to pack (Gemini, local models or a fake provider) | 8101 |
 | `services/studio` | Teacher app: the studio API (`/v1/...`) and the teacher web UI in one Next.js process | 8102 |
@@ -87,8 +87,6 @@ cd android && ./gradlew assembleDebug       # APK at app/build/outputs/apk/debug
 - **Local testing:** use `CAP_DEV=1 npx cap sync android` for plain HTTP (`10.0.2.2` on the emulator, or `adb reverse` on a USB
   phone). Rebuild without `CAP_DEV=1` and with `https://` `VITE_*` URLs before sharing an APK. `https://localhost` is already
   in `scripts/dev.mjs` and `deploy/elearn.env.example` `CORS_ORIGINS`.
-
-Full checklist, release steps, and known gaps: [ANDROID-APP.md](ANDROID-APP.md).
 
 ## Prove it works
 
@@ -162,8 +160,8 @@ learner's update downloads only the sentences you changed), pauses on quota (`pa
   packs are removed from the registry; layout v1 packs and copies already downloaded on learner devices stay.
 - For the Android app, keep `https://localhost` in `CORS_ORIGINS` on studio, registry and tutor-gateway. Keep keystores, APKs/AABs,
   `.env*` files, `.idea/` and local sample PDFs out of git (enforced by `.gitignore`).
-- `npm run doctor` checks tools, disk, settings and every service (never prints a secret). `deploy/README.md` has the Caddy, systemd and
-  Windows scheduler templates and the nightly backup. `GET /v1/metrics` on each service is for local monitoring only: do not publish it.
+- `npm run doctor` checks tools, disk, settings and every service (never prints a secret). `deploy/` has the Caddy, systemd and
+  Windows scheduler templates, including the nightly backup. `GET /v1/metrics` on each service is for local monitoring only: do not publish it.
 - `node scripts/backup.mjs` copies `data/` and keeps the newest 14 (stop the services first for a consistent copy). Set `DATABASE_URL` to use a real PostgreSQL
   server for the studio instead of the embedded one.
 - Static hosting for learners: `services/platform/registry/scripts/export_static.py` exports the read-only registry routes.
@@ -178,7 +176,7 @@ a sentence stay the size of the text). That check was a temporary script and is 
 
 On a real phone (motorola edge 70 pro) the same day: sign-in, chapter download, the chapter screens, Progress, Settings, light and
 dark system bars, Back closing panels, swiping a card with vibration, reading aloud, the microphone permission prompt, and a question
-to the teacher sent after a lost connection, answered, and corrected. Details in [ANDROID-APP.md](ANDROID-APP.md) section 13.
+to the teacher sent after a lost connection, answered, and corrected.
 
 **Not verified** (needs people, your key or your say): the five-student test (below); a native-speaker review of every
 Hindi string; real Gemini output, including a trial of the page explanations on a real chapter and the quality of Hindi and

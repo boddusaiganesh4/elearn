@@ -73,8 +73,8 @@ const backups = setting("BACKUP_DIR") || path.join(ROOT, "backups");
 if (fs.existsSync(backups)) {
   const newest = fs.readdirSync(backups).filter((n) => /^\d{4}-/.test(n)).sort().pop();
   const ageDays = newest ? (Date.now() - fs.statSync(path.join(backups, newest)).mtimeMs) / 864e5 : Infinity;
-  note(ageDays <= 2 ? "ok" : "warn", "Latest backup", newest ? `${newest} (${ageDays.toFixed(1)} days old)` : "none yet; see deploy/README.md for a nightly schedule");
-} else note("warn", "Latest backup", "none yet; see deploy/README.md for a nightly schedule");
+  note(ageDays <= 2 ? "ok" : "warn", "Latest backup", newest ? `${newest} (${ageDays.toFixed(1)} days old)` : "none yet; see deploy/ for a nightly schedule");
+} else note("warn", "Latest backup", "none yet; see deploy/ for a nightly schedule");
 
 console.log("\nSettings (only whether they are set, never the value)");
 const provider = setting("LLM_PROVIDER") || "fake";
