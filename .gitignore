@@ -39,5 +39,5 @@ local.properties
 # Local sample PDFs
 TestBook.pdf
 
-# Textbook pages rendered for the mockup: NCERT material, never commit
-mockups/book/
+# Design mockups: kept on the laptop only (book/ inside holds NCERT pages)
+mockups/
